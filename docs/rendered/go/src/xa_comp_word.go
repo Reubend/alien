@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 185 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1103,6 +1103,11 @@ func xaWordRtNogcP(rtn any) any {
 								"rt_r4_resample_h_hw",
 								"rt_r4_resample_v16_hw",
 								"rt_r5_png_unfilter_hw",
+								"rt_r5_media_ext_hw",
+								"rt_r5_inflate_hw",
+								"rt_r5_color_hw",
+								"rt_r5_jdec_hw",
+								"rt_r5_jenc_hw",
 								"rt_r5_vp8l_xform_hw",
 								"rt_r5_idct8x8_hw",
 								"rt_r5_fdct8x8_hw",
@@ -1134,6 +1139,7 @@ func xaWordRtNogcP(rtn any) any {
 								"rt_mut_bytes_swizzle4",
 								"rt_mut_bytes_color_conv",
 								"rt_mut_bytes_png_unfilter",
+								"rt_mut_bytes_yuv420_to_rgba",
 								"rt_w1d_val_to_low_u64",
 								"rt_b_u64_add_carry",
 								"rt_b_u64_sub_borrow",
@@ -1337,6 +1343,11 @@ func xaWordRtArity5P(rtn any) any {
 		"rt_r4_swizzle4_hw",
 		"rt_r4_macc_u8_hw",
 		"rt_r5_png_unfilter_hw",
+		"rt_r5_media_ext_hw",
+		"rt_r5_inflate_hw",
+		"rt_r5_color_hw",
+		"rt_r5_jdec_hw",
+		"rt_r5_jenc_hw",
 		"rt_b_i32_vec_jpeg_idct8x8",
 		"rt_fbip_i32_vec_jpeg_idct8x8",
 		"rt_mut_bytes_copy_from",
@@ -1462,7 +1473,9 @@ func xaWordRtArity9P(rtn any) any {
 					return alOr(
 						stringEqAt(rtn, 0, "rt_fbip_r5_"),
 						func() any {
-							return (alEqual(rtn, "rt_mut_bytes_color_conv") || alEqual(rtn, "rt_mut_bytes_png_unfilter"))
+							return (alEqual(rtn, "rt_mut_bytes_color_conv") ||
+								alEqual(rtn, "rt_mut_bytes_png_unfilter") ||
+								alEqual(rtn, "rt_mut_bytes_yuv420_to_rgba"))
 						},
 					)
 				},
@@ -3961,17 +3974,33 @@ func xaWordU64PeelParamOk(edges any, j any, pnm any, valtbl any, blocks any, dkm
 	}
 }
 
-// True when at least one `val` parameter of block 0 satisfies `xa-word-u64-peel-param-ok`.
-func xaWordU64PeelAnyParam(ps any, j any, edges any, valtbl any, blocks any, dkmap any) any {
+// True when parameter `j` (`pnm`) of `b1` needs entry-iteration peeling because `entry-args[j]` from a preheader
+// block 0 is neither a canonical `u64` constant nor a canonical `u64` producer (otherwise Pass B already unboxes it).
+// local
+func xaWordU64PeelEntryNeedsP(entryArgs any, j any, valtbl any, blocks any, dkmap any) any {
+	if (entryArgs == nil) {
+		return true
+	} else {
+		a := func() any { if (j < xaListLen(entryArgs)) { return nth(j, entryArgs) }; return nil }()
+		tg := xaAirVOpTag(a)
+		return ((!(a == nil)) &&
+			(xaWordU64ConstCanon(a, valtbl, blocks, dkmap) == nil) &&
+			(!(alEq(tg, alSym("var")) && alTruthy(xaWordU64PeelProdP(xaAirVOpArg1(a), valtbl, blocks)))))
+	}
+}
+
+// True when at least one `val` parameter of the loop header satisfies `xa-word-u64-peel-param-ok` and needs peeling.
+func xaWordU64PeelAnyParam(ps any, j any, edges any, entryArgs any, valtbl any, blocks any, dkmap any) any {
 	if (ps == nil) {
 		return nil
 	} else {
 		p := alHead(ps)
 		if (alEqual(alStr(nth(1, p)), "val") &&
-			alTruthy(xaWordU64PeelParamOk(edges, j, nth(0, p), valtbl, blocks, dkmap, nil))) {
+			alTruthy(xaWordU64PeelParamOk(edges, j, nth(0, p), valtbl, blocks, dkmap, nil)) &&
+			alTruthy(xaWordU64PeelEntryNeedsP(entryArgs, j, valtbl, blocks, dkmap))) {
 			return true
 		} else {
-			return xaWordU64PeelAnyParam(alTail(ps), alWrap((j + 1)), edges, valtbl, blocks, dkmap)
+			return xaWordU64PeelAnyParam(alTail(ps), alWrap((j + 1)), edges, entryArgs, valtbl, blocks, dkmap)
 		}
 	}
 }
@@ -4231,7 +4260,7 @@ func xaWordU64DropLh(attrs any, acc any) any {
 	}
 }
 
-// Rewrite blocks `0..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
+// Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 func xaWordU64PeelOrig(blocks any, b any, nb any, bmap any, eName any, acc any) any {
 	if (b >= nb) {
 		return reverse(acc)
@@ -4250,7 +4279,7 @@ func xaWordU64PeelOrig(blocks any, b any, nb any, bmap any, eName any, acc any) 
 				)
 			}
 		}()
-		ats := func() any { if (b == 0) { return xaWordU64DropLh(xaAirBlkAttrs(blk), nil) }; return xaAirBlkAttrs(blk) }()
+		ats := func() any { if alEqual(xaAirBlkName(blk), eName) { return xaWordU64DropLh(xaAirBlkAttrs(blk), nil) }; return xaAirBlkAttrs(blk) }()
 		return xaWordU64PeelOrig(
 			blocks,
 			alWrap((b + 1)),
@@ -4268,7 +4297,7 @@ func xaWordU64PeelOrig(blocks any, b any, nb any, bmap any, eName any, acc any) 
 	}
 }
 
-// Clone blocks `0..nb-1` into the raw-u64 hot loop body `nb..2*nb-1`.
+// Clone blocks `b..nb-1` into the raw-u64 hot loop body.
 func xaWordU64PeelClone(blocks any, b any, nb any, bmap any, vmap any, acc any) any {
 	if (b >= nb) {
 		return reverse(acc)
@@ -4301,46 +4330,89 @@ func xaWordU64PeelClone(blocks any, b any, nb any, bmap any, vmap any, acc any) 
 	}
 }
 
-// Peel 1 entry iteration of a small (`<= 16` blocks) `block 0` self-tail-recursive loop that carries at least one
-// canonical `u64` accumulator, turning `block 0` into a 1-time validation preheader and cloned block `nb` into a
-// non-entry `loop-header` whose `u64` parameters unbox completely into raw `i64` GPRs.
+// Extract `(b1-name . entry-args)` when block 0 is a straight-line preheader unconditionally jumping to block 1.
+// local
+func xaWordU64PeelPre0Args(blocks any, nb any) any {
+	if (nb < 2) {
+		return nil
+	} else {
+		b0 := alVecRef(blocks, 0)
+		tm0 := xaAirBlkTerm(b0)
+		ta := func() any { if ((!(tm0 == nil)) && alEqual(alStr(xaAirTermOp(tm0)), "jump") && (xaAirTermAttrs(tm0) == nil)) { return xaAirTermArgs(tm0) }; return nil }()
+		if (pairp(ta) &&
+			(alTail(ta) == nil) &&
+			alEq(xaAirVOpTag(alHead(ta)), alSym("blk-ref")) &&
+			alEqual(xaAirVOpArg1(alHead(ta)), xaAirBlkName(alVecRef(blocks, 1))) &&
+			pairp(xaAirVOpArg2(alHead(ta))) &&
+			(xaListLen(xaAirVOpArg2(alHead(ta))) == xaListLen(xaAirBlkParams(alVecRef(blocks, 1))))) {
+			return xaAirVOpArg2(alHead(ta))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Peel 1 entry iteration of a small (`<= 16` loop blocks) self-tail-recursive loop at block 0 (or at block 1 behind a
+// straight-line entry preheader such as `ptwc_pre0`) carrying at least one canonical `u64` accumulator, turning the
+// first iteration into a 1-time validation preheader and the cloned header into a non-entry `loop-header` whose `u64`
+// parameters unbox completely into raw `i64` GPRs.
 func xaWordU64PeelEntry(fn any, dkmap any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := func() any { if vecp(blocks) { return alLen(blocks) }; return 0 }()
 	if ((nb < 1) ||
-		(nb > 16) ||
+		(nb > 17) ||
 		(!(alTruthy(xaWordU64HasCallBlks(blocks, 0, nb)))) ||
 		(!(alTruthy(xaWordU64PeelCleanBlks(blocks, 0, nb))))) {
 		return fn
 	} else {
 		b0 := alVecRef(blocks, 0)
-		eName := xaAirBlkName(b0)
-		ps0 := xaAirBlkParams(b0)
-		edges := xaWordU64PeelEdges(blocks, 0, nb, eName, nil)
-		if ((ps0 == nil) ||
-			(edges == nil) ||
-			(!(alTruthy(xaWordU64PeelAnyParam(ps0, 0, edges, xaAirFnValtbl(fn), blocks, dkmap))))) {
+		e0Edges := xaWordU64PeelEdges(blocks, 0, nb, xaAirBlkName(b0), nil)
+		entryArgs := func() any { if (e0Edges == nil) { return xaWordU64PeelPre0Args(blocks, nb) }; return nil }()
+		useB1 := (!(entryArgs == nil))
+		hbid := func() any { if alTruthy(useB1) { return 1 }; return 0 }()
+		if (alWrap((nb - hbid)) > 16) {
 			return fn
 		} else {
-			sfx := xaWordU64PeelSfx(0, xaAirFnValtbl(fn), xaAirFnBlkidx(fn))
-			maps := xaWordU64PeelMaps(blocks, 0, nb, sfx, map[any]any{}, map[any]any{})
-			raw := xaAppendFast(
-				xaWordU64PeelOrig(blocks, 0, nb, alHead(maps), eName, nil),
-				xaWordU64PeelClone(blocks, 0, nb, alHead(maps), alTail(maps), nil),
-			)
-			bi := xaAirLBuildBlksLoop(raw, 0, nil, nil, nil, map[any]any{}, nil, 0, map[any]any{})
-			return xaAirMkFn(
-				xaAirFnName(fn),
-				xaAirFnParams(fn),
-				xaAirFnRets(fn),
-				xaAirFnEffects(fn),
-				xaAirFnCaps(fn),
-				xaAirListToVec(nth(0, bi)),
-				nth(1, bi),
-				nth(2, bi),
-				nth(3, bi),
-				xaAirFnAttrs(fn),
-			)
+			hb := alVecRef(blocks, hbid)
+			eName := xaAirBlkName(hb)
+			ps0 := xaAirBlkParams(hb)
+			edges := func() any { if alTruthy(useB1) { return xaWordU64PeelEdges(blocks, 1, nb, eName, nil) }; return e0Edges }()
+			if ((ps0 == nil) ||
+				(edges == nil) ||
+				(!(alTruthy(xaWordU64PeelAnyParam(ps0, 0, edges, entryArgs, xaAirFnValtbl(fn), blocks, dkmap))))) {
+				return fn
+			} else {
+				sfx := xaWordU64PeelSfx(0, xaAirFnValtbl(fn), xaAirFnBlkidx(fn))
+				maps := xaWordU64PeelMaps(blocks, hbid, nb, sfx, map[any]any{}, map[any]any{})
+				orig0 := xaWordU64PeelOrig(blocks, hbid, nb, alHead(maps), eName, nil)
+				orig := func() any {
+					if alTruthy(useB1) {
+						return alCons([]any{
+							xaAirBlkName(b0),
+							xaAirBlkParams(b0),
+							xaWordU64VecToList(xaAirBlkInsts(b0), 0, alLen(xaAirBlkInsts(b0)), nil),
+							xaAirBlkTerm(b0),
+							xaAirBlkAttrs(b0),
+						}, orig0)
+					} else {
+						return orig0
+					}
+				}()
+				raw := xaAppendFast(orig, xaWordU64PeelClone(blocks, hbid, nb, alHead(maps), alTail(maps), nil))
+				bi := xaAirLBuildBlksLoop(raw, 0, nil, nil, nil, map[any]any{}, nil, 0, map[any]any{})
+				return xaAirMkFn(
+					xaAirFnName(fn),
+					xaAirFnParams(fn),
+					xaAirFnRets(fn),
+					xaAirFnEffects(fn),
+					xaAirFnCaps(fn),
+					xaAirListToVec(nth(0, bi)),
+					nth(1, bi),
+					nth(2, bi),
+					nth(3, bi),
+					xaAirFnAttrs(fn),
+				)
+			}
 		}
 	}
 }

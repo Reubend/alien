@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 158 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 201 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -785,24 +785,25 @@ def xa_be_x64_map_or_nil(m):
 # is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
 # larger. The O(N) fast allocator does neither.
 def xa_be_x64_ra_remat(air_fn0, fast_ra_p, check_p, target, nogc_fns):
-    return xa_be_x64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, nogc_fns, None)
+    return xa_be_x64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, nogc_fns, None, None)
 
-# xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask). A
-# function holding a dual-width AVX2 select (xa-air-opt-lv-avx2-p) whose allocation leaves a 256-bit instruction
-# without a register-resident lowering (the fast allocator, or xa-be-x64-wide-unlowered-p: a spilled vector, or a
-# load / store whose base and offset both spilled) is allocated again with every select sent to its 128-bit arm
-# (xa-air-opt-lv-avx2-strip-fn), so it never fails to compile.
-def xa_be_x64_ra_remat_ipra(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra_m):
+# xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask) and
+# optional `fn-lbl-map` for exact self-tailcall label resolution. A function holding a dual-width AVX2 select
+# (xa-air-opt-lv-avx2-p) whose allocation leaves a 256-bit instruction without a register-resident lowering (the fast
+# allocator, or xa-be-x64-wide-unlowered-p: a spilled vector, or a load / store whose base and offset both spilled) is
+# allocated again with every select sent to its 128-bit arm (xa-air-opt-lv-avx2-strip-fn), so it never fails to
+# compile.
+def xa_be_x64_ra_remat_ipra(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map):
     dual = xa_air_opt_lv_avx2_p(air_fn00)
     r = (
         None
         if (al_truthy(dual) and al_truthy(fast_ra_p))
-        else xa_be_x64_ra_remat_core(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra_m)
+        else xa_be_x64_ra_remat_core(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map)
     )
     if (al_truthy(dual) and
         ((r is None) or
             al_truthy(xa_be_x64_wide_unlowered_p(nth(0, r), nth(1, nth(1, r)), xa_air_ra_res_loc_map(nth(2, r)))))):
-        return xa_be_x64_ra_remat_core(xa_air_opt_lv_avx2_strip_fn(air_fn00), fast_ra_p, check_p, target, nogc_fns, ipra_m)
+        return xa_be_x64_ra_remat_core(xa_air_opt_lv_avx2_strip_fn(air_fn00), fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map)
     else:
         return r
 
@@ -815,67 +816,6 @@ def xa_be_x64_r1w_fix_params(params, acc):
         nm = xa_air_v_param_name(p)
         ty = str(xa_air_v_param_type(p))
         return xa_be_x64_r1w_fix_params(tail(params), (map_put(acc, nm, True) if al_equal(ty, "val") else acc))
-
-# Remove every key in list `ks` from map `m`.
-def xa_be_x64_r1w_del_all(ks, m):
-    if (ks is None):
-        return m
-    else:
-        return xa_be_x64_r1w_del_all(tail(ks), map_del(m, head(ks)))
-
-# Scan entry block `insts[i..n)` dropping param(s) `p` from `pm` only when `(l.val.bits p)` (optionally combined by
-# `l.or`) -> `(l.and b (i 7))` -> `(l.eq m (i 0))` completes with no intervening `l.select` or call (which would split
-# the MIR block and break single-block tag-guard witnesses in alien-ir-verify).
-def xa_be_x64_r1w_entry_chk(insts, i, n, pm, bits_m, mask_m):
-    if (i >= n):
-        return pm
-    else:
-        ins = al_vec_ref(insts, i)
-        op = str(xa_air_inst_op(ins))
-        ds = xa_air_inst_dsts(ins)
-        as_ = xa_air_inst_args(ins)
-        if (al_equal(op, "l.select") or al_truthy(xa_air_l_r1w_call_ins_p(ins))):
-            return xa_be_x64_r1w_entry_chk(insts, al_wrap((i + 1)), n, pm, bits_m, {})
-        elif (al_equal(op, "l.val.bits") and
-            pairp(ds) and
-            pairp(as_) and
-            al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
-            (xa_air_v_op_arg1(head(as_)) in pm)):
-            return xa_be_x64_r1w_entry_chk(insts, al_wrap((i + 1)), n, pm, map_put(bits_m, xa_air_v_dst_name(head(ds)), [xa_air_v_op_arg1(head(as_))]), mask_m)
-        elif (al_equal(op, "l.or") and pairp(ds) and pairp(as_) and pairp(tail(as_))):
-            a0 = head(as_)
-            a1 = head(tail(as_))
-            p0 = (
-                bits_m.get(xa_air_v_op_arg1(a0))
-                if (al_eq(xa_air_v_op_tag(a0), sym("var")) and (xa_air_v_op_arg1(a0) in bits_m))
-                else None
-            )
-            p1 = (
-                bits_m.get(xa_air_v_op_arg1(a1))
-                if (al_eq(xa_air_v_op_tag(a1), sym("var")) and (xa_air_v_op_arg1(a1) in bits_m))
-                else None
-            )
-            ps = (p1 if (p0 is None) else (p0 if (p1 is None) else xa_append_fast(p0, p1)))
-            return xa_be_x64_r1w_entry_chk(insts, al_wrap((i + 1)), n, pm, (bits_m if (ps is None) else map_put(bits_m, xa_air_v_dst_name(head(ds)), ps)), mask_m)
-        elif (al_equal(op, "l.and") and
-            pairp(ds) and
-            pairp(as_) and
-            pairp(tail(as_)) and
-            al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
-            (xa_air_v_op_arg1(head(as_)) in bits_m) and
-            al_eq(xa_air_v_op_tag(head(tail(as_))), sym("imm-i")) and
-            al_equal(xa_air_v_op_arg1(head(tail(as_))), 7)):
-            return xa_be_x64_r1w_entry_chk(insts, al_wrap((i + 1)), n, pm, bits_m, map_put(mask_m, xa_air_v_dst_name(head(ds)), bits_m.get(xa_air_v_op_arg1(head(as_)))))
-        elif (al_equal(op, "l.eq") and
-            pairp(as_) and
-            pairp(tail(as_)) and
-            al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
-            (xa_air_v_op_arg1(head(as_)) in mask_m) and
-            al_eq(xa_air_v_op_tag(head(tail(as_))), sym("imm-i")) and
-            al_equal(xa_air_v_op_arg1(head(tail(as_))), 0)):
-            return xa_be_x64_r1w_entry_chk(insts, al_wrap((i + 1)), n, xa_be_x64_r1w_del_all(mask_m.get(xa_air_v_op_arg1(head(as_))), pm), bits_m, mask_m)
-        else:
-            return xa_be_x64_r1w_entry_chk(insts, al_wrap((i + 1)), n, pm, bits_m, mask_m)
 
 # Scan `blocks[b..nb)` for bit 1 = any call/alloc/wb (`xa-air-l-r1w-calls-p`), bit 2 = any `tag0` `l.fix.word`.
 def xa_be_x64_r1w_pneed_insts(insts, i, n, mask):
@@ -902,7 +842,958 @@ def xa_be_x64_r1w_pneed_p(blocks, b, nb, mask):
         insts = xa_air_blk_insts(al_vec_ref(blocks, b))
         return xa_be_x64_r1w_pneed_p(blocks, al_wrap((b + 1)), nb, xa_be_x64_r1w_pneed_insts(insts, 0, al_len(insts), mask))
 
-# Propagate unguarded-fixnum-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
+# True when `op` is a pure non-branching op that cannot split a MIR basic block between `l.val.bits` and `l.and`.
+# local
+def xa_be_x64_r1w_guard_safe_op_p(op):
+    return (
+        al_equal(op, "l.val.bits") or
+        (
+            al_equal(op, "l.or") or
+            (
+                al_equal(op, "l.and") or
+                (
+                    al_equal(op, "l.xor") or
+                    (
+                        al_equal(op, "l.add") or
+                        (
+                            al_equal(op, "l.sub") or
+                            (
+                                al_equal(op, "l.shl") or
+                                (
+                                    al_equal(op, "l.sar") or
+                                    (
+                                        al_equal(op, "l.shr") or
+                                        (
+                                            al_equal(op, "l.eq") or
+                                            (
+                                                al_equal(op, "l.ne") or
+                                                (
+                                                    al_equal(op, "l.lt") or
+                                                    (
+                                                        al_equal(op, "l.le") or
+                                                        (
+                                                            al_equal(op, "l.gt") or
+                                                            (
+                                                                al_equal(op, "l.ge") or
+                                                                (
+                                                                    al_equal(op, "l.ult") or
+                                                                    (
+                                                                        al_equal(op, "l.ule") or
+                                                                        (
+                                                                            al_equal(op, "l.ugt") or
+                                                                            (
+                                                                                al_equal(op, "l.uge") or
+                                                                                (
+                                                                                    al_equal(op, "l.load") or
+                                                                                    (
+                                                                                        al_equal(op, "l.loadx") or
+                                                                                        (al_equal(op, "l.store") or (al_equal(op, "l.storex") or al_equal(op, "h.const")))
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Extract variable name `v` from 2-arg commutative `(op (var v) (imm-i k))` or `(op (imm-i k) (var v))`, else nil.
+# local
+def xa_be_x64_r1w_var_imm_eq(as_, k):
+    if (not (pairp(as_) and pairp(tail(as_)) and (tail(tail(as_)) is None))):
+        return None
+    else:
+        a0 = nth(0, as_)
+        a1 = nth(1, as_)
+        if (al_eq(xa_air_v_op_tag(a0), sym("var")) and
+            al_eq(xa_air_v_op_tag(a1), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(a1), k)):
+            return xa_air_v_op_arg1(a0)
+        elif (al_eq(xa_air_v_op_tag(a1), sym("var")) and
+            al_eq(xa_air_v_op_tag(a0), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(a0), k)):
+            return xa_air_v_op_arg1(a1)
+        else:
+            return None
+
+# Scan `insts[i..end)` collecting in-block `(l.val.bits v)` definitions for any `val` variable `v`,
+# resetting whenever a MIR-block-splitting or unsafe op intervenes.
+# local
+def xa_be_x64_r1w_blk_bits(insts, i, end, bits_m):
+    if (i >= end):
+        return bits_m
+    else:
+        ins = al_vec_ref(insts, i)
+        op = str(xa_air_inst_op(ins))
+        ds = xa_air_inst_dsts(ins)
+        as_ = xa_air_inst_args(ins)
+        if (not al_truthy(xa_be_x64_r1w_guard_safe_op_p(op))):
+            return xa_be_x64_r1w_blk_bits(insts, al_wrap((i + 1)), end, {})
+        elif (al_equal(op, "l.val.bits") and
+            pairp(ds) and
+            (tail(ds) is None) and
+            pairp(as_) and
+            (tail(as_) is None) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("var"))):
+            return xa_be_x64_r1w_blk_bits(insts, al_wrap((i + 1)), end, map_put(bits_m, xa_air_v_dst_name(head(ds)), xa_air_v_op_arg1(head(as_))))
+        else:
+            return xa_be_x64_r1w_blk_bits(insts, al_wrap((i + 1)), end, bits_m)
+
+# Record `pos` under every GPR register saved to a non-GC raw slot in one CSP save pair list.
+# local
+def xa_be_x64_r1w_csp_raw_pairs(pos, pairs, m):
+    if (pairs is None):
+        return m
+    else:
+        sv = head(pairs)
+        rl = nth(0, sv)
+        sl = nth(1, sv)
+        return xa_be_x64_r1w_csp_raw_pairs(pos, tail(pairs), (
+            map_put(m, rl, cons(pos, m.get(rl)))
+            if (al_truthy(xa_air_ra_raw_slot_p(sl)) and stringp(rl))
+            else m
+        ))
+
+# Build `reg -> descending raw-CSP pos list` across RA `save-plan` (which is in ascending pos order).
+# local
+def xa_be_x64_r1w_csp_raw_pos(plan, m):
+    if (plan is None):
+        return m
+    else:
+        ent = head(plan)
+        return xa_be_x64_r1w_csp_raw_pos(tail(plan), xa_be_x64_r1w_csp_raw_pairs(head(ent), tail(ent), m))
+
+# Reverse every position list in `reg -> pos-list` map `m` so each list is ascending for `xa-air-ra-ranges-keep-across`.
+# local
+def xa_be_x64_r1w_rev_pos_m(ks, m, acc):
+    if (ks is None):
+        return acc
+    else:
+        return xa_be_x64_r1w_rev_pos_m(tail(ks), m, map_put(acc, head(ks), reverse(m.get(head(ks)))))
+
+# Collect exact vreg IDs whose live ranges actually cross a CSP position where their assigned GPR is raw-saved.
+# local
+def xa_be_x64_r1w_csp_raw_vids_loop(ivs, loc_map, rpos_m, acc):
+    if (ivs is None):
+        return acc
+    else:
+        iv = head(ivs)
+        vid = iv[0]
+        loc = loc_map.get(vid)
+        ps = (rpos_m.get(loc) if stringp(loc) else None)
+        hit = (pairp(ps) and pairp(xa_air_ra_ranges_keep_across(ps, xa_air_ra_iv_ranges(iv), None)))
+        return xa_be_x64_r1w_csp_raw_vids_loop(tail(ivs), loc_map, rpos_m, (map_put(acc, vid, True) if al_truthy(hit) else acc))
+
+# Compute the set of vreg IDs live across at least one CSP raw-slot save of their assigned GPR.
+# local
+def xa_be_x64_r1w_csp_raw_vids(ra, loc_map):
+    plan = xa_air_ra_res_save_plan(ra)
+    if (plan is None):
+        return {}
+    else:
+        rpm0 = xa_be_x64_r1w_csp_raw_pos(plan, {})
+        if al_num_eq(al_len(rpm0), 0):
+            return {}
+        else:
+            rpm = xa_be_x64_r1w_rev_pos_m(map_keys(rpm0), rpm0, {})
+            ivi = xa_air_ra_res_ivinfo(ra)
+            if (ivi is None):
+                return {}
+            else:
+                return xa_be_x64_r1w_csp_raw_vids_loop(xa_air_ra_ivinfo_ivs(ivi), loc_map, rpm, {})
+
+# True when SSA name `vn` is spilled to a non-GC raw stack slot (which can become raw `vkind = 2` via slot sharing/merges).
+# Note: paired straight-line CSP raw save/restore of a non-raw `vkind in {1, 3}, nfx = 0` GPR clears `rslots[off]` before
+# the cold call and reloads `vkind = 3, nfx = 0` (still R1-safe), losing only `aux.dec` (blocked via `raw-vids` below).
+# local
+def xa_be_x64_r1w_raw_spilled_p(vn, vmap, loc_map):
+    vid = xa_air_ra_vmap_get(vmap, vn)
+    loc = (None if (vid is None) else loc_map.get(vid))
+    return (xa_air_ra_raw_slot_p(loc) if (not (loc is None)) else None)
+
+# True when SSA name `vn` is assigned a GPR (not a stack slot).
+# local
+def xa_be_x64_r1w_gpr_clean_p(vn, vmap, loc_map):
+    vid = xa_air_ra_vmap_get(vmap, vn)
+    loc = (None if (vid is None) else loc_map.get(vid))
+    return stringp(loc)
+
+# True when SSA name `vn` is assigned a GPR in `rax..r11` (tracked by MIR `aux.dec`, bits 48..59) and not live across
+# any CSP raw-slot save (which clobbers `aux.dec` across the cold call).
+# local
+def xa_be_x64_r1w_dec_reg_p(vn, vmap, loc_map, raw_vids):
+    vid = xa_air_ra_vmap_get(vmap, vn)
+    loc = (None if (vid is None) else loc_map.get(vid))
+    return (
+        stringp(loc) and
+        (
+            al_bool((not (vid in raw_vids))) and
+            (
+                al_bool((not al_equal(loc, "r12"))) and
+                (
+                    al_bool((not al_equal(loc, "r13"))) and
+                    (
+                        al_bool((not al_equal(loc, "r14"))) and
+                        (
+                            al_bool((not al_equal(loc, "r15"))) and
+                            (al_bool((not al_equal(loc, "rsp"))) and al_bool((not al_equal(loc, "rbp"))))
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Match a block's fused MIR fixnum tag-guard exit (`[(l.or b0 b1)] (l.and x 7) (l.eq/l.ne m 0) (br c T F)`),
+# returning `(cons checked-succ-bid guarded-ssa-names)` bound strictly to the checked branch polarity, else nil.
+# Credits `xname` (in GPR, always refined to `vkind=1, aux.fx=1, nfx=0` by `xav-fx-guard-mask`), and credits its
+# `val` source `p` only when `p` is an immutable entry param (block 0 has no back-edge, so `nfx=0` even in a
+# `gc-slot`) or GPR-resident (`vid(r_x)==vid(r_p)`).
+# local
+def xa_be_x64_r1w_blk_guard(blk, blocks, blkidx, pm0, ucm, vmap, loc_map):
+    tm = xa_air_blk_term(blk)
+    ta = (None if (tm is None) else xa_air_term_args(tm))
+    insts = xa_air_blk_insts(blk)
+    ni = al_len(insts)
+    if (not ((ni >= 2) and
+        (not (tm is None)) and
+        al_equal(str(xa_air_term_op(tm)), "br") and
+        (xa_air_term_attrs(tm) is None) and
+        al_num_eq(xa_list_len(ta), 3) and
+        al_eq(xa_air_v_op_tag(nth(0, ta)), sym("var")) and
+        al_eq(xa_air_v_op_tag(nth(1, ta)), sym("blk-ref")) and
+        al_eq(xa_air_v_op_tag(nth(2, ta)), sym("blk-ref")))):
+        return None
+    else:
+        cname = xa_air_v_op_arg1(nth(0, ta))
+        tref = nth(1, ta)
+        fref = nth(2, ta)
+        tnm = xa_air_v_op_arg1(tref)
+        fnm = xa_air_v_op_arg1(fref)
+        tid = blkidx.get(tnm)
+        fid = blkidx.get(fnm)
+        last_ins = al_vec_ref(insts, al_wrap((ni - 1)))
+        lop = str(xa_air_inst_op(last_ins))
+        lds = xa_air_inst_dsts(last_ins)
+        mname = (
+            xa_be_x64_r1w_var_imm_eq(xa_air_inst_args(last_ins), 0)
+            if ((al_equal(lop, "l.eq") or al_equal(lop, "l.ne")) and
+                pairp(lds) and
+                (tail(lds) is None) and
+                al_equal(xa_air_v_dst_name(head(lds)), cname) and
+                al_equal(xa_be_x64_use_cnt(ucm, cname), 1))
+            else None
+        )
+        succ_id = (-1 if (mname is None) else (tid if al_equal(lop, "l.eq") else fid))
+        succ_ref = (tref if al_equal(lop, "l.eq") else fref)
+        if ((mname is None) or
+            (not numberp(tid)) or
+            (not numberp(fid)) or
+            al_num_eq(tid, fid) or
+            (not numberp(succ_id)) or
+            (succ_id <= 0) or
+            (not (nth(2, succ_ref) is None)) or
+            al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, succ_id)), "handler")) or
+            (not al_equal(xa_be_x64_use_cnt(ucm, mname), 1))):
+            return None
+        else:
+            prev_ins = al_vec_ref(insts, al_wrap((ni - 2)))
+            pop = str(xa_air_inst_op(prev_ins))
+            pds = xa_air_inst_dsts(prev_ins)
+            xname = (
+                xa_be_x64_r1w_var_imm_eq(xa_air_inst_args(prev_ins), 7)
+                if (al_equal(pop, "l.and") and
+                    pairp(pds) and
+                    (tail(pds) is None) and
+                    al_equal(xa_air_v_dst_name(head(pds)), mname) and
+                    al_equal(str(xa_air_v_dst_type(head(pds))), "i64"))
+                else None
+            )
+            if (xname is None):
+                return None
+            else:
+                bm2 = xa_be_x64_r1w_blk_bits(insts, 0, al_wrap((ni - 2)), {})
+                if (xname in bm2):
+                    p = bm2.get(xname)
+                    if al_truthy(xa_be_x64_r1w_gpr_clean_p(xname, vmap, loc_map)):
+                        p_ok = (
+                            (True if (p in pm0) else xa_be_x64_r1w_gpr_clean_p(p, vmap, loc_map))
+                            if (not al_truthy(xa_be_x64_r1w_raw_spilled_p(p, vmap, loc_map)))
+                            else None
+                        )
+                        return cons(succ_id, ([p, xname] if al_truthy(p_ok) else [xname]))
+                    else:
+                        return None
+                elif (ni < 3):
+                    return None
+                else:
+                    ins3 = al_vec_ref(insts, al_wrap((ni - 3)))
+                    op3 = str(xa_air_inst_op(ins3))
+                    ds3 = xa_air_inst_dsts(ins3)
+                    as3 = xa_air_inst_args(ins3)
+                    if (not (al_equal(op3, "l.or") and
+                        pairp(ds3) and
+                        (tail(ds3) is None) and
+                        al_equal(xa_air_v_dst_name(head(ds3)), xname) and
+                        al_equal(xa_be_x64_use_cnt(ucm, xname), 1) and
+                        pairp(as3) and
+                        pairp(tail(as3)) and
+                        (tail(tail(as3)) is None) and
+                        al_eq(xa_air_v_op_tag(nth(0, as3)), sym("var")) and
+                        al_eq(xa_air_v_op_tag(nth(1, as3)), sym("var")))):
+                        return None
+                    else:
+                        b0 = xa_air_v_op_arg1(nth(0, as3))
+                        b1 = xa_air_v_op_arg1(nth(1, as3))
+                        bm3 = xa_be_x64_r1w_blk_bits(insts, 0, al_wrap((ni - 3)), {})
+                        if ((b0 in bm3) and
+                            (b1 in bm3) and
+                            al_truthy(xa_be_x64_r1w_gpr_clean_p(xname, vmap, loc_map)) and
+                            al_truthy(xa_be_x64_r1w_gpr_clean_p(b0, vmap, loc_map)) and
+                            al_truthy(xa_be_x64_r1w_gpr_clean_p(b1, vmap, loc_map))):
+                            p0 = bm3.get(b0)
+                            p1 = bm3.get(b1)
+                            g0 = [b0, b1]
+                            g1 = (
+                                cons(p0, g0)
+                                if ((not al_truthy(xa_be_x64_r1w_raw_spilled_p(p0, vmap, loc_map))) and
+                                    ((p0 in pm0) or al_truthy(xa_be_x64_r1w_gpr_clean_p(p0, vmap, loc_map))))
+                                else g0
+                            )
+                            g2 = (
+                                cons(p1, g1)
+                                if ((not al_truthy(xa_be_x64_r1w_raw_spilled_p(p1, vmap, loc_map))) and
+                                    ((p1 in pm0) or al_truthy(xa_be_x64_r1w_gpr_clean_p(p1, vmap, loc_map))))
+                                else g1
+                            )
+                            return cons(succ_id, g2)
+                        else:
+                            return None
+
+# Precompute `xa-be-x64-r1w-blk-guard` for every block `0..nb-1` into a vector.
+# local
+def xa_be_x64_r1w_all_guards(blocks, b, nb, blkidx, pm0, ucm, vmap, loc_map, acc):
+    if (b >= nb):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        return xa_be_x64_r1w_all_guards(blocks, al_wrap((b + 1)), nb, blkidx, pm0, ucm, vmap, loc_map, cons(xa_be_x64_r1w_blk_guard(al_vec_ref(blocks, b), blocks, blkidx, pm0, ucm, vmap, loc_map), acc))
+
+# Insert all keys in list `ks` into map `m`.
+# local
+def xa_be_x64_r1w_put_all(ks, m):
+    if (ks is None):
+        return m
+    else:
+        return xa_be_x64_r1w_put_all(tail(ks), map_put(m, head(ks), True))
+
+# Intersect map `m1` (whose keys are `ks`) with map `m2`.
+# local
+def xa_be_x64_r1w_map_inter(ks, m1, m2, acc):
+    if (ks is None):
+        return acc
+    elif (head(ks) in m2):
+        return xa_be_x64_r1w_map_inter(tail(ks), m1, m2, map_put(acc, head(ks), True))
+    else:
+        return xa_be_x64_r1w_map_inter(tail(ks), m1, m2, acc)
+
+# Guard fact map holding along edge `src -> dst` given `g-in` (`bid -> guard-map`) and `guards`.
+# local
+def xa_be_x64_r1w_edge_guards(src, dst, g_in, guards):
+    gb0 = g_in.get(src)
+    gb = ({} if (gb0 is None) else gb0)
+    gd = al_vec_ref(guards, src)
+    if ((not (gd is None)) and al_num_eq(dst, head(gd))):
+        return xa_be_x64_r1w_put_all(tail(gd), gb)
+    else:
+        return gb
+
+# Propagate guard facts from block `b` across its terminator target operands `ops` into `g-in`, returning `(g-in . chg)`.
+# local
+def xa_be_x64_r1w_gf_edges(b, ops, blocks, blkidx, guards, g_in, chg):
+    if (ops is None):
+        return cons(g_in, chg)
+    else:
+        a = head(ops)
+        br = (a if al_eq(xa_air_v_op_tag(a), sym("blk-ref")) else (nth(2, a) if al_eq(xa_air_v_op_tag(a), sym("sw-arm")) else None))
+        sid = (None if (br is None) else blkidx.get(xa_air_v_op_arg1(br)))
+        if ((not numberp(sid)) or
+            (sid <= 0) or
+            al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, sid)), "handler"))):
+            return xa_be_x64_r1w_gf_edges(b, tail(ops), blocks, blkidx, guards, g_in, chg)
+        else:
+            eg = xa_be_x64_r1w_edge_guards(b, sid, g_in, guards)
+            cur = g_in.get(sid)
+            if (cur is None):
+                return xa_be_x64_r1w_gf_edges(b, tail(ops), blocks, blkidx, guards, map_put(g_in, sid, eg), True)
+            else:
+                inter = xa_be_x64_r1w_map_inter(map_keys(cur), cur, eg, {})
+                if (al_len(inter) < al_len(cur)):
+                    return xa_be_x64_r1w_gf_edges(b, tail(ops), blocks, blkidx, guards, map_put(g_in, sid, inter), True)
+                else:
+                    return xa_be_x64_r1w_gf_edges(b, tail(ops), blocks, blkidx, guards, g_in, chg)
+
+# One forward intersection sweep of guard facts across `blocks[b..nb)`.
+# local
+def xa_be_x64_r1w_gf_sweep(blocks, b, nb, blkidx, guards, g_in, chg):
+    if (b >= nb):
+        return cons(g_in, chg)
+    elif (not (b in g_in)):
+        return xa_be_x64_r1w_gf_sweep(blocks, al_wrap((b + 1)), nb, blkidx, guards, g_in, chg)
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blocks, b))
+        if (tm is None):
+            return xa_be_x64_r1w_gf_sweep(blocks, al_wrap((b + 1)), nb, blkidx, guards, g_in, chg)
+        else:
+            r = xa_be_x64_r1w_gf_edges(b, xa_air_term_args(tm), blocks, blkidx, guards, g_in, chg)
+            return xa_be_x64_r1w_gf_sweep(blocks, al_wrap((b + 1)), nb, blkidx, guards, head(r), tail(r))
+
+# Compute greatest-fixpoint forward intersection guard facts `g-in` (`bid -> guard-map`; empty on block 0, handlers,
+# and unreachable/unguarded paths).
+# local
+def xa_be_x64_r1w_guard_flow_loop(blocks, nb, blkidx, guards, g_in):
+    r = xa_be_x64_r1w_gf_sweep(blocks, 0, nb, blkidx, guards, g_in, None)
+    if al_truthy(tail(r)):
+        return xa_be_x64_r1w_guard_flow_loop(blocks, nb, blkidx, guards, head(r))
+    else:
+        return head(r)
+
+# Seed empty guard facts for every `handler` block in `blocks[b..nb)` (entered by implicit `h.catch.enter` edges).
+# local
+def xa_be_x64_r1w_gf_seed_handlers(blocks, b, nb, m):
+    if (b >= nb):
+        return m
+    elif al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "handler")):
+        return xa_be_x64_r1w_gf_seed_handlers(blocks, al_wrap((b + 1)), nb, map_put(m, b, {}))
+    else:
+        return xa_be_x64_r1w_gf_seed_handlers(blocks, al_wrap((b + 1)), nb, m)
+
+# Initialize `g-in` (block 0 and every handler -> `(map)`) and solve forward intersection guard flow.
+# local
+def xa_be_x64_r1w_guard_flow(blocks, nb, blkidx, guards):
+    return xa_be_x64_r1w_guard_flow_loop(blocks, nb, blkidx, guards, xa_be_x64_r1w_gf_seed_handlers(blocks, 0, nb, map_put({}, 0, {})))
+
+# True when `op` is `l.mul`/`l.mul.ovf` with an immediate multiple of 8 (proves `aux.fx = 1` in MIR `imul-rri`/`imul-rr`).
+# local
+def xa_be_x64_r1w_mul8_p(op, args):
+    return (
+        (al_equal(op, "l.mul") or al_equal(op, "l.mul.ovf")) and
+        (
+            pairp(args) and
+            (
+                pairp(tail(args)) and
+                (
+                    (
+                        al_eq(xa_air_v_op_tag(nth(0, args)), sym("imm-i")) and
+                        (
+                            numberp(xa_air_v_op_arg1(nth(0, args))) and
+                            (
+                                al_bool((not f64p(xa_air_v_op_arg1(nth(0, args))))) and
+                                al_bool(al_num_eq((xa_air_v_op_arg1(nth(0, args)) % 8), 0))
+                            )
+                        )
+                    ) or
+                    (
+                        al_eq(xa_air_v_op_tag(nth(1, args)), sym("imm-i")) and
+                        (
+                            numberp(xa_air_v_op_arg1(nth(1, args))) and
+                            (
+                                al_bool((not f64p(xa_air_v_op_arg1(nth(1, args))))) and
+                                al_bool(al_num_eq((xa_air_v_op_arg1(nth(1, args)) % 8), 0))
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# True when `ins` proves low-3-bits-zero `aux.fx = 1` unconditionally in x86-64 MIR (`l.and %8==0`, `l.shl >=3`,
+# or `l.mul`/`l.mul.ovf` by an immediate multiple of 8).
+# local
+def xa_be_x64_r1w_clears_x64_p(ins):
+    return al_or(
+        xa_air_l_r1w_clears_p(ins),
+        lambda: xa_be_x64_r1w_mul8_p(str(xa_air_inst_op(ins)), xa_air_inst_args(ins))
+    )
+
+# True when operand `a` is an immediate multiple of 8 or a var proven `vkind = 1, nfx = 0` in `ok-i64` or block guard `gb`.
+# local
+def xa_be_x64_r1w_vk1_arg_p(a, ok_i64, gb):
+    tg = xa_air_v_op_tag(a)
+    if al_eq(tg, sym("imm-i")):
+        k = xa_air_v_op_arg1(a)
+        return (numberp(k) and (al_bool((not f64p(k))) and al_bool(al_num_eq((k % 8), 0))))
+    elif al_eq(tg, sym("var")):
+        v = xa_air_v_op_arg1(a)
+        return (al_bool((v in ok_i64)) or al_bool((v in gb)))
+    else:
+        return None
+
+# Collect `val` function parameter names whose ABI entry `vkind` is `1` (strictly the first 6 GPR ABI slots, excluding
+# `f64`/`f32` XMM params; params 7+ load from `gs:[512..]` with `vkind = 3` and require a bound dominated fixnum guard).
+# local
+def xa_be_x64_r1w_entry_vk1_vals(params, gpr_i, acc):
+    if (params is None):
+        return acc
+    else:
+        p = head(params)
+        nm = xa_air_v_param_name(p)
+        ty = str(xa_air_v_param_type(p))
+        is_fp = (al_equal(ty, "f64") or al_equal(ty, "f32"))
+        next_g = (gpr_i if al_truthy(is_fp) else al_wrap((gpr_i + 1)))
+        ok = (al_equal(ty, "val") and al_bool((gpr_i < 6)))
+        return xa_be_x64_r1w_entry_vk1_vals(tail(params), next_g, (map_put(acc, nm, True) if al_truthy(ok) else acc))
+
+# True when `a` is an `'imm-i` operand fitting in a signed 32-bit x86-64 `imm32` (for `imul-rri` op 77).
+# local
+def xa_be_x64_r1w_imm32_p(a):
+    return (
+        (
+            lambda k:
+                (
+                    numberp(k) and
+                    (al_bool((not f64p(k))) and (al_bool((k >= -2147483648)) and al_bool((k <= 2147483647))))
+                )
+        )(xa_air_v_op_arg1(a))
+        if al_eq(xa_air_v_op_tag(a), sym("imm-i"))
+        else None
+    )
+
+# True when `i64` instruction `ins` preserves `vkind = 1, nfx = 0` in x86-64 MIR (`xav-amir-update-vkind`) given
+# `ok-val`, `ok-i64`, block guard map `gb`, and in-block decoded-fixnum (`sar 3` in `rax..r11`) map `dec-m`.
+# local
+def xa_be_x64_r1w_preserves_vk1_p(ins, ok_val, ok_i64, gb, dec_m):
+    op = str(xa_air_inst_op(ins))
+    as_ = xa_air_inst_args(ins)
+    if al_truthy(xa_be_x64_r1w_clears_x64_p(ins)):
+        return True
+    elif al_equal(op, "l.val.bits"):
+        return (
+            (
+                (lambda v: (al_bool((v in ok_val)) or al_bool((v in gb))))(xa_air_v_op_arg1(head(as_)))
+                if al_eq(xa_air_v_op_tag(head(as_)), sym("var"))
+                else None
+            )
+            if pairp(as_)
+            else None
+        )
+    elif (al_equal(op, "l.add") or
+        al_equal(op, "l.sub") or
+        al_equal(op, "l.or") or
+        al_equal(op, "l.xor") or
+        al_equal(op, "l.and") or
+        al_equal(op, "l.add.ovf") or
+        al_equal(op, "l.sub.ovf")):
+        return (
+            (
+                (
+                    xa_be_x64_r1w_vk1_arg_p(nth(1, as_), ok_i64, gb)
+                    if al_truthy(xa_be_x64_r1w_vk1_arg_p(nth(0, as_), ok_i64, gb))
+                    else None
+                )
+                if pairp(tail(as_))
+                else None
+            )
+            if pairp(as_)
+            else None
+        )
+    elif (al_equal(op, "l.shl") and
+        pairp(as_) and
+        pairp(tail(as_)) and
+        al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+        al_truthy(xa_be_x64_r1w_vk1_arg_p(nth(0, as_), ok_i64, gb))):
+        return True
+    elif ((al_equal(op, "l.mul") or al_equal(op, "l.mul.ovf")) and pairp(as_) and pairp(tail(as_))):
+        a0 = nth(0, as_)
+        a1 = nth(1, as_)
+        return al_or(
+            (
+                xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb)
+                if al_truthy(xa_be_x64_r1w_vk1_arg_p(a0, ok_i64, gb))
+                else None
+            ),
+            lambda: al_or(
+                (xa_be_x64_r1w_imm32_p(a1) if al_truthy(xa_be_x64_r1w_vk1_arg_p(a0, ok_i64, gb)) else None),
+                lambda: al_or(
+                    (xa_be_x64_r1w_imm32_p(a0) if al_truthy(xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb)) else None),
+                    lambda: al_or(
+                        (
+                            (al_eq(xa_air_v_op_tag(a1), sym("var")) and al_bool((xa_air_v_op_arg1(a1) in dec_m)))
+                            if al_truthy(xa_be_x64_r1w_vk1_arg_p(a0, ok_i64, gb))
+                            else None
+                        ),
+                        lambda: (
+                            (al_eq(xa_air_v_op_tag(a0), sym("var")) and al_bool((xa_air_v_op_arg1(a0) in dec_m)))
+                            if al_truthy(xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb))
+                            else None
+                        )
+                    )
+                )
+            )
+        )
+    elif (al_equal(op, "l.select") and (xa_list_len(as_) >= 3)):
+        return (
+            xa_be_x64_r1w_vk1_arg_p(nth(2, as_), ok_i64, gb)
+            if al_truthy(xa_be_x64_r1w_vk1_arg_p(nth(1, as_), ok_i64, gb))
+            else None
+        )
+    else:
+        return None
+
+# Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+# local
+def xa_be_x64_r1w_vk1_seed_insts(insts, j, n, vmap, loc_map, ok_val, ok_i64):
+    if (j >= n):
+        return cons(ok_val, ok_i64)
+    else:
+        ins = al_vec_ref(insts, j)
+        ds = xa_air_inst_dsts(ins)
+        op = str(xa_air_inst_op(ins))
+        d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
+        dt = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+        ov1 = (
+            map_put(ok_val, d0, True)
+            if ((not (d0 is None)) and
+                al_equal(dt, "val") and
+                ((al_equal(op, "h.const") and
+                        pairp(xa_air_inst_args(ins)) and
+                        al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("imm-i"))) or
+                    al_equal(op, "l.fix.word") or
+                    al_equal(op, "l.select")))
+            else ok_val
+        )
+        oi1 = (
+            map_put(ok_i64, d0, True)
+            if ((not (d0 is None)) and
+                al_equal(dt, "i64") and
+                (not al_truthy(xa_be_x64_r1w_raw_spilled_p(d0, vmap, loc_map))))
+            else ok_i64
+        )
+        return xa_be_x64_r1w_vk1_seed_insts(insts, al_wrap((j + 1)), n, vmap, loc_map, ov1, oi1)
+
+# Seed non-entry block parameters into optimistic `(ok-val . ok-i64)` (excluding raw-spilled `i64` params).
+# local
+def xa_be_x64_r1w_vk1_seed_ps(ps, vmap, loc_map, ok_val, ok_i64):
+    if (ps is None):
+        return cons(ok_val, ok_i64)
+    else:
+        p = head(ps)
+        nm = xa_air_v_param_name(p)
+        ty = str(xa_air_v_param_type(p))
+        ov1 = (map_put(ok_val, nm, True) if al_equal(ty, "val") else ok_val)
+        oi1 = (
+            map_put(ok_i64, nm, True)
+            if (al_equal(ty, "i64") and (not al_truthy(xa_be_x64_r1w_raw_spilled_p(nm, vmap, loc_map))))
+            else ok_i64
+        )
+        return xa_be_x64_r1w_vk1_seed_ps(tail(ps), vmap, loc_map, ov1, oi1)
+
+# Seed optimistic `(ok-val . ok-i64)` across all `blocks[b..nb)` (never seeding entry or `handler` block params).
+# local
+def xa_be_x64_r1w_vk1_seed_blks(blocks, b, nb, vmap, loc_map, ok_val, ok_i64):
+    if (b >= nb):
+        return cons(ok_val, ok_i64)
+    else:
+        blk = al_vec_ref(blocks, b)
+        r0 = (
+            xa_be_x64_r1w_vk1_seed_ps(xa_air_blk_params(blk), vmap, loc_map, ok_val, ok_i64)
+            if ((b > 0) and (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))))
+            else cons(ok_val, ok_i64)
+        )
+        insts = xa_air_blk_insts(blk)
+        r1 = xa_be_x64_r1w_vk1_seed_insts(insts, 0, al_len(insts), vmap, loc_map, head(r0), tail(r0))
+        return xa_be_x64_r1w_vk1_seed_blks(blocks, al_wrap((b + 1)), nb, vmap, loc_map, head(r1), tail(r1))
+
+# Prune any `ok-val` / `ok-i64` destination in `insts[j..n)` whose op no longer proves `vkind = 1, nfx = 0`.
+# local
+def xa_be_x64_r1w_vk1_insts(insts, j, n, gb, vmap, loc_map, raw_regs, dec_m, ok_val, ok_i64):
+    if (j >= n):
+        return cons(ok_val, ok_i64)
+    else:
+        ins = al_vec_ref(insts, j)
+        ds = xa_air_inst_dsts(ins)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
+        dt = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+        ov1 = (ok_val if ((d0 is None) or (not al_equal(dt, "val")) or (not (d0 in ok_val))) else (ok_val if al_equal(op, "h.const") else ((
+            ok_val
+            if ((not al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))) or
+                (pairp(as_) and al_truthy(xa_be_x64_r1w_vk1_arg_p(head(as_), ok_i64, gb))))
+            else map_del(ok_val, d0)
+        ) if al_equal(op, "l.fix.word") else ((
+            lambda a1, a2:
+                (
+                    ok_val
+                    if (al_eq(xa_air_v_op_tag(a1), sym("var")) and
+                        al_truthy((lambda v1: (al_bool((v1 in ok_val)) or al_bool((v1 in gb))))(xa_air_v_op_arg1(a1))) and
+                        al_eq(xa_air_v_op_tag(a2), sym("var")) and
+                        al_truthy((lambda v2: (al_bool((v2 in ok_val)) or al_bool((v2 in gb))))(xa_air_v_op_arg1(a2))))
+                    else map_del(ok_val, d0)
+                )
+        )(nth(1, as_), nth(2, as_)) if (al_equal(op, "l.select") and (xa_list_len(as_) >= 3)) else map_del(ok_val, d0)))))
+        oi1 = (
+            map_del(ok_i64, d0)
+            if ((not (d0 is None)) and
+                al_equal(dt, "i64") and
+                (d0 in ok_i64) and
+                (not al_truthy(xa_be_x64_r1w_preserves_vk1_p(ins, ov1, ok_i64, gb, dec_m))))
+            else ok_i64
+        )
+        dec1 = ({} if (al_equal(op, "l.select") or al_truthy(xa_air_l_r1w_call_ins_p(ins))) else (map_put(dec_m, d0, True) if (al_equal(op, "l.sar") and
+            (not (d0 is None)) and
+            al_equal(dt, "i64") and
+            pairp(as_) and
+            pairp(tail(as_)) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(nth(1, as_)), 3) and
+            al_truthy(xa_be_x64_r1w_vk1_arg_p(nth(0, as_), oi1, gb)) and
+            al_truthy(xa_be_x64_r1w_dec_reg_p(d0, vmap, loc_map, raw_regs))) else dec_m))
+        return xa_be_x64_r1w_vk1_insts(insts, al_wrap((j + 1)), n, gb, vmap, loc_map, raw_regs, dec1, ov1, oi1)
+
+# Collect incoming edge `(src-bid . arg-list)` pairs per block name into `inc-m`.
+# local
+def xa_be_x64_r1w_inc_edges_ops(src, ops, inc_m):
+    if (ops is None):
+        return inc_m
+    else:
+        a = head(ops)
+        br = (a if al_eq(xa_air_v_op_tag(a), sym("blk-ref")) else (nth(2, a) if al_eq(xa_air_v_op_tag(a), sym("sw-arm")) else None))
+        return xa_be_x64_r1w_inc_edges_ops(src, tail(ops), (
+            inc_m
+            if (br is None)
+            else (
+                lambda nm:
+                    map_put(inc_m, nm, cons(cons(src, nth(2, br)), inc_m.get(nm)))
+            )(xa_air_v_op_arg1(br))
+        ))
+
+# Collect all incoming edge `(src-bid . arg-list)` lists across `blocks[b..nb)`.
+# local
+def xa_be_x64_r1w_inc_edges(blocks, b, nb, inc_m):
+    if (b >= nb):
+        return inc_m
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blocks, b))
+        return xa_be_x64_r1w_inc_edges(blocks, al_wrap((b + 1)), nb, (inc_m if (tm is None) else xa_be_x64_r1w_inc_edges_ops(b, xa_air_term_args(tm), inc_m)))
+
+# True when terminator `(op . ta)` is a direct self-tailcall (`tailcall`/`tailcall.u` resolved via `xa-be-x64-fn-lbl`,
+# or non-variadic `tailcall.rt` targeting its raw symbol) whose emitted jump label matches `fn-lbl` or an `(entry ...)`
+# alias in `aliases`.
+# local
+def xa_be_x64_r1w_self_tc_p(op, ta, fn_lbl, aliases, fn_lbl_map):
+    return (
+        (
+            lambda cn:
+                (
+                    (
+                        lambda tgt:
+                            (
+                                al_bool((not (tgt is None))) and
+                                (al_equal(tgt, fn_lbl) or (pairp(aliases) and al_bool((not (member(tgt, aliases) is None)))))
+                            )
+                    )((xa_be_x64_fn_lbl(cn, fn_lbl_map) if (al_equal(op, "tailcall") or al_equal(op, "tailcall.u")) else (cn if (al_equal(op, "tailcall.rt") and (not al_truthy(xa_be_x64_rt_variadic_p(cn)))) else None)))
+                    if stringp(cn)
+                    else None
+                )
+        )(xa_air_v_callee_name(ta))
+        if pairp(ta)
+        else None
+    )
+
+# Add every direct self-tailcall in `blocks[b..nb)` to `inc-m` as an incoming edge `(src-bid . arg-list)` of block 0
+# (`b0nm`): a self tail call re-enters the entry, so alien-ir-verify joins its arguments into the entry parameter state.
+# local
+def xa_be_x64_r1w_self_tc_edges(blocks, b, nb, fn_lbl, aliases, fn_lbl_map, b0nm, inc_m):
+    if (b >= nb):
+        return inc_m
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blocks, b))
+        op = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        ta = (None if (tm is None) else xa_air_term_args(tm))
+        return xa_be_x64_r1w_self_tc_edges(blocks, al_wrap((b + 1)), nb, fn_lbl, aliases, fn_lbl_map, b0nm, (
+            map_put(inc_m, b0nm, cons(cons(b, tail(ta)), inc_m.get(b0nm)))
+            if al_truthy(xa_be_x64_r1w_self_tc_p(op, ta, fn_lbl, aliases, fn_lbl_map))
+            else inc_m
+        ))
+
+# True when every incoming edge `(src-bid . arg-list)` in `edges` passes an `ok` operand (or self `pnm`) at index `idx`.
+# local
+def xa_be_x64_r1w_phi_all_ok_p(edges, dst, idx, pnm, is_val, g_in, guards, ok_val, ok_i64):
+    if (edges is None):
+        return True
+    else:
+        ed = head(edges)
+        src = head(ed)
+        args = tail(ed)
+        eg = xa_be_x64_r1w_edge_guards(src, dst, g_in, guards)
+        a = (nth(idx, args) if (idx < xa_list_len(args)) else None)
+        if ((not (a is None)) and
+            ((al_eq(xa_air_v_op_tag(a), sym("var")) and al_equal(xa_air_v_op_arg1(a), pnm)) or
+                al_truthy((
+                    (
+                        (lambda v: (al_bool((v in ok_val)) or al_bool((v in eg))))(xa_air_v_op_arg1(a))
+                        if al_eq(xa_air_v_op_tag(a), sym("var"))
+                        else None
+                    )
+                    if al_truthy(is_val)
+                    else xa_be_x64_r1w_vk1_arg_p(a, ok_i64, eg)
+                )))):
+            return xa_be_x64_r1w_phi_all_ok_p(tail(edges), dst, idx, pnm, is_val, g_in, guards, ok_val, ok_i64)
+        else:
+            return None
+
+# Prune any block param in `ok-val`/`ok-i64` that has a non-`ok` incoming edge.
+# local
+def xa_be_x64_r1w_vk1_phis(ps, idx, dst, edges, g_in, guards, ok_val, ok_i64):
+    if (ps is None):
+        return cons(ok_val, ok_i64)
+    else:
+        p = head(ps)
+        nm = xa_air_v_param_name(p)
+        ty = str(xa_air_v_param_type(p))
+        ov1 = (
+            map_del(ok_val, nm)
+            if (al_equal(ty, "val") and
+                (nm in ok_val) and
+                ((edges is None) or
+                    (not al_truthy(xa_be_x64_r1w_phi_all_ok_p(edges, dst, idx, nm, True, g_in, guards, ok_val, ok_i64)))))
+            else ok_val
+        )
+        oi1 = (
+            map_del(ok_i64, nm)
+            if (al_equal(ty, "i64") and
+                (nm in ok_i64) and
+                ((edges is None) or
+                    (not al_truthy(xa_be_x64_r1w_phi_all_ok_p(edges, dst, idx, nm, None, g_in, guards, ov1, ok_i64)))))
+            else ok_i64
+        )
+        return xa_be_x64_r1w_vk1_phis(tail(ps), al_wrap((idx + 1)), dst, edges, g_in, guards, ov1, oi1)
+
+# One greatest-fixpoint prune sweep over `blocks[b..nb)` (enforcing back-edge soundness on loop-header block 0 too).
+# local
+def xa_be_x64_r1w_vk1_blks(blocks, b, nb, inc_m, g_in, guards, vmap, loc_map, raw_vids, ok_val, ok_i64):
+    if (b >= nb):
+        return cons(ok_val, ok_i64)
+    else:
+        blk = al_vec_ref(blocks, b)
+        ps = xa_air_blk_params(blk)
+        edges = inc_m.get(xa_air_blk_name(blk))
+        r0 = (cons(ok_val, ok_i64) if (ps is None) else (cons(ok_val, ok_i64) if (al_num_eq(b, 0) and (edges is None)) else xa_be_x64_r1w_vk1_phis(ps, 0, b, edges, g_in, guards, ok_val, ok_i64)))
+        gb0 = g_in.get(b)
+        gb = ({} if (gb0 is None) else gb0)
+        insts = xa_air_blk_insts(blk)
+        r1 = xa_be_x64_r1w_vk1_insts(insts, 0, al_len(insts), gb, vmap, loc_map, raw_vids, {}, head(r0), tail(r0))
+        return xa_be_x64_r1w_vk1_blks(blocks, al_wrap((b + 1)), nb, inc_m, g_in, guards, vmap, loc_map, raw_vids, head(r1), tail(r1))
+
+# Greatest fixpoint computing `ok-i64` (values proven `vkind = 1, nfx = 0` without raw spill loss or unproven ops).
+# local
+def xa_be_x64_r1w_vk1_fix(blocks, nb, inc_m, g_in, guards, vmap, loc_map, raw_vids, ok_val, ok_i64):
+    r = xa_be_x64_r1w_vk1_blks(blocks, 0, nb, inc_m, g_in, guards, vmap, loc_map, raw_vids, ok_val, ok_i64)
+    if (al_num_eq(al_len(head(r)), al_len(ok_val)) and al_num_eq(al_len(tail(r)), al_len(ok_i64))):
+        return tail(r)
+    else:
+        return xa_be_x64_r1w_vk1_fix(blocks, nb, inc_m, g_in, guards, vmap, loc_map, raw_vids, head(r), tail(r))
+
+# True when `ins` is a `tag0` `l.fix.word` whose input is in `tm0` and unproven by both `ok-i64` and block guard `gb`.
+# local
+def xa_be_x64_r1w_strip_one_p(ins, tm0, ok_i64, gb):
+    return (
+        (
+            (
+                (
+                    lambda a0:
+                        (
+                            (
+                                lambda v:
+                                    (
+                                        al_bool((v in tm0)) and
+                                        (al_bool((not (v in ok_i64))) and (al_bool((gb is None)) or al_bool((not (v in gb)))))
+                                    )
+                            )(xa_air_v_op_arg1(a0))
+                            if al_eq(xa_air_v_op_tag(a0), sym("var"))
+                            else None
+                        )
+                )(head(xa_air_inst_args(ins)))
+                if pairp(xa_air_inst_args(ins))
+                else None
+            )
+            if al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))
+            else None
+        )
+        if al_equal(str(xa_air_inst_op(ins)), "l.fix.word")
+        else None
+    )
+
+# Strip `tag0` from unproven `l.fix.word` sites in `insts[i..n)` of one block, or return nil if unchanged.
+# local
+def xa_be_x64_r1w_strip_insts(insts, i, n, tm0, ok_i64, gb, acc, chg):
+    if (i >= n):
+        if al_truthy(chg):
+            return xa_air_list_to_vec(reverse(acc))
+        else:
+            return None
+    else:
+        ins = al_vec_ref(insts, i)
+        if al_truthy(xa_be_x64_r1w_strip_one_p(ins, tm0, ok_i64, gb)):
+            return xa_be_x64_r1w_strip_insts(insts, al_wrap((i + 1)), n, tm0, ok_i64, gb, cons(
+                xa_air_mk_inst(
+                    xa_air_inst_dsts(ins),
+                    xa_air_inst_op(ins),
+                    xa_air_inst_args(ins),
+                    xa_air_inst_facts(ins),
+                    xa_air_inst_src(ins),
+                    xa_air_l_r1w_drop_tag0(xa_air_inst_attrs(ins), None)
+                ),
+                acc
+            ), True)
+        else:
+            return xa_be_x64_r1w_strip_insts(insts, al_wrap((i + 1)), n, tm0, ok_i64, gb, cons(ins, acc), chg)
+
+# Strip `tag0` per block across `blocks[b..nb)` using `g-in` (or unconditionally for `tm0` when `g-in` is nil).
+# local
+def xa_be_x64_r1w_strip_blks(blocks, b, nb, tm0, ok_i64, g_in, acc, chg):
+    if (b >= nb):
+        if al_truthy(chg):
+            return xa_air_list_to_vec(reverse(acc))
+        else:
+            return None
+    else:
+        blk = al_vec_ref(blocks, b)
+        insts = xa_air_blk_insts(blk)
+        gb = (None if (g_in is None) else g_in.get(b))
+        ni = xa_be_x64_r1w_strip_insts(insts, 0, al_len(insts), tm0, ok_i64, gb, None, None)
+        return xa_be_x64_r1w_strip_blks(blocks, al_wrap((b + 1)), nb, tm0, ok_i64, g_in, cons(
+            (
+                blk
+                if (ni is None)
+                else xa_air_mk_blk(
+                    xa_air_blk_id(blk),
+                    xa_air_blk_name(blk),
+                    xa_air_blk_params(blk),
+                    ni,
+                    xa_air_blk_term(blk),
+                    xa_air_blk_attrs(blk)
+                )
+            ),
+            acc
+        ), (chg if al_truthy(chg) else al_bool((not (ni is None)))))
+
+# Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
+# Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 def xa_be_x64_r1w_pt_insts(insts, j, n, vtm, tm):
     if (j >= n):
         return tm
@@ -919,7 +1810,7 @@ def xa_be_x64_r1w_pt_insts(insts, j, n, vtm, tm):
                         al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
                         al_bool((xa_air_v_op_arg1(head(as_)) in vtm))
                     )
-                ) if al_equal(op, "l.val.bits") else (None if al_truthy(xa_air_l_r1w_clears_p(ins)) else (xa_air_l_r1w_any_tainted_p(as_, tm) if al_truthy(string_eq_at(op, 0, "l.")) else None)))
+                ) if al_equal(op, "l.val.bits") else (None if al_truthy(xa_be_x64_r1w_clears_x64_p(ins)) else (None if (al_equal(op, "l.load") or al_equal(op, "l.loadx")) else (xa_air_l_r1w_any_tainted_p(as_, tm) if al_truthy(string_eq_at(op, 0, "l.")) else None))))
                 if al_equal(str(xa_air_v_dst_type(head(ds))), "i64")
                 else None
             )
@@ -961,7 +1852,7 @@ def xa_be_x64_r1w_pt_edges(args, fn, vtm, tm):
         else:
             return xa_be_x64_r1w_pt_edges(tail(args), fn, vtm, tm)
 
-# One pass of unguarded-fixnum-param taint over `blocks[b..nb)`.
+# One pass of `val`-param taint over `blocks[b..nb)`.
 def xa_be_x64_r1w_pt_blks(blocks, b, nb, fn, vtm, tm):
     if (b >= nb):
         return cons(vtm, tm)
@@ -976,7 +1867,7 @@ def xa_be_x64_r1w_pt_blks(blocks, b, nb, fn, vtm, tm):
         else:
             return xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn, vtm, tm1)
 
-# Fixpoint of unguarded-fixnum-param taint returning the tainted `i64` map.
+# Fixpoint of `val`-param taint returning the candidate tainted `i64` map.
 def xa_be_x64_r1w_pt_fix(blocks, nb, fn, vtm, tm):
     r = xa_be_x64_r1w_pt_blks(blocks, 0, nb, fn, vtm, tm)
     if (al_num_eq(al_len(head(r)), al_len(vtm)) and al_num_eq(al_len(tail(r)), al_len(tm))):
@@ -984,27 +1875,39 @@ def xa_be_x64_r1w_pt_fix(blocks, nb, fn, vtm, tm):
     else:
         return xa_be_x64_r1w_pt_fix(blocks, nb, fn, head(r), tail(r))
 
-# Legalize `l.fix.word (attr tag0 t)` derived via `i64` arithmetic from an unguarded closed-world `(fix)` function
-# parameter in a function with calls/allocs: strip `tag0` so x86-64 emits `and -8` as a local R1 fixnum witness.
-def xa_be_x64_r1w_param_fn(fn):
+# Post-RA R1 legalization for `val`-param-derived `l.fix.word (attr tag0 t)` sites: collects ALL `val`-param
+# candidates (never globally exempting guarded params), solves path-sensitive forward-intersection guard facts bound
+# strictly to fused `l.and 7 + l.eq/ne 0 + br` edges, and runs a greatest-fixpoint `vkind = 1, nfx = 0` proof over
+# RA's `loc-map`, CSP `save-plan`, instructions, and phi/back-edge joins (including loop-header block 0).
+def xa_be_x64_r1w_param_ra_fn(fn, mfn, vmap, ra, fn_lbl_map):
     blocks = xa_air_fn_blocks(fn)
     nb = xa_air_v_nblks(blocks)
     if (al_num_eq(nb, 0) or (not al_truthy(xa_be_x64_r1w_pneed_p(blocks, 0, nb, 0)))):
-        return fn
+        return None
     else:
         pm0 = xa_be_x64_r1w_fix_params(xa_air_fn_params(fn), {})
         if al_num_eq(al_len(pm0), 0):
-            return fn
+            return None
         else:
-            einsts = xa_air_blk_insts(blocks[0])
-            vtm0 = xa_be_x64_r1w_entry_chk(einsts, 0, al_len(einsts), pm0, {}, {})
-            if al_num_eq(al_len(vtm0), 0):
-                return fn
+            tm0 = xa_be_x64_r1w_pt_fix(blocks, nb, fn, pm0, {})
+            if al_num_eq(al_len(tm0), 0):
+                return None
             else:
-                tm = xa_be_x64_r1w_pt_fix(blocks, nb, fn, vtm0, {})
-                nbs = (None if al_num_eq(al_len(tm), 0) else xa_air_l_r1w_blks(blocks, 0, nb, tm, None, None))
+                blkidx = xa_air_fn_blkidx(fn)
+                loc_map = xa_air_ra_res_loc_map(ra)
+                raw_vids = xa_be_x64_r1w_csp_raw_vids(ra, loc_map)
+                ucm = xa_be_x64_count_fn_uses(blocks, nb, vmap, al_len(xa_air_ra_mfn_vregs(mfn)))
+                fn_lbl = xa_be_x64_fn_lbl(str(xa_air_fn_name(fn)), fn_lbl_map)
+                inc_m = xa_be_x64_r1w_self_tc_edges(blocks, 0, nb, fn_lbl, xa_be_x64_fn_entry_aliases(xa_air_fn_attrs(fn), None), fn_lbl_map, xa_air_blk_name(blocks[0]), xa_be_x64_r1w_inc_edges(blocks, 0, nb, {}))
+                imm_pm0 = (pm0 if (inc_m.get(xa_air_blk_name(blocks[0])) is None) else {})
+                guards = xa_be_x64_r1w_all_guards(blocks, 0, nb, blkidx, imm_pm0, ucm, vmap, loc_map, None)
+                g_in = xa_be_x64_r1w_guard_flow(blocks, nb, blkidx, guards)
+                ok_v0 = xa_be_x64_r1w_entry_vk1_vals(xa_air_fn_params(fn), 0, {})
+                seed = xa_be_x64_r1w_vk1_seed_blks(blocks, 0, nb, vmap, loc_map, ok_v0, {})
+                ok_i64 = xa_be_x64_r1w_vk1_fix(blocks, nb, inc_m, g_in, guards, vmap, loc_map, raw_vids, head(seed), tail(seed))
+                nbs = xa_be_x64_r1w_strip_blks(blocks, 0, nb, tm0, ok_i64, g_in, None, None)
                 if (nbs is None):
-                    return fn
+                    return None
                 else:
                     return xa_air_mk_fn(
                         xa_air_fn_name(fn),
@@ -1015,15 +1918,47 @@ def xa_be_x64_r1w_param_fn(fn):
                         nbs,
                         xa_air_fn_valtbl(fn),
                         xa_air_fn_valord(fn),
-                        xa_air_fn_blkidx(fn),
+                        blkidx,
                         xa_air_fn_attrs(fn)
                     )
 
-# xa-be-x64-ra-remat-ipra without the AVX2 retry: the function's product and unguarded-fix-param tags are legalized
-# for GC-root rule R1 first, then its vector offsets fold into SIB displacements (xa-be-x64-vsib-fold-fn).
-def xa_be_x64_ra_remat_core(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra_m):
-    air_fn0 = xa_be_x64_vsib_fold_fn(xa_be_x64_r1w_param_fn(xa_air_l_r1w_fn(air_fn00)))
-    air_fn = (air_fn0 if al_truthy(fast_ra_p) else xa_air_ra_remat_presplit(air_fn0, target))
+# Fail-closed conservative strip: drop `tag0` from every `val`-param-derived `l.fix.word` in `fn`, or nil if none.
+# local
+def xa_be_x64_r1w_strip_all_fn(fn):
+    blocks = xa_air_fn_blocks(fn)
+    nb = xa_air_v_nblks(blocks)
+    if (al_num_eq(nb, 0) or (not al_truthy(xa_be_x64_r1w_pneed_p(blocks, 0, nb, 0)))):
+        return None
+    else:
+        pm0 = xa_be_x64_r1w_fix_params(xa_air_fn_params(fn), {})
+        if al_num_eq(al_len(pm0), 0):
+            return None
+        else:
+            tm0 = xa_be_x64_r1w_pt_fix(blocks, nb, fn, pm0, {})
+            nbs = (
+                None
+                if al_num_eq(al_len(tm0), 0)
+                else xa_be_x64_r1w_strip_blks(blocks, 0, nb, tm0, {}, None, None, None)
+            )
+            if (nbs is None):
+                return None
+            else:
+                return xa_air_mk_fn(
+                    xa_air_fn_name(fn),
+                    xa_air_fn_params(fn),
+                    xa_air_fn_rets(fn),
+                    xa_air_fn_effects(fn),
+                    xa_air_fn_caps(fn),
+                    nbs,
+                    xa_air_fn_valtbl(fn),
+                    xa_air_fn_valord(fn),
+                    xa_air_fn_blkidx(fn),
+                    xa_air_fn_attrs(fn)
+                )
+
+# Single RA (+ optional remat) pass returning `(list air-fn mir ra)`.
+# local
+def xa_be_x64_ra_remat_once(air_fn, fast_ra_p, check_p, target, nogc_fns, ipra_m):
     mir0 = xa_be_x64_ipra_apply(xa_be_x64_build_mir_nogc(air_fn, target, nogc_fns), air_fn, ipra_m)
     ra0 = (
         xa_air_ra_allocate_fast_opts(nth(0, mir0), target, check_p)
@@ -1040,6 +1975,32 @@ def xa_be_x64_ra_remat_core(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra
             return [fn1, mir1, ra1]
         else:
             return [air_fn, mir0, ra0]
+
+# Bounded post-RA fixpoint applying `xa-be-x64-r1w-param-ra-fn` until verified clean; fails closed by stripping all
+# remaining `val`-param-derived `tag0` sites and re-allocating once if the iteration bound `rem` is exhausted.
+# local
+def xa_be_x64_r1w_post_ra_fix(air_fn, mir, ra, fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map, rem):
+    nfn = xa_be_x64_r1w_param_ra_fn(air_fn, nth(0, mir), nth(1, mir), ra, fn_lbl_map)
+    if (nfn is None):
+        return [air_fn, mir, ra]
+    elif (rem <= 0):
+        ffn = xa_be_x64_r1w_strip_all_fn(air_fn)
+        if (ffn is None):
+            return [air_fn, mir, ra]
+        else:
+            return xa_be_x64_ra_remat_once(ffn, fast_ra_p, check_p, target, nogc_fns, ipra_m)
+    else:
+        r = xa_be_x64_ra_remat_once(nfn, fast_ra_p, check_p, target, nogc_fns, ipra_m)
+        return xa_be_x64_r1w_post_ra_fix(nth(0, r), nth(1, r), nth(2, r), fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map, al_wrap((rem - 1)))
+
+# xa-be-x64-ra-remat-ipra without the AVX2 retry: product tags are legalized for GC-root rule R1 first
+# (xa-air-l-r1w-fn), vector offsets fold into SIB displacements (xa-be-x64-vsib-fold-fn), RA runs, and post-RA
+# unguarded-param R1 legalization fires only if an unguarded-param `i64` actually lost `vkind = 1` via raw spill.
+def xa_be_x64_ra_remat_core(air_fn00, fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map):
+    air_fn0 = xa_be_x64_vsib_fold_fn(xa_air_l_r1w_fn(air_fn00))
+    air_fn = (air_fn0 if al_truthy(fast_ra_p) else xa_air_ra_remat_presplit(air_fn0, target))
+    r0 = xa_be_x64_ra_remat_once(air_fn, fast_ra_p, check_p, target, nogc_fns, ipra_m)
+    return xa_be_x64_r1w_post_ra_fix(nth(0, r0), nth(1, r0), nth(2, r0), fast_ra_p, check_p, target, nogc_fns, ipra_m, fn_lbl_map, 3)
 
 # Lower one ABI-checked AIR-L function with optional module-wide `sv-m`, target descriptor `td`, `nogc-fns`, and
 # `nhr-ctx` (`(nhr-fns . nhr-target)`, `('local . nhr-target)` / `'local` for self-only check, or `nil`).
@@ -1116,7 +2077,7 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
             else target0
         )
         eff_nogc = (nogc_fns if (not al_truthy(is_nhr)) else ((nhr_tag if al_truthy(xa_cmod_map_p(nhr_tag)) else map_put({}, fn0_name, True)) if (nogc_fns is None) else (xa_be_x64_nhr_union_nogc(map_keys(nhr_tag), nogc_fns) if al_truthy(xa_cmod_map_p(nhr_tag)) else (nogc_fns if (fn0_name in nogc_fns) else map_put(nogc_fns, fn0_name, True)))))
-        rm = xa_be_x64_ra_remat_ipra(air_l_fn0, fast_ra_p, check_p, target, eff_nogc, ipra_m)
+        rm = xa_be_x64_ra_remat_ipra(air_l_fn0, fast_ra_p, check_p, target, eff_nogc, ipra_m, fn_lbl_map)
         air_l_fn = nth(0, rm)
         mir_res = nth(1, rm)
         mfn = nth(0, mir_res)

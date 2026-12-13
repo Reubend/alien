@@ -3281,6 +3281,13 @@ function xrtWave1CoreTailJobs(repo: unknown, needCd: unknown, envS: unknown): un
       xrtAlnScript(repo, "tests/multi_target/o2_loop_vec_fma_mv_test.aln", null),
       envS
     ]),
+    xrtMkJob(sym("temp-cmd"), "o2-a64-w256-u64peel-r1w", "", [
+      repo,
+      needCd,
+      "o2w256u64r1",
+      xrtAlnScript(repo, "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln", null),
+      envS
+    ]),
     xrtMkJob(sym("temp-cmd"), "r434-frontend-soundness-hygiene", "", [
       repo,
       needCd,

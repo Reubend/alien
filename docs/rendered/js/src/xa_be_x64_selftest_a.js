@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 60 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 61 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -10764,6 +10764,34 @@ function xaBeX64AirElfCli() {
   const udata = xaAppendFast(reverse(xaCmodXcmdata(cmodOut)), [[50n], [0n, "tc_stub"], [49n, 4096n]]);
   const elf = xaStreamFinishElfOpts(sst, null, udata, 0n, null);
   xaObjWriteFile(outPath, xaChunksToBytes(tail(elf)));
+  return 0n;
+}
+
+/**
+ * Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+ * for standalone `alien-ir-verify --air-file` regression checks.
+ */
+/** @caps (!io !fs-rw) */
+function xaBeX64AirlMirDumpCli() {
+  const args = xaObjCliAfterDd(sysArgv());
+  const inPath = nth(0n, args);
+  const outPath = nth(1n, args);
+  const pr = xaAirParseStr(readFile(inPath));
+  const m = (
+    al_truthy(head(pr))
+      ? tail(pr)
+      : (() => { throw new Error(("x64 AIR-L parse failed: " + al_str(tail(pr)))); })()
+  );
+  const vr = xaAirVerifyModOpts(m, true);
+  const _ = (al_truthy(head(vr)) ? true : (() => { throw new Error(xaAirDrvJoinErrs(nth(1n, vr), "")); })());
+  const funcs = xaAirModFuncs(m);
+  const dm = xaAirBuildDataMapLoop(xaAirModData(m), new Map());
+  const sl = xaAirPrintMod(m);
+  const smir = xaDumpAirMirFnsLoop(funcs, new Map(), dm, xaCmodNew(), null, null, cons("(\n", null));
+  xaDumpAirA64Write(
+    outPath,
+    [xaCat3("(", xaBeX64MirDumpRoot(), " \"air\"\nnil\n"), sl, "\n", smir, ")\n"]
+  );
   return 0n;
 }
 

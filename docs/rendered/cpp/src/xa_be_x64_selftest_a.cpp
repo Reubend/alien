@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 60 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 61 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -11929,6 +11929,54 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   );
   const auto elf = xa_stream_finish_elf_opts(sst, nullptr, udata, int64_t{0}, nullptr);
   (void)(xa_obj_write_file(out_path, xa_chunks_to_bytes(al_tail(elf))));
+  return int64_t{0};
+}
+
+/// Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+/// for standalone `alien-ir-verify --air-file` regression checks.
+// effects: (!io !fs-rw)
+[[nodiscard]] AlVal xa_be_x64_airl_mir_dump_cli() {
+  const auto args = xa_obj_cli_after_dd(al_sys_argv());
+  const auto in_path = al_nth(int64_t{0}, args);
+  const auto out_path = al_nth(int64_t{1}, args);
+  const auto pr = xa_air_parse_str(al_read_file(in_path));
+  const auto m = [&]() -> AlVal {
+    if (al_truthy(al_head(pr))) {
+      return al_tail(pr);
+    } else {
+      throw std::runtime_error(al_str(al_cat("x64 AIR-L parse failed: ", al_str(al_tail(pr)))));
+    }
+  }();
+  const auto vr = xa_air_verify_mod_opts(m, true);
+  (void)([&]() -> AlVal {
+    if (al_truthy(al_head(vr))) {
+      return true;
+    } else {
+      throw std::runtime_error(al_str(xa_air_drv_join_errs(al_nth(int64_t{1}, vr), "")));
+    }
+  }());
+  const auto funcs = xa_air_mod_funcs(m);
+  const auto dm = xa_air_build_data_map_loop(xa_air_mod_data(m), AlMap{});
+  const auto sl = xa_air_print_mod(m);
+  const auto smir = xa_dump_air_mir_fns_loop(
+    funcs,
+    AlMap{},
+    dm,
+    xa_cmod_new(),
+    nullptr,
+    nullptr,
+    al_cons("(\n", nullptr)
+  );
+  (void)(xa_dump_air_a64_write(
+    out_path,
+    al_list(
+      xa_cat3("(", xa_be_x64_mir_dump_root(), " \"air\"\nnil\n"),
+      sl,
+      "\n",
+      smir,
+      ")\n"
+    )
+  ));
   return int64_t{0};
 }
 

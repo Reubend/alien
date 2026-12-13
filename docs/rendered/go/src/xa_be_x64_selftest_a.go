@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 60 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 61 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -11098,6 +11098,28 @@ func xaBeX64AirElfCli() any {
 	)
 	elf := xaStreamFinishElfOpts(sst, nil, udata, 0, nil)
 	xaObjWriteFile(outPath, xaChunksToBytes(alTail(elf)))
+	return 0
+}
+
+// Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+// for standalone `alien-ir-verify --air-file` regression checks.
+// !caps: (!io !fs-rw)
+func xaBeX64AirlMirDumpCli() any {
+	args := xaObjCliAfterDd(sysArgv())
+	inPath := nth(0, args)
+	outPath := nth(1, args)
+	pr := xaAirParseStr(readFile(inPath))
+	m := func() any { if alTruthy(alHead(pr)) { return alTail(pr) }; return func() any { panic(alCat("x64 AIR-L parse failed: ", alStr(alTail(pr)))) }() }()
+	vr := xaAirVerifyModOpts(m, true)
+	_ = func() any { if alTruthy(alHead(vr)) { return true }; return func() any { panic(xaAirDrvJoinErrs(nth(1, vr), "")) }() }()
+	funcs := xaAirModFuncs(m)
+	dm := xaAirBuildDataMapLoop(xaAirModData(m), map[any]any{})
+	sl := xaAirPrintMod(m)
+	smir := xaDumpAirMirFnsLoop(funcs, map[any]any{}, dm, xaCmodNew(), nil, nil, alCons("(\n", nil))
+	xaDumpAirA64Write(
+		outPath,
+		[]any{xaCat3("(", xaBeX64MirDumpRoot(), " \"air\"\nnil\n"), sl, "\n", smir, ")\n"},
+	)
 	return 0
 }
 

@@ -4241,6 +4241,18 @@ xrt_wave1_core_tail_jobs(Repo, NeedCd, EnvS) ->
         ),
         xrt_mk_job(
             'temp-cmd',
+            "o2-a64-w256-u64peel-r1w",
+            "",
+            al_vec([
+                Repo,
+                NeedCd,
+                "o2w256u64r1",
+                xrt_aln_script(Repo, "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln", nil),
+                EnvS
+            ])
+        ),
+        xrt_mk_job(
+            'temp-cmd',
             "r434-frontend-soundness-hygiene",
             "",
             al_vec([

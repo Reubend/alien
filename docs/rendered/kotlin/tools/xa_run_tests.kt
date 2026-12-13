@@ -4228,6 +4228,18 @@ private fun xrtWave1CoreTailJobs(repo: Any?, needCd: Any?, envS: Any?): Any? {
         ),
         xrtMkJob(
             "temp-cmd",
+            "o2-a64-w256-u64peel-r1w",
+            "",
+            listOf(
+                repo,
+                needCd,
+                "o2w256u64r1",
+                xrtAlnScript(repo, "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln", null),
+                envS
+            )
+        ),
+        xrtMkJob(
+            "temp-cmd",
             "r434-frontend-soundness-hygiene",
             "",
             listOf(

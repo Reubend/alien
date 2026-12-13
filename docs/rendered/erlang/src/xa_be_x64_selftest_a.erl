@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 60 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 61 fns, 0 structs | 3 effectful]
 -module(alien_mod).
--export([xa_be_x64_check_all_fns_ir/2, xa_be_x64_ir_has_pushi_p/1, xa_be_x64_ir_has_op_p/2, xa_be_x64_ir_has_exact_op_p/2, xa_be_x64_ir_index_exact/3, xa_be_x64_ir_has_r10_copy_p/1, xa_be_x64_ir_has_lbl_ref_p/2, xa_be_x64_ir_has_lbl_def_p/2, xa_be_x64_ir_has_mov_reg_p/2, xa_be_x64_ir_has_src_reg_p/2, xa_be_x64_ir_count_op/3, xa_be_x64_tail_frame_test_loop/4, xa_be_x64_jtbl_arms_text/4, xa_be_x64_ir_has_cmp_imm_p/2, xa_be_x64_adj_evict_selftest/0, xa_be_x64_jtbl_mask_selftest/0, xa_be_x64_tail_frame_selftest/1, xa_be_x64_norm_succs_loop/3, xa_be_x64_arena_edge_refusal/1, xa_be_x64_ir_fuel_tick_tgts/2, xa_be_x64_ir_has_fuel_stub_p/2, xa_be_x64_fuel_loop_tgts_ok_p/3, xa_be_x64_fuel_ticks_ok_p/3, xa_be_x64_ir_refs_fuel_p/1, xa_be_x64_jit_selftest/1, xa_be_x64_simd_selftest/0, xa_be_x64_simd_st_nonnil/2, xa_be_x64_r2_selftest/0, xa_be_x64_ir_has_op_at_p/4, xa_be_x64_cg3_selftest/0, xa_be_x64_all_pairs_t/1, xa_be_x64_steady_selftest/1, xa_be_x64_steady_selftest_fx/2, xa_be_x64_guard_selftest/1, xa_be_x64_backedge_scrub_selftest/0, xa_be_x64_selftest/0, xa_be_x64_selftest_c2/1, xa_be_x64_selftest_c3/1, xa_be_x64_selftest_c4/1, xa_be_x64_selftest_c5/1, xa_be_x64_selftest_c6/1, xa_be_x64_selftest_c7/1, xa_be_x64_selftest_c8/1, xa_be_x64_selftest_c9/1, xa_be_x64_selftest_c10/1, xa_be_x64_selftest_c11/1, xa_be_x64_selftest_c12/1, xa_be_x64_selftest_c13/1, xa_be_x64_selftest_c14/1, xa_be_x64_selftest_c15/1, xa_be_x64_selftest_c16/1, xa_be_x64_selftest_c17/1, xa_be_x64_selftest_c18/1, xa_be_x64_selftest_c19/1, xa_be_x64_selftest_air_src_a/0, xa_be_x64_selftest_air_src_b/0, xa_be_x64_selftest_air_src/0, xa_be_x64_air_elf_cli/0]).
+-export([xa_be_x64_check_all_fns_ir/2, xa_be_x64_ir_has_pushi_p/1, xa_be_x64_ir_has_op_p/2, xa_be_x64_ir_has_exact_op_p/2, xa_be_x64_ir_index_exact/3, xa_be_x64_ir_has_r10_copy_p/1, xa_be_x64_ir_has_lbl_ref_p/2, xa_be_x64_ir_has_lbl_def_p/2, xa_be_x64_ir_has_mov_reg_p/2, xa_be_x64_ir_has_src_reg_p/2, xa_be_x64_ir_count_op/3, xa_be_x64_tail_frame_test_loop/4, xa_be_x64_jtbl_arms_text/4, xa_be_x64_ir_has_cmp_imm_p/2, xa_be_x64_adj_evict_selftest/0, xa_be_x64_jtbl_mask_selftest/0, xa_be_x64_tail_frame_selftest/1, xa_be_x64_norm_succs_loop/3, xa_be_x64_arena_edge_refusal/1, xa_be_x64_ir_fuel_tick_tgts/2, xa_be_x64_ir_has_fuel_stub_p/2, xa_be_x64_fuel_loop_tgts_ok_p/3, xa_be_x64_fuel_ticks_ok_p/3, xa_be_x64_ir_refs_fuel_p/1, xa_be_x64_jit_selftest/1, xa_be_x64_simd_selftest/0, xa_be_x64_simd_st_nonnil/2, xa_be_x64_r2_selftest/0, xa_be_x64_ir_has_op_at_p/4, xa_be_x64_cg3_selftest/0, xa_be_x64_all_pairs_t/1, xa_be_x64_steady_selftest/1, xa_be_x64_steady_selftest_fx/2, xa_be_x64_guard_selftest/1, xa_be_x64_backedge_scrub_selftest/0, xa_be_x64_selftest/0, xa_be_x64_selftest_c2/1, xa_be_x64_selftest_c3/1, xa_be_x64_selftest_c4/1, xa_be_x64_selftest_c5/1, xa_be_x64_selftest_c6/1, xa_be_x64_selftest_c7/1, xa_be_x64_selftest_c8/1, xa_be_x64_selftest_c9/1, xa_be_x64_selftest_c10/1, xa_be_x64_selftest_c11/1, xa_be_x64_selftest_c12/1, xa_be_x64_selftest_c13/1, xa_be_x64_selftest_c14/1, xa_be_x64_selftest_c15/1, xa_be_x64_selftest_c16/1, xa_be_x64_selftest_c17/1, xa_be_x64_selftest_c18/1, xa_be_x64_selftest_c19/1, xa_be_x64_selftest_air_src_a/0, xa_be_x64_selftest_air_src_b/0, xa_be_x64_selftest_air_src/0, xa_be_x64_air_elf_cli/0, xa_be_x64_airl_mir_dump_cli/0]).
 
 %% Re-run the post-emission IR checker across every compiled function in a selftest module.
 xa_be_x64_check_all_fns_ir(FnIrs, Fns) ->
@@ -10376,6 +10376,33 @@ xa_be_x64_air_elf_cli() ->
     Udata = xa_append_fast(lists:reverse(xa_cmod_xcmdata(CmodOut)), [[50], [0, "tc_stub"], [49, 4096]]),
     Elf = xa_stream_finish_elf_opts(Sst, nil, Udata, 0, nil),
     xa_obj_write_file(OutPath, xa_chunks_to_bytes(al_cdr(Elf))),
+    0.
+
+%% Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+%% for standalone `alien-ir-verify --air-file` regression checks.
+% !caps: (!io !fs-rw)
+xa_be_x64_airl_mir_dump_cli() ->
+    Args = xa_obj_cli_after_dd(sys_argv()),
+    InPath = al_nth(0, Args),
+    OutPath = al_nth(1, Args),
+    Pr = xa_air_parse_str(read_file(InPath)),
+    M = case al_truthy(al_car(Pr)) of
+        true -> al_cdr(Pr);
+        false -> error(("x64 AIR-L parse failed: " ++ al_str(al_cdr(Pr))))
+    end,
+    Vr = xa_air_verify_mod_opts(M, true),
+    _ = case al_truthy(al_car(Vr)) of
+        true -> true;
+        false -> error(xa_air_drv_join_errs(al_nth(1, Vr), ""))
+    end,
+    Funcs = xa_air_mod_funcs(M),
+    Dm = xa_air_build_data_map_loop(xa_air_mod_data(M), #{}),
+    Sl = xa_air_print_mod(M),
+    Smir = xa_dump_air_mir_fns_loop(Funcs, #{}, Dm, xa_cmod_new(), nil, nil, ["(\n"]),
+    xa_dump_air_a64_write(
+        OutPath,
+        [xa_cat3("(", xa_be_x64_mir_dump_root(), " \"air\"\nnil\n"), Sl, "\n", Smir, ")\n"]
+    ),
     0.
 
 %% Alien semantics helpers

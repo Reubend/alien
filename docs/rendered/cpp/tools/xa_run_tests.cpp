@@ -5046,6 +5046,18 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     ),
     xrt_mk_job(
       al_sym("temp-cmd"),
+      "o2-a64-w256-u64peel-r1w",
+      "",
+      std::vector<AlVal>{
+        repo,
+        need_cd,
+        "o2w256u64r1",
+        xrt_aln_script(repo, "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln", nullptr),
+        env_s,
+      }
+    ),
+    xrt_mk_job(
+      al_sym("temp-cmd"),
       "r434-frontend-soundness-hygiene",
       "",
       std::vector<AlVal>{

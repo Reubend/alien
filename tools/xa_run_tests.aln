@@ -2023,6 +2023,8 @@
       (vec repo need-cd "x64avx2u64" (xrt-aln-script repo "tests/multi_target/x64_avx2_u64_loop_vec_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "o2-loop-vec-fma-mv" ""
       (vec repo need-cd "o2lvfmamv" (xrt-aln-script repo "tests/multi_target/o2_loop_vec_fma_mv_test.aln" nil) env-s))
+    (xrt-mk-job 'temp-cmd "o2-a64-w256-u64peel-r1w" ""
+      (vec repo need-cd "o2w256u64r1" (xrt-aln-script repo "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "r434-frontend-soundness-hygiene" ""
       (vec repo need-cd "r434fe" (xrt-aln-script repo "tests/compiler/r434_frontend_soundness_hygiene_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "o1-mv-leaf-abi-r4" ""

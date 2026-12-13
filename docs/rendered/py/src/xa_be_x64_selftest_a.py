@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 60 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 61 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -10599,5 +10599,26 @@ def xa_be_x64_air_elf_cli():
     udata = xa_append_fast(reverse(xa_cmod_xcmdata(cmod_out)), [[50], [0, "tc_stub"], [49, 4096]])
     elf = xa_stream_finish_elf_opts(sst, None, udata, 0, None)
     xa_obj_write_file(out_path, xa_chunks_to_bytes(tail(elf)))
+    return 0
+
+# Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+# for standalone `alien-ir-verify --air-file` regression checks.
+# !caps: (!io !fs-rw)
+def xa_be_x64_airl_mir_dump_cli():
+    args = xa_obj_cli_after_dd(sys_argv())
+    in_path = nth(0, args)
+    out_path = nth(1, args)
+    pr = xa_air_parse_str(read_file(in_path))
+    m = (tail(pr) if al_truthy(head(pr)) else raise_err(("x64 AIR-L parse failed: " + str(tail(pr)))))
+    vr = xa_air_verify_mod_opts(m, True)
+    _ = (True if al_truthy(head(vr)) else raise_err(xa_air_drv_join_errs(nth(1, vr), "")))
+    funcs = xa_air_mod_funcs(m)
+    dm = xa_air_build_data_map_loop(xa_air_mod_data(m), {})
+    sl = xa_air_print_mod(m)
+    smir = xa_dump_air_mir_fns_loop(funcs, {}, dm, xa_cmod_new(), None, None, cons("(\n", None))
+    xa_dump_air_a64_write(
+        out_path,
+        [xa_cat3("(", xa_be_x64_mir_dump_root(), " \"air\"\nnil\n"), sl, "\n", smir, ")\n"]
+    )
     return 0
 

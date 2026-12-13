@@ -1,0 +1,921 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln -- Multi-target regression & codegen gate for:
+;;;   1. Preserving `lv-avx2` select block attrs across `xa-air-r2j-loop` after constant-trip unrolling
+;;;      (prevents AArch64 `-O2` crash on >128-bit `v.broadcast`, while never rewriting unmarked scalar
+;;;      `(l.cpu.has (sym avx2-fma))` branches on AArch64 or Wasm32).
+;;;   2. Peeling block-1 `u64` loops behind straight-line preheaders (`ptwc_pre0`) in >=64-fn M4b `-O2`
+;;;      modules (real `def-` PTW FBIP chain where `uh-mid` gets `ptwc_pre0` and eliminates all
+;;;      `rt_w1d_u64_to_val` / `rt_w1d_i64_to_val` / `rt_w1d_alloc_big2` calls).
+;;;   3. Post-RA R1 `val`-param legalization (`xa-be-x64-r1w-param-ra-fn`): zero redundant `and $-8` tag
+;;;      clears on `range-scan-core.lambda0` (`<= 6` vs 14 on base), plus standalone MIR R1 soundness
+;;;      checks for bound guard edges, `l.eq`/`l.ne` polarity, multi-use conditions, proof-dropping
+;;;      ops, `val` selects, multi-pred merges, catch-handler joins, and loop-header block-0 back-edges.
+
+(import str :as s)
+(import sh :as sh)
+
+;; Reads environment variable `k` with fallback `d`.
+(def- env-or ((k str) (d str)) -> str (!exec)
+  (let ((v (sh/getenv k))) (if (and (stringp v) (fx> (len v) 0)) v d)))
+
+;; Joins a directory path and child filename.
+(def- join-path ((dir str) (name str)) -> str
+  (cat dir (cat "/" name)))
+
+;; Reports pass/fail for one assertion and returns `0` on pass, `1` on fail.
+(def- ck ((ok bool) (label str) (detail str)) -> i64 (!io)
+  (if ok
+    (progn (print (cat "[PASS] " label)) 0)
+    (progn (print (cat "[FAIL] " label))
+           (if (fx> (len detail) 0) (print (cat "  detail: " detail)) nil)
+           1)))
+
+;; Runs a command and returns `(cons ok trimmed-stdout)`.
+(def- run-bin ((cmd (list str))) (!exec)
+  (let* ((r (sh/exec-cmd cmd ""))
+         (out (s/trim (at r 1)))
+         (err (s/trim (at r 2))))
+    (if (fx= (at r 0) 0) (cons t out) (cons nil (cat out (cat " " err))))))
+
+;; Counts non-overlapping occurrences of `sub-s` in `txt`.
+(def- count-sub-loop ((txt str) (sub-s str) (pos i64) (acc i64)) -> i64
+  (let ((p (string-find txt sub-s pos)))
+    (if (fx< p 0) acc (count-sub-loop txt sub-s (fx+ p (len sub-s)) (fx+ acc 1)))))
+
+;; Wrapper counting occurrences of `sub-s` in `txt`.
+(def- count-sub ((txt str) (sub-s str)) -> i64
+  (if (fx= (len sub-s) 0) 0 (count-sub-loop txt sub-s 0 0)))
+
+;; Counts exact MIR `(31 <reg> -8)` (`and r, -8`) witness instructions in dumped MIR text.
+(def- count-and-neg8-loop ((lines (list str)) (acc i64)) -> i64
+  (if (null lines)
+    acc
+    (let ((ln (s/trim (car lines))))
+      (count-and-neg8-loop (cdr lines)
+        (if (and (s/starts-with ln "(31 ") (s/ends-with ln " -8)")) (fx+ acc 1) acc)))))
+
+;; Wrapper counting exact MIR `(31 <reg> -8)` witness instructions in `mir-txt`.
+(def- count-and-neg8 ((mir-txt str)) -> i64
+  (count-and-neg8-loop (s/split-lines mir-txt) 0))
+
+;; Extracts `(func <name> ...)` slice from dumped AIR-L text.
+(def- extract-air-fn ((txt str) (name str)) -> str
+  (let* ((needle (cat "(func " (cat name " ")))
+         (pos (string-find txt needle 0)))
+    (if (fx< pos 0)
+      ""
+      (let ((nxt (string-find txt "\n  (func " (fx+ pos 1))))
+        (if (fx< nxt 0) (sub txt pos (len txt)) (sub txt pos nxt))))))
+
+;; Extracts `<name>:` disassembly slice from `objdump -d` output.
+(def- extract-dis-fn ((txt str) (name str)) -> str
+  (let* ((needle (cat "<" (cat name ">:")))
+         (pos (string-find txt needle 0)))
+    (if (fx< pos 0)
+      ""
+      (let ((nxt (string-find txt "\n\n" (fx+ pos 1))))
+        (if (fx< nxt 0) (sub txt pos (len txt)) (sub txt pos nxt))))))
+
+;; Finds an optional host executable on PATH or under `$HOME/bin`.
+(def- find-tool ((name str)) -> str (!fs-ro !exec)
+  (let* ((t0 (sh/which name))
+         (home (sh/getenv "HOME"))
+         (t1 (if (and (stringp home) (fx> (len home) 0)) (join-path home (cat "bin/" name)) "")))
+    (cond
+      ((and (stringp t0) (fx> (len t0) 0)) t0)
+      ((and (fx> (len t1) 0) (sh/exec-p t1)) t1)
+      (t ""))))
+
+;; Build `n` public helper functions `pad-fn-0 .. pad-fn-(n-1)` so the test module crosses the >=64-fn M4b threshold.
+(def- mk-pad-fns ((i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n)
+    (reverse acc)
+    (mk-pad-fns (fx+ i 1) n
+      (cons (cat "(def pad-fn-" (cat (str i) (cat " ((x i64)) -> i64 (fx+ x " (cat (str (fx+ i 1)) "))")))) acc))))
+
+;; Case 1 source: constant-trip 16-element `i32-vec` zero-fill loop that dual-width vectorizes and unrolls.
+(def- case1-src () -> str
+  (string-join (list
+    "(def- zero-slice ((w !i32-vec) (i i64) (end i64)) -> !i32-vec"
+    "  (if (fx>= i end) w (zero-slice (i32-vec-set w i 0) (fx+ i 1) end)))"
+    "(def- fill-range ((v !i32-vec) (i i64) (end i64) (val i64)) -> !i32-vec"
+    "  (if (fx>= i end) v (fill-range (i32-vec-set v i val) (fx+ i 1) end val)))"
+    "(def- fill-seq ((w !i32-vec) (i i64) (n i64)) -> !i32-vec"
+    "  (if (fx>= i n) w (fill-seq (i32-vec-set w i (fx+ i 7)) (fx+ i 1) n)))"
+    "(def- sum-vec ((w &i32-vec) (i i64) (n i64) (acc i64)) -> i64"
+    "  (if (fx>= i n) acc (sum-vec w (fx+ i 1) n (fx+ acc (i32-vec-ref w i)))))"
+    "(def run-c1 () -> i64 (!io)"
+    "  (let* (((w0 !i32-vec) (fill-seq (i32-vec-make 544 0) 0 544))"
+    "         ((w1 !i32-vec) (zero-slice w0 148 164))"
+    "         ((w2 !i32-vec) (fill-range (i32-vec-make 64 0) 8 24 42))"
+    "         (s-all (sum-vec w1 0 544 0))"
+    "         (s-mid (sum-vec w1 148 164 0))"
+    "         (s-fr (sum-vec w2 0 64 0))"
+    "         (s-edge (fx+ (i32-vec-ref w1 147) (i32-vec-ref w1 164))))"
+    "    (print (cat \"C1:\" (cat (str s-all) (cat \":\" (cat (str s-mid) (cat \":\" (cat (str s-edge) (cat \":\" (str s-fr)))))))))"
+    "    0))"
+    "(run-c1)") "\n"))
+
+;; Case 1 negative control: unmarked AIR-L `(l.cpu.has (sym avx2-fma))` choosing scalar loops (10 vs 20).
+;; Must stay false (return 20) on AArch64 and Wasm32 (never rewritten as vectorizer dispatch).
+(def- case1-scalar-has-air ((shift-ret bool)) -> str
+  (string-join (list
+    "(air-module scalar_cpu_has (attrs privileged)"
+    "  (func main () -> (i64)"
+    "    (attrs (effects div) noguard)"
+    "    (block entry ()"
+    "      (= (hx b1) (l.cpu.has (sym avx2-fma)))"
+    "      (br hx (h4 (i 0) (i 10)) (h2 (i 0) (i 20))))"
+    "    (block h4 ((i4 i64) (a4 i64)) (attrs loop-header)"
+    "      (= (c4 b1) (l.le i4 (i 4)))"
+    "      (br c4 b4 vz))"
+    "    (block b4 ()"
+    "      (= (n4 i64) (l.add i4 (i 1)))"
+    "      (jump h4 n4 a4))"
+    "    (block vz ()"
+    "      (jump done a4))"
+    "    (block h2 ((i2 i64) (a2 i64)) (attrs loop-header)"
+    "      (= (c2 b1) (l.le i2 (i 4)))"
+    "      (br c2 b2 (done a2)))"
+    "    (block b2 ()"
+    "      (= (n2 i64) (l.add i2 (i 1)))"
+    "      (jump h2 n2 a2))"
+    (if shift-ret
+      "    (block done ((r i64)) (= (ew i64) (l.shl r (i 3))) (ret ew))))"
+      "    (block done ((r i64)) (ret r))))")) "\n"))
+
+;; Case 2 source: >=64-fn M4b module with a real `def-` PTW FBIP chain (`ptw-leaf`/`ptw-mid`/`ptw-outer` + `uh-mid`/`uh-outer`)
+;; so `xa-air-pwf-ptw-par-prep` runs, prepends `ptwc_pre0` to `uh-mid`, and block-1 `u64` peeling removes all loop boxing.
+(def- case2-src () -> str
+  (string-join
+    (append
+      (mk-pad-fns 0 70 nil)
+      (list
+        "(def- ptw-leaf ((v !i64-vec) (i i64) (d i64)) -> !i64-vec"
+        "  (let ((x (i64-vec-ref v i))) (i64-vec-set v i (fx+ x d))))"
+        "(def- ptw-mid ((v !i64-vec) (i i64) (n i64) (d i64)) -> !i64-vec"
+        "  (if (fx>= i n) v (ptw-mid (ptw-leaf v i (fx+ d i)) (fx+ i 1) n d)))"
+        "(def- ptw-outer ((v !i64-vec) (n i64) (r i64)) -> !i64-vec"
+        "  (if (fx<= r 0) v (ptw-outer (ptw-mid v 0 n r) n (fx- r 1))))"
+        "(def- uh-mid ((v !i64-vec) (i i64) (n i64) (h int)) -> !i64-vec"
+        "  (if (fx>= i n) v"
+        "    (let* ((e (i64-vec-ref v i))"
+        "           (h1 (u64* (u64-xor h e) 16777619))"
+        "           (d (let ((m (u64-and h1 255))) (if (fixnump m) m 0))))"
+        "      (uh-mid (ptw-leaf v i d) (fx+ i 1) n h1))))"
+        "(def- uh-outer ((v !i64-vec) (n i64) (seed i64) (r i64)) -> !i64-vec"
+        "  (if (fx<= r 0) v"
+        "    (uh-outer (uh-mid v 0 n (u64+ seed r)) n seed (fx- r 1))))"
+        "(def- sum-i64 ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64"
+        "  (if (fx>= i n) acc (sum-i64 v (fx+ i 1) n (fxand (fx+ acc (i64-vec-ref v i)) 4294967295))))"
+        "(def xa-cli-main () -> i64 (!io)"
+        "  (let* (((v0 !i64-vec) (ptw-outer (i64-vec-make 32 7) 32 4))"
+        "         ((v1 !i64-vec) (uh-outer v0 32 2166136261 20))"
+        "         (s (sum-i64 v1 0 32 0))"
+        "         (p (fx+ (pad-fn-0 1) (pad-fn-69 2))))"
+        "    (print (cat \"C2:\" (cat (str s) (cat \":\" (str p)))))"
+        "    0))"))
+    "\n"))
+
+;; Case 3 source: register-resident safepoint-bearing i64-vec range scan + high-pressure spilled `(fix)` R1 frame.
+(def- case3-src () -> str
+  (string-join (list
+    "(def- range-scan-core ((data i64-vec) (lo i64) (hi i64) (i i64) (n i64) (cnt i64) (chk i64)) -> (values i64 i64)"
+    "  (if (fx>= i n)"
+    "    (values cnt (fxand chk 4294967295))"
+    "    (let ((v (i64-vec-ref data i)))"
+    "      (if (fixnump v)"
+    "        (let* ((d1 (fx- v lo))"
+    "               (d2 (fx- hi v))"
+    "               (m (fxshr (fxor v (fxor d1 d2)) 60))"
+    "               (pass (fxxor m -1))"
+    "               (ncnt (fx- cnt pass))"
+    "               (step (fx+ 1 (fxand pass 16777618)))"
+    "               (nchk (fx* (fxxor chk (fxand i pass)) step)))"
+    "          (range-scan-core data lo hi (fx+ i 1) n ncnt nchk))"
+    "        (range-scan-core data lo hi (fx+ i 1) n cnt chk)))))"
+    "(def- build-col ((v !i64-vec) (i i64) (n i64) (s i64)) -> !i64-vec"
+    "  (if (fx>= i n)"
+    "    v"
+    "    (let ((s1 (fxand (fx+ (fx* s 1664525) 1013904223) 4294967295)))"
+    "      (build-col (i64-vec-set v i (fxmod s1 100000)) (fx+ i 1) n s1))))"
+    "(def- spill-helper ((a i64) (b i64) (c i64) (d i64)) -> (vec any)"
+    "  (vec (fx+ a b) (fx+ c d) (cons a c)))"
+    "(def- spilled-fix-r1 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (rem i64)) -> i64"
+    "  (if (fx<= rem 0)"
+    "    (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ e f) (fx+ g h)))"
+    "    (let* ((v1 (spill-helper a b c d))"
+    "           (v2 (spill-helper e f g h))"
+    "           (k1 (let ((x (at v1 0))) (if (fixnump x) x 0)))"
+    "           (k2 (let ((x (at v2 0))) (if (fixnump x) x 0))))"
+    "      (spilled-fix-r1 (fx+ a 1) (fx+ b 2) (fx- c 1) (fx+ d 3)"
+    "                      (fx+ e 1) (fx- f 1) (fx+ g k1) (fx+ h k2) (fx- rem 1)))))"
+    "(def xa-cli-main () -> i64 (!io)"
+    "  (let* (((v0 !i64-vec) (build-col (i64-vec-make 1024 0) 0 1024 12345))"
+    "         ((v1 !i64-vec) (i64-vec-set v0 511 1152921504606846976))"
+    "         (s-r1 (spilled-fix-r1 1 2 3 4 5 6 7 8 10)))"
+    "    (bind ((cnt i64) (chk i64)) (range-scan-core v1 10000 60000 0 1024 0 2166136261)"
+    "      (print (cat \"C3:\" (cat (str cnt) (cat \":\" (cat (str chk) (cat \":\" (str s-r1)))))))"
+    "      0)))") "\n"))
+
+;; Standalone AIR-L R1 soundness fixtures for Fix 3 (7th GPR arg `q` + block-0 loop-header back-edge).
+(def- r1w-mir-cases () -> (list (vec any))
+  (list
+    (vec "r1_unrelated_br" nil
+      (string-join (list
+        "(air-module r1_1"
+        "  (func f_unrel ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (m0 i64) (l.and b0 (i 7))) (= (g0 b1) (l.eq m0 (i 0))) (br g0 b1 trp))"
+        "    (block b1 ()"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0)))"
+        "      (= (u b1) (l.eq b0 (i 0))) (br u body trp))"
+        "    (block body ()"
+        "      (= (raw i64) (l.sar b0 (i 1))) (= (w i64) (l.and qb raw))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_reversed_edges" nil
+      (string-join (list
+        "(air-module r1_2"
+        "  (func f_rev ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (m0 i64) (l.and b0 (i 7))) (= (g0 b1) (l.eq m0 (i 0))) (br g0 b1 trp))"
+        "    (block b1 ()"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq trp body))"
+        "    (block body ()"
+        "      (= (raw i64) (l.sar b0 (i 1))) (= (w i64) (l.and qb raw))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_use_before_guard" nil
+      (string-join (list
+        "(air-module r1_3"
+        "  (func f_before ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (qb i64) (l.val.bits q))"
+        "      (= (raw i64) (l.sar b0 (i 1))) (= (w i64) (l.and qb raw))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (m0 i64) (l.and b0 (i 7))) (= (g0 b1) (l.eq m0 (i 0))) (br g0 b1 trp))"
+        "    (block b1 ()"
+        "      (= (qb2 i64) (l.val.bits q)) (= (mq i64) (l.and qb2 (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq body trp))"
+        "    (block body ()"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_use_on_fail_path" nil
+      (string-join (list
+        "(air-module r1_4"
+        "  (func f_failpath ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (m0 i64) (l.and b0 (i 7))) (= (g0 b1) (l.eq m0 (i 0))) (br g0 b1 trp))"
+        "    (block b1 ()"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq ok_blk fail_blk))"
+        "    (block ok_blk () (ret q))"
+        "    (block fail_blk ()"
+        "      (= (raw i64) (l.sar b0 (i 1))) (= (w i64) (l.and qb raw))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_post_guard_drop_proof" nil
+      (string-join (list
+        "(air-module r1_5"
+        "  (func f_postop ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (m0 i64) (l.and b0 (i 7))) (= (g0 b1) (l.eq m0 (i 0))) (br g0 b1 trp))"
+        "    (block b1 ()"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq body trp))"
+        "    (block body ()"
+        "      (= (t1 i64) (l.xor qb (i 1))) (= (w i64) (l.xor t1 (i 1)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_merge_unguarded_pred" nil
+      (string-join (list
+        "(air-module r1_6"
+        "  (func f_merge ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (c0 b1) (l.eq b0 (i 0))) (br c0 b1 mrg))"
+        "    (block b1 ()"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq mrg trp))"
+        "    (block mrg ()"
+        "      (= (qb2 i64) (l.val.bits q)) (= (raw i64) (l.sar b0 (i 1))) (= (w i64) (l.and qb2 raw))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_b0_loop_header_backedge" nil
+      (string-join (list
+        "(air-module r1_7"
+        "  (func f_b0_loop ((p0 val) (p1 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val)) (attrs loop-header)"
+        "      (= (b0 i64) (l.val.bits p0)) (= (w i64) (l.add b0 (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) v p1))"
+        "      (= (b1 i64) (l.val.bits p1)) (= (cond0 b1) (l.eq b1 (i 0))) (br cond0 done (entry c p1)))"
+        "    (block done () (ret c))))") "\n"))
+    (vec "r1_nfx_phi_eq_ok" t
+      (string-join (list
+        "(air-module r1_n1"
+        "  (func f_n1 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx body trp))"
+        "    (block body ()"
+        "      (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_nfx_phi_ne_ok" t
+      (string-join (list
+        "(air-module r1_n2"
+        "  (func f_n2 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.ne mx (i 0))) (br gx trp body))"
+        "    (block body ()"
+        "      (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_nfx_phi_eq_fail_edge" nil
+      (string-join (list
+        "(air-module r1_n3"
+        "  (func f_n3 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx trp body))"
+        "    (block body ()"
+        "      (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_nfx_phi_ne_fail_edge" nil
+      (string-join (list
+        "(air-module r1_n4"
+        "  (func f_n4 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.ne mx (i 0))) (br gx body trp))"
+        "    (block body ()"
+        "      (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_nfx_phi_late_unguarded_pred" nil
+      (string-join (list
+        "(air-module r1_n5"
+        "  (func f_n5 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx body u))"
+        "    (block body ()"
+        "      (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block u ()"
+        "      (jump body))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_nfx_phi_guarded_shr" nil
+      (string-join (list
+        "(air-module r1_n6"
+        "  (func f_n6 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx body trp))"
+        "    (block body ()"
+        "      (= (w i64) (l.shr xb (i 1))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_nfx_phi_cond_multiuse" nil
+      (string-join (list
+        "(air-module r1_n7"
+        "  (func f_n7 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx body trp))"
+        "    (block body ()"
+        "      (= (s i64) (l.select gx (i 8) (i 16))) (= (w0 i64) (l.add xb (i 8))) (= (w i64) (l.add w0 s)) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_handler_join_spilled_phi" nil
+      (string-join (list
+        "(air-module h2"
+        "  (func f_h2 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz (m nl) (m p2)))"
+        "    (block m ((x val))"
+        "      (h.catch.enter (blk hnd))"
+        "      (= (cc val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (h.catch.exit)"
+        "      (= (xb i64) (l.val.bits x)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx xj trp))"
+        "    (block hnd ((e val)) (attrs handler)"
+        "      (jump xj))"
+        "    (block xj ()"
+        "      (= (xb2 i64) (l.val.bits x)) (= (w i64) (l.add xb2 (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_val_select_nil_arm" nil
+      (string-join (list
+        "(air-module valsel_nil_a1"
+        "  (func f_vu ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (nl val) (h.const nil)) (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0)))"
+        "      (= (sv val) (l.select cz nl p2)) (= (svb i64) (l.val.bits sv)) (= (b2 i64) (l.val.bits p2))"
+        "      (= (w i64) (l.add svb b2)) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))))") "\n"))
+    (vec "r1_b0_loop_catch_handler_join" nil
+      (string-join (list
+        "(air-module h8"
+        "  (func f_h8 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val)) (attrs loop-header)"
+        "      (h.catch.enter (blk hnd))"
+        "      (= (cc val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (h.catch.exit)"
+        "      (jump g))"
+        "    (block g ()"
+        "      (= (xb i64) (l.val.bits p2)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx xj trp))"
+        "    (block hnd ((e val)) (attrs handler)"
+        "      (jump xj))"
+        "    (block xj ()"
+        "      (= (xb2 i64) (l.val.bits p2)) (= (w i64) (l.add xb2 (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) v p1))"
+        "      (= (nl val) (h.const nil)) (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done (entry p0 c nl)))"
+        "    (block done () (ret p0))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_catch_handler_join_shift_guard" nil
+      (string-join (list
+        "(air-module catch_backedge_real_shift_guard"
+        "  (func catch_backedge_real_shift_guard ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (p val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (p val)) (attrs loop-header)"
+        "      (= (ctrl i64) (l.val.bits p0)) (= (c0 b1) (l.eq ctrl (i 0))) (br c0 guard pre))"
+        "    (block done () (ret r))"
+        "    (block guard () (= (pb i64) (l.val.bits p)) (= (m i64) (l.and pb (i 7))) (= (g b1) (l.eq m (i 0))) (br g join typeerr))"
+        "    (block pre () (= (hp i64) (l.val.bits p)) (= (hm i64) (l.shl hp (i 61))) (= (hg b1) (l.eq hm (i 0))) (br hg catcher typeerr))"
+        "    (block catcher () (h.catch.enter (blk hnd)) (h.catch-ret p0))"
+        "    (block hnd ((unused val)) (attrs handler) (jump join))"
+        "    (block join () (= (bi i64) (l.val.bits p)) (= (w i64) (l.add bi (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (= (t1 b1) (l.eq ctrl (i 16))) (br t1 done (entry p0 p1 p2 p3 p4 p5 r)))"
+        "    (block typeerr () (trap type))))") "\n"))
+    (vec "r1_b0_loop_spilled_param_intervening_op" nil
+      (string-join (list
+        "(air-module b0_spilled_pm0_intervening"
+        "  (func f_b0sp_i ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val)) (attrs loop-header)"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) p0 p2))"
+        "      (= (c2 val) (call.rt (sym rt_b_cons) p1 p2))"
+        "      (= (c3 val) (call.rt (sym rt_b_cons) p0 p3))"
+        "      (= (c4 val) (call.rt (sym rt_b_cons) p1 p4))"
+        "      (= (c5 val) (call.rt (sym rt_b_cons) p2 p3))"
+        "      (jump g))"
+        "    (block g ()"
+        "      (= (xb i64) (l.val.bits p5)) (= (b0 i64) (l.val.bits p0)) (= (b1 i64) (l.val.bits p1))"
+        "      (= (k i64) (l.xor b0 b1)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx xj trp))"
+        "    (block xj ()"
+        "      (= (c6 val) (call.rt (sym rt_b_cons) c0 c1))"
+        "      (= (c7 val) (call.rt (sym rt_b_cons) c2 c3))"
+        "      (= (c8 val) (call.rt (sym rt_b_cons) c4 c5))"
+        "      (= (xb2 i64) (l.val.bits p5)) (= (k8 i64) (l.shl k (i 3))) (= (w i64) (l.add xb2 k8))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c9 val) (call.rt (sym rt_b_cons) v c6))"
+        "      (= (ca val) (call.rt (sym rt_b_cons) c7 c8))"
+        "      (= (cb val) (call.rt (sym rt_b_cons) c9 ca))"
+        "      (= (nl val) (h.const nil)) (= (bq i64) (l.val.bits p0)) (= (cq b1) (l.eq bq (i 0)))"
+        "      (br cq done (entry p0 p1 p2 p3 p4 nl)))"
+        "    (block done () (ret p5))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_self_tailcall_nil_param" nil
+      (string-join (list
+        "(air-module tc0"
+        "  (func f_tc0 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (xb i64) (l.val.bits p2)) (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+        "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done again))"
+        "    (block again ()"
+        "      (= (nl val) (h.const nil))"
+        "      (tailcall (sym f_tc0) p0 c1 nl))"
+        "    (block done () (ret c1))))") "\n"))
+    (vec "r1_self_tailcall_u_nil_param" nil
+      (string-join (list
+        "(air-module tc0u"
+        "  (func f_tc0u ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (xb i64) (l.val.bits p2)) (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+        "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done again))"
+        "    (block again ()"
+        "      (= (nl val) (h.const nil))"
+        "      (tailcall.u (sym f_tc0u) p0 c1 nl))"
+        "    (block done () (ret c1))))") "\n") t)
+    (vec "r1_self_tailcall_rt_xfn_nil_param" nil
+      (string-join (list
+        "(air-module rtx"
+        "  (func f_rtx ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (xb i64) (l.val.bits p2)) (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+        "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done again))"
+        "    (block again ()"
+        "      (= (nl val) (h.const nil))"
+        "      (tailcall.rt (sym xfn_f_rtx) p0 c1 nl))"
+        "    (block done () (ret c1))))") "\n") t)
+    (vec "r1_self_tailcall_spilled_param_intervening_op" nil
+      (string-join (list
+        "(air-module tcsp"
+        "  (func f_tcsp ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) p0 p2))"
+        "      (= (c2 val) (call.rt (sym rt_b_cons) p1 p2))"
+        "      (= (c3 val) (call.rt (sym rt_b_cons) p0 p3))"
+        "      (= (c4 val) (call.rt (sym rt_b_cons) p1 p4))"
+        "      (= (c5 val) (call.rt (sym rt_b_cons) p2 p3))"
+        "      (jump g))"
+        "    (block g ()"
+        "      (= (xb i64) (l.val.bits p5)) (= (b0 i64) (l.val.bits p0)) (= (b1 i64) (l.val.bits p1))"
+        "      (= (k i64) (l.xor b0 b1)) (= (mx i64) (l.and xb (i 7))) (= (gx b1) (l.eq mx (i 0))) (br gx xj trp))"
+        "    (block xj ()"
+        "      (= (c6 val) (call.rt (sym rt_b_cons) c0 c1))"
+        "      (= (c7 val) (call.rt (sym rt_b_cons) c2 c3))"
+        "      (= (c8 val) (call.rt (sym rt_b_cons) c4 c5))"
+        "      (= (xb2 i64) (l.val.bits p5)) (= (k8 i64) (l.shl k (i 3))) (= (w i64) (l.add xb2 k8))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c9 val) (call.rt (sym rt_b_cons) v c6))"
+        "      (= (ca val) (call.rt (sym rt_b_cons) c7 c8))"
+        "      (= (cb val) (call.rt (sym rt_b_cons) c9 ca))"
+        "      (= (bq i64) (l.val.bits p0)) (= (cq b1) (l.eq bq (i 0)))"
+        "      (br cq done again))"
+        "    (block again ()"
+        "      (= (nl val) (h.const nil))"
+        "      (tailcall (sym f_tcsp) p0 p1 p2 p3 p4 nl))"
+        "    (block done () (ret cb))"
+        "    (block trp () (trap type))))") "\n"))
+    (vec "r1_self_tailcall_pos_unchanged_param" t
+      (string-join (list
+        "(air-module tc0c"
+        "  (func f_tc0c ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (xb i64) (l.val.bits p2)) (= (w i64) (l.add xb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+        "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done again))"
+        "    (block again ()"
+        "      (= (nl val) (h.const nil))"
+        "      (tailcall (sym f_tc0c) p0 c1 p2))"
+        "    (block done () (ret c1))))") "\n"))
+    (vec "r1_handler_join_imm_param_strips" nil
+      (string-join (list
+        "(air-module a12"
+        "  (func f_a12 ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (jump m))"
+        "    (block m ()"
+        "      (h.catch.enter (blk hnd))"
+        "      (= (cc val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (h.catch.exit)"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq xj trp))"
+        "    (block hnd ((e val)) (attrs handler)"
+        "      (jump xj))"
+        "    (block xj ()"
+        "      (= (qb2 i64) (l.val.bits q)) (= (w i64) (l.add qb2 (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n") t)
+    (vec "r1_handler_param_normal_edge_strips" nil
+      (string-join (list
+        "(air-module a7"
+        "  (func f_a7 ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (bp i64) (l.val.bits p1)) (= (cz b1) (l.eq bp (i 0))) (br cz prot (hnd p2)))"
+        "    (block prot ()"
+        "      (h.catch.enter (blk hnd))"
+        "      (= (nl val) (h.const nil))"
+        "      (= (cc val) (call.rt (sym rt_b_cons) p0 nl))"
+        "      (h.catch.exit)"
+        "      (ret cc))"
+        "    (block hnd ((e val)) (attrs handler)"
+        "      (= (eb i64) (l.val.bits e)) (= (w i64) (l.add eb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))))") "\n") t)
+    (vec "r1_pos_guarded_add_no_mask" t
+      (string-join (list
+        "(air-module r1_pos"
+        "  (func f_pos ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (m0 i64) (l.and b0 (i 7))) (= (g0 b1) (l.eq m0 (i 0))) (br g0 b1 trp))"
+        "    (block b1 ()"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq body trp))"
+        "    (block body ()"
+        "      (= (w i64) (l.add qb (i 8))) (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))))
+
+;; Privileged 1-fn AIR-L fixture with `(entry xfn_tc0_alias)` targeted by `(sym tc0_alias)` via `tc-op`
+;; (`tailcall` or `tailcall.u`), containing only the single `tag0` `l.fix.word` so MIR mask count is 0 pre-fix and >= 1 post-fix.
+(def- r1w-alias-mir-src ((tc-op str)) -> str
+  (string-join (list
+    "(air-module tc0_alias_mir (attrs privileged)"
+    "  (func f_tc0 ((p0 val) (p1 val) (p2 val)) -> (val)"
+    "    (attrs (effects 511) (entry xfn_tc0_alias))"
+    "    (block entry ((p0 val) (p1 val) (p2 val))"
+    "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+    "      (= (xb i64) (l.val.bits p2)) (= (w i64) (l.add xb (i 8)))"
+    "      (= (v val) (l.fix.word w) (attr tag0 t))"
+    "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+    "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0)))"
+    "      (br cq done again))"
+    "    (block again ()"
+    "      (= (nl val) (h.const nil))"
+    (cat "      (" (cat tc-op " (sym tc0_alias) p0 c1 nl))"))
+    "    (block done () (ret c1))))") "\n"))
+
+;; Privileged native AIR-L fixture with `(entry xfn_tc0_alias)` targeted by `(sym tc0_alias)` via `tc-op`
+;; (`tailcall` or `tailcall.u`): the lowered `xfn_tc0_alias` jump must be recognized as a self back-edge
+;; so `l.fix.word` strips `tag0`, clears `nil`'s tag bits (`7 + 8 = 15`), and exits with fixnum `8`.
+(def- r1w-alias-native-src ((tc-op str)) -> str
+  (string-join (list
+    "(air-module tc0_alias_mod (attrs privileged)"
+    "  (func f_tc0 ((p0 val) (p1 val) (p2 val)) -> (val)"
+    "    (attrs (effects 511) noguard (entry xfn_tc0_alias))"
+    "    (block entry ((p0 val) (p1 val) (p2 val))"
+    "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+    "      (= (xb i64) (l.val.bits p2)) (= (w i64) (l.add xb (i 8)))"
+    "      (= (v val) (l.fix.word w) (attr tag0 t))"
+    "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+    "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0)))"
+    "      (br cq done again))"
+    "    (block again ()"
+    "      (= (nl val) (h.const nil))"
+    "      (= (z val) (l.fix.word (i 0)))"
+    (cat "      (" (cat tc-op " (sym tc0_alias) p0 z nl))"))
+    "    (block done () (ret c1)))"
+    "  (func cons_stub ((left val) (right val)) -> (val)"
+    "    (attrs (effects) noguard (entry rt_b_cons))"
+    "    (block entry ((left val) (right val)) (ret left)))"
+    "  (func main () -> (i64)"
+    "    (attrs (effects 511) noguard)"
+    "    (block entry ()"
+    "      (= (zero val) (l.fix.word (i 0)))"
+    "      (= (one val) (l.fix.word (i 8)))"
+    "      (= (got val) (call (sym f_tc0) zero one zero))"
+    "      (= (bits i64) (l.val.bits got))"
+    "      (ret bits))))") "\n"))
+
+;; Verify one prefixed-alias self-tailcall (`tailcall` or `tailcall.u`) via both MIR mask check and native ELF exit=8.
+(def- test-r1w-alias-one ((tc-op str) (tag str) (comp str) (dir str)) -> i64 (!io !fs !exec)
+  (let ((map-p (join-path dir (cat tag "_mir.air")))
+        (mp (join-path dir (cat tag ".mir")))
+        (ap (join-path dir (cat tag ".air")))
+        (ep (join-path dir (cat tag ".elf"))))
+    (write-file map-p (r1w-alias-mir-src tc-op))
+    (write-file ap (r1w-alias-native-src tc-op))
+    (let* ((dm (sh/exec-cmd (list comp "--call" "xa-be-x64-airl-mir-dump-cli" "--" map-p mp) ""))
+           (mir-txt (if (fx= (at dm 0) 0) (read-file mp) ""))
+           (n-mask (count-and-neg8 mir-txt))
+           (cb (sh/exec-cmd (list comp "--call" "xa-be-x64-air-elf-cli" "--" ap ep) ""))
+           (_ch (if (fx= (at cb 0) 0) (sh/exec-cmd (list "chmod" "+x" ep) "") (vec 1 "" "")))
+           (re (if (fx= (at cb 0) 0) (sh/exec-cmd (list ep) "") (vec 1 "" (cat (at cb 1) (at cb 2)))))
+           (f0 (ck (and (fx= (at dm 0) 0) (fx>= n-mask 1))
+                   (cat "C3 MIR prefixed (entry xfn_tc0_alias) strips tag0 (>= 1 and -8): " tag)
+                   (cat "and-8=" (str n-mask))))
+           (f1 (ck (and (fx= (at cb 0) 0) (fx= (at re 0) 8))
+                   (cat "C3 native ELF prefixed (entry xfn_tc0_alias) returns fixnum 8 (not 15): " tag)
+                   (cat "exit=" (cat (str (at re 0)) (cat " " (cat (at re 1) (at re 2))))))))
+      (fx+ f0 f1))))
+
+;; Verify all standalone AIR-L R1 soundness cases via `xa-be-x64-airl-mir-dump-cli` + `alien-ir-verify --air-file`.
+(def- test-r1w-mir-loop ((cases (list (vec any))) (comp str) (irv str) (dir str) (acc i64)) -> i64 (!io !fs !exec)
+  (if (null cases)
+    acc
+    (let* ((c (car cases))
+           (nm (at c 0))
+           (expect-no-mask (at c 1))
+           (src (at c 2))
+           (ap (join-path dir (cat nm ".air")))
+           (mp (join-path dir (cat nm ".mir"))))
+      (write-file ap src)
+      (let* ((dm (sh/exec-cmd (list comp "--call" "xa-be-x64-airl-mir-dump-cli" "--" ap mp) ""))
+             (iv (if (and (fx= (at dm 0) 0) (sh/exec-p irv))
+                   (sh/exec-cmd (list irv "--air-file" mp) "")
+                   (vec 1 "" (cat (at dm 1) (at dm 2)))))
+             (mir-txt (if (fx= (at dm 0) 0) (read-file mp) ""))
+             (n-mask (count-and-neg8 mir-txt))
+             (must-strip (and (fx> (vec-len c) 3) (at c 3)))
+             (f0 (ck (and (fx= (at dm 0) 0) (fx= (at iv 0) 0))
+                     (cat "C3 MIR alien-ir-verify --air-file: " nm)
+                     (cat (at iv 1) (at iv 2))))
+             (f1 (if expect-no-mask
+                   (ck (fx= n-mask 0)
+                       (cat "C3 MIR positive control keeps tag0 (0 and -8): " nm)
+                       (cat "and-8=" (str n-mask)))
+                   0))
+             (f2 (if must-strip
+                   (ck (fx>= n-mask 1)
+                       (cat "C3 MIR conservative join strips tag0 (>= 1 and -8): " nm)
+                       (cat "and-8=" (str n-mask)))
+                   0)))
+        (test-r1w-mir-loop (cdr cases) comp irv dir (fx+ acc (fx+ f0 (fx+ f1 f2))))))))
+
+;; Verify Case 1: `lv-avx2` preserved in AIR-L + AArch64/Wasm32 parity + unmarked scalar `l.cpu.has(avx2-fma)` negative control.
+(def- test-case1 ((alien str) (comp str) (irv str) (dir str)) -> i64 (!io !fs !exec)
+  (let* ((src-p (join-path dir "case1_w256.aln"))
+         (b1 (join-path dir "c1_o1"))
+         (b2 (join-path dir "c1_o2"))
+         (a2 (join-path dir "c1_a64_o2"))
+         (w2 (join-path dir "c1_w32_o2.wasm"))
+         (sa-air (join-path dir "c1_scalar_a64.air"))
+         (sa-bin (join-path dir "c1_scalar_a64"))
+         (sw-air (join-path dir "c1_scalar_w32.air"))
+         (sw-bin (join-path dir "c1_scalar_w32.wasm"))
+         (qemu (find-tool "qemu-aarch64"))
+         (node (find-tool "node")))
+    (write-file src-p (case1-src))
+    (write-file sa-air (case1-scalar-has-air nil))
+    (write-file sw-air (case1-scalar-has-air t))
+    (let* ((rair (sh/exec-cmd (list alien "--compiler" comp "-O2" "--emit-air-l" "--file" src-p) ""))
+           (zfn (extract-air-fn (at rair 1) "zero-slice"))
+           (c1 (sh/exec-cmd (list alien "--compiler" comp "-O1" "--file" src-p "--bin" b1) ""))
+           (c2 (sh/exec-cmd (list alien "--compiler" comp "-O2" "--verify-ir" "--file" src-p "--bin" b2) ""))
+           (r1 (if (fx= (at c1 0) 0) (run-bin (list b1)) (cons nil (cat (at c1 1) (at c1 2)))))
+           (r2 (if (fx= (at c2 0) 0) (run-bin (list b2)) (cons nil (cat (at c2 1) (at c2 2)))))
+           (rg (if (fx= (at c2 0) 0) (run-bin (list b2 "--gc-size" "65536")) (cons nil (cat (at c2 1) (at c2 2)))))
+           (ca2 (sh/exec-cmd (list alien "--compiler" comp "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" src-p "--bin" a2) ""))
+           (cw2 (sh/exec-cmd (list alien "--compiler" comp "--target" "wasm32-wasi" "-O2" "--file" src-p "--out-obj" w2) ""))
+           (csa (sh/exec-cmd (list comp "--call" "xa-be-a64-air-elf-cli" "--" sa-air sa-bin) ""))
+           (csw (sh/exec-cmd (list comp "--call" "xa-be-wasm-sdot-fixture-cli" "--" sw-air sw-bin "fp16") ""))
+           (exp (cdr r1))
+           (f0 (fx+ (ck (and (fx= (at rair 0) 0) (s/contains zfn "lv-avx2") (s/contains zfn "(v i32 8)"))
+                        "C1 AIR-L retains (attrs lv-avx2) on unrolled dual-width fill" zfn)
+                    (fx+ (ck (and (car r1) (s/contains exp "C1:") (s/contains exp ":0:"))
+                             "C1 x86-64 -O1 expected zero-fill result" exp)
+                         (fx+ (ck (and (car r2) (equal (cdr r2) exp)) "C1 x86-64 -O2 parity" (cdr r2))
+                              (ck (and (car rg) (equal (cdr rg) exp)) "C1 x86-64 -O2 GC64K parity" (cdr rg))))))
+           (f1 (fx+ (ck (fx= (at ca2 0) 0) "C1 AArch64 -O2 compile (no >128-bit v.broadcast crash)" (cat (at ca2 1) (at ca2 2)))
+                    (ck (fx= (at cw2 0) 0) "C1 Wasm32 -O2 compile" (cat (at cw2 1) (at cw2 2)))))
+           (f2 (if (and (fx= (at ca2 0) 0) (fx> (len qemu) 0))
+                 (let ((rq (run-bin (list qemu a2))))
+                   (ck (and (car rq) (equal (cdr rq) exp)) "C1 AArch64 -O2 QEMU parity" (cdr rq)))
+                 0))
+           (f3 (if (and (fx= (at cw2 0) 0) (fx> (len node) 0))
+                 (let* ((js (cat "const fs=require('fs'),{WASI}=require('wasi');"
+                                 "const wasi=new WASI({version:'preview1',args:['t']});"
+                                 "WebAssembly.instantiate(fs.readFileSync(process.argv[1]),{wasi_snapshot_preview1:wasi.wasiImport})"
+                                 ".then(({instance})=>wasi.start(instance));"))
+                        (rw (run-bin (list node "-e" js w2))))
+                   (ck (and (car rw) (equal (cdr rw) exp)) "C1 Wasm32 -O2 node parity" (cdr rw)))
+                 0))
+           (f4 (if (sh/exec-p irv)
+                 (let ((ivx (sh/exec-cmd (list irv "--compiler" comp "--file" src-p) ""))
+                       (iva (sh/exec-cmd (list irv "--compiler" comp "--arch" "aarch64" "--file" src-p) "")))
+                   (fx+ (ck (fx= (at ivx 0) 0) "C1 alien-ir-verify x86-64" (cat (at ivx 1) (at ivx 2)))
+                        (ck (fx= (at iva 0) 0) "C1 alien-ir-verify aarch64" (cat (at iva 1) (at iva 2)))))
+                 0))
+           (f5 (if (and (fx= (at csa 0) 0) (fx> (len qemu) 0))
+                 (let* ((_ch (sh/exec-cmd (list "chmod" "+x" sa-bin) ""))
+                        (rq (sh/exec-cmd (list qemu sa-bin) "")))
+                   (ck (fx= (at rq 0) 20)
+                       "C1 neg: unmarked scalar l.cpu.has(avx2-fma) returns 20 on AArch64 QEMU"
+                       (cat "exit=" (str (at rq 0)))))
+                 (ck nil "C1 neg: AArch64 unmarked scalar l.cpu.has build/qemu" (cat (at csa 1) (at csa 2)))))
+           (f6 (if (and (fx= (at csw 0) 0) (fx> (len node) 0))
+                 (let* ((js (cat "const b=require('fs').readFileSync(process.argv[1]);"
+                                 "const i=new WebAssembly.Instance(new WebAssembly.Module(b),{env:{dummy(){return 0n;}}});"
+                                 "console.log(Number(i.exports.main()));"))
+                        (rw (run-bin (list node "-e" js sw-bin))))
+                   (ck (and (car rw) (equal (cdr rw) "20"))
+                       "C1 neg: unmarked scalar l.cpu.has(avx2-fma) returns 20 on Wasm32 node"
+                       (cdr rw)))
+                 (ck nil "C1 neg: Wasm32 unmarked scalar l.cpu.has build/node" (cat (at csw 1) (at csw 2))))))
+      (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f4 (fx+ f5 f6)))))))))
+
+;; Verify Case 2: >=64-fn M4b `-O2` PTW chain with `ptwc_pre0` on `uh-mid` eliminates all u64 boxing calls.
+(def- test-case2 ((alien str) (comp str) (irv str) (dir str)) -> i64 (!io !fs !exec)
+  (let* ((src-p (join-path dir "case2_u64peel.aln"))
+         (b1 (join-path dir "c2_o1"))
+         (b2 (join-path dir "c2_o2"))
+         (bg (join-path dir "c2_o2_g"))
+         (objd (find-tool "objdump")))
+    (write-file src-p (case2-src))
+    (let* ((c1 (sh/exec-cmd (list alien "--compiler" comp "-O1" "--file" src-p "--bin" b1) ""))
+           (c2 (sh/exec-cmd (list alien "--compiler" comp "-O2" "--file" src-p "--bin" b2) ""))
+           (cg (sh/exec-cmd (list alien "--compiler" comp "-O2" "-g" "--file" src-p "--bin" bg) ""))
+           (r1 (if (fx= (at c1 0) 0) (run-bin (list b1)) (cons nil (cat (at c1 1) (at c1 2)))))
+           (r2 (if (fx= (at c2 0) 0) (run-bin (list b2)) (cons nil (cat (at c2 1) (at c2 2)))))
+           (rg (if (fx= (at c2 0) 0) (run-bin (list b2 "--gc-size" "65536")) (cons nil (cat (at c2 1) (at c2 2)))))
+           (exp (cdr r1))
+           (f0 (fx+ (ck (and (car r1) (s/contains exp "C2:")) "C2 x86-64 -O1 expected output" exp)
+                    (fx+ (ck (and (car r2) (equal (cdr r2) exp)) "C2 x86-64 -O2 M4b parity" (cdr r2))
+                         (ck (and (car rg) (equal (cdr rg) exp)) "C2 x86-64 -O2 GC64K parity" (cdr rg)))))
+           (f1 (if (and (fx= (at cg 0) 0) (fx> (len objd) 0))
+                 (let* ((rd (sh/exec-cmd (list objd "-d" bg) ""))
+                        (dis (at rd 1))
+                        (has-ptw-twin (s/contains dis "<ptw-mid.lambda"))
+                        (d-uh (extract-dis-fn dis "uh-mid"))
+                        (n-big (fx+ (count-sub d-uh "rt_w1d_u64_to_val")
+                                    (fx+ (count-sub d-uh "rt_w1d_alloc_big2")
+                                         (count-sub d-uh "rt_w1d_i64_to_val")))))
+                   (fx+ (ck has-ptw-twin
+                            "C2 >=64-fn M4b -O2 triggers parallel PTW twin chain (<ptw-mid.lambda*>)" "")
+                        (ck (and (fx> (len d-uh) 0) (fx= n-big 0))
+                            "C2 uh-mid behind ptwc_pre0 has 0 rt_w1d_u64_to_val / alloc_big2 / i64_to_val calls"
+                            (cat "len=" (cat (str (len d-uh)) (cat " bad=" (str n-big)))))))
+                 (ck nil "C2 objdump check requires -g build and objdump" (cat (at cg 1) (at cg 2)))))
+           (f2 (if (sh/exec-p irv)
+                 (let ((ivx (sh/exec-cmd (list irv "--compiler" comp "--file" src-p) "")))
+                   (ck (fx= (at ivx 0) 0) "C2 alien-ir-verify x86-64" (cat (at ivx 1) (at ivx 2))))
+                 0)))
+      (fx+ f0 (fx+ f1 f2)))))
+
+;; Verify Case 3: zero redundant `and $-8` on `range-scan-core.lambda0` + sound MIR R1 across all guard/edge shapes.
+(def- test-case3 ((alien str) (comp str) (irv str) (dir str)) -> i64 (!io !fs !exec)
+  (let* ((src-p (join-path dir "case3_r1w.aln"))
+         (b1 (join-path dir "c3_o1"))
+         (b2 (join-path dir "c3_o2"))
+         (bg (join-path dir "c3_o2_g"))
+         (objd (find-tool "objdump")))
+    (write-file src-p (case3-src))
+    (let* ((c1 (sh/exec-cmd (list alien "--compiler" comp "-O1" "--file" src-p "--bin" b1) ""))
+           (c2 (sh/exec-cmd (list alien "--compiler" comp "-O2" "--verify-ir" "--file" src-p "--bin" b2) ""))
+           (cg (sh/exec-cmd (list alien "--compiler" comp "-O2" "-g" "--file" src-p "--bin" bg) ""))
+           (r1 (if (fx= (at c1 0) 0) (run-bin (list b1)) (cons nil (cat (at c1 1) (at c1 2)))))
+           (r2 (if (fx= (at c2 0) 0) (run-bin (list b2)) (cons nil (cat (at c2 1) (at c2 2)))))
+           (rg (if (fx= (at c2 0) 0) (run-bin (list b2 "--gc-size" "65536")) (cons nil (cat (at c2 1) (at c2 2)))))
+           (exp (cdr r1))
+           (f0 (fx+ (ck (and (car r1) (s/contains exp "C3:")) "C3 x86-64 -O1 expected output" exp)
+                    (fx+ (ck (and (car r2) (equal (cdr r2) exp)) "C3 x86-64 -O2 parity" (cdr r2))
+                         (ck (and (car rg) (equal (cdr rg) exp)) "C3 x86-64 -O2 GC64K parity" (cdr rg)))))
+           (f1 (if (and (fx= (at cg 0) 0) (fx> (len objd) 0))
+                 (let* ((rd (sh/exec-cmd (list objd "-d" bg) ""))
+                        (dis (at rd 1))
+                        (d-lam (extract-dis-fn dis "range-scan-core.lambda0"))
+                        ;; Non-vacuous: extract the actual loop symbol `range-scan-core.lambda0` (base 14, head 6).
+                        (n-and8 (count-sub d-lam "$0xfffffffffffffff8,")))
+                   (ck (and (fx> (len d-lam) 100) (fx<= n-and8 6))
+                       "C3 range-scan-core.lambda0 (-O2) eliminates redundant and $-8 tag clears (<= 6 vs base 14)"
+                       (cat "len=" (cat (str (len d-lam)) (cat " and$-8=" (str n-and8))))))
+                 (ck nil "C3 objdump check requires -g build and objdump" (cat (at cg 1) (at cg 2)))))
+           (f2 (if (sh/exec-p irv)
+                 (let ((ivx (sh/exec-cmd (list irv "--compiler" comp "--file" src-p) ""))
+                       (iva (sh/exec-cmd (list irv "--compiler" comp "--arch" "aarch64" "--file" src-p) "")))
+                   (fx+ (ck (fx= (at ivx 0) 0) "C3 alien-ir-verify x86-64 (register loop + spilled-param R1)" (cat (at ivx 1) (at ivx 2)))
+                        (ck (fx= (at iva 0) 0) "C3 alien-ir-verify aarch64" (cat (at iva 1) (at iva 2)))))
+                 0))
+           (f3 (test-r1w-mir-loop (r1w-mir-cases) comp irv dir 0))
+           (f4 (fx+ (test-r1w-alias-one "tailcall" "r1_self_tailcall_xfn_alias" comp dir)
+                    (test-r1w-alias-one "tailcall.u" "r1_self_tailcall_u_xfn_alias" comp dir))))
+      (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 f4)))))))
+
+;; CLI entrypoint.
+(def xa-cli-main () -> i64 (!io !fs !exec)
+  (let* ((args (cli-args))
+         (dir (if (pairp args) (car args) (sh/mktemp-dir "o2_a64_w256_u64peel_r1w_")))
+         (own (not (pairp args)))
+         (alien (env-or "ALIEN" "build/alien"))
+         (comp (env-or "COMPILER" "build/alien-compiler"))
+         (irv (env-or "IRV" "build/alien-ir-verify"))
+         (f1 (test-case1 alien comp irv dir))
+         (f2 (test-case2 alien comp irv dir))
+         (f3 (test-case3 alien comp irv dir))
+         (fails (fx+ f1 (fx+ f2 f3))))
+    (if own (sh/rm-rf dir) nil)
+    (if (fx= fails 0)
+      (progn (print "[OK] o2_a64_w256_u64peel_r1w_test: ALL PASSED") 0)
+      (progn (print (cat "[ERR] o2_a64_w256_u64peel_r1w_test: " (cat (str fails) " failed"))) 1))))

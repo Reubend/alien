@@ -3913,6 +3913,18 @@ private func xrtWave1CoreTailJobs(_ repo: Any?, _ needCd: Any?, _ envS: Any?) ->
         ),
         xrtMkJob(
             "temp-cmd",
+            "o2-a64-w256-u64peel-r1w",
+            "",
+            [
+                repo,
+                needCd,
+                "o2w256u64r1",
+                xrtAlnScript(repo, "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln", nil),
+                envS
+            ]
+        ),
+        xrtMkJob(
+            "temp-cmd",
             "r434-frontend-soundness-hygiene",
             "",
             [

@@ -2741,3 +2741,21 @@
     (xa-obj-write-file out-path (xa-chunks-to-bytes (cdr elf)))
     0))
 
+;; Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+;; for standalone `alien-ir-verify --air-file` regression checks.
+(def xa-be-x64-airl-mir-dump-cli () (!io !fs-rw)
+  (let* ((args (xa-obj-cli-after-dd (sys-argv)))
+         (in-path (nth 0 args))
+         (out-path (nth 1 args))
+         (pr (xa-air-parse-str (read-file in-path)))
+         (m (if (car pr) (cdr pr) (error (cat "x64 AIR-L parse failed: " (str (cdr pr))))))
+         (vr (xa-air-verify-mod-opts m t))
+         (_ (if (car vr) t (error (xa-air-drv-join-errs (nth 1 vr) ""))))
+         (funcs (xa-air-mod-funcs m))
+         (dm (xa-air-build-data-map-loop (xa-air-mod-data m) (map)))
+         (sl (xa-air-print-mod m))
+         (smir (xa-dump-air-mir-fns-loop funcs (map) dm (xa-cmod-new) nil nil (cons "(\n" nil))))
+    (xa-dump-air-a64-write out-path
+      (list (xa-cat3 "(" (xa-be-x64-mir-dump-root) " \"air\"\nnil\n") sl "\n" smir ")\n"))
+    0))
+

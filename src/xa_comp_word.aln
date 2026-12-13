@@ -1582,15 +1582,27 @@
          (xa-word-u64-peel-param-ok (cdr edges) j pnm valtbl blocks dkmap t))
         (t nil)))))
 
-;; True when at least one `val` parameter of block 0 satisfies `xa-word-u64-peel-param-ok`.
-(def xa-word-u64-peel-any-param (ps j edges valtbl blocks dkmap)
+;; True when parameter `j` (`pnm`) of `b1` needs entry-iteration peeling because `entry-args[j]` from a preheader
+;; block 0 is neither a canonical `u64` constant nor a canonical `u64` producer (otherwise Pass B already unboxes it).
+(def- xa-word-u64-peel-entry-needs-p (entry-args j valtbl blocks dkmap)
+  (if (null entry-args)
+    t
+    (let* ((a (if (fx< j (xa-list-len entry-args)) (nth j entry-args) nil))
+           (tg (xa-air-v-op-tag a)))
+      (and (not (null a))
+           (null (xa-word-u64-const-canon a valtbl blocks dkmap))
+           (not (and (eq tg 'var) (xa-word-u64-peel-prod-p (xa-air-v-op-arg1 a) valtbl blocks)))))))
+
+;; True when at least one `val` parameter of the loop header satisfies `xa-word-u64-peel-param-ok` and needs peeling.
+(def xa-word-u64-peel-any-param (ps j edges entry-args valtbl blocks dkmap)
   (if (null ps)
     nil
     (let ((p (car ps)))
       (if (and (equal (str (nth 1 p)) "val")
-               (xa-word-u64-peel-param-ok edges j (nth 0 p) valtbl blocks dkmap nil))
+               (xa-word-u64-peel-param-ok edges j (nth 0 p) valtbl blocks dkmap nil)
+               (xa-word-u64-peel-entry-needs-p entry-args j valtbl blocks dkmap))
         t
-        (xa-word-u64-peel-any-param (cdr ps) (fx+ j 1) edges valtbl blocks dkmap)))))
+        (xa-word-u64-peel-any-param (cdr ps) (fx+ j 1) edges entry-args valtbl blocks dkmap)))))
 
 ;; Pick a collision-free clone suffix `_u<k>` disjoint from all names in `valtbl` and `blkidx`.
 (def xa-word-u64-peel-sfx (k valtbl blkidx)
@@ -1720,7 +1732,7 @@
     ((equal (str (car attrs)) "loop-header") (xa-word-u64-drop-lh (cdr attrs) acc))
     (t (xa-word-u64-drop-lh (cdr attrs) (cons (car attrs) acc)))))
 
-;; Rewrite blocks `0..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
+;; Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 (def xa-word-u64-peel-orig (blocks b nb bmap e-name acc)
   (if (fx>= b nb)
     (reverse acc)
@@ -1730,12 +1742,14 @@
                   (xa-air-mk-term (xa-air-term-op tm)
                     (xa-word-u64-peel-ops (xa-air-term-args tm) bmap (map) e-name nil nil)
                     (xa-air-term-src tm) (xa-air-term-attrs tm))))
-           (ats (if (fx= b 0) (xa-word-u64-drop-lh (xa-air-blk-attrs blk) nil) (xa-air-blk-attrs blk))))
+           (ats (if (equal (xa-air-blk-name blk) e-name)
+                  (xa-word-u64-drop-lh (xa-air-blk-attrs blk) nil)
+                  (xa-air-blk-attrs blk))))
       (xa-word-u64-peel-orig blocks (fx+ b 1) nb bmap e-name
         (cons (list (xa-air-blk-name blk) (xa-air-blk-params blk)
                     (xa-word-u64-vec-to-list (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) nil) ntm ats) acc)))))
 
-;; Clone blocks `0..nb-1` into the raw-u64 hot loop body `nb..2*nb-1`.
+;; Clone blocks `b..nb-1` into the raw-u64 hot loop body.
 (def xa-word-u64-peel-clone (blocks b nb bmap vmap acc)
   (if (fx>= b nb)
     (reverse acc)
@@ -1751,30 +1765,62 @@
       (xa-word-u64-peel-clone blocks (fx+ b 1) nb bmap vmap
         (cons (list bn ps is ntm (xa-air-blk-attrs blk)) acc)))))
 
-;; Peel 1 entry iteration of a small (`<= 16` blocks) `block 0` self-tail-recursive loop that carries at least one
-;; canonical `u64` accumulator, turning `block 0` into a 1-time validation preheader and cloned block `nb` into a
-;; non-entry `loop-header` whose `u64` parameters unbox completely into raw `i64` GPRs.
+;; Extract `(b1-name . entry-args)` when block 0 is a straight-line preheader unconditionally jumping to block 1.
+(def- xa-word-u64-peel-pre0-args (blocks nb)
+  (if (fx< nb 2)
+    nil
+    (let* ((b0 (vec-ref blocks 0))
+           (tm0 (xa-air-blk-term b0))
+           (ta (if (and (not (null tm0)) (equal (str (xa-air-term-op tm0)) "jump")
+                        (null (xa-air-term-attrs tm0)))
+                 (xa-air-term-args tm0)
+                 nil)))
+      (if (and (pairp ta) (null (cdr ta)) (eq (xa-air-v-op-tag (car ta)) 'blk-ref)
+               (equal (xa-air-v-op-arg1 (car ta)) (xa-air-blk-name (vec-ref blocks 1)))
+               (pairp (xa-air-v-op-arg2 (car ta)))
+               (fx= (xa-list-len (xa-air-v-op-arg2 (car ta)))
+                    (xa-list-len (xa-air-blk-params (vec-ref blocks 1)))))
+        (xa-air-v-op-arg2 (car ta))
+        nil))))
+
+;; Peel 1 entry iteration of a small (`<= 16` loop blocks) self-tail-recursive loop at block 0 (or at block 1 behind a
+;; straight-line entry preheader such as `ptwc_pre0`) carrying at least one canonical `u64` accumulator, turning the
+;; first iteration into a 1-time validation preheader and the cloned header into a non-entry `loop-header` whose `u64`
+;; parameters unbox completely into raw `i64` GPRs.
 (def xa-word-u64-peel-entry (fn dkmap)
   (let* ((blocks (xa-air-fn-blocks fn))
          (nb (if (vecp blocks) (vec-len blocks) 0)))
-    (if (or (fx< nb 1) (fx> nb 16) (not (xa-word-u64-has-call-blks blocks 0 nb))
+    (if (or (fx< nb 1) (fx> nb 17) (not (xa-word-u64-has-call-blks blocks 0 nb))
             (not (xa-word-u64-peel-clean-blks blocks 0 nb)))
       fn
       (let* ((b0 (vec-ref blocks 0))
-             (e-name (xa-air-blk-name b0))
-             (ps0 (xa-air-blk-params b0))
-             (edges (xa-word-u64-peel-edges blocks 0 nb e-name nil)))
-        (if (or (null ps0) (null edges)
-                (not (xa-word-u64-peel-any-param ps0 0 edges (xa-air-fn-valtbl fn) blocks dkmap)))
+             (e0-edges (xa-word-u64-peel-edges blocks 0 nb (xa-air-blk-name b0) nil))
+             (entry-args (if (null e0-edges) (xa-word-u64-peel-pre0-args blocks nb) nil))
+             (use-b1 (not (null entry-args)))
+             (hbid (if use-b1 1 0)))
+        (if (fx> (fx- nb hbid) 16)
           fn
-          (let* ((sfx (xa-word-u64-peel-sfx 0 (xa-air-fn-valtbl fn) (xa-air-fn-blkidx fn)))
-                 (maps (xa-word-u64-peel-maps blocks 0 nb sfx (map) (map)))
-                 (raw (xa-append-fast (xa-word-u64-peel-orig blocks 0 nb (car maps) e-name nil)
-                                      (xa-word-u64-peel-clone blocks 0 nb (car maps) (cdr maps) nil)))
-                 (bi (xa-air-l-build-blks-loop raw 0 nil nil nil (map) nil 0 (map))))
-            (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
-              (xa-air-fn-effects fn) (xa-air-fn-caps fn)
-              (xa-air-list-to-vec (nth 0 bi)) (nth 1 bi) (nth 2 bi) (nth 3 bi) (xa-air-fn-attrs fn))))))))
+          (let* ((hb (vec-ref blocks hbid))
+                 (e-name (xa-air-blk-name hb))
+                 (ps0 (xa-air-blk-params hb))
+                 (edges (if use-b1 (xa-word-u64-peel-edges blocks 1 nb e-name nil) e0-edges)))
+            (if (or (null ps0) (null edges)
+                    (not (xa-word-u64-peel-any-param ps0 0 edges entry-args (xa-air-fn-valtbl fn) blocks dkmap)))
+              fn
+              (let* ((sfx (xa-word-u64-peel-sfx 0 (xa-air-fn-valtbl fn) (xa-air-fn-blkidx fn)))
+                     (maps (xa-word-u64-peel-maps blocks hbid nb sfx (map) (map)))
+                     (orig0 (xa-word-u64-peel-orig blocks hbid nb (car maps) e-name nil))
+                     (orig (if use-b1
+                             (cons (list (xa-air-blk-name b0) (xa-air-blk-params b0)
+                                         (xa-word-u64-vec-to-list (xa-air-blk-insts b0) 0 (vec-len (xa-air-blk-insts b0)) nil)
+                                         (xa-air-blk-term b0) (xa-air-blk-attrs b0))
+                                   orig0)
+                             orig0))
+                     (raw (xa-append-fast orig (xa-word-u64-peel-clone blocks hbid nb (car maps) (cdr maps) nil)))
+                     (bi (xa-air-l-build-blks-loop raw 0 nil nil nil (map) nil 0 (map))))
+                (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+                  (xa-air-fn-effects fn) (xa-air-fn-caps fn)
+                  (xa-air-list-to-vec (nth 0 bi)) (nth 1 bi) (nth 2 bi) (nth 3 bi) (xa-air-fn-attrs fn))))))))))
 
 ;; ---- Pass B: Unboxed `u64` block-parameter selection & producer box elision ----
 

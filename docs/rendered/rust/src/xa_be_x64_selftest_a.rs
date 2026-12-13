@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 60 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 61 fns, 0 structs | 3 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -10952,6 +10952,32 @@ pub fn xa_be_x64_air_elf_cli() -> Val {
     );
     let elf = xa_stream_finish_elf_opts(sst, None, udata, 0, None);
     xa_obj_write_file(out_path, xa_chunks_to_bytes(tail(elf)));
+    0
+}
+
+/// Lower a standalone verified AIR-L module to `(xa-air-mir-dump-v2 "air" nil <air-l> <mir-fns>)`
+/// for standalone `alien-ir-verify --air-file` regression checks.
+// !caps: (!io !fs-rw)
+pub fn xa_be_x64_airl_mir_dump_cli() -> Val {
+    let args = xa_obj_cli_after_dd(sys_argv());
+    let in_path = nth(0, args);
+    let out_path = nth(1, args);
+    let pr = xa_air_parse_str(read_file(in_path));
+    let m = if al_truthy(&(head(pr))) {
+        tail(pr)
+    } else {
+        panic!("{}", concat("x64 AIR-L parse failed: ", tail(pr).to_string()))
+    };
+    let vr = xa_air_verify_mod_opts(m, true);
+    let _ = (if al_truthy(&(head(vr))) { true } else { panic!("{}", xa_air_drv_join_errs(nth(1, vr), "")) });
+    let funcs = xa_air_mod_funcs(m);
+    let dm = xa_air_build_data_map_loop(xa_air_mod_data(m), HashMap::new());
+    let sl = xa_air_print_mod(m);
+    let smir = xa_dump_air_mir_fns_loop(funcs, HashMap::new(), dm, xa_cmod_new(), None, None, cons("(\n", None));
+    xa_dump_air_a64_write(
+        out_path,
+        vec![xa_cat3("(", xa_be_x64_mir_dump_root(), " \"air\"\nnil\n"), sl, "\n", smir, ")\n"]
+    );
     0
 }
 

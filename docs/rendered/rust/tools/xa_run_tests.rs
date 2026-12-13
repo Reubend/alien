@@ -3403,6 +3403,13 @@ fn xrt_wave1_core_tail_jobs(repo: Val, need_cd: Val, env_s: Val) -> Val {
             xrt_aln_script(repo, "tests/multi_target/o2_loop_vec_fma_mv_test.aln", None),
             env_s
         ]),
+        xrt_mk_job(sym("temp-cmd"), "o2-a64-w256-u64peel-r1w", "", vec![
+            repo,
+            need_cd,
+            "o2w256u64r1",
+            xrt_aln_script(repo, "tests/multi_target/o2_a64_w256_u64peel_r1w_test.aln", None),
+            env_s
+        ]),
         xrt_mk_job(sym("temp-cmd"), "r434-frontend-soundness-hygiene", "", vec![
             repo,
             need_cd,
