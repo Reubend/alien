@@ -133,12 +133,15 @@
     (let ((is (xa-air-blk-insts (xa-air-v-blk-at blks b))))
       (xa-be-x64-imm-seed-blks blks (fx+ b 1) nb (xa-be-x64-imm-seed-insts is 0 (vec-len is) nm-m)))))
 
-;; Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-(def- xa-be-x64-imm-op-p (op nm-m)
+;; Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
+(def xa-be-x64-imm-op-p (op nm-m)
   (let ((tg (xa-air-v-op-tag op)))
     (cond
       ((eq tg 'var) (has nm-m (xa-air-v-op-arg1 op)))
-      ((or (eq tg 'imm-i) (eq tg 'imm-bool) (eq tg 'imm-nil)) t)
+      ((or (eq tg 'imm-bool) (eq tg 'imm-nil)) t)
+      ((eq tg 'imm-i)
+       (let ((k (xa-air-v-op-arg1 op)))
+         (and (numberp k) (not (f64p k)) (xa-be-x64-fixnum-fits k))))
       (t nil))))
 
 ;; Record incoming edge operands of `bref` against block `blk`'s params: mark `bad-m` for any non-immediate arg and `seen-m` for seen params.

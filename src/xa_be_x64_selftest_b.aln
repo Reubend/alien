@@ -2551,7 +2551,7 @@
                   (xa-be-x64-ir-has-exact-op-p out-esc (list 2 1 5 -96))
                   (xa-be-x64-ir-has-exact-op-p out-def (list 3 5 -96 1))
                   (xa-be-x64-ir-has-exact-op-p out-def (list 2 1 5 -96)))))
-    (if (and ok (xa-be-x64-lv-setcc-ztest-selftest)) t (error "x64 noop-tmpsave selftest failed"))))
+    (if (and ok (xa-be-x64-lv-setcc-ztest-selftest) (xa-be-x64-nosb2-imm-selftest)) t (error "x64 noop-tmpsave selftest failed"))))
 
 ;; Verify `xa-be-x64-lv-rw-setcc` skips non-invertible parity `setp`+`cmove` without crashing and
 ;; `xa-be-x64-lv-ztest-scan` preserves `test r, r; je L` when target `L` reads RFLAGS.
@@ -2584,3 +2584,29 @@
     (if (and (not (fx= (fxand el 64) 0)) (not (fx= (fxand el 128) 0)) (fx= mis -1) (fx= neg -1))
       t
       (error "x64 avx-exit-live selftest failed"))))
+
+;; Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+;; (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+(def xa-be-x64-nosb2-imm-selftest ()
+  (let* ((src (cat "(air-module m_nosb2_st\n"
+                   "  (func f ((a val) (b val)) -> (val)\n"
+                   "    (block entry ((a val) (b val))\n"
+                   "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n"
+                   "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n"
+                   "      (= (r val) (l.select c a b))\n"
+                   "      (ret r))))"))
+         (pr (xa-air-parse-str src))
+         (m1 (if (xa-air-err-p pr) nil (xa-air-opt-no-sb2-mod (cdr pr))))
+         (v1 (if (null m1) nil (xa-air-verify-mod-opts m1 nil)))
+         (v2 (if (null m1) nil (xa-air-verify-str (xa-air-print-mod m1))))
+         (ins0 (if (null m1) nil (vec-ref (xa-air-blk-insts (vec-ref (xa-air-fn-blocks (car (xa-air-mod-funcs m1))) 0)) 0)))
+         (ok-sb (and (not (null ins0)) (car v1) (car v2)
+                     (null (xa-air-inst-facts ins0))
+                     (xa-air-v-has-attr-p (xa-air-inst-attrs ins0) "k0")))
+         (ok-imm (and (xa-be-x64-imm-op-p (list 'imm-i 42) (map))
+                      (xa-be-x64-imm-op-p (list 'imm-bool t) (map))
+                      (xa-be-x64-imm-op-p (list 'imm-nil) (map))
+                      (not (xa-be-x64-imm-op-p (list 'imm-i 100000000000000000000) (map))))))
+    (if (and ok-sb ok-imm)
+      t
+      (error "x64 nosb2 facts/attrs or imm-op bigint selftest failed"))))
