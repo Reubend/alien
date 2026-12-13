@@ -144,18 +144,26 @@
     (let ((zz (if (fx< v 0) (fx- (fx* (fx- 0 v) 2) 1) (fx* v 2))))
       (enc/aml-push-uvarint! sb zz)))
 
-  (def- push-node-children! ((cs (list ast/AmlNode)) (sb !strbuf)) -> !strbuf
-    (if (null cs) sb
-      (push-node-children! (cdr cs) (push-node! (car cs) sb))))
+  ;; Prepend cs onto tail in original order in O(|cs|) time and O(1) stack.
+  (def- prepend-nodes ((cs (list ast/AmlNode)) (tail (list ast/AmlNode))) -> (list ast/AmlNode)
+    (rev-append-nodes (reverse cs) tail))
 
+  ;; Strictly self-tail-recursive pre-order node serializer (O(1) Wasm32 stack).
+  (def- push-nodes-work ((stk (list ast/AmlNode)) (sb !strbuf)) -> !strbuf
+    (if (null stk)
+      sb
+      (let* ((nd (car stk))
+             (cs (ast/amlnode-children nd))
+             ((s1 !strbuf) (enc/aml-push-uvarint! sb (ast/amlnode-kind nd)))
+             ((s2 !strbuf) (enc/aml-push-uvarint! s1 (ast/amlnode-flags nd)))
+             ((s3 !strbuf) (enc/aml-push-uvarint! s2 (ast/amlnode-style-id nd)))
+             ((s4 !strbuf) (push-lstr! s3 (ast/amlnode-text nd)))
+             ((s5 !strbuf) (enc/aml-push-uvarint! s4 (len cs))))
+        (push-nodes-work (prepend-nodes cs (cdr stk)) s5))))
+
+  ;; Encode one AmlNode subtree in canonical pre-order wire format.
   (def- push-node! ((nd ast/AmlNode) (sb !strbuf)) -> !strbuf
-    (let* ((cs (ast/amlnode-children nd))
-           ((s1 !strbuf) (enc/aml-push-uvarint! sb (ast/amlnode-kind nd)))
-           ((s2 !strbuf) (enc/aml-push-uvarint! s1 (ast/amlnode-flags nd)))
-           ((s3 !strbuf) (enc/aml-push-uvarint! s2 (ast/amlnode-style-id nd)))
-           ((s4 !strbuf) (push-lstr! s3 (ast/amlnode-text nd)))
-           ((s5 !strbuf) (enc/aml-push-uvarint! s4 (len cs))))
-      (push-node-children! cs s5)))
+    (push-nodes-work (list nd) sb))
 
   (def- push-op! ((op AmlPatchOp) (sb !strbuf)) -> !strbuf
     (match op
@@ -189,19 +197,36 @@
       ((or (fx< (car p) 0) (fx> (car p) (MAX-SAFE-UVAR))) nil)
       (t (check-path-enc? (cdr p) (fx+ d 1)))))
 
-  (def- check-node-enc ((nd ast/AmlNode) (depth i64) (rem i64)) -> i64
-    (cond
-      ((or (fx> depth 64) (fx<= rem 0)) -1)
-      ((or (fx< (ast/amlnode-kind nd) 0) (fx>= (ast/amlnode-kind nd) (ast/NK-COUNT))
-           (fx< (ast/amlnode-flags nd) 0) (fx> (ast/amlnode-flags nd) 7)
-           (fx< (ast/amlnode-style-id nd) 0) (fx> (ast/amlnode-style-id nd) (MAX-SAFE-UVAR))
-           (not (str-wire-ok? (ast/amlnode-text nd) 65536))) -1)
-      (t (check-children-enc (ast/amlnode-children nd) (fx+ depth 1) (fx- rem 1)))))
+  ;; Prepend children paired with depth d onto work stack in original order in O(1) stack.
+  (def- push-depth-children ((cs (list ast/AmlNode)) (d i64) (acc (list (pair ast/AmlNode i64))))
+      -> (list (pair ast/AmlNode i64))
+    (if (null cs) acc (push-depth-children (cdr cs) d (cons (cons (car cs) d) acc))))
 
-  (def- check-children-enc ((cs (list ast/AmlNode)) (depth i64) (rem i64)) -> i64
-    (if (null cs) rem
-      (let ((r1 (check-node-enc (car cs) depth rem)))
-        (if (fx< r1 0) -1 (check-children-enc (cdr cs) depth r1)))))
+  ;; Reverse-append depth-paired node frames onto tail in O(1) stack.
+  (def- rev-append-dnodes ((rev (list (pair ast/AmlNode i64))) (tail (list (pair ast/AmlNode i64))))
+      -> (list (pair ast/AmlNode i64))
+    (if (null rev) tail (rev-append-dnodes (cdr rev) (cons (car rev) tail))))
+
+  ;; Strictly self-tail-recursive encoder pre-validation for AmlNode subtrees (O(1) Wasm32 stack).
+  (def- check-node-work ((stk (list (pair ast/AmlNode i64))) (rem i64)) -> i64
+    (if (null stk)
+      rem
+      (let* ((pr (car stk))
+             (nd (car pr))
+             (depth (cdr pr)))
+        (cond
+          ((or (fx> depth 64) (fx<= rem 0)) -1)
+          ((or (fx< (ast/amlnode-kind nd) 0) (fx>= (ast/amlnode-kind nd) (ast/NK-COUNT))
+               (fx< (ast/amlnode-flags nd) 0) (fx> (ast/amlnode-flags nd) 7)
+               (fx< (ast/amlnode-style-id nd) 0) (fx> (ast/amlnode-style-id nd) (MAX-SAFE-UVAR))
+               (not (str-wire-ok? (ast/amlnode-text nd) 65536))) -1)
+          (t
+           (let ((kids (push-depth-children (ast/amlnode-children nd) (fx+ depth 1) nil)))
+             (check-node-work (rev-append-dnodes kids (cdr stk)) (fx- rem 1))))))))
+
+  ;; Validate an AmlNode subtree before encoding against depth 64 and remaining node budget.
+  (def- check-node-enc ((nd ast/AmlNode) (depth i64) (rem i64)) -> i64
+    (check-node-work (list (cons nd depth)) rem))
 
   (def- check-ops-enc? ((ops (list AmlPatchOp))) -> bool
     (if (null ops) t
@@ -307,44 +332,64 @@
          (res/Err "ERR_PATCH_BIN: path depth exceeds 64")
          (dec-path-go s (cdr dp) end (car dp) nil)))))
 
-  (def- dec-node-children ((s str) (pos i64) (end i64) (rem i64) (depth i64) (budget i64) (acc (list ast/AmlNode)))
-      -> (res/Result (tuple (list ast/AmlNode) i64 i64) str)
-    (if (fx<= rem 0)
-      (res/Ok (vec (reverse acc) pos budget))
-      (match (dec-node s pos end depth budget)
-        ((res/Err e) (res/Err e))
-        ((res/Ok nr)
-         (dec-node-children s (vec-ref nr 1) end (fx- rem 1) depth (vec-ref nr 2) (cons (vec-ref nr 0) acc))))))
+  ;; Pending parent node frame for O(1)-stack AmlNode binary decoding.
+  (struct DecNodeFrame (kind i64) (flags i64) (sid i64) (txt str) (rem i64) (acc (list ast/AmlNode)))
 
+  ;; Strictly self-tail-recursive AmlNode binary decoder (mode 0 = read node header, mode 1 = deliver child).
+  (def- dec-node-work ((s str) (pos i64) (end i64) (depth i64) (budget i64) (mode i64)
+                       (cur (? ast/AmlNode)) (frames (list DecNodeFrame))) -> (res/Result (tuple ast/AmlNode i64 i64) str)
+    (cond
+      ((fx= mode 0)
+       (if (or (fx> depth 64) (fx<= budget 0))
+         (res/Err "ERR_PATCH_BIN: patch subtree exceeds depth or node budget")
+         (match (dec-uvarint s pos end)
+           ((res/Err e) (res/Err e))
+           ((res/Ok kp)
+            (match (dec-uvarint s (cdr kp) end)
+              ((res/Err e) (res/Err e))
+              ((res/Ok fp)
+               (match (dec-uvarint s (cdr fp) end)
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok sp)
+                  (match (dec-lstr s (cdr sp) end 65536)
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok tp)
+                     (match (dec-uvarint s (cdr tp) end)
+                       ((res/Err e) (res/Err e))
+                       ((res/Ok ccp)
+                        (let ((k (car kp)) (fl (car fp)) (sid (car sp)) (txt (car tp)) (cc (car ccp)) (p1 (cdr ccp)))
+                          (cond
+                            ((or (fx>= k (ast/NK-COUNT)) (fx> fl 7) (fx> cc (MAX-SUBTREE-NODES)))
+                             (res/Err "ERR_PATCH_BIN: invalid node kind, flags, or child count"))
+                            ((fx= cc 0)
+                             (let ((leaf (ast/make-amlnode k fl sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil nil)))
+                               (dec-node-work s p1 end depth (fx- budget 1) 1 leaf frames)))
+                            (t
+                             (dec-node-work s p1 end (fx+ depth 1) (fx- budget 1) 0 nil
+                                            (cons (make-decnodeframe k fl sid txt cc nil) frames)))))))))))))))))
+      ((null frames)
+       (if (null cur)
+         (res/Err "ERR_PATCH_BIN: empty decoded node")
+         (res/Ok (vec cur pos budget))))
+      (t
+       (let* ((fr (car frames))
+              (rest (cdr frames))
+              (acc1 (if (null cur) (decnodeframe-acc fr) (cons cur (decnodeframe-acc fr))))
+              (rem1 (fx- (decnodeframe-rem fr) 1)))
+         (if (fx<= rem1 0)
+           (let ((built (ast/make-amlnode (decnodeframe-kind fr) (decnodeframe-flags fr)
+                                          (decnodeframe-sid fr) (ast/SENTINEL-ACTION-NONE)
+                                          (decnodeframe-txt fr) 0 0 nil (reverse acc1))))
+             (dec-node-work s pos end (fx- depth 1) budget 1 built rest))
+           (dec-node-work s pos end depth budget 0 nil
+                          (cons (make-decnodeframe (decnodeframe-kind fr) (decnodeframe-flags fr)
+                                                   (decnodeframe-sid fr) (decnodeframe-txt fr) rem1 acc1)
+                                rest)))))))
+
+  ;; Decode one AmlNode subtree from s[pos..end) under depth 64 and node budget in O(1) Wasm32 stack.
   (def- dec-node ((s str) (pos i64) (end i64) (depth i64) (budget i64))
       -> (res/Result (tuple ast/AmlNode i64 i64) str)
-    (cond
-      ((or (fx> depth 64) (fx<= budget 0))
-       (res/Err "ERR_PATCH_BIN: patch subtree exceeds depth or node budget"))
-      (t
-       (match (dec-uvarint s pos end)
-         ((res/Err e) (res/Err e))
-         ((res/Ok kp)
-          (match (dec-uvarint s (cdr kp) end)
-            ((res/Err e) (res/Err e))
-            ((res/Ok fp)
-             (match (dec-uvarint s (cdr fp) end)
-               ((res/Err e) (res/Err e))
-               ((res/Ok sp)
-                (match (dec-lstr s (cdr sp) end 65536)
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok tp)
-                   (match (dec-uvarint s (cdr tp) end)
-                     ((res/Err e) (res/Err e))
-                     ((res/Ok ccp)
-                      (if (or (fx>= (car kp) (ast/NK-COUNT)) (fx> (car fp) 7) (fx> (car ccp) (MAX-SUBTREE-NODES)))
-                        (res/Err "ERR_PATCH_BIN: invalid node kind, flags, or child count")
-                        (match (dec-node-children s (cdr ccp) end (car ccp) (fx+ depth 1) (fx- budget 1) nil)
-                          ((res/Err e) (res/Err e))
-                          ((res/Ok cr)
-                           (res/Ok (vec (ast/make-amlnode (car kp) (car fp) (car sp) (ast/SENTINEL-ACTION-NONE)
-                                          (car tp) 0 0 nil (vec-ref cr 0))
-                                        (vec-ref cr 1) (vec-ref cr 2)))))))))))))))))))
+    (dec-node-work s pos end depth budget 0 nil nil))
 
   (def- dec-op ((s str) (pos i64) (end i64)) -> (res/Result (pair AmlPatchOp i64) str)
     (if (fx>= pos end)
@@ -474,12 +519,22 @@
   ;; 3. Atomic, Capability-Non-Escalating Patch Applicator (O(N) Node Tracking)
   ;; ===========================================================================
 
-  (def- count-nodes-list ((cs (list ast/AmlNode)) (acc i64)) -> i64
-    (if (null cs) acc
-      (count-nodes-list (cdr cs) (count-nodes-list (ast/amlnode-children (car cs)) (fx+ acc 1)))))
+  ;; Strictly self-tail-recursive node counter over an explicit list-of-siblings stack (O(1) stack).
+  (def- count-nodes-work ((stk (list (list ast/AmlNode))) (acc i64)) -> i64
+    (if (null stk)
+      acc
+      (let ((cs (car stk))
+            (rest (cdr stk)))
+        (if (null cs)
+          (count-nodes-work rest acc)
+          (let* ((nd (car cs))
+                 (rem (cdr cs))
+                 (next-stk (if (null rem) rest (cons rem rest))))
+            (count-nodes-work (cons (ast/amlnode-children nd) next-stk) (fx+ acc 1)))))))
 
+  ;; Count total nodes in an AmlNode subtree in O(N) time and O(1) stack.
   (def- count-node ((nd ast/AmlNode)) -> i64
-    (count-nodes-list (ast/amlnode-children nd) 1))
+    (count-nodes-work (list (list nd)) 0))
 
   ;; Unified payload validator called on EVERY PSetText, PInsertChild, AND PReplaceSubtree!
   ;; Enforces max_string_bytes, SVG external-ref/script sanitization, remote->aml: link blocking,
@@ -534,34 +589,38 @@
                     (res/Err "ERR_PATCH_ALLOWLIST: NK-EMBED origin not in granted embed_origins allowlist")))))))))
         (t (res/Ok t)))))
 
-  ;; Validate an inserted/replaced AmlNode subtree recursively against granted caps, styles, expr/embed tables & limits!
-  (def- validate-patch-node ((nd ast/AmlNode) (depth i64) (ctx PatchCtx)) -> (res/Result bool str)
-    (let ((k (ast/amlnode-kind nd))
-          (sid (ast/amlnode-style-id nd))
-          (flg (ast/amlnode-flags nd))
-          (aa (ast/amlnode-aux-a nd)))
-      (cond
-        ((fx> depth (lim/browserlimits-max-depth (patchctx-lims ctx)))
-         (res/Err "ERR_PATCH_LIMIT: subtree exceeds max_depth"))
-        ((or (fx< k 0) (fx>= k (ast/NK-COUNT))) (res/Err "ERR_PATCH_KIND: invalid node kind"))
-        ((or (fx< sid 0) (fx>= sid (patchctx-n-styles ctx))) (res/Err "ERR_PATCH_STYLE: style_id out of bounds"))
-        ((not (fx= (fxand flg (fx- -1 7)) 0)) (res/Err "ERR_PATCH_FLAG: invalid node flag bits"))
-        ((and (fx= k (ast/NK-EMBED)) (or (fx< aa 0) (fx>= aa (patchctx-n-ep ctx))))
-         (res/Err "ERR_PATCH_EMBED: embed policy index out of bounds"))
-        ((and (or (fx= k (ast/NK-BIND-TEXT)) (fx= k (ast/NK-IF-VIEW)) (fx= k (ast/NK-FOR-EACH)))
-              (or (not (patchctx-has-actn ctx)) (fx< aa 0) (fx>= aa (patchctx-n-exprs ctx))))
-         (res/Err "ERR_PATCH_EXPR: reactive node expr_id out of ACTN expr_table bounds"))
-        (t
-         (match (validate-node-payload k (ast/amlnode-text nd) ctx)
-           ((res/Err e) (res/Err e))
-           ((res/Ok _) (validate-patch-children (ast/amlnode-children nd) (fx+ depth 1) ctx)))))))
-
-  (def- validate-patch-children ((cs (list ast/AmlNode)) (depth i64) (ctx PatchCtx)) -> (res/Result bool str)
-    (if (null cs)
+  ;; Strictly self-tail-recursive subtree validator against granted caps, styles, expr/embed tables & limits.
+  (def- validate-patch-work ((stk (list (pair ast/AmlNode i64))) (ctx PatchCtx)) -> (res/Result bool str)
+    (if (null stk)
       (res/Ok t)
-      (match (validate-patch-node (car cs) depth ctx)
-        ((res/Err e) (res/Err e))
-        ((res/Ok _) (validate-patch-children (cdr cs) depth ctx)))))
+      (let* ((pr (car stk))
+             (nd (car pr))
+             (depth (cdr pr))
+             (k (ast/amlnode-kind nd))
+             (sid (ast/amlnode-style-id nd))
+             (flg (ast/amlnode-flags nd))
+             (aa (ast/amlnode-aux-a nd)))
+        (cond
+          ((fx> depth (lim/browserlimits-max-depth (patchctx-lims ctx)))
+           (res/Err "ERR_PATCH_LIMIT: subtree exceeds max_depth"))
+          ((or (fx< k 0) (fx>= k (ast/NK-COUNT))) (res/Err "ERR_PATCH_KIND: invalid node kind"))
+          ((or (fx< sid 0) (fx>= sid (patchctx-n-styles ctx))) (res/Err "ERR_PATCH_STYLE: style_id out of bounds"))
+          ((not (fx= (fxand flg (fx- -1 7)) 0)) (res/Err "ERR_PATCH_FLAG: invalid node flag bits"))
+          ((and (fx= k (ast/NK-EMBED)) (or (fx< aa 0) (fx>= aa (patchctx-n-ep ctx))))
+           (res/Err "ERR_PATCH_EMBED: embed policy index out of bounds"))
+          ((and (or (fx= k (ast/NK-BIND-TEXT)) (fx= k (ast/NK-IF-VIEW)) (fx= k (ast/NK-FOR-EACH)))
+                (or (not (patchctx-has-actn ctx)) (fx< aa 0) (fx>= aa (patchctx-n-exprs ctx))))
+           (res/Err "ERR_PATCH_EXPR: reactive node expr_id out of ACTN expr_table bounds"))
+          (t
+           (match (validate-node-payload k (ast/amlnode-text nd) ctx)
+             ((res/Err e) (res/Err e))
+             ((res/Ok _)
+              (let ((kids (push-depth-children (ast/amlnode-children nd) (fx+ depth 1) nil)))
+                (validate-patch-work (rev-append-dnodes kids (cdr stk)) ctx)))))))))
+
+  ;; Validate an inserted/replaced AmlNode subtree in O(1) Wasm32 stack against granted caps, styles, tables & limits.
+  (def- validate-patch-node ((nd ast/AmlNode) (depth i64) (ctx PatchCtx)) -> (res/Result bool str)
+    (validate-patch-work (list (cons nd depth)) ctx))
 
   ;; Read node at path (used to compute O(subtree) node-count delta on remove/replace without O(N) root re-scan!).
   (def- nth-child ((cs (list ast/AmlNode)) (idx i64)) -> (? ast/AmlNode)
@@ -637,23 +696,44 @@
       (_ (res/Err "ERR_PATCH_OP: non-DOM op"))))
 
   ;; Tail-recursive sibling descent at idx (O(1) stack on Wasm32 --wasm-no-tail-call, zero closures).
-  (def- update-child-at-go ((cs (list ast/AmlNode)) (idx i64) (rest (list i64)) (op AmlPatchOp) (ctx PatchCtx)
-                            (rev (list ast/AmlNode))) -> (res/Result (list ast/AmlNode) str)
+  ;; Zipper step recording a parent node and split sibling lists around the descended child.
+  (struct PathZipFrame (parent ast/AmlNode) (left-rev (list ast/AmlNode)) (right (list ast/AmlNode)))
+
+  ;; Split cs at 0-based index idx into (left-rev, target, right) in O(idx) time and O(1) stack.
+  (def- split-child-at ((cs (list ast/AmlNode)) (idx i64) (rev (list ast/AmlNode)))
+      -> (res/Result (tuple (list ast/AmlNode) ast/AmlNode (list ast/AmlNode)) str)
     (cond
       ((or (null cs) (fx< idx 0)) (res/Err "ERR_PATCH_PATH: child index out of bounds"))
-      ((fx= idx 0)
-       (match (update-at-path (car cs) rest op ctx)
-         ((res/Err e) (res/Err e))
-         ((res/Ok n1) (res/Ok (rev-append-nodes rev (cons n1 (cdr cs)))))))
-      (t (update-child-at-go (cdr cs) (fx- idx 1) rest op ctx (cons (car cs) rev)))))
+      ((fx= idx 0) (res/Ok (vec rev (car cs) (cdr cs))))
+      (t (split-child-at (cdr cs) (fx- idx 1) (cons (car cs) rev)))))
 
+  ;; Rebuild the ancestor chain from a transformed leaf up through zip frames in O(1) stack.
+  (def- zip-up-path ((cur ast/AmlNode) (zips (list PathZipFrame))) -> ast/AmlNode
+    (if (null zips)
+      cur
+      (let ((fr (car zips)))
+        (zip-up-path (node-with-children (pathzipframe-parent fr)
+                                         (rev-append-nodes (pathzipframe-left-rev fr)
+                                                           (cons cur (pathzipframe-right fr))))
+                     (cdr zips)))))
+
+  ;; Strictly self-tail-recursive path descent followed by O(1)-stack zipper reconstruction.
+  (def- update-at-path-go ((nd ast/AmlNode) (path (list i64)) (op AmlPatchOp) (ctx PatchCtx)
+                           (zips (list PathZipFrame))) -> (res/Result ast/AmlNode str)
+    (if (null path)
+      (match (apply-leaf-op nd op ctx)
+        ((res/Err e) (res/Err e))
+        ((res/Ok n1) (res/Ok (zip-up-path n1 zips))))
+      (match (split-child-at (ast/amlnode-children nd) (car path) nil)
+        ((res/Err e) (res/Err e))
+        ((res/Ok sp)
+         (update-at-path-go (at sp 1) (cdr path) op ctx
+                            (cons (make-pathzipframe nd (at sp 0) (at sp 2)) zips))))))
+
+  ;; Apply one DOM patch op at path in O(1) Wasm32 stack.
   (def- update-at-path ((nd ast/AmlNode) (path (list i64)) (op AmlPatchOp) (ctx PatchCtx))
       -> (res/Result ast/AmlNode str)
-    (if (null path)
-      (apply-leaf-op nd op ctx)
-      (match (update-child-at-go (ast/amlnode-children nd) (car path) (cdr path) op ctx nil)
-        ((res/Err e) (res/Err e))
-        ((res/Ok cs1) (res/Ok (node-with-children nd cs1))))))
+    (update-at-path-go nd path op ctx nil))
 
   (def- vmval-same-tag? ((a vm/VmVal) (b vm/VmVal)) -> bool
     (match a

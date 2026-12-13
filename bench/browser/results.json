@@ -245,7 +245,7 @@
     "lean_extracted_theorems": 90,
     "lean_audited_theorems": 760,
     "lean_total_theorems": 871,
-    "security_assertions": 1684,
+    "security_assertions": 1686,
     "fuzz_trials": 25000000,
     "corpus_pages": 180,
     "wpt_reftest_gate25_checks": 86,

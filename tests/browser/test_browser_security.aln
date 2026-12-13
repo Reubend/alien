@@ -7043,11 +7043,40 @@ endstream endobj
                    "audit-v15-fetch-req-sig-fnv1a-xor-no-collision" p)))
     p))
 
+;; Build a single-child AmlNode chain of depth d (0 = leaf) in O(1) stack.
+(def- mk-deep-aml-chain ((d i64) (acc ast/AmlNode)) -> ast/AmlNode
+  (if (fx<= d 0)
+    acc
+    (mk-deep-aml-chain (fx- d 1)
+                       (ast/make-amlnode 0 0 0 (ast/SENTINEL-ACTION-NONE) "" 0 0 nil (list acc)))))
+
+;; Verify O(1)-stack Wasm32 safety of aml_patch encode/decode at max depth 64 and rejection at depth 65.
+(def- test-aml-patch-depth64-o1-stack ((p0 i64)) -> i64 !io
+  (let* ((leaf (ast/make-amlnode 0 0 0 (ast/SENTINEL-ACTION-NONE) "ok" 0 0 nil nil))
+         (nd64 (mk-deep-aml-chain 63 leaf))
+         (nd65 (mk-deep-aml-chain 64 leaf))
+         (pt64 (patch/make-amlpatch 0 1 (list (patch/PInsertChild nil 0 nd64))))
+         (pt65 (patch/make-amlpatch 0 1 (list (patch/PInsertChild nil 0 nd65))))
+         (enc64 (patch/aml-patch-encode pt64))
+         (rt-ok (match enc64
+                  ((res/Err _) nil)
+                  ((res/Ok bs)
+                   (match (patch/aml-patch-decode bs)
+                     ((res/Err _) nil)
+                     ((res/Ok dec)
+                      (match (patch/aml-patch-encode dec)
+                        ((res/Err _) nil)
+                        ((res/Ok bs2) (equal bs bs2))))))))
+         (p1 (check rt-ok "audit-patch-depth64-roundtrip-o1-stack" p0))
+         (p2 (check (is-err? (patch/aml-patch-encode pt65)) "audit-patch-depth65-rejected" p1)))
+    p2))
+
 (def- run-v17-security-tests ((p0 i64)) -> i64 !io
-  (test-browser-deep-audit-regressions
-    (test-v17-live-engine-and-regressions
-      (test-v17-chrome-forms-find-live
-        (test-v17-contracts-css-layout p0)))))
+  (test-aml-patch-depth64-o1-stack
+    (test-browser-deep-audit-regressions
+      (test-v17-live-engine-and-regressions
+        (test-v17-chrome-forms-find-live
+          (test-v17-contracts-css-layout p0))))))
 
 (def main () -> i64 (!io !fs-ro !try)
   (let* ((p0 0)

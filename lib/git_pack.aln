@@ -235,15 +235,22 @@
       (match (delta-varint delta 0 dlen 0 0)
         ((res/Err m) (res/Err m))
         ((res/Ok s-res)
-         (if (not (fx= (car s-res) blen))
-           (res/Err "git: delta base size mismatch")
-           (match (delta-varint delta (cdr s-res) dlen 0 0)
-             ((res/Err m) (res/Err m))
-             ((res/Ok d-res)
-              (let ((dst-sz (car d-res)))
-                (if (fx> dst-sz cap)
-                  (res/Err "git: delta target exceeds max-object-bytes")
-                  (delta-exec base blen delta (cdr d-res) dlen dst-sz (strbuf-new dst-sz)))))))))))
+          (if (not (fx= (car s-res) blen))
+            (res/Err "git: delta base size mismatch")
+            (match (delta-varint delta (cdr s-res) dlen 0 0)
+              ((res/Err m) (res/Err m))
+              ((res/Ok d-res)
+                (let ((dst-sz (car d-res)))
+                  (if (fx> dst-sz cap)
+                    (res/Err "git: delta target exceeds max-object-bytes")
+                    (let* ((h0 (fxshl dlen 3))
+                           (h1
+                             (cond
+                               ((fx< h0 4096) 4096)
+                               ((fx> h0 65536) 65536)
+                               (t h0)))
+                           (init-cap (if (fx< dst-sz h1) dst-sz h1)))
+                      (delta-exec base blen delta (cdr d-res) dlen dst-sz (strbuf-new init-cap))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Packfile v2 (.pack) Structures, Cache, and Entry Decoder
@@ -567,16 +574,31 @@
            ((res/Ok span)
             (apply-pack-delta bres (car span) expected-oid cl depth ckey)))))))
 
-  ;; Decode one pack entry at offset with OFS_DELTA/REF_DELTA resolution, depth/cycle/inflated-byte guards, and base cache.
-  (def (pack-read-at-rec s !e)
+  ;; Pending delta entry pushed onto the explicit O(1)-stack resolution chain.
+  (struct PackDeltaFrame (hdr PackEntryHdr) (expected-oid (? str)) (depth i64) (ckey i64))
+
+  ;; Apply pending delta frames bottom-up onto resolved base bres in O(1) stack.
+  (def- (unwind-delta-frames s)
+    ((pack-raw str) (frames (list PackDeltaFrame)) (bres (tuple obj/GitObject s GitPackCache)) (cl obj/GitLimits))
+    -> (res/Result (tuple obj/GitObject s GitPackCache) str)
+    (if (null frames)
+      (res/Ok bres)
+      (let ((fr (car frames)))
+        (match (inflate-and-apply-delta pack-raw (packdeltaframe-hdr fr) bres
+                                        (packdeltaframe-expected-oid fr) cl
+                                        (packdeltaframe-depth fr) (packdeltaframe-ckey fr))
+          ((res/Err m) (res/Err m))
+          ((res/Ok next-bres) (unwind-delta-frames pack-raw (cdr frames) next-bres cl))))))
+
+  ;; Strictly self-tail-recursive pack entry decoder: resolves OFS_DELTA and local-idx REF_DELTA chains in O(1) stack.
+  (def- (pack-read-at-loop s !e)
     ((pack-raw str) (pack-id i64) (offset i64) (expected-oid (? str))
-     (lim obj/GitLimits) (depth i64) (active-ofs (map i64 bool)) (active-oids (map str bool))
-     (cache GitPackCache) (st s)
+     (cl obj/GitLimits) (depth i64) (active-ofs (map i64 bool)) (active-oids (map str bool))
+     (cache GitPackCache) (st s) (local-idx (? GitIdx)) (frames (list PackDeltaFrame))
      (ref-loader (fn (s str i64 (map i64 bool) (map str bool) GitPackCache)
                    (res/Result (tuple obj/GitObject s GitPackCache) str) !e)))
     -> (res/Result (tuple obj/GitObject s GitPackCache) str) !e
-    (let* ((cl (obj/clamp-limits lim))
-           (n (len pack-raw)))
+    (let ((n (len pack-raw)))
       (cond
         ((fx< n 32) (res/Err "git: truncated packfile"))
         ((or (fx< pack-id 0) (fx>= pack-id 1048576))
@@ -586,12 +608,14 @@
         ((fx> depth (obj/gitlimits-max-delta-depth cl)) (res/Err "git: delta chain exceeds max-delta-depth"))
         (t
          (let* ((ckey (fxor (fxshl pack-id 40) offset))
-                (c0 (if (fx= depth 0) (gitpackcache-with-chain-bytes cache 0) cache)))
+                (c0 (if (and (fx= depth 0) (null frames)) (gitpackcache-with-chain-bytes cache 0) cache)))
            (if (has active-ofs ckey)
              (res/Err "git: delta cycle detected")
              (let ((cached (pack-cache-get c0 ckey)))
                (if (not (null cached))
-                 (pack-cache-hit c0 ckey cached expected-oid cl depth st)
+                 (match (pack-cache-hit c0 ckey cached expected-oid cl depth st)
+                   ((res/Err m) (res/Err m))
+                   ((res/Ok bres) (unwind-delta-frames pack-raw frames bres cl)))
                  (match (parse-entry-hdr pack-raw offset (fx- n 20))
                    ((res/Err m) (res/Err m))
                    ((res/Ok hdr)
@@ -617,24 +641,46 @@
                                  (match (finish-pack-obj kind payload expected-oid cl depth)
                                    ((res/Err m) (res/Err m))
                                    ((res/Ok final-o)
-                                    (res/Ok (vec final-o st (pack-cache-put-depth c-inf ckey final-o 0 plen plen)))))))))))
+                                    (unwind-delta-frames pack-raw frames
+                                                         (vec final-o st (pack-cache-put-depth c-inf ckey final-o 0 plen plen))
+                                                         cl)))))))))
                         ((fx= tcode 6)
-                         (let ((c-res (gitpackcache-with-chain-bytes c0 (fx+ cb0 esz))))
-                           (match (pack-read-at-rec pack-raw pack-id (packentryhdr-ofs-base hdr) nil cl
-                                                    (fx+ depth 1) (put active-ofs ckey t) active-oids c-res st ref-loader)
-                             ((res/Err m) (res/Err m))
-                             ((res/Ok bres)
-                              (inflate-and-apply-delta pack-raw hdr bres expected-oid cl depth ckey)))))
+                         (pack-read-at-loop pack-raw pack-id (packentryhdr-ofs-base hdr) nil cl
+                                            (fx+ depth 1) (put active-ofs ckey t) active-oids
+                                            (gitpackcache-with-chain-bytes c0 (fx+ cb0 esz)) st local-idx
+                                            (cons (make-packdeltaframe hdr expected-oid depth ckey) frames) ref-loader))
                         (t
                          (let ((ref-oid (packentryhdr-ref-oid hdr)))
                            (if (has active-oids ref-oid)
                              (res/Err "git: ref-delta cycle detected")
-                             (let ((c-res (gitpackcache-with-chain-bytes c0 (fx+ cb0 esz))))
-                               (match (funcall ref-loader st ref-oid (fx+ depth 1)
-                                               (put active-ofs ckey t) (put active-oids ref-oid t) c-res)
-                                 ((res/Err m) (res/Err m))
-                                 ((res/Ok bres)
-                                  (inflate-and-apply-delta pack-raw hdr bres expected-oid cl depth ckey)))))))))))))))))))
+                             (let ((c-res (gitpackcache-with-chain-bytes c0 (fx+ cb0 esz)))
+                                   (fr (make-packdeltaframe hdr expected-oid depth ckey)))
+                               (if (not (null local-idx))
+                                 (match (idx-find-offset local-idx ref-oid)
+                                   ((res/Err m) (res/Err m))
+                                   ((res/Ok opt)
+                                    (match opt
+                                      ((res/None) (res/Err "git: missing ref-delta base object"))
+                                      ((res/Some off)
+                                       (pack-read-at-loop pack-raw pack-id off ref-oid cl
+                                                          (fx+ depth 1) (put active-ofs ckey t) (put active-oids ref-oid t)
+                                                          c-res st local-idx (cons fr frames) ref-loader)))))
+                                 (match (funcall ref-loader st ref-oid (fx+ depth 1)
+                                                 (put active-ofs ckey t) (put active-oids ref-oid t) c-res)
+                                   ((res/Err m) (res/Err m))
+                                   ((res/Ok bres)
+                                    (unwind-delta-frames pack-raw (cons fr frames) bres cl))))))))))))))))))))
+
+  ;; Decode one pack entry at offset with OFS_DELTA/REF_DELTA resolution, depth/cycle/inflated-byte guards, and base cache.
+  (def (pack-read-at-rec s !e)
+    ((pack-raw str) (pack-id i64) (offset i64) (expected-oid (? str))
+     (lim obj/GitLimits) (depth i64) (active-ofs (map i64 bool)) (active-oids (map str bool))
+     (cache GitPackCache) (st s)
+     (ref-loader (fn (s str i64 (map i64 bool) (map str bool) GitPackCache)
+                   (res/Result (tuple obj/GitObject s GitPackCache) str) !e)))
+    -> (res/Result (tuple obj/GitObject s GitPackCache) str) !e
+    (pack-read-at-loop pack-raw pack-id offset expected-oid (obj/clamp-limits lim)
+                       depth active-ofs active-oids cache st nil nil ref-loader))
 
   ;; Entry point for decoding a packfile object at byte offset with an external REF_DELTA resolver.
   (def (pack-read-at-with s !e)
@@ -645,25 +691,11 @@
     -> (res/Result (tuple obj/GitObject s GitPackCache) str) !e
     (pack-read-at-rec pack-raw pack-id offset expected-oid lim 0 (map) (map) cache st ref-loader))
 
-  ;; Resolve a REF_DELTA base OID within a single self-contained GitPack using its companion .idx.
-  (def- single-pack-ref-loader ((pack GitPack) (lim obj/GitLimits) (ref-oid str) (depth i64)
-                                 (active-ofs (map i64 bool)) (active-oids (map str bool))
-                                 (cache GitPackCache))
+  ;; Unused fallback ref-loader stub for single-pack reads (local-idx resolves REF_DELTA in O(1) stack).
+  (def- no-external-ref ((pack GitPack) (_oid str) (_depth i64) (_ao (map i64 bool)) (_ai (map str bool))
+                         (_cache GitPackCache))
     -> (res/Result (tuple obj/GitObject GitPack GitPackCache) str)
-    (let ((idx (gitpack-idx pack)))
-      (if (null idx)
-        (res/Err "git: ref-delta requires pack index")
-        (match (idx-find-offset idx ref-oid)
-          ((res/Err m) (res/Err m))
-          ((res/Ok opt)
-           (match opt
-             ((res/None) (res/Err "git: missing ref-delta base object"))
-             ((res/Some off)
-              (pack-read-at-rec (gitpack-raw pack) 0 off ref-oid lim depth active-ofs active-oids cache pack
-                                (lambda ((p GitPack) (oid str) (d i64) (ao (map i64 bool)) (ai (map str bool))
-                                         (c GitPackCache))
-                                  -> (res/Result (tuple obj/GitObject GitPack GitPackCache) str)
-                                  (single-pack-ref-loader p lim oid d ao ai c))))))))))
+    (res/Err (if (null (gitpack-idx pack)) "git: ref-delta requires pack index" "git: missing ref-delta base object")))
 
   ;; Look up and decode raw 20-byte oid20 from a GitPack with companion .idx, threading cache.
   (def pack-read-object-with ((pack GitPack) (oid20 str) (lim obj/GitLimits) (cache GitPackCache))
@@ -677,11 +709,8 @@
            (match opt
              ((res/None) (res/Err "git: object not found in pack"))
              ((res/Some off)
-              (match (pack-read-at-with (gitpack-raw pack) 0 off oid20 lim cache pack
-                                        (lambda ((p GitPack) (oid str) (d i64) (ao (map i64 bool)) (ai (map str bool))
-                                                 (c GitPackCache))
-                                          -> (res/Result (tuple obj/GitObject GitPack GitPackCache) str)
-                                          (single-pack-ref-loader p lim oid d ao ai c)))
+              (match (pack-read-at-loop (gitpack-raw pack) 0 off oid20 (obj/clamp-limits lim)
+                                        0 (map) (map) cache pack idx nil no-external-ref)
                 ((res/Err m) (res/Err m))
                 ((res/Ok res3) (res/Ok (cons (at res3 0) (at res3 2))))))))))))
 
