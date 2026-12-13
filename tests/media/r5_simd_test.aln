@@ -1178,7 +1178,66 @@
       (test-w21-audit-fixes))
     (sha256 (cat (u8->str p7-64s) (u8->str p8-u8) (str u12) c1 c2 c3 c4 c5 c6 c7))))
 
-;; Entry point: runs all R5 suites + Wave 18 extended ops + GC clone stress and returns deterministic hex digest.
+;; Asserts all bytes in v[i..end) equal sentinel byte val (detects head/tail canary clobbers).
+(def- chk-canary ((v u8-vec) (i i64) (end i64) (val i64) (msg str)) -> i64
+  (cond
+    ((fx>= i end) 0)
+    ((fx= (u8-vec-ref v i) val) (chk-canary v (fx+ i 1) end val msg))
+    (t (error (cat "r5_simd_test canary clobbered: " msg " at=" (str i))))))
+
+;; Builds a 256-entry 4096-word i32-vec exercising flt=12 bpp=3 descending 2-lit pack boundaries (l1+l2 = 11 vs 12).
+(def- mk-w39-2lit ((i i64) (v !i32-vec)) -> i32-vec
+  (if (fx>= i 4096) v
+    (let* ((m (fxand i 7))
+           (w (cond ((fx>= i 2048) (fxor 134217728 (fxand i 255)))
+                    ((fx= m 0) 0)
+                    ((fx= m 1) 67112960)
+                    ((fx= m 2) (fxor 16777216 (fxor (fxshl (fxand i 255) 8) 3)))
+                    ((fx= m 3) (fxor 16777216 (fxor (fxshl (fxand (fx+ i 7) 255) 8) 5)))
+                    ((fx= m 4) (fxor 16777216 (fxor (fxshl (fxand (fx+ i 13) 255) 8) 6)))
+                    ((fx= m 5) (fxor 16777216 (fxor (fxshl (fxand (fx+ i 19) 255) 8) 8)))
+                    ((fx= m 6) (fxor 16777216 (fxor (fxshl (fxand (fx+ i 23) 255) 8) 10)))
+                    (t (fxor 16777216 (fxor (fxshl (fxand (fx+ i 29) 255) 8) 11)))))
+           (s32 (fx- (fxxor w 2147483648) 2147483648)))
+      (mk-w39-2lit (fx+ i 1) (i32-vec-set v i s32)))))
+
+;; Verifies flt=10 bpp=11 (JPEG 4:2:0 odd-lane bias 7) and bpp=15 (VP8 fancy) strips across boundary widths with 64B canaries.
+(def- test-w39c-strips ((ws (list i64)) (sb !strbuf)) -> str
+  (if (null ws) (strbuf-to-str sb)
+    (let* ((w (car ws))
+           (cw (fxshr (fx+ w 1) 1))
+           (raw-j (make-rand-u8 (fx+ (fxshl w 4) (fxshl cw 4)) (fx+ 400 w)))
+           (prv-j (make-rand-u8 (fx+ w (fxshl cw 1)) (fx+ 500 w)))
+           (rj (fxor 0 (fxor (fxshl 16 8) (fxor 65536 (fxshl w 24)))))
+           (oj (u8-vec-png-unfilter-row 10 11 (u8-vec-make (fx+ 128 (fx* 16 (fx* w 3))) 165) 64 raw-j rj prv-j cw w))
+           (yst (fx+ w 3))
+           (raw-v (make-rand-u8 (fx* 16 yst) (fx+ 600 w)))
+           (prv-v (make-rand-u8 (fx* 20 cw) (fx+ 700 w)))
+           (rv (fxor 0 (fxor (fxshl 16 8) (fxor 65536 (fxor 131072 (fxshl yst 24))))))
+           (ov (u8-vec-png-unfilter-row 10 15 (u8-vec-make (fx+ 128 (fx* 16 (fxshl w 2))) 165) 64 raw-v rv prv-v cw w)))
+      (chk-canary oj 0 64 165 "w39c j420 head")
+      (chk-canary oj (fx+ 64 (fx* 16 (fx* w 3))) (u8-vec-len oj) 165 "w39c j420 tail")
+      (chk-canary ov 0 64 165 "w39c vp8f head")
+      (chk-canary ov (fx+ 64 (fx* 16 (fxshl w 2))) (u8-vec-len ov) 165 "w39c vp8f tail")
+      (test-w39c-strips (cdr ws) (strbuf-push-str! sb (sha256 (cat (u8->str oj) (u8->str ov))))))))
+
+;; Test 7: Wave 39A/39C/40 AArch64 NEON + x86-64 parity regressions (pal8 multi-row, 2-lit pack, flt=10 strips, 64B canaries).
+(def- test-w39-w40-neon () -> str
+  (let* ((pt-rgb (mk-pal8-lut 200 nil 0 (u8-vec-make 1024 255)))
+         (r3 (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 54 17) 0 0) 18 0) 36 0))
+         (pm (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 r3 0 pt-rgb 3 17))
+         (pm-bad (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 36 1) 0 pt-rgb 3 17))
+         (pm-oob (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 53 240) 0 pt-rgb 3 17))
+         (p2 (u8-vec-png-unfilter-row 12 3 (u8-vec-make 16512 165) 64 (mk-w39-2lit 0 (i32-vec-make 4096 0)) 0 (u8-vec-make 0 0) 0 4096))
+         (st (test-w39c-strips '(1 19 20 21 35 36 37 49) (strbuf-new 256))))
+    (chk-canary pm 0 64 165 "w39a pal8-rows head")
+    (chk-canary pm 217 281 165 "w39a pal8-rows tail")
+    (chk (and (fx= (u8-vec-len pm-bad) 0) (fx= (u8-vec-len pm-oob) 0)) "w39a pal8-rows reject bad/oob")
+    (chk-canary p2 0 64 165 "w39a 2lit head")
+    (chk-canary p2 16448 16512 165 "w39a 2lit tail")
+    (sha256 (cat (u8->str pm) (u8->str p2) st))))
+
+;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
 (def main () -> str (!io !try)
   (let* ((d1 (test-png))
          (d2 (test-vp8l))
@@ -1186,8 +1245,9 @@
          (d4 (test-fdct))
          (d5 (test-lpf))
          (d6 (test-w18-ext))
+         (d7 (test-w39-w40-neon))
          (gcs (test-gc-clone-loop 0 (make-rand-u8 4096 501) (make-rand-i32 1024 502)
                                   (i64-vec-make 160 12) (i64-vec-make 64 4) 0))
-         (tr (sha256 (cat d1 d2 d3 d4 d5 d6 (str gcs))))
+         (tr (sha256 (cat d1 d2 d3 d4 d5 d6 d7 (str gcs))))
          (hex (to-hex-loop tr 0 (len tr) (strbuf-new 64))))
     (cat "MEDIA_R5_SIMD_OK " hex)))
