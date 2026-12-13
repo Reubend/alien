@@ -606,7 +606,7 @@
            (e (scan-num s0 i n)))
       (if (or (= e i) (not (has-digit? s0 i e)))
         (if (= i0 n) 0.0 (f64/ 0.0 0.0))
-        (let ((x (parse-js-num (sub s0 i e)))) (if neg (f64- 0.0 x) x)))))
+        (let ((x (parse-js-num (sub s0 i e)))) (if neg (f64* -1.0 x) x)))))
 
   ;; Index after JS whitespace from i.
   (def skip-jws ((s str) (i i64) (n i64)) -> i64
@@ -828,15 +828,15 @@
            (e (if (and (> es fe) (> ee es) (<= (- ee es) 3)) ee fe)))
       (if (= ie a)
         (cons (f64/ 0.0 0.0) -1)
-        (let ((x (f64 (sub s a e)))) (cons (if (and (> a i) (= (byte s i) 45)) (f64- 0.0 x) x) e)))))
+        (let ((x (f64 (sub s a e)))) (cons (if (and (> a i) (= (byte s i) 45)) (f64* -1.0 x) x) e)))))
 
-  ;; floor / ceil of x (identity outside the exact-integer range).
+  ;; floor / ceil of x (identity outside the exact-integer range; preserves -0.0 sign).
   (def nat-floor ((x f64)) -> f64
-    (if (not (and (f64< x 9.0e15) (f64> x -9.0e15))) x (let ((t0 (f64 (int x)))) (if (f64> t0 x) (f64- t0 1.0) t0))))
+    (if (or (f64= x 0.0) (not (and (f64< x 9.0e15) (f64> x -9.0e15)))) x (let ((t0 (f64 (int x)))) (if (f64> t0 x) (f64- t0 1.0) t0))))
 
-  ;; Ceiling of x.
+  ;; Ceiling of x (preserves IEEE-754 -0.0 for values in (-1, 0]).
   (def nat-ceil ((x f64)) -> f64
-    (f64- 0.0 (nat-floor (f64- 0.0 x))))
+    (f64* -1.0 (nat-floor (f64* -1.0 x))))
 
   ;; x ** k for an integer |k| <= 64 (NaN for other exponents in this subset).
   (def nat-pow ((x f64) (y f64)) -> f64
@@ -993,7 +993,7 @@
         ((equal m "repeat")
          (cond ((not (repeat-count-valid? x0)) nil)
                ((or (= n 0) (null x0) (not (f64= x0 x0)) (f64< x0 1.0)) (Text ""))
-               ((or (not (js-small? x0)) (fx= (vs/sec-js-str-cap-ok n (int x0) 65536) 0)) (Oversize))
+               ((or (fx> n 65536) (not (js-small? x0)) (f64> x0 65536.0) (fx= (vs/sec-js-str-cap-ok n (int x0) 65536) 0)) (Oversize))
                (t (Text (rep-str s (int x0))))))
         ((or (equal m "padStart") (equal m "padEnd"))
          (let ((p (if missing1 " " a1)))

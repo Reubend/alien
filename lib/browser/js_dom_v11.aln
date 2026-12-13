@@ -490,7 +490,7 @@
       ((equal op "-") (f64- a b))
       ((equal op "*") (f64* a b))
       ((equal op "/") (f64/ a b))
-      ((equal op "%") (if (f64= b 0.0) (f64/ 0.0 0.0) (f64- a (f64* (f64 (f64->int (f64/ a b))) b))))
+      ((equal op "%") (bi/js-rem a b))
       (t (f64+ a b))))
 
   ;; Evaluate numeric relational comparison (`<`, `<=`, `>`, `>=`): returns 1 (true), 0 (false), or -1 (not relational).

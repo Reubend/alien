@@ -336,7 +336,7 @@
                   (let* ((k (fx- stop iv)) (used (fx+ (fxshl k 2) 7))
                          (fuel (clamp-jbc-budget (lim/browserlimits-max-vm-fuel lims) 100 2000000))
                          (remaining (fx- fuel (js/jsrealm-fuel-used r))) (sum (loop-sum iv acc k)))
-                    (if (or (fx< (vs/sec-jbc-scalar-dom-fuel-ok remaining k) 0) (fx> sum 4503599627370495)) nil
+                    (if (or (fx<= remaining 0) (fx> remaining 100000000) (fx< (vs/sec-jbc-scalar-dom-fuel-ok remaining k) 0) (fx> sum 4503599627370495)) nil
                       (let* ((rv (if (fx= src a) sum stop)) (digits (str rv)) (dst (at ss id))
                              (text (if (fx< prefix 0) digits (cat (at ss prefix) digits))))
                         (finish-scalar-dom r lims vs (if (fx= a 0) sum stop) (if (fx= a 1) sum stop) dst text used))))))))))))
@@ -404,7 +404,7 @@
         ((equal m "ceil") (js/JNum (bi/nat-ceil x)))
         ((equal m "round") (js/JNum (bi/nat-floor (f64+ x 0.5))))
         ((equal m "trunc") (js/JNum (if (f64< x 0.0) (bi/nat-ceil x) (bi/nat-floor x))))
-        ((equal m "abs") (js/JNum (if (f64< x 0.0) (f64- 0.0 x) x)))
+        ((equal m "abs") (js/JNum (if (f64= x 0.0) 0.0 (if (f64< x 0.0) (f64* -1.0 x) x))))
         ((equal m "sign") (js/JNum (cond ((f64> x 0.0) 1.0) ((f64< x 0.0) -1.0) (t x))))
         ((equal m "sqrt") (js/JNum (if (f64< x 0.0) (f64/ 0.0 0.0) (f64sqrt x))))
         ((equal m "min") (js/JNum (num-fold xs (f64/ 1.0 0.0) nil)))
