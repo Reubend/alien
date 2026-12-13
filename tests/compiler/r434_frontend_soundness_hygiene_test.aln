@@ -469,6 +469,50 @@
                 "r710 eval neg: dotted let tail preserved across macro expansion" (s/trunc em 200 "..."))))
     (fx+ fpos (fx+ fver (fx+ fneg fev)))))
 
+;; Run R758 strict-types soundness regressions for apply/spawn callees and spread tails, xa-try thunks, and append lists.
+(def- check-r758-matrix ((alien str) (eval-bin str) (work str)) -> i64 (!io !fs !exec)
+  (let* ((psrc (jpath work "r758_pos.aln"))
+         (_w (write-file psrc
+               (cat "(def add2 ((a i64) (b i64)) -> i64 (+ a b))\n"
+                    "(def ok-thunk () -> i64 7)\n"
+                    "(def main () -> i64 (!io !try)\n"
+                    "  (let* ((a (apply add2 (cons 10 (cons 20 nil))))\n"
+                    "         (b (apply ok-thunk nil))\n"
+                    "         (c (len (append (list 1 2) (cons 3 nil))))\n"
+                    "         (r (xa-try ok-thunk)))\n"
+                    "    (print (cat (str a) \" \" (str b) \" \" (str c) \" \" (str (at r 0))))\n"
+                    "    0))\n"
+                    "(main)\n")))
+         (want "30 7 3 ok")
+         (ev (sh/exec-cmd (list eval-bin "--eval-file" psrc "--call" "main") ""))
+         (evg (if (fx= (at ev 0) 0) (first-line (at ev 1)) (cat "eval failed: " (at ev 2))))
+         (g2 (run-mode alien (list "--strict-types" "-O2" "--verify-ir" "--bin") psrc (jpath work "r758_o2") nil nil))
+         (fpos (fx+ (report (equal evg want) "r758 pos [alien-eval]" evg)
+                    (report (equal g2 want) "r758 pos [x86-64 --strict-types -O2 --verify-ir]" g2)))
+         (n1 "(def f ((x i64)) -> i64 (apply x (list 1)))\n(def main () -> i64 0)\n")
+         (n2 "(def f ((g (or (fn (i64) i64) (fn (str) str)))) -> i64 (apply g (list 1)))\n(def main () -> i64 0)\n")
+         (n3 "(def id ((x i64)) -> i64 x)\n(def f () -> i64 (apply id 42))\n(def main () -> i64 0)\n")
+         (n4 "(def add2 ((a i64) (b i64)) -> i64 (+ a b))\n(def f () -> i64 (apply add2 (cons 1 2)))\n(def main () -> i64 0)\n")
+         (n5 "(def f ((x i64)) -> i64 !actors (let ((_p (spawn x (list 1)))) 0))\n(def main () -> i64 !actors 0)\n")
+         (n6 "(def w ((x i64)) -> i64 x)\n(def f () -> i64 !actors (let ((_p (spawn w 42))) 0))\n(def main () -> i64 !actors 0)\n")
+         (n7 "(def w ((a i64) (b i64)) -> i64 (+ a b))\n(def f () -> i64 !actors (let ((_p (spawn w (cons 1 2)))) 0))\n(def main () -> i64 !actors 0)\n")
+         (n8 "(def f ((x i64)) -> i64 !try (let ((_r (xa-try x))) 0))\n(def main () -> i64 !try 0)\n")
+         (n9 "(def f ((x (or (fn () i64) i64))) -> i64 !try (let ((_r (xa-try x))) 0))\n(def main () -> i64 !try 0)\n")
+         (n10 "(def f ((x i64)) -> i64 (let ((r (append (list 1) x))) (car (cdr r))))\n(def main () -> i64 0)\n")
+         (n11 "(def f () -> i64 (let ((r (append (list 1) (cons 2 3)))) (len r)))\n(def main () -> i64 0)\n")
+         (fneg (fx+ (check-reject alien work 30 "r758 strict neg: apply non-fn i64" '("--strict-types" "-O2") n1 "argument to apply expected function, got i64")
+                 (fx+ (check-reject alien work 31 "r758 strict neg: apply union of fns" '("--strict-types" "-O2") n2 "argument to apply expected function")
+                   (fx+ (check-reject alien work 32 "r758 strict neg: apply non-list spread" '("--strict-types" "-O2") n3 "apply spread argument must be a typed list under --strict-types, got i64")
+                     (fx+ (check-reject alien work 33 "r758 strict neg: apply dotted-pair spread" '("--strict-types" "-O2") n4 "apply spread argument must be a typed list under --strict-types, got (pair i64 i64)")
+                       (fx+ (check-reject alien work 34 "r758 strict neg: spawn non-fn i64" '("--strict-types" "-O2") n5 "argument to spawn expected function, got i64")
+                         (fx+ (check-reject alien work 35 "r758 strict neg: spawn non-list spread" '("--strict-types" "-O2") n6 "spawn spread argument must be a typed list under --strict-types, got i64")
+                           (fx+ (check-reject alien work 36 "r758 strict neg: spawn dotted-pair spread" '("--strict-types" "-O2") n7 "spawn spread argument must be a typed list under --strict-types, got (pair i64 i64)")
+                             (fx+ (check-reject alien work 37 "r758 strict neg: xa-try non-fn i64" '("--strict-types" "-O2") n8 "xa-try expects a 0-argument thunk, got i64")
+                               (fx+ (check-reject alien work 38 "r758 strict neg: xa-try union non-fn" '("--strict-types" "-O2") n9 "xa-try expects a 0-argument thunk")
+                                 (fx+ (check-reject alien work 39 "r758 strict neg: append non-list tail" '("--strict-types" "-O2") n10 "argument to append expected list, got i64")
+                                      (check-reject alien work 40 "r758 strict neg: append dotted-pair arg" '("--strict-types" "-O2") n11 "argument to append expected list, got (pair i64 i64)")))))))))))))
+    (fx+ fpos fneg)))
+
 ;; Entry point: run positive multi-target parity matrix and negative rejection matrix in an isolated temp dir.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (sh/with-temp-dir "r434_fe_"
@@ -496,7 +540,8 @@
              (f2 (check-negative-matrix alien work))
              (f3 (check-r690-matrix alien eval-bin work))
              (f4 (check-r710-matrix alien eval-bin work))
-             (tot (fx+ f1 (fx+ f1b (fx+ f1c (fx+ f2 (fx+ f3 f4)))))))
+             (f5 (check-r758-matrix alien eval-bin work))
+             (tot (fx+ f1 (fx+ f1b (fx+ f1c (fx+ f2 (fx+ f3 (fx+ f4 f5))))))))
         (if (fx= tot 0)
           (progn (print "ALL R434 FRONT-END SOUNDNESS & HYGIENE CHECKS PASSED") 0)
           (progn (print (cat "R434 FRONT-END CHECKS FAILED: " (str tot))) 1))))))
