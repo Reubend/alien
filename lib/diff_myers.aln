@@ -445,12 +445,14 @@
        (fxor (fxshl k 2) 2))
       (t (gap-resync xyv ybase gx bx gy by (fx+ k 1) klim))))
 
-  ;; Greedily matches a valid common subsequence inside tiny gap [gx..bx) x [gy..by); returns (matched<<30) | steps.
-  (def- gap-greedy ((xyv i32-vec) (ybase i64) (gx i64) (bx i64) (gy i64) (by i64) (acc i64) (st i64)) -> i64
+  ;; Greedily matches a valid common subsequence inside tiny gap [gx..bx) x [gy..by) within step budget blim;
+  ;; returns (matched<<30) | steps.
+  (def- gap-greedy ((xyv i32-vec) (ybase i64) (gx i64) (bx i64) (gy i64) (by i64)
+                    (acc i64) (st i64) (blim i64)) -> i64
     (cond
-      ((or (fx>= gx bx) (fx>= gy by)) (fxor (fxshl acc 30) st))
+      ((or (fx>= gx bx) (fx>= gy by) (fx>= st blim)) (fxor (fxshl acc 30) st))
       ((fx= (i32-vec-ref xyv gx) (i32-vec-ref xyv (fx+ ybase gy)))
-       (gap-greedy xyv ybase (fx+ gx 1) bx (fx+ gy 1) by (fx+ acc 1) (fx+ st 1)))
+       (gap-greedy xyv ybase (fx+ gx 1) bx (fx+ gy 1) by (fx+ acc 1) (fx+ st 1) blim))
       (t
        (let* ((klim (imin 16 (imax (fx- bx gx) (fx- by gy))))
               (r (gap-resync xyv ybase gx bx gy by 1 klim))
@@ -458,13 +460,14 @@
               (k (fxshr r 2))
               (ds (fxshl k 1)))
          (cond
-           ((fx= kind 1) (gap-greedy xyv ybase (fx+ gx k) bx gy by acc (fx+ st ds)))
-           ((fx= kind 2) (gap-greedy xyv ybase gx bx (fx+ gy k) by acc (fx+ st ds)))
-           (t (gap-greedy xyv ybase (fx+ gx 1) bx (fx+ gy 1) by acc (fx+ st ds))))))))
+           ((fx= kind 1) (gap-greedy xyv ybase (fx+ gx k) bx gy by acc (fx+ st ds) blim))
+           ((fx= kind 2) (gap-greedy xyv ybase gx bx (fx+ gy k) by acc (fx+ st ds) blim))
+           (t (gap-greedy xyv ybase (fx+ gx 1) bx (fx+ gy 1) by acc (fx+ st ds) blim)))))))
 
-  ;; Matches front, back, then greedy interior of one gap [px..ax) x [py..ay); returns (matched<<30) | steps.
-  (def- gap-lcs ((xyv i32-vec) (ybase i64) (px i64) (ax i64) (py i64) (ay i64)) -> i64
-    (if (or (fx>= px ax) (fx>= py ay))
+  ;; Matches front, back, then greedy interior of one gap [px..ax) x [py..ay) within remaining work rem;
+  ;; returns (matched<<30) | steps.
+  (def- gap-lcs ((xyv i32-vec) (ybase i64) (px i64) (ax i64) (py i64) (ay i64) (rem i64)) -> i64
+    (if (or (fx>= px ax) (fx>= py ay) (fx<= rem 0))
       0
       (let* ((flim (imin ax (fx+ px (fx- ay py))))
              (fx (slide-fwd xyv px flim (fx+ ybase py)))
@@ -472,22 +475,24 @@
              (blo (imax fx (fx- ax (fx- ay fy))))
              (bx (slide-bwd xyv ax blo (fx+ ybase ay)))
              (by (fx- ay (fx- ax bx)))
-             (m0 (fx+ (fx- fx px) (fx- ax bx))))
-        (if (or (fx>= fx bx) (fx>= fy by))
-          (fxor (fxshl m0 30) (fx+ m0 1))
-          (let* ((g (gap-greedy xyv ybase fx bx fy by 0 0))
+             (m0 (fx+ (fx- fx px) (fx- ax bx)))
+             (s0 (fx+ m0 1)))
+        (if (or (fx>= fx bx) (fx>= fy by) (fx>= s0 rem))
+          (fxor (fxshl m0 30) s0)
+          (let* ((gcap (imin (fx- rem s0) (fx+ (fx+ (fx- bx fx) (fx- by fy)) 64)))
+                 (g (gap-greedy xyv ybase fx bx fy by 0 0 gcap))
                  (mg (fxshr g 30))
                  (sg (fxand g 1073741823)))
-            (fxor (fxshl (fx+ m0 mg) 30) (fx+ (fx+ m0 1) sg)))))))
+            (fxor (fxshl (fx+ m0 mg) 30) (fx+ s0 sg)))))))
 
   ;; Walks unique-both anchors (cnt[2*id+1] = -(y+1)) in [x0..x1) x [y0..y1) to find valid CS length L.
-  ;; Returns ((L + 1) << 30) | steps (with L = -1 -> 0 in high bits on wrem exceeded); zero closures, O(1) stack!
+  ;; Returns ((L + 1) << 30) | steps, stopping cleanly when st exceeds wrem; zero closures, O(1) stack!
   (def- anchor-cs-loop ((xyv i32-vec) (ybase i64) (cnt i32-vec) (x i64) (x1 i64) (y1 i64)
                         (px i64) (py i64) (last-y i64) (acc i64) (st i64) (wrem i64)) -> i64
     (cond
-      ((fx> st wrem) st)
+      ((fx> st wrem) (fxor (fxshl (fx+ acc 1) 30) st))
       ((fx>= x x1)
-       (let* ((g (gap-lcs xyv ybase px x1 py y1))
+       (let* ((g (gap-lcs xyv ybase px x1 py y1 (fx- wrem st)))
               (mg (fxshr g 30))
               (sg (fxand g 1073741823)))
          (fxor (fxshl (fx+ (fx+ acc mg) 1) 30) (fx+ st sg))))
@@ -497,7 +502,7 @@
          (if (fx< enc 0)
            (let ((yy (fx- -1 enc)))
              (if (and (fx> yy last-y) (fx< yy y1))
-               (let* ((g (gap-lcs xyv ybase px x py yy))
+               (let* ((g (gap-lcs xyv ybase px x py yy (fx- wrem st)))
                       (mg (fxshr g 30))
                       (sg (fxand g 1073741823)))
                  (anchor-cs-loop xyv ybase cnt (fx+ x 1) x1 y1 (fx+ x 1) (fx+ yy 1) yy
@@ -575,7 +580,7 @@
                    (ad (if (fx>= dx dy) (fx- dx dy) (fx- dy dx)))
                    (use-bd (and (fx< bp 0) (fx>= ad 48) (fx>= (fx+ dx dy) 256)
                                 (fx> (i32-vec-len cnt) 0) (fx<= (fx+ w2 (fx+ dx dy)) maxw)))
-                   (bd (if use-bd (anchor-p-bound xyv ybase cnt x0 x1 y0 y1 (imin (fx- maxw w2) 1073741820))
+                   (bd (if use-bd (anchor-p-bound xyv ybase cnt x0 x1 y0 y1 (imin (fx- maxw w2) 536870912))
                          (fxshl (fx+ bp 2) 30)))
                    (pmax (fx- (fxshr bd 30) 2))
                    (w2b (fx+ w2 (fxand bd 1073741823))))
@@ -604,7 +609,10 @@
                       (i i64) (k i64) (xyv !i32-vec) (xyi !i32-vec) (mk !u8-vec)) -> !u8-vec
     (if (fx>= i na)
       (if (fx= k 0)
-        (if (fx= nb 0) mk (u8-vec-fill mk (fx+ na 3) nb 1))
+        (cond
+          ((fx< maxw 0) (mm-fail mk 1))
+          ((fx= nb 0) mk)
+          (t (u8-vec-fill mk (fx+ na 3) nb 1)))
         (split-kept-b maxd maxw ids cnt na nb k na (fx+ na nb) na xyv xyi mk))
       (let ((id (i32-vec-ref ids i)))
         (if (fx> (i32-vec-ref cnt (fx+ (fx* 2 id) 1)) 0)

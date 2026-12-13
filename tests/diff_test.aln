@@ -840,6 +840,55 @@
       (ck "h1 lopsided exact gnu/c-myers rev" want-rev (uf h1b h1a))
       (ckerr "m1 periodic max-work strict" "max-work" (uf-err-str (lim 100000 100000 10000000 5000) nil per-a per-b)))))
 
+;; Builds n periodic lines of period per (non-unique when n >= 2*per) for gap-greedy budget regressions.
+(def- mk-periodic ((i i64) (n i64) (per i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (mk-periodic (fx+ i 1) n per
+                 (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! sb "per_") (fxmod i per)) 10))))
+
+;; Builds n colliding lines interleaved with non-colliding lines starting at flood index start.
+(def- flood-interleaved ((i i64) (n i64) (tag i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb)
+    (let ((l (flood-line (fxand (fx* (fx+ i 1) 2654435761) 281474976710655))))
+      (if (equal l "")
+        (flood-interleaved (fx+ i 1) n tag sb)
+        (let* (((s1 !strbuf) (strbuf-push-str! sb l))
+               ((s2 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! s1 "norm_") tag) 10)))
+          (flood-interleaved (fx+ i 1) (fx- n 1) (fx+ tag 1) s2))))))
+
+;; Review-e regressions: bounded gap-greedy heuristic budget, negative max-work on k=0 disjoint inputs,
+;; and exact 64-probe interner HAMT fallback transition with interleaved colliding/non-colliding lines.
+(def- t-review-e ((f Tally)) -> Tally
+  (let* ((per (mk-periodic 0 10000 100 (strbuf-new 80000)))
+         (pa (cat (rep "A\n" 20) per "B\nB\n"))
+         (pb (cat (rep "B\n" 70) per "A\nA\n"))
+         (l300k (lim 100000 100000 10000000 300000))
+         (l25k (lim 100000 100000 10000000 25000))
+         (lneg (lim 100 100 1000 -1))
+         (u300k (rs (df/unified-format-with l300k 3 nil "a" "b" pa pb)))
+         (ca63 (flood-interleaved 0 63 0 (strbuf-new 4096)))
+         (cb-cross (cat (flood-interleaved 0 30 0 (strbuf-new 2048))
+                        (flood-interleaved 500 8 100 (strbuf-new 512))))
+         (ca65 (flood-interleaved 0 65 0 (strbuf-new 4096)))
+         (cb65 (flood-interleaved 10 65 10 (strbuf-new 4096))))
+    (->> f
+      (ck "out-of-phase periodic succeeds within 300k max-work" "94"
+          (match (df/diff-lines-with l300k pa pb)
+            ((r/Ok d) (str (df/diff-distance d)))
+            ((r/Err e) (cat "ERR:" e))))
+      (ckb "out-of-phase periodic 300k unified round-trip"
+           (and (not (string-eq-at u300k 0 "ERR:")) (equal (fwd pa u300k) pb) (equal (bwd pb u300k) pa)))
+      (ckerr "out-of-phase periodic fails closed at 25k max-work" "max-work" (uf-err-str l25k nil pa pb))
+      (ckerr "negative max-work disjoint lines fail closed" "max-work"
+             (match (df/diff-lines-with lneg "a\n" "b\n") ((r/Ok _d) "ok") ((r/Err e) (cat "ERR:" e))))
+      (ckerr "negative max-work empty lines fail closed" "max-work"
+             (match (df/diff-lines-with lneg "" "") ((r/Ok _d) "ok") ((r/Err e) (cat "ERR:" e))))
+      (ckerr "negative max-work disjoint words fail closed" "max-work"
+             (match (df/diff-words-with lneg "a" "b") ((r/Ok _d) "ok") ((r/Err e) (cat "ERR:" e))))
+      (ck-parity "interner 63-in-a crossing 64 in b" 3 nil ca63 cb-cross)
+      (ck-parity "interner 65 interleaved colliding myers" 3 nil ca65 cb65)
+      (ck-parity "interner 65 interleaved colliding patience" 1 t ca65 cb65))))
+
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
               (t-split)
@@ -858,7 +907,8 @@
               (t-wasm-stack)
               (t-fast-and-onp)
               (t-review-c)
-              (t-review-d))))
+              (t-review-d)
+              (t-review-e))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks")
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))
