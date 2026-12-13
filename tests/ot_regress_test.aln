@@ -103,10 +103,26 @@
          (n (fx* 64 64))
          (b0 (f64-vec-set (f64-vec-make n 0.0) (fx+ (fx* 20 64) 20) 1.0))
          (b1 (f64-vec-set (f64-vec-make n 0.0) (fx+ (fx* 40 64) 40) 1.0))
-         (fast-ok (match (s/ot-barycenter-2d (vec b0 b1) ws 64 64 63 20.0 10 (e/ot-default-limits))
-                    ((r/Ok v) (e/ot-unit? (e/ot-mass v)))
-                    ((r/Err _) nil))))
-    (and sub-ok fast-ok)))
+         (fast-res (s/ot-barycenter-2d (vec b0 b1) ws 64 64 63 20.0 10 (e/ot-default-limits)))
+         (fast-ok (match fast-res ((r/Ok v) (e/ot-unit? (e/ot-mass v))) ((r/Err _) nil)))
+         ;; Tight lim.cells = nsize (8192) excludes bary-fast's msize+2*size work buffer and falls back cleanly to bary-step.
+         (tight-res (s/ot-barycenter-2d (vec b0 b1) ws 64 64 63 20.0 10 (e/make-OtLimits (fx* 2 n) 100)))
+         (tight-ok (match fast-res
+                     ((r/Ok vf)
+                      (match tight-res
+                        ((r/Ok vt)
+                         (and (e/ot-unit? (e/ot-mass vt))
+                              (f64< (num/abs (f64- (f64-vec-ref vf (fx+ (fx* 30 64) 30))
+                                                   (f64-vec-ref vt (fx+ (fx* 30 64) 30)))) 1.0e-12)))
+                        ((r/Err _) nil)))
+                     ((r/Err _) nil)))
+         ;; Odd 65x65 grid with lim.cells = 4225 verifies 2*b0len bank ceiling also falls back without exceeding lim.cells.
+         (n65 (fx* 65 65))
+         (o0 (f64-vec-set (f64-vec-make n65 0.0) (fx+ (fx* 32 65) 32) 1.0))
+         (odd-ok (match (s/ot-barycenter-2d (vec o0) (f64-vec-make 1 1.0) 65 65 64 20.0 2 (e/make-OtLimits n65 100))
+                   ((r/Ok v) (e/ot-unit? (e/ot-mass v)))
+                   ((r/Err _) nil))))
+    (and sub-ok fast-ok tight-ok odd-ok)))
 
 ;; Fills a scrambled n x n cost matrix forcing >1,000 network simplex pivots for Wasm32 O(1)-stack testing.
 (def- scrambled-cost ((c !f64-vec) (i i64) (j i64) (n i64)) -> f64-vec

@@ -390,6 +390,13 @@
               (tl (len tok)))
          (values en tok 0 tl (if (fx= tl 0) 0 (codec/hash-str tok)))))))
 
+  ;; Compute next packed-vector growth capacity capped cleanly at max-cap (avoids overshooting 2^25 lanes).
+  (def- fts-grow-cap ((cur i64) (need i64) (max-cap i64)) -> i64
+    (if (fx> need max-cap)
+      need
+      (let ((doubled (if (fx> cur (fxshr max-cap 1)) max-cap (fxshl cur 1))))
+        (imin max-cap (imax need doubled)))))
+
   ;; Single pure self-tail-recursive document+token builder (zero mutual recursion, O(1) stack on Wasm32).
   (def- build-scan-docs! ((cfg FtsConfig) (fast? bool) (docs (vec str)) (d i64) (n i64)
                           (s str) (pos i64) (slen i64) (uniq i64) (toks i64)
@@ -400,7 +407,7 @@
     (let ((st (fast-skip-delims s pos slen fast?)))
       (if (fx>= st slen)
         (let* ((need (fx+ rl uniq))
-               (nc (if (fx<= need rcap) rcap (imax need (fx* rcap 2))))
+               (nc (if (fx<= need rcap) rcap (fts-grow-cap rcap need 33554432)))
                ((rt0 !i32-vec) (if (fx<= need rcap) rtid (i32-grow rtid rl nc 0)))
                ((rp0 !i64-vec) (if (fx<= need rcap) rpost (i64-grow rpost rl nc 0)))
                ((tm1 !i32-vec) (flush-doc-df! dt 0 uniq tmeta))
@@ -428,22 +435,22 @@
                        tbytes tmeta (i32-vec-set stf pres (fx+ (i32-vec-ref stf pres) 1))
                        ht-h ht-t ht-mask dt rtid rpost rl rcap)
                      (let* ((dtlen (i32-vec-len dt))
-                            ((dt1 !i32-vec) (if (fx< uniq dtlen) dt (i32-grow dt uniq (fx* dtlen 2) 0))))
+                            ((dt1 !i32-vec) (if (fx< uniq dtlen) dt (i32-grow dt uniq (fts-grow-cap dtlen (fx+ uniq 1) 33554432) 0))))
                        (build-scan-docs! cfg fast? docs d n s en slen (fx+ uniq 1) (fx+ toks 1) tot dl nt tcap tb-len tb-cap
                          tbytes (i32-vec-set tmeta gen-idx d) (i32-vec-set stf pres 1)
                          ht-h ht-t ht-mask (i32-vec-set dt1 uniq pres) rtid rpost rl rcap)))))
                 ((fx>= (fx+ nt 1) tcap)
-                 (let ((nc (fx* tcap 2)))
+                 (let ((nc (fts-grow-cap tcap (fx+ nt 2) 8388608)))
                    (build-scan-docs! cfg fast? docs d n s st slen uniq toks tot dl nt nc tb-len tb-cap
                      tbytes (i32-grow tmeta (fxshl nt 2) (fxshl nc 2) -1) (i32-grow stf nt nc 0)
                      ht-h ht-t ht-mask dt rtid rpost rl rcap)))
                 ((fx> (fx+ tb-len wlen) tb-cap)
-                 (let ((nc (imax (fx+ tb-len wlen) (fx* tb-cap 2))))
+                 (let ((nc (fts-grow-cap tb-cap (fx+ tb-len wlen) 33554432)))
                    (build-scan-docs! cfg fast? docs d n s st slen uniq toks tot dl nt tcap tb-len nc
                      (u8-copy tbytes 0 tb-len (u8-vec-make nc 0)) tmeta stf ht-h ht-t ht-mask dt rtid rpost rl rcap)))
                 ((fx>= (fx* (fx+ nt 1) 2) (fx+ ht-mask 1))
                  (let* ((ocap (fx+ ht-mask 1))
-                        (nc (fx* ocap 2))
+                        (nc (if (fx>= ocap 16777216) 33554432 (fx* ocap 2)))
                         (nmask (fx- nc 1))
                         (pr (rehash-loop-raw ht-h ht-t 0 ocap (i64-vec-make nc 0) (i32-vec-make nc 0) nmask)))
                    (build-scan-docs! cfg fast? docs d n s st slen uniq toks tot dl nt tcap tb-len tb-cap
@@ -457,11 +464,17 @@
                                                                               (fx+ base 1) wlen) (fx+ base 2) 0)
                                                      (fx+ base 3) d))
                         (dtlen (i32-vec-len dt))
-                        ((dt1 !i32-vec) (if (fx< uniq dtlen) dt (i32-grow dt uniq (fx* dtlen 2) 0))))
+                        ((dt1 !i32-vec) (if (fx< uniq dtlen) dt (i32-grow dt uniq (fts-grow-cap dtlen (fx+ uniq 1) 33554432) 0))))
                    (build-scan-docs! cfg fast? docs d n s en slen (fx+ uniq 1) (fx+ toks 1) tot dl
                      (fx+ nt 1) tcap (fx+ tb-len wlen) tb-cap tb1 tm1 (i32-vec-set stf nt 1)
                      (i64-vec-set ht-h slot h) (i32-vec-set ht-t slot nt) ht-mask
                      (i32-vec-set dt1 uniq nt) rtid rpost rl rcap))))))))))
+
+  ;; Sum document byte lengths up to cap-bytes for tight initial posting buffer sizing without overshooting 2^25 lanes.
+  (def- sum-doc-bytes-capped ((docs (vec str)) (i i64) (n i64) (acc i64) (cap-bytes i64)) -> i64
+    (if (or (fx>= i n) (fx>= acc cap-bytes))
+      acc
+      (sum-doc-bytes-capped docs (fx+ i 1) n (fx+ acc (len (vec-ref docs i))) cap-bytes)))
 
   ;; Build a compact FtsIndex from a vector of document strings (doc_id = 0..n-1).
   (def fts-build ((cfg FtsConfig) (docs (vec str))) -> FtsIndex
@@ -471,7 +484,8 @@
         (let* ((init-tcap 8192)
                (init-tb 65536)
                (init-ht 16384)
-               (init-raw (imax 1024 (fx* n 48)))
+               (tot-b (sum-doc-bytes-capped docs 0 n 0 25165824))
+               (init-raw (imin 4194304 (imax 1024 (fx/ tot-b 6))))
                (fast? (and (not (ftsconfig-stem? cfg)) (not (ftsconfig-stopwords? cfg))))
                (s0 (vec-ref docs 0)))
           (build-scan-docs! cfg fast? docs 0 n s0 0 (len s0) 0 0 0 (i32-vec-make n 0)
@@ -505,13 +519,14 @@
              (next (if (null prev) (list entry) (cons entry prev))))
         (merge-delta-terms (cdr ks) tfs doc-id (put dm k next)))))
 
-  ;; Convert a (vec str) plus one appended string into a new (vec str).
-  (def- vec-append-str ((v (vec str)) (s str)) -> (vec str)
-    (apply vec (vec-to-list-tail v (fx- (len v) 1) (list s))))
+  ;; Copy elements [i..n) from src into affine dst in place with zero cons cells and O(1) stack.
+  (def- vec-copy-str-into ((src (vec str)) (dst (!vec str)) (i i64) (n i64)) -> (vec str)
+    (if (fx>= i n) dst (vec-copy-str-into src (put dst i (vec-ref src i)) (fx+ i 1) n)))
 
-  ;; Collect elements 0..i of v onto acc.
-  (def- vec-to-list-tail ((v (vec str)) (i i64) (acc (list str))) -> (list str)
-    (if (fx< i 0) acc (vec-to-list-tail v (fx- i 1) (cons (vec-ref v i) acc))))
+  ;; Append one string onto a (vec str) in O(n) time and O(1) stack without variadic apply.
+  (def- vec-append-str ((v (vec str)) (s str)) -> (vec str)
+    (let ((n (len v)))
+      (vec-copy-str-into v (vec-make (fx+ n 1) s) 0 n)))
 
   ;; Incrementally add a document to idx, returning (new-idx . assigned-doc-id).
   (def fts-add-doc ((idx FtsIndex) (text str)) -> (pair FtsIndex i64)
