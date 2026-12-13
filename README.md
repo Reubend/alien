@@ -61,7 +61,7 @@ Explore the Alien Stack at a glance: click any pillar icon or link below to jump
     <td valign="middle">
       <strong><a href="#4-games-aliengames">4. Games (AlienGames)</a></strong> (<a href="docs/ALIEN-GAMES-GUIDE.md">Guide</a> · <a href="https://alienlang.github.io/alien/games/">Live Arcade</a> · <a href="docs/assets/alien-games-showcase.gif">Live GIF</a>)<br>
       • A pure, deterministic 2D &amp; 3D Wasm32 &amp; mobile game SDK with sub-frame live coding.<br>
-      • <strong>4/4 #1</strong> vs JS (Node/Bun) &amp; Go Wasm on Node (<strong>1.29x</strong> JS / <strong>1.55x</strong> Go on 6.5k-entity; <strong>1.09x</strong> Bun &amp; <strong>1.34x</strong> Node on 200-circle), <strong>26.6x</strong> smaller Wasm than Go, <strong>1.57 ms</strong> headless live hot-reload, <strong>140</strong> public Lean proofs.
+      • <strong>1.29x</strong> JS / <strong>1.55x</strong> Go Wasm on 6.5k-entity sims (<strong>1.09x</strong> Bun &amp; <strong>1.34x</strong> Node on 200-circle), <strong>26.6x</strong> smaller Wasm than Go, <strong>1.57 ms</strong> live hot-reload, <strong>140</strong> public Lean proofs.
     </td>
   </tr>
   <tr>
@@ -91,7 +91,7 @@ Explore the Alien Stack at a glance: click any pillar icon or link below to jump
     <td valign="middle">
       <strong><a href="#7-data-warehouse-aliendw">7. Data Warehouse (AlienDW)</a></strong> (<a href="docs/ALIEN-DW-GUIDE.md">Guide</a> · <a href="https://alienlang.github.io/alien/playground/">Live Playground</a>)<br>
       • A columnar lakehouse and GPU OLAP engine with zero-C Parquet and edge Wasm.<br>
-      • <strong>53/53 #1</strong> across Core, TPC-H, ClickBench &amp; Parquet: 22-query TPC-H in <strong>331.1 ms</strong> vs DuckDB 2.0.1 815.7 ms (<strong>2.46x</strong>), ClickBench 1M in <strong>4.66 ms</strong> (<strong>11.6x</strong> DuckDB), <strong>10B-row</strong> 8xA100 GPU in 1.98 s, <strong>150</strong> public Lean proofs.
+      • 22-query TPC-H in <strong>331.1 ms</strong> (<strong>2.46x</strong> DuckDB 2.0.1), ClickBench 1M in <strong>4.66 ms</strong> (<strong>11.6x</strong> DuckDB), <strong>10B-row</strong> 8xA100 GPU in 1.98 s, <strong>150</strong> public Lean proofs.
     </td>
   </tr>
   <tr>
@@ -100,7 +100,7 @@ Explore the Alien Stack at a glance: click any pillar icon or link below to jump
     </td>
     <td valign="middle">
       <strong><a href="#8-operating-system-alienos">8. Operating System (AlienOS)</a></strong> (<a href="docs/ALIEN-OS-DESKTOP-GUIDE.md">Desktop Guide</a> · <a href="docs/ALIEN-OS-WIRELESS-GUIDE.md">Wireless Guide</a> · <a href="docs/ALIEN-OS-API.md">API</a> · <a href="docs/ALIEN-OS-FORMAL.md">Formal</a> · <a href="https://alienlang.github.io/alien/desktop/">Live Desktop Demo</a> · <a href="https://alienlang.github.io/alien/os/">Live Microkernel</a> · <a href="docs/assets/alien-os-desktop-showcase.gif">Desktop GIF</a> · <a href="docs/assets/alien-os-wireless-showcase.gif">Wireless GIF</a> · <a href="docs/assets/alien-os-bpk-showcase.gif">Boot/Pkg GIF</a>)<br>
-      • An early-stage capability OS spanning microkernels, mobile, and desktop, aiming to be the fastest, most secure OS.<br>
+      • A three-layer capability OS spanning microkernels, mobile, and desktop, built for speed and formal security.<br>
       • <strong>1,000</strong> KVM domains in 23.7 ms (6.18x Linux), <strong>10.1x</strong> faster IPC than Linux, <strong>1.21x</strong> C11 NVMe HAL leaf, <strong>3,235</strong> public Lean proofs.
     </td>
   </tr>
@@ -110,8 +110,8 @@ Explore the Alien Stack at a glance: click any pillar icon or link below to jump
     </td>
     <td valign="middle">
       <strong><a href="#9-browser-alienbrowser">9. Browser (AlienBrowser)</a></strong> (<a href="docs/ALIEN-BROWSER-GUIDE.md">Guide</a> · <a href="https://alienlang.github.io/alien/browser/">Live Wasm Demo</a> · <a href="docs/assets/alien-browser-showcase.gif">Live GIF</a>)<br>
-      • An early-stage capability-isolated browser aiming to be the fastest, most secure browser.<br>
-      • <strong>98 us</strong> 720p render (2.27x C11, 16.6x V8), <strong>72/72</strong> cold &amp; <strong>72/72</strong> warm wins vs Apple WebKit on M4 Pro (<strong>0.37-0.93 ms</strong> 720p on Galaxy S23), <strong>308.7 KiB</strong> cold Wasm32 (73.7% smaller than Full), <strong>850</strong> public Lean proofs.
+      • A pure-Alien, capability-isolated web and AML browser built for speed and formal security.<br>
+      • <strong>98 us</strong> 720p render (2.27x C11, 16.6x V8), <strong>21.1x-23.2x</strong> faster cold TTFR than Apple WebKit on M4 Pro (<strong>0.37-0.93 ms</strong> on Galaxy S23), <strong>308.7 KiB</strong> cold Wasm32, <strong>850</strong> public Lean proofs.
     </td>
   </tr>
 </table>
@@ -157,7 +157,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - **Cryptography ([Guide](docs/CRYPTOGRAPHY.md) · [Benchmarks](bench/crypto/README.md)):**
     - **1.06x-3.51x** faster than OpenSSL `3.5.9` across 15 of 16 PQC, ECC, AEAD, and hash benchmarks (**22.6x** faster `AES-256-GCM-SIV` at `7,743` vs `342 MB/s`) and **1.18x-4.59x** faster than Go `1.27.3` across 14 of 15, covering FIPS 203/204/205 (ML-KEM, ML-DSA, SLH-DSA) and TLS 1.3
     - **1,339** public (**1,667** total) machine-checked Lean 4 proofs (`make verify-crypto`), non-moving `SecretSlot` slabs, and constant-time IR/MIR/machine-code checking via `alien-ir-verify --ct-check-all` ([example](examples/crypto_ct_verified.aln))
-    - *Still hardening; not yet externally audited or FIPS 140-3 validated ([Audit Scope](docs/CRYPTO-AUDIT-SCOPE.md)).*
+    - *Not externally audited or FIPS 140-3 validated ([Audit Scope](docs/CRYPTO-AUDIT-SCOPE.md)).*
   - **Media & Image Codecs ([Guide](docs/MEDIA-GUIDE.md) · [Live Media Studio](https://alienlang.github.io/alien/media/)):**
     - Pure PNG, WebP (VP8/VP8L/ANIM), Baseline/Progressive JPEG, GIF, BMP, EXIF D4 auto-orient, and NV21 3D LUT camera grading with zero external C codec libraries
     - Beats `libjpeg-turbo 3.1` AVX2 (**1.05x-1.32x**), `libpng 1.6` (**1.22x-2.39x**), `libwebp 1.6` lossless (**1.06x-1.84x**), and `Wuffs` (**1.12x-1.40x**; *Active WIP* on 3 rows including VP8 lossy decode `1.17x` vs `libwebp`) in a **205.0 KiB** gzipped zero-import Wasm32 decoder
@@ -1008,7 +1008,7 @@ ORDER BY region ASC;
 
 ## 8. Operating System (AlienOS)
 
-**AlienOS (`lib/os*.aln`, 269 modules)** is an early-stage, three-layer capability operating system and SDK spanning microkernels, mobile, and desktop, aiming to become the world's fastest, most secure OS.
+**AlienOS (`lib/os*.aln`, 269 modules)** is a three-layer capability operating system and SDK spanning microkernels, mobile, and desktop, built for native speed and machine-checked isolation.
 It pairs freestanding **Layer-0** `Alien-S` with **Layer-1** hardware MMU/IOMMU domains and **Layer-2** MIR-verified SIPs under `--strict-unpriv`.
 
 - **End-to-end KVM density, IPC & Ring-0 kernel speed ([Ring-0 KVM](bench/alien_os/kvm/README.md) · [density](bench/alien_os/density/README.md)):**
@@ -1148,7 +1148,7 @@ pub fn read_motd(ctx: os::Appctx) -> os::Osprog {
 
 ## 9. Browser (AlienBrowser)
 
-**AlienBrowser (`lib/browser/`)** is an early-stage, pure-Alien, capability-isolated web and **AML (Alien Markup Language)** browser platform aiming to become the world's fastest, most secure browser.
+**AlienBrowser (`lib/browser/`)** is a pure-Alien, capability-isolated web and **AML (Alien Markup Language)** browser platform built for sub-millisecond rendering and machine-checked sandboxing.
 It runs across **AlienOS**, native CLI/desktop hosts, **AlienTouch** shared UI, and zero-server `wasm32-web` embedding with zero ambient authority.
 
 - **End-to-end rendering, cold load & tab isolation ([full benchmarks](bench/browser/README.md)):**
@@ -1250,7 +1250,7 @@ make check        # Full gate: test + examples + formal proof verification
 - **[Verified Privacy Guide](docs/ALIEN-PRIVACY-GUIDE.md):** Progressive L0-L4 privacy policies, durable erasure, consent withdrawal, and extracted Lean 4 certificates.
 - **[Verification & Security](docs/verification-and-security.md):** Plain-English formal verification, caught bugs, `--verify-native`, Lean 4 extraction, capabilities, and sandboxes.
 - **[Cryptography](docs/CRYPTOGRAPHY.md):** Zero-dependency `crypto` (FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA, TLS 1.3, X.509, `SecretSlot`) and misuse-resistant [`crypto_safe`](docs/CRYPTOGRAPHY.md#misuse-resistant-by-construction-crypto_safe).
-  - Verified with Lean 4 proofs, OpenSSL differential checks, and CT-taint analysis; not yet externally audited or FIPS 140-3 validated ([Audit Scope](docs/CRYPTO-AUDIT-SCOPE.md)).
+  - Verified with Lean 4 proofs, OpenSSL differential checks, and CT-taint analysis; not externally audited or FIPS 140-3 validated ([Audit Scope](docs/CRYPTO-AUDIT-SCOPE.md)).
 - **[Multi-Target & C-ABI](docs/MULTI-TARGET.md):** All 10 native & Wasm targets (`ELF64`, `Mach-O 64`, `COFF64`, `.wasm`/WASI), FFI v2, C99 headers, XCFrameworks, and AARs.
 - **[Benchmarks & Charts](docs/benchmarks.md):** Auto-updated 7-language, 6-language concurrency, Alien-ML, stack, verification, token, and binary-footprint benchmarks.
 - **[Debug Info (`-g`)](docs/DEBUG-INFO.md):** DWARF 4 line tables, statement lines, CFI unwind tables, formal parameters, and `.symtab` for `gdb`/`perf`.
