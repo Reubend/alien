@@ -2008,6 +2008,7 @@
         (xa-be-x64-hb-find (cdr xs) full-ir 1 lt-m ref-m ind-m done-m no-mv-ret-p unref-ok-p)))))
 
 ;; Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+;; Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
 (def- xa-be-x64-hb-rw-p (ps (d i64) (s i64) lbl (k i64) lt-m no-mv-ret-p p-acc stubs-acc)
   (if (null ps) (cons (reverse p-acc) (reverse stubs-acc))
     (let* ((ins (car ps)) (op (car ins)))
@@ -2015,7 +2016,7 @@
                (not (xa-be-x64-pp-r2-dead-sr-p s (get lt-m (nth 2 ins)) lt-m no-mv-ret-p 64)))
         (let ((flbl (cat ".L" (str lbl) "_r15hbf" (str k))))
           (if (has lt-m flbl) nil
-            (let ((nins (list op (nth 1 ins) flbl))
+            (let ((nins (list 5 (nth 1 ins) flbl))
                   (st (list (list 7 (nth 2 ins)) (list 1 s d) (list 0 flbl))))
               (xa-be-x64-hb-rw-p (cdr ps) d s lbl (fx+ k 1) lt-m no-mv-ret-p (cons nins p-acc) (xa-append-fast st stubs-acc)))))
         (xa-be-x64-hb-rw-p (cdr ps) d s lbl k lt-m no-mv-ret-p (cons ins p-acc) stubs-acc)))))
@@ -2033,7 +2034,15 @@
 (def- xa-be-x64-hb-drop-n (xs (n i64))
   (if (or (fx<= n 0) (null xs)) xs (xa-be-x64-hb-drop-n (cdr xs) (fx- n 1))))
 
-;; Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+;; Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`.
+(def- xa-be-x64-hb-widen-ins (ins)
+  (let ((op (car ins)))
+    (cond
+      ((fx= op 6) (list 5 (nth 1 ins) (nth 2 ins)))
+      ((fx= op 8) (list 7 (nth 1 ins)))
+      (t ins))))
+
+;; Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches.
 (def- xa-be-x64-hb-rw-bounces (xs (d i64) (s i64) lbl lbl-in lt-m no-mv-ret-p acc)
   (if (null xs) (reverse acc)
     (let ((ins (car xs)))
@@ -2042,22 +2051,22 @@
           (if (null bm)
             (xa-be-x64-hb-rw-bounces (cdr xs) d s lbl lbl-in lt-m no-mv-ret-p (cons ins acc))
             (let* ((rev-q (nth 0 bm)) (jins (nth 1 bm)) (rest (nth 2 bm)) (jop (car jins))
-                   (nj (if (or (fx= jop 5) (fx= jop 6)) (list jop (nth 1 jins) lbl-in) (list jop lbl-in)))
+                   (nj (if (or (fx= jop 5) (fx= jop 6)) (list 5 (nth 1 jins) lbl-in) (list 7 lbl-in)))
                    (need-sink (and (or (fx= jop 5) (fx= jop 6))
                                    (not (xa-be-x64-pp-r2-dead-sr-p s rest lt-m no-mv-ret-p 64))))
                    (a1 (xa-append-fast rev-q acc))
                    (a2 (cons nj a1))
                    (a3 (if need-sink (cons (list 1 s d) a2) a2)))
               (xa-be-x64-hb-rw-bounces rest d s lbl lbl-in lt-m no-mv-ret-p a3))))
-        (xa-be-x64-hb-rw-bounces (cdr xs) d s lbl lbl-in lt-m no-mv-ret-p (cons ins acc))))))
+        (xa-be-x64-hb-rw-bounces (cdr xs) d s lbl lbl-in lt-m no-mv-ret-p (cons (xa-be-x64-hb-widen-ins ins) acc))))))
 
-;; True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+;; True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into.
 (def- xa-be-x64-hb-ends-term-p (xs last-op last-arg)
   (if (null xs)
     (or (fx= last-op 21) (fx= last-op 7) (fx= last-op 8)
         (and (fx= last-op 9) (xa-be-x64-noreturn-rt-p last-arg)))
     (let* ((ins (car xs)) (op (car ins)))
-      (if (or (fx= op 0) (fx= op 50) (fx= op 51) (fx= op 191))
+      (if (or (fx= op 50) (fx= op 51) (fx= op 191))
         (xa-be-x64-hb-ends-term-p (cdr xs) last-op last-arg)
         (xa-be-x64-hb-ends-term-p (cdr xs) op (if (pairp (cdr ins)) (nth 1 ins) nil))))))
 
