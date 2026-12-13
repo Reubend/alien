@@ -333,8 +333,8 @@ static void fill_bytes(uint8_t *p, size_t n, uint32_t seed) {
     for (size_t i = 0u; i < n; i++) p[i] = (uint8_t)((i * 73u + seed * 19u + (i >> 3) * 11u) & 0xFFu);
 }
 
-/* Check batched Q8_0 Layout-2 I8MM kernel across exact K_TILE boundaries ((32,16,4), (33,8,4), (35,8,4))
- * and even/odd cancellation across K_TILE=32 (+2^24, +1, -2^24 -> 1.0f). */
+/* Check batched Q8_0 Layout-2 I8MM kernel across K_TILE=16 boundaries ((1,1), (3,1), (17,8),
+ * (32,16), (35,8), (33,9)) for m={4,8} (and m={1,5} on n_rg={1,9}) plus b0..b32 cancellation. */
 static void check_rg_q8(const ampk_tier *t) {
     const ampk_tier *ref = &ampk_tier_scalar;
     if (t->dot_q8_0_4r) {
@@ -370,15 +370,15 @@ static void check_rg_q8(const ampk_tier *t) {
         }
     }
     if (!t->dot_q8_0_l2_rg) return;
-    const size_t nbs[5] = {1u, 32u, 33u, 35u, 33u};
-    const size_t rgs[5] = {1u, 16u, 8u, 8u, 9u};
-    const size_t ms[3] = {1u, 4u, 5u};
-    for (int bi = 0; bi < 5; bi++) {
+    const size_t nbs[6] = {1u, 3u, 17u, 32u, 35u, 33u};
+    const size_t rgs[6] = {1u, 1u, 8u, 16u, 8u, 9u};
+    const size_t ms[4] = {1u, 4u, 5u, 8u};
+    for (int bi = 0; bi < 6; bi++) {
         size_t nb = nbs[bi], n_rg = rgs[bi], q_rg = nb * 256u, s_rg = nb * 16u;
         uint8_t *wq = hx_guarded(n_rg * q_rg), *ws = hx_guarded(n_rg * s_rg);
-        uint8_t *ab[5];
-        const uint8_t *ap[5];
-        for (size_t tk = 0u; tk < 5u; tk++) {
+        uint8_t *ab[8];
+        const uint8_t *ap[8];
+        for (size_t tk = 0u; tk < 8u; tk++) {
             ab[tk] = hx_guarded(nb * AMPK_A8_32_BYTES);
             ap[tk] = ab[tk];
             fill_bytes(ab[tk], nb * AMPK_A8_32_BYTES, 17u + (uint32_t)tk * 31u + (uint32_t)bi * 7u);
@@ -392,9 +392,9 @@ static void check_rg_q8(const ampk_tier *t) {
             uint16_t d = (uint16_t)(0x3300u + (i & 15u) * 0x0040u);
             ampk_store_u16(ws + i * 2u, d);
         }
-        for (int mi = 0; mi < 3; mi++) {
+        for (int mi = 0; mi < 4; mi++) {
             size_t m = ms[mi];
-            if (m != 4u && n_rg != 1u && n_rg != 9u) continue;
+            if (m != 4u && m != 8u && n_rg != 1u && n_rg != 9u) continue;
             float *got = hx_guarded(n_rg * m * 8u * sizeof(float));
             float *want = hx_guarded(m * 8u * sizeof(float));
             t->dot_q8_0_l2_rg(wq, ws, q_rg, s_rg, n_rg, ap, m, nb, got);
@@ -408,7 +408,7 @@ static void check_rg_q8(const ampk_tier *t) {
             }
         }
     }
-    /* Exact K_TILE=32 even/odd cancellation trap: b0=+2^24, b1=+1, b32=-2^24 -> exact 1.0f. */
+    /* Multi-tile even/odd cancellation trap across K_TILE=16 (nb=33): b0=+2^24, b1=+1, b32=-2^24 -> exact 1.0f. */
     size_t nb = 33u, q_rg = nb * 256u, s_rg = nb * 16u;
     uint8_t *wq = hx_guarded(q_rg), *ws = hx_guarded(s_rg);
     uint8_t *ab[4];

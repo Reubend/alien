@@ -47,6 +47,11 @@ static float text_expdiff_scalar(float a, float b) {
     return text_exp_scalar(d);
 }
 
+AMPK_COLD_OP
+static void text_expdiff_scalar_n(float *sc, float m_t, uint32_t count) {
+    for (uint32_t k = 0u; k < count; k++) sc[k] = text_expdiff_scalar(sc[k], m_t);
+}
+
 /* Single shared hot F16xF32 dot so attn_worker, matmul_rows_worker, and mt tail share one copy. */
 __attribute__((noinline))
 static float text_dot_f16_f32(const uint8_t *w_f16, const float *x, size_t n) {
@@ -82,20 +87,27 @@ static inline ampk_vf32x4 text_sigmoid_f32x4_fast(ampk_vf32x4 x) {
 }
 #endif
 
-/* Shared noinline 4-wide 0-ULP in-place expdiff(sc[j], m_t) across tlen scores (zero FMA). */
+/* Shared noinline 2x4-wide (8 floats/iter) 0-ULP in-place expdiff(sc[j], m_t) across tlen scores
+ * (inlined ampk_exp_f32x4_fast, zero FMA, two independent chains to hide polynomial latency). */
 __attribute__((noinline))
 void ampk_expdiff_row_f32(float *sc, float m_t, uint32_t tlen) {
     uint32_t j = 0u;
 #if defined(__aarch64__)
     float32x4_t vm = vdupq_n_f32(m_t);
     uint32x4_t abs_m = vdupq_n_u32(0x7FFFFFFFu), lim = vdupq_n_u32(0x42AE0000u);
-    for (; j + 4u <= tlen; j += 4u) {
-        float32x4_t d = vsubq_f32(vld1q_f32(sc + j), vm);
-        if (__builtin_expect(vmaxvq_u32(vcgeq_u32(vandq_u32(vreinterpretq_u32_f32(d), abs_m), lim)) != 0u, 0)) {
-            for (uint32_t k = 0u; k < 4u; k++) sc[j + k] = text_expdiff_scalar(sc[j + k], m_t);
+    for (; j + 8u <= tlen; j += 8u) {
+        float32x4_t d0 = vsubq_f32(vld1q_f32(sc + j), vm);
+        float32x4_t d1 = vsubq_f32(vld1q_f32(sc + j + 4u), vm);
+        uint32x4_t bad0 = vcgeq_u32(vandq_u32(vreinterpretq_u32_f32(d0), abs_m), lim);
+        uint32x4_t bad1 = vcgeq_u32(vandq_u32(vreinterpretq_u32_f32(d1), abs_m), lim);
+        if (__builtin_expect(vmaxvq_u32(vorrq_u32(bad0, bad1)) != 0u, 0)) {
+            text_expdiff_scalar_n(sc + j, m_t, 8u);
             continue;
         }
-        vst1q_f32(sc + j, text_exp_f32x4_fast(d));
+        float32x4_t e0 = ampk_exp_f32x4_fast(d0);
+        float32x4_t e1 = ampk_exp_f32x4_fast(d1);
+        vst1q_f32(sc + j, e0);
+        vst1q_f32(sc + j + 4u, e1);
     }
 #elif defined(__wasm_simd128__)
     v128_t vm = wasm_f32x4_splat(m_t);
@@ -103,24 +115,30 @@ void ampk_expdiff_row_f32(float *sc, float m_t, uint32_t tlen) {
     for (; j + 4u <= tlen; j += 4u) {
         v128_t d = wasm_f32x4_sub(wasm_v128_load(sc + j), vm);
         if (__builtin_expect(wasm_v128_any_true(wasm_u32x4_ge(wasm_v128_and(d, abs_m), lim)), 0)) {
-            for (uint32_t k = 0u; k < 4u; k++) sc[j + k] = text_expdiff_scalar(sc[j + k], m_t);
+            text_expdiff_scalar_n(sc + j, m_t, 4u);
             continue;
         }
-        wasm_v128_store(sc + j, text_exp_f32x4_fast(d));
+        wasm_v128_store(sc + j, ampk_exp_f32x4_fast(d));
     }
 #elif defined(AMPK_X64_SIMD)
     ampk_vf32x4 vm = ampk_x64_splat(m_t);
     ampk_vu32x4 abs_m = ampk_x64_splat_u32(0x7FFFFFFFu), lim = ampk_x64_splat_u32(0x42AE0000u);
-    for (; j + 4u <= tlen; j += 4u) {
-        ampk_vf32x4 d = ampk_x64_ld4(sc + j) - vm;
-        if (__builtin_expect(ampk_x64_any_u4((ampk_vu32x4)((ampk_x64_f2u(d) & abs_m) >= lim)) != 0u, 0)) {
-            for (uint32_t k = 0u; k < 4u; k++) sc[j + k] = text_expdiff_scalar(sc[j + k], m_t);
+    for (; j + 8u <= tlen; j += 8u) {
+        ampk_vf32x4 d0 = ampk_x64_ld4(sc + j) - vm;
+        ampk_vf32x4 d1 = ampk_x64_ld4(sc + j + 4u) - vm;
+        ampk_vu32x4 bad0 = (ampk_vu32x4)((ampk_x64_f2u(d0) & abs_m) >= lim);
+        ampk_vu32x4 bad1 = (ampk_vu32x4)((ampk_x64_f2u(d1) & abs_m) >= lim);
+        if (__builtin_expect(ampk_x64_any_u4(bad0 | bad1) != 0u, 0)) {
+            text_expdiff_scalar_n(sc + j, m_t, 8u);
             continue;
         }
-        ampk_x64_st4(sc + j, text_exp_f32x4_fast(d));
+        ampk_vf32x4 e0 = ampk_exp_f32x4_fast(d0);
+        ampk_vf32x4 e1 = ampk_exp_f32x4_fast(d1);
+        ampk_x64_st4(sc + j, e0);
+        ampk_x64_st4(sc + j + 4u, e1);
     }
 #endif
-    for (; j < tlen; j++) sc[j] = text_expdiff_scalar(sc[j], m_t);
+    if (j < tlen) text_expdiff_scalar_n(sc + j, m_t, tlen - j);
 }
 
 /* Outlined 4-wide row helpers so norm/elem/head_norm/pos_embed/attn share one compact copy. */
@@ -455,36 +473,45 @@ static int matmul_store_tile(const matmul_ctx *c, float *const *out_ptrs, uint32
     return AMPK_OK;
 }
 
-/* 4-row x 4/3-token tiled F16 MATMUL fast path (0-ULP bit-exact, [begin, end4) multiple of 4). */
+/* Cache-tiled 4-row x 6/3-token F16 MATMUL fast path (0-ULP bit-exact, [begin, end4) multiple of 4).
+ * Outer token-block tiling (96 tokens on AArch64) keeps activations L1D/L2-hot across rows. */
 AMPK_COLD_OP
 static int matmul_f16_4x3_worker(const matmul_ctx *c, uint32_t begin, uint32_t end4) {
     uint32_t k = c->wt.d0;
     size_t w_stride = (size_t)2u * k;
-    for (uint32_t r = begin; r < end4; r += 4u) {
-        const uint8_t *w4 = c->wt.q + (uint64_t)r * w_stride;
-#if defined(__GNUC__) || defined(__clang__)
-        if (r + 4u < end4) {
-            const uint8_t *wn = w4 + 4u * w_stride;
-            for (uint32_t p = 0u; p < 4u; p++) __builtin_prefetch(wn + p * w_stride, 0, 0);
-        }
-#endif
 #if defined(__aarch64__)
-        for (uint32_t t0 = 0u; t0 < c->n_rows; t0 += 4u) {
-            uint32_t mt = (c->n_rows - t0 < 4u) ? (c->n_rows - t0) : 4u;
-            const uint8_t *a_raw[4];
-            float *out_ptrs[4];
-            const float *f_ptrs[4];
-            float y16[16];
-            matmul_fill_ptrs(c, t0, mt, a_raw, out_ptrs);
-            for (uint32_t tk = 0u; tk < 4u; tk++) f_ptrs[tk] = (const float *)(const void *)a_raw[(tk < mt) ? tk : 0u];
-            dot_f16_f32_4x4_neon(w4, w_stride, f_ptrs, k, y16);
-            for (uint32_t tk = 0u; tk < mt; tk++) {
-                float y4[4] = {y16[0u + tk], y16[4u + tk], y16[8u + tk], y16[12u + tk]};
-                int rc = matmul_store_rows(c, out_ptrs[tk], r, y4, 4u);
-                if (rc != AMPK_OK) return rc;
+    for (uint32_t tb = 0u; tb < c->n_rows; tb += 96u) {
+        uint32_t tb_len = (c->n_rows - tb < 96u) ? (c->n_rows - tb) : 96u;
+        const uint8_t *a_blk[96];
+        float *out_blk[96];
+        matmul_fill_ptrs(c, tb, tb_len, a_blk, out_blk);
+        for (uint32_t r = begin; r < end4; r += 4u) {
+            const uint8_t *w4 = c->wt.q + (uint64_t)r * w_stride;
+#if defined(__GNUC__) || defined(__clang__)
+            if (r + 4u < end4) {
+                const uint8_t *wn = w4 + 4u * w_stride;
+                for (uint32_t p = 0u; p < 4u; p++) __builtin_prefetch(wn + p * w_stride, 0, 0);
+            }
+#endif
+            for (uint32_t t0 = 0u; t0 < tb_len; t0 += 6u) {
+                uint32_t mt = (tb_len - t0 < 6u) ? (tb_len - t0) : 6u;
+                const float *f_ptrs[6];
+                float y24[24];
+                for (uint32_t tk = 0u; tk < 6u; tk++) {
+                    f_ptrs[tk] = (const float *)(const void *)a_blk[t0 + ((tk < mt) ? tk : 0u)];
+                }
+                dot_f16_f32_4x6_neon(w4, w_stride, f_ptrs, k, y24);
+                for (uint32_t tk = 0u; tk < mt; tk++) {
+                    float y4[4] = {y24[0u + tk], y24[6u + tk], y24[12u + tk], y24[18u + tk]};
+                    int rc = matmul_store_rows(c, out_blk[t0 + tk], r, y4, 4u);
+                    if (rc != AMPK_OK) return rc;
+                }
             }
         }
+    }
 #else
+    for (uint32_t r = begin; r < end4; r += 4u) {
+        const uint8_t *w4 = c->wt.q + (uint64_t)r * w_stride;
         uint32_t t0 = 0u;
         for (; t0 + 3u <= c->n_rows; t0 += 3u) {
             const uint8_t *a_raw[3];
@@ -510,8 +537,8 @@ static int matmul_f16_4x3_worker(const matmul_ctx *c, uint32_t begin, uint32_t e
             int rc = matmul_store_rows(c, out_ptrs[0], r, y4, 4u);
             if (rc != AMPK_OK) return rc;
         }
-#endif
     }
+#endif
     return AMPK_OK;
 }
 
@@ -658,27 +685,34 @@ static int matmul_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
         uint64_t s_rg_bytes = (uint64_t)nb32 * 8u * 2u;
         uint32_t t0 = 0u;
         if (c->wt.dt == AMPK_DT_Q8_0 && tier->dot_q8_0_l2_rg && c->n_rows >= 4u) {
-            uint32_t t0_end = c->n_rows & ~3u;
-            uint32_t rg_step = (nb32 <= 32u) ? 16u : 8u;
-            for (uint32_t rg = begin; rg < end; rg += rg_step) {
-                uint32_t n_rg = (end - rg < rg_step) ? (end - rg) : rg_step;
-                const uint8_t *wqb = c->wt.q + (uint64_t)rg * q_rg_bytes;
-                const uint8_t *wsb = c->wt.s + (uint64_t)rg * s_rg_bytes;
-                for (uint32_t tk0 = 0u; tk0 < t0_end; tk0 += 4u) {
-                    const uint8_t *a_ptrs[4];
-                    float *out_ptrs[4];
-                    matmul_fill_ptrs(c, tk0, 4u, a_ptrs, out_ptrs);
-                    float y512[512];
-                    if (rg == begin && tk0 == 0u) matmul_probe_sp(c, tid, &y512[0]);
-                    tier->dot_q8_0_l2_rg(wqb, wsb, (size_t)q_rg_bytes, (size_t)s_rg_bytes, n_rg, a_ptrs, 4u, nb32, y512);
-                    for (uint32_t ri = 0u; ri < n_rg; ri++) {
-                        uint32_t r0 = (rg + ri) * 8u, cnt = (nr - r0 < 8u) ? (nr - r0) : 8u;
-                        int rc = matmul_store_tile(c, out_ptrs, 4u, r0, cnt, y512 + (size_t)ri * 32u, 8u);
-                        if (rc != AMPK_OK) return rc;
+            float y512[512];
+            const uint8_t *a_ptrs[8];
+            float *out_ptrs[8];
+            uint32_t tm_start = 8u;
+#if defined(__wasm__)
+            tm_start = 4u;
+#endif
+            for (uint32_t tm = tm_start; tm >= 4u; tm >>= 1) {
+                uint32_t t_end = c->n_rows & ~(tm - 1u);
+                if (t0 >= t_end) continue;
+                uint32_t rg_step = (tm == 4u && nb32 <= 32u) ? 16u : 8u;
+                for (uint32_t rg = begin; rg < end; rg += rg_step) {
+                    uint32_t n_rg = (end - rg < rg_step) ? (end - rg) : rg_step;
+                    const uint8_t *wqb = c->wt.q + (uint64_t)rg * q_rg_bytes;
+                    const uint8_t *wsb = c->wt.s + (uint64_t)rg * s_rg_bytes;
+                    for (uint32_t tk0 = t0; tk0 < t_end; tk0 += tm) {
+                        matmul_fill_ptrs(c, tk0, tm, a_ptrs, out_ptrs);
+                        if (rg == begin && tk0 == 0u) matmul_probe_sp(c, tid, &y512[0]);
+                        tier->dot_q8_0_l2_rg(wqb, wsb, (size_t)q_rg_bytes, (size_t)s_rg_bytes, n_rg, a_ptrs, tm, nb32, y512);
+                        for (uint32_t ri = 0u; ri < n_rg; ri++) {
+                            uint32_t r0 = (rg + ri) * 8u, cnt = (nr - r0 < 8u) ? (nr - r0) : 8u;
+                            int rc = matmul_store_tile(c, out_ptrs, tm, r0, cnt, y512 + (size_t)ri * tm * 8u, 8u);
+                            if (rc != AMPK_OK) return rc;
+                        }
                     }
                 }
+                t0 = t_end;
             }
-            t0 = t0_end;
         }
         for (; t0 < c->n_rows; t0 += 16u) {
             uint32_t mt = (c->n_rows - t0 < 16u) ? (c->n_rows - t0) : 16u;
@@ -970,7 +1004,7 @@ static int exec_silu_swiglu_row(const float *gate, const float *up, float *dst, 
             if (rc != AMPK_OK) return rc;
             continue;
         }
-        float32x4_t ys = vmulq_f32(vg, text_sigmoid_f32x4_fast(vg));
+        float32x4_t ys = vmulq_f32(vg, ampk_sigmoid_f32x4_fast(vg));
         if (up) ys = vmulq_f32(ys, vu);
         vst1q_f32(dst + j, ys);
     }
@@ -1004,7 +1038,7 @@ static int exec_silu_swiglu_row(const float *gate, const float *up, float *dst, 
             if (rc != AMPK_OK) return rc;
             continue;
         }
-        ampk_vf32x4 ys = vg * text_sigmoid_f32x4_fast(vg);
+        ampk_vf32x4 ys = vg * ampk_sigmoid_f32x4_fast(vg);
         if (up) ys = ys * vu;
         ampk_x64_st4(dst + j, ys);
     }
@@ -1084,7 +1118,7 @@ static int exec_gelu_erf_row(const float *x, float *dst, uint32_t n) {
         p = vaddq_f32(vmulq_f32(p, t), vdupq_n_f32(1.421413741f));
         p = vsubq_f32(vmulq_f32(p, t), vdupq_n_f32(0.284496736f));
         p = vaddq_f32(vmulq_f32(p, t), vdupq_n_f32(0.254829592f));
-        float32x4_t e = text_exp_f32x4_fast(vnegq_f32(vmulq_f32(ax, ax)));
+        float32x4_t e = ampk_exp_f32x4_fast(vnegq_f32(vmulq_f32(ax, ax)));
         float32x4_t y = vbslq_f32(sat, one, vsubq_f32(one, vmulq_f32(vmulq_f32(p, t), e)));
         float32x4_t erf_v = vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y), vandq_u32(ua, sgn_m)));
         vst1q_f32(dst + j, vmulq_f32(vmulq_f32(half, vx), vaddq_f32(one, erf_v)));
@@ -1135,7 +1169,7 @@ static int exec_gelu_erf_row(const float *x, float *dst, uint32_t n) {
         p = p * t + ampk_x64_splat(1.421413741f);
         p = p * t - ampk_x64_splat(0.284496736f);
         p = p * t + ampk_x64_splat(0.254829592f);
-        ampk_vf32x4 e = text_exp_f32x4_fast(-(ax * ax));
+        ampk_vf32x4 e = ampk_exp_f32x4_fast(-(ax * ax));
         ampk_vf32x4 y = ampk_x64_bsl(sat, one, one - (p * t) * e);
         ampk_vf32x4 erf_v = ampk_x64_u2f(ampk_x64_f2u(y) ^ (ua & sgn_m));
         ampk_x64_st4(dst + j, (half * vx) * (one + erf_v));

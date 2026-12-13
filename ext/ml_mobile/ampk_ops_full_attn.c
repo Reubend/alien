@@ -104,10 +104,34 @@ static int full_attn_norm_row(float *dst, float lval, uint32_t hd) {
 }
 
 #if defined(__aarch64__)
-/* Register-resident 4-query x 16-dim outer-d P*V accumulation for FULL_ATTN (16 accs, 0-ULP, zero FMA). */
+/* 4-wide 0-ULP bit-exact ampk_fmax for finite lanes (+0.0f on any pair of zeros, exact -0.0f otherwise). */
+static inline float32x4_t fa_fmax4_neon(float32x4_t a, float32x4_t b) {
+    uint32x4_t zmask = vceqq_u32(vorrq_u32(vreinterpretq_u32_f32(a), vreinterpretq_u32_f32(b)),
+                                 vdupq_n_u32(0x80000000u));
+    return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmaxq_f32(a, b)), zmask));
+}
+
+/* Register-resident 4-query x 16-dim outer-d P*V accumulation for FULL_ATTN (16 accs, 0-ULP, zero FMA).
+ * Packs sc4[4][64] into sc4_t[64][4] once so each jv does 1 vector load + vmulq_laneq_f32 (4x fewer score loads). */
 __attribute__((noinline))
 static void full_attn_pv4_neon(const uint8_t *v_t0, size_t v_stride, const float sc4[4][64],
                                uint32_t tlen, uint32_t hd, float ot4[4][256]) {
+    float sc4_t[64][4];
+    uint32_t jt = 0u;
+    for (; jt + 4u <= tlen; jt += 4u) {
+        float32x4_t r0 = vld1q_f32(sc4[0] + jt), r1 = vld1q_f32(sc4[1] + jt);
+        float32x4_t r2 = vld1q_f32(sc4[2] + jt), r3 = vld1q_f32(sc4[3] + jt);
+        float32x4_t t0 = vtrn1q_f32(r0, r1), t1 = vtrn2q_f32(r0, r1);
+        float32x4_t t2 = vtrn1q_f32(r2, r3), t3 = vtrn2q_f32(r2, r3);
+        vst1q_f32(sc4_t[jt + 0u], vcombine_f32(vget_low_f32(t0), vget_low_f32(t2)));
+        vst1q_f32(sc4_t[jt + 1u], vcombine_f32(vget_low_f32(t1), vget_low_f32(t3)));
+        vst1q_f32(sc4_t[jt + 2u], vcombine_f32(vget_high_f32(t0), vget_high_f32(t2)));
+        vst1q_f32(sc4_t[jt + 3u], vcombine_f32(vget_high_f32(t1), vget_high_f32(t3)));
+    }
+    for (; jt < tlen; jt++) {
+        sc4_t[jt][0] = sc4[0][jt]; sc4_t[jt][1] = sc4[1][jt];
+        sc4_t[jt][2] = sc4[2][jt]; sc4_t[jt][3] = sc4[3][jt];
+    }
     uint32_t d = 0u;
     for (; d + 16u <= hd; d += 16u) {
         const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
@@ -120,18 +144,18 @@ static void full_attn_pv4_neon(const uint8_t *v_t0, size_t v_stride, const float
 #pragma clang loop unroll(disable)
 #endif
         for (uint32_t jv = 0u; jv < tlen; jv++) {
-            if (jv + 2u < tlen) __builtin_prefetch(vd + (size_t)(jv + 2u) * v_stride, 0, 0);
+            if (jv + 4u < tlen) __builtin_prefetch(vd + (size_t)(jv + 4u) * v_stride, 0, 0);
             const float *vp = (const float *)(const void *)(vd + (size_t)jv * v_stride);
             float32x4_t v0 = vld1q_f32(vp), v1 = vld1q_f32(vp + 4u), v2 = vld1q_f32(vp + 8u), v3 = vld1q_f32(vp + 12u);
-            float e0 = sc4[0][jv], e1 = sc4[1][jv], e2 = sc4[2][jv], e3 = sc4[3][jv];
-            o00 = vaddq_f32(o00, vmulq_n_f32(v0, e0)); o01 = vaddq_f32(o01, vmulq_n_f32(v1, e0));
-            o02 = vaddq_f32(o02, vmulq_n_f32(v2, e0)); o03 = vaddq_f32(o03, vmulq_n_f32(v3, e0));
-            o10 = vaddq_f32(o10, vmulq_n_f32(v0, e1)); o11 = vaddq_f32(o11, vmulq_n_f32(v1, e1));
-            o12 = vaddq_f32(o12, vmulq_n_f32(v2, e1)); o13 = vaddq_f32(o13, vmulq_n_f32(v3, e1));
-            o20 = vaddq_f32(o20, vmulq_n_f32(v0, e2)); o21 = vaddq_f32(o21, vmulq_n_f32(v1, e2));
-            o22 = vaddq_f32(o22, vmulq_n_f32(v2, e2)); o23 = vaddq_f32(o23, vmulq_n_f32(v3, e2));
-            o30 = vaddq_f32(o30, vmulq_n_f32(v0, e3)); o31 = vaddq_f32(o31, vmulq_n_f32(v1, e3));
-            o32 = vaddq_f32(o32, vmulq_n_f32(v2, e3)); o33 = vaddq_f32(o33, vmulq_n_f32(v3, e3));
+            float32x4_t e = vld1q_f32(sc4_t[jv]);
+            o00 = vaddq_f32(o00, vmulq_laneq_f32(v0, e, 0)); o01 = vaddq_f32(o01, vmulq_laneq_f32(v1, e, 0));
+            o02 = vaddq_f32(o02, vmulq_laneq_f32(v2, e, 0)); o03 = vaddq_f32(o03, vmulq_laneq_f32(v3, e, 0));
+            o10 = vaddq_f32(o10, vmulq_laneq_f32(v0, e, 1)); o11 = vaddq_f32(o11, vmulq_laneq_f32(v1, e, 1));
+            o12 = vaddq_f32(o12, vmulq_laneq_f32(v2, e, 1)); o13 = vaddq_f32(o13, vmulq_laneq_f32(v3, e, 1));
+            o20 = vaddq_f32(o20, vmulq_laneq_f32(v0, e, 2)); o21 = vaddq_f32(o21, vmulq_laneq_f32(v1, e, 2));
+            o22 = vaddq_f32(o22, vmulq_laneq_f32(v2, e, 2)); o23 = vaddq_f32(o23, vmulq_laneq_f32(v3, e, 2));
+            o30 = vaddq_f32(o30, vmulq_laneq_f32(v0, e, 3)); o31 = vaddq_f32(o31, vmulq_laneq_f32(v1, e, 3));
+            o32 = vaddq_f32(o32, vmulq_laneq_f32(v2, e, 3)); o33 = vaddq_f32(o33, vmulq_laneq_f32(v3, e, 3));
         }
         vst1q_f32(ot4[0] + d, o00); vst1q_f32(ot4[0] + d + 4u, o01); vst1q_f32(ot4[0] + d + 8u, o02); vst1q_f32(ot4[0] + d + 12u, o03);
         vst1q_f32(ot4[1] + d, o10); vst1q_f32(ot4[1] + d + 4u, o11); vst1q_f32(ot4[1] + d + 8u, o12); vst1q_f32(ot4[1] + d + 12u, o13);
@@ -143,13 +167,18 @@ static void full_attn_pv4_neon(const uint8_t *v_t0, size_t v_stride, const float
         float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
         for (uint32_t jv = 0u; jv < tlen; jv++) {
             float vx = *(const float *)(const void *)(vd + (size_t)jv * v_stride);
-            a0 = a0 + sc4[0][jv] * vx; a1 = a1 + sc4[1][jv] * vx;
-            a2 = a2 + sc4[2][jv] * vx; a3 = a3 + sc4[3][jv] * vx;
+            a0 = a0 + sc4_t[jv][0] * vx; a1 = a1 + sc4_t[jv][1] * vx;
+            a2 = a2 + sc4_t[jv][2] * vx; a3 = a3 + sc4_t[jv][3] * vx;
         }
         ot4[0][d] = a0; ot4[1][d] = a1; ot4[2][d] = a2; ot4[3][d] = a3;
     }
 }
 #elif defined(__wasm_simd128__)
+/* 4-wide 0-ULP bit-exact ampk_fmax for finite lanes (+0.0f on any pair of zeros, exact -0.0f otherwise). */
+static inline v128_t fa_fmax4_wasm(v128_t a, v128_t b) {
+    v128_t zmask = wasm_i32x4_eq(wasm_v128_or(a, b), wasm_i32x4_splat((int32_t)0x80000000u));
+    return wasm_v128_andnot(wasm_f32x4_max(a, b), zmask);
+}
 /* Register-resident 4-query x 8-dim outer-d P*V accumulation for FULL_ATTN on Wasm32 SIMD128
  * (8 accs + 2 V loads + 1 splat = 11 live v128s, zero spills, 0-ULP, zero FMA). */
 AMPK_FA_COLD
@@ -198,9 +227,124 @@ static void full_attn_pv4_wasm(const uint8_t *v_t0, size_t v_stride, const float
 }
 #endif
 
+/* Score 4-query x tlen KV tile into sc4[0..mc-1][0..tlen-1] and row maxima m_t[0..mc-1] (0-ULP). */
+#if defined(__wasm__)
+AMPK_FA_COLD
+#else
+__attribute__((noinline))
+#endif
+static int full_attn_qk_tile(const full_attn_ctx *c, const uint8_t *k_head, const float *const q_ptrs[4],
+                             uint32_t mc, uint32_t hd, uint32_t t0, uint32_t tlen,
+                             float sc4[4][64], float m_t[4]) {
+#if defined(__aarch64__)
+    float32x4_t vm_t = vdupq_n_f32(0.0f);
+    float32x4_t vscale = vdupq_n_f32(c->scale);
+    uint32x4_t exp_m = vdupq_n_u32(0x7F800000u);
+#elif defined(__wasm_simd128__)
+    v128_t vm_t = wasm_f32x4_splat(0.0f);
+    v128_t vscale = wasm_f32x4_splat(c->scale);
+    v128_t exp_m = wasm_i32x4_splat(0x7F800000);
+#endif
+    for (uint32_t j = 0u; j < tlen; ) {
+        uint32_t nj = (mc >= 2u && j + 4u <= tlen) ? 4u : 1u;
+        float dots16[16];
+        const uint8_t *k0 = k_head + (uint64_t)(t0 + j) * c->k_stride;
+        if (nj == 4u) {
+            const float *k_ptrs[4];
+            for (uint32_t kj = 0u; kj < 4u; kj++) {
+                k_ptrs[kj] = (const float *)(const void *)(k0 + (uint64_t)kj * c->k_stride);
+            }
+#if defined(__aarch64__)
+            if (t0 + j + 7u < c->t_src) {
+                const uint8_t *nk = k0 + 4u * (uint64_t)c->k_stride;
+                __builtin_prefetch(nk, 0, 0);
+                __builtin_prefetch(nk + c->k_stride, 0, 0);
+                __builtin_prefetch(nk + 2u * (uint64_t)c->k_stride, 0, 0);
+                __builtin_prefetch(nk + 3u * (uint64_t)c->k_stride, 0, 0);
+            }
+#endif
+            ampk_dot_f32_4x4(k_ptrs, q_ptrs, hd, dots16);
+        } else {
+#if defined(__aarch64__)
+            if (t0 + j + 1u < c->t_src) __builtin_prefetch(k0 + c->k_stride, 0, 0);
+#endif
+            const float *kp = (const float *)(const void *)k0;
+            if (mc == 1u) dots16[0] = c->m->tier->dot_f32(kp, q_ptrs[0], hd);
+            else ampk_dot_f32_mt(kp, q_ptrs, mc, hd, dots16);
+        }
+#if defined(__aarch64__)
+        if (mc == 4u && nj == 4u) {
+            float32x4_t s0 = vmulq_f32(vld1q_f32(dots16 + 0u), vscale);
+            float32x4_t s1 = vmulq_f32(vld1q_f32(dots16 + 4u), vscale);
+            float32x4_t s2 = vmulq_f32(vld1q_f32(dots16 + 8u), vscale);
+            float32x4_t s3 = vmulq_f32(vld1q_f32(dots16 + 12u), vscale);
+            uint32x4_t bad = vorrq_u32(
+                vorrq_u32(vceqq_u32(vandq_u32(vreinterpretq_u32_f32(s0), exp_m), exp_m),
+                          vceqq_u32(vandq_u32(vreinterpretq_u32_f32(s1), exp_m), exp_m)),
+                vorrq_u32(vceqq_u32(vandq_u32(vreinterpretq_u32_f32(s2), exp_m), exp_m),
+                          vceqq_u32(vandq_u32(vreinterpretq_u32_f32(s3), exp_m), exp_m)));
+            if (__builtin_expect(vmaxvq_u32(bad) != 0u, 0)) return AMPK_ERR_NONFINITE;
+            float32x4_t bm = fa_fmax4_neon(fa_fmax4_neon(s0, s1), fa_fmax4_neon(s2, s3));
+            vm_t = (j == 0u) ? bm : fa_fmax4_neon(vm_t, bm);
+            float32x4_t t0v = vtrn1q_f32(s0, s1), t1v = vtrn2q_f32(s0, s1);
+            float32x4_t t2v = vtrn1q_f32(s2, s3), t3v = vtrn2q_f32(s2, s3);
+            vst1q_f32(sc4[0] + j, vcombine_f32(vget_low_f32(t0v), vget_low_f32(t2v)));
+            vst1q_f32(sc4[1] + j, vcombine_f32(vget_low_f32(t1v), vget_low_f32(t3v)));
+            vst1q_f32(sc4[2] + j, vcombine_f32(vget_high_f32(t0v), vget_high_f32(t2v)));
+            vst1q_f32(sc4[3] + j, vcombine_f32(vget_high_f32(t1v), vget_high_f32(t3v)));
+            if (j + 8u > tlen) vst1q_f32(m_t, vm_t);
+            j += 4u;
+            continue;
+        }
+#elif defined(__wasm_simd128__)
+        if (mc == 4u && nj == 4u) {
+            v128_t sv[4];
+            v128_t bad = wasm_i32x4_splat(0);
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+            for (uint32_t kj = 0u; kj < 4u; kj++) {
+                v128_t s = wasm_f32x4_mul(wasm_v128_load(dots16 + kj * 4u), vscale);
+                bad = wasm_v128_or(bad, wasm_i32x4_eq(wasm_v128_and(s, exp_m), exp_m));
+                sv[kj] = s;
+                vm_t = (j == 0u && kj == 0u) ? s : fa_fmax4_wasm(vm_t, s);
+            }
+            if (__builtin_expect(wasm_v128_any_true(bad), 0)) return AMPK_ERR_NONFINITE;
+            v128_t t0v = wasm_i32x4_shuffle(sv[0], sv[1], 0, 4, 1, 5);
+            v128_t t1v = wasm_i32x4_shuffle(sv[0], sv[1], 2, 6, 3, 7);
+            v128_t t2v = wasm_i32x4_shuffle(sv[2], sv[3], 0, 4, 1, 5);
+            v128_t t3v = wasm_i32x4_shuffle(sv[2], sv[3], 2, 6, 3, 7);
+            wasm_v128_store(sc4[0] + j, wasm_i64x2_shuffle(t0v, t2v, 0, 2));
+            wasm_v128_store(sc4[1] + j, wasm_i64x2_shuffle(t0v, t2v, 1, 3));
+            wasm_v128_store(sc4[2] + j, wasm_i64x2_shuffle(t1v, t3v, 0, 2));
+            wasm_v128_store(sc4[3] + j, wasm_i64x2_shuffle(t1v, t3v, 1, 3));
+            if (j + 8u > tlen) wasm_v128_store(m_t, vm_t);
+            j += 4u;
+            continue;
+        }
+#endif
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        for (uint32_t kj = 0u; kj < nj; kj++) {
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+            for (uint32_t rk = 0u; rk < mc; rk++) {
+                float sj = dots16[kj * 4u + rk] * c->scale;
+                if (!ampk_is_finite(sj)) return AMPK_ERR_NONFINITE;
+                sc4[rk][j + kj] = sj;
+                m_t[rk] = (j + kj == 0u) ? sj : ampk_fmax(m_t[rk], sj);
+            }
+        }
+        j += nj;
+    }
+    return AMPK_OK;
+}
+
 /* Full-mode F32 self-attention worker (Section 5.6, 64-pos KV tiles, 4-query-row K/V sharing):
  * stores running O directly in the non-overlapping v_out view and evaluates expdiff in-place in sc4
- * so stack usage stays ~5.5 KiB (well below 16 KiB AMPK_STACK_TOUCH_BYTES). */
+ * so stack usage stays ~6.5 KiB incl. pv4 callee (well below 16 KiB AMPK_STACK_TOUCH_BYTES). */
 AMPK_FA_COLD
 static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     const full_attn_ctx *c = (const full_attn_ctx *)p;
@@ -236,50 +380,8 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
             for (uint32_t t0 = 0u; t0 < c->t_src; t0 += 64u) {
                 uint32_t tlen = (c->t_src - t0 < 64u) ? (c->t_src - t0) : 64u;
                 float m_t[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                for (uint32_t j = 0u; j < tlen; ) {
-                    uint32_t nj = (mc >= 2u && j + 4u <= tlen) ? 4u : 1u;
-                    float dots16[16];
-                    if (nj == 4u) {
-                        const float *k_ptrs[4];
-                        const uint8_t *k0 = k_head + (uint64_t)(t0 + j) * c->k_stride;
-                        for (uint32_t kj = 0u; kj < 4u; kj++) {
-                            k_ptrs[kj] = (const float *)(const void *)(k0 + (uint64_t)kj * c->k_stride);
-                        }
-#if defined(__aarch64__)
-                        if (t0 + j + 7u < c->t_src) {
-                            const uint8_t *nk = k0 + 4u * (uint64_t)c->k_stride;
-                            __builtin_prefetch(nk, 0, 0);
-                            __builtin_prefetch(nk + c->k_stride, 0, 0);
-                            __builtin_prefetch(nk + 2u * (uint64_t)c->k_stride, 0, 0);
-                            __builtin_prefetch(nk + 3u * (uint64_t)c->k_stride, 0, 0);
-                        }
-#endif
-                        ampk_dot_f32_4x4(k_ptrs, q_ptrs, hd, dots16);
-                    } else {
-                        const uint8_t *k0 = k_head + (uint64_t)(t0 + j) * c->k_stride;
-#if defined(__aarch64__)
-                        if (t0 + j + 1u < c->t_src) __builtin_prefetch(k0 + c->k_stride, 0, 0);
-#endif
-                        const float *kp = (const float *)(const void *)k0;
-                        if (mc == 1u) dots16[0] = m->tier->dot_f32(kp, q_ptrs[0], hd);
-                        else ampk_dot_f32_mt(kp, q_ptrs, mc, hd, dots16);
-                    }
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                    for (uint32_t kj = 0u; kj < nj; kj++) {
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                        for (uint32_t rk = 0u; rk < mc; rk++) {
-                            float sj = dots16[kj * 4u + rk] * c->scale;
-                            if (!ampk_is_finite(sj)) return AMPK_ERR_NONFINITE;
-                            sc4[rk][j + kj] = sj;
-                            m_t[rk] = (j + kj == 0u) ? sj : ampk_fmax(m_t[rk], sj);
-                        }
-                    }
-                    j += nj;
-                }
+                int rc = full_attn_qk_tile(c, k_head, q_ptrs, mc, hd, t0, tlen, sc4, m_t);
+                if (rc != AMPK_OK) return rc;
                 float l_t[4];
                 for (uint32_t rk = 0u; rk < mc; rk++) {
                     ampk_expdiff_row_f32(sc4[rk], m_t[rk], tlen);

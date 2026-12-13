@@ -180,6 +180,7 @@ static void fill_default_twiddles400(float *re, float *im) {
 }
 
 /* Stockham radix-5 stage (m * 5 * q == 400), bit-exact with lib/ml_mobile/ref_speech.aln. */
+AMPK_SP_COLD
 static void stockham_r5(const float *in_re, const float *in_im, float *out_re, float *out_im,
                         const float *tw_re, const float *tw_im, uint32_t m, uint32_t q) {
     float c1 = tw_re[80], s1 = tw_im[80];
@@ -228,9 +229,18 @@ static inline float32x4_t r4_g4_neon(const float *t, uint32_t off, uint32_t step
     float a[4] = {t[off], t[off + step], t[off + 2u * step], t[off + 3u * step]};
     return vld1q_f32(a);
 }
+#elif defined(__wasm_simd128__)
+static inline v128_t r4_g4_wasm(const float *t, uint32_t off, uint32_t step) {
+    return wasm_f32x4_make(t[off], t[off + step], t[off + 2u * step], t[off + 3u * step]);
+}
 #endif
 
-/* Stockham radix-4 stage (m * 4 * q == 400): 4-wide NEON over j = 1..m-1 (zero FMA, 0-ULP bit-exact). */
+/* Stockham radix-4 stage (m * 4 * q == 400): 4-wide NEON/Wasm SIMD over j = 1..m-1 (zero FMA, 0-ULP bit-exact). */
+#if defined(__wasm__)
+AMPK_SP_COLD
+#else
+__attribute__((noinline))
+#endif
 static void stockham_r4(const float *in_re, const float *in_im, float *out_re, float *out_im,
                         const float *tw_re, const float *tw_im, uint32_t m, uint32_t q) {
     uint32_t qm = q * m;
@@ -265,6 +275,37 @@ static void stockham_r4(const float *in_re, const float *in_im, float *out_re, f
                 vst1q_f32(out_im + base + 2u * m, vsubq_f32(t0i, t2i));
                 vst1q_f32(out_re + base + 3u * m, vsubq_f32(t1r, t3i));
                 vst1q_f32(out_im + base + 3u * m, vaddq_f32(t1i, t3r));
+                j += 4u;
+                continue;
+            }
+#elif defined(__wasm_simd128__)
+            if (j >= 1u && j + 4u <= m) {
+                uint32_t i0 = k * m + j;
+                v128_t ar[4], ai[4];
+                ar[0] = wasm_v128_load(in_re + i0);
+                ai[0] = wasm_v128_load(in_im + i0);
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+                for (uint32_t p = 1u; p < 4u; p++) {
+                    v128_t xr = wasm_v128_load(in_re + i0 + p * qm), xi = wasm_v128_load(in_im + i0 + p * qm);
+                    uint32_t st = p * q, off = st * j;
+                    v128_t wr = r4_g4_wasm(tw_re, off, st), wi = r4_g4_wasm(tw_im, off, st);
+                    ar[p] = wasm_f32x4_sub(wasm_f32x4_mul(xr, wr), wasm_f32x4_mul(xi, wi));
+                    ai[p] = wasm_f32x4_add(wasm_f32x4_mul(xr, wi), wasm_f32x4_mul(xi, wr));
+                }
+                v128_t t0r = wasm_f32x4_add(ar[0], ar[2]), t0i = wasm_f32x4_add(ai[0], ai[2]);
+                v128_t t1r = wasm_f32x4_sub(ar[0], ar[2]), t1i = wasm_f32x4_sub(ai[0], ai[2]);
+                v128_t t2r = wasm_f32x4_add(ar[1], ar[3]), t2i = wasm_f32x4_add(ai[1], ai[3]);
+                v128_t t3r = wasm_f32x4_sub(ar[1], ar[3]), t3i = wasm_f32x4_sub(ai[1], ai[3]);
+                wasm_v128_store(out_re + base, wasm_f32x4_add(t0r, t2r));
+                wasm_v128_store(out_im + base, wasm_f32x4_add(t0i, t2i));
+                wasm_v128_store(out_re + base + m, wasm_f32x4_add(t1r, t3i));
+                wasm_v128_store(out_im + base + m, wasm_f32x4_sub(t1i, t3r));
+                wasm_v128_store(out_re + base + 2u * m, wasm_f32x4_sub(t0r, t2r));
+                wasm_v128_store(out_im + base + 2u * m, wasm_f32x4_sub(t0i, t2i));
+                wasm_v128_store(out_re + base + 3u * m, wasm_f32x4_sub(t1r, t3i));
+                wasm_v128_store(out_im + base + 3u * m, wasm_f32x4_add(t1i, t3r));
                 j += 4u;
                 continue;
             }
@@ -313,6 +354,9 @@ typedef struct {
 } stft_ctx;
 
 /* Compute 400-pt Hann-windowed Stockham 5*5*4*4 FFT power spectrum for frames [begin, end). */
+#if defined(__wasm__)
+AMPK_SP_COLD
+#endif
 static int stft_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     const stft_ctx *c = (const stft_ctx *)p;
     float a_re[AMPK_STFT_N_FFT], a_im[AMPK_STFT_N_FFT];
@@ -384,51 +428,59 @@ typedef struct {
     float floor_v;
 } mel_ctx;
 
-/* Shared 0-ULP 4x4 / mt F32 GEMM batch helper for MEL_LOG (mel_min > 0) and CONV1D (mel_min == 0). */
+/* Shared 0-ULP weight-reusing F32 GEMM batch helper for MEL_LOG (mel_min > 0) and CONV1D (mel_min == 0):
+ * iterates o = 0..n_out (+= 4) OUTER and tk = 0..mt (+= 4) INNER so each 4 weight rows stay L1D-hot across
+ * up to 32 frames, cutting weight traffic up to 8x-32x (0-ULP bit-exact). */
 AMPK_SP_COLD
 static int sp_gemm_batch_f32(const ampk_model *m, const float *w, const float *bias,
-                             const float *const xptrs[4], float *const outs[4],
+                             const float *const *xptrs, float *const *outs,
                              uint32_t mt, uint32_t n_out, uint32_t kdim, float mel_min) {
     for (uint32_t o = 0u; o < n_out; ) {
-        uint32_t nr = (mt == 4u && o + 4u <= n_out) ? 4u : 1u;
-        float y16[16];
-        if (nr == 4u) {
-            const float *wptrs[4];
-            for (uint32_t ri = 0u; ri < 4u; ri++) wptrs[ri] = w + (size_t)(o + ri) * kdim;
-            ampk_dot_f32_4x4(wptrs, xptrs, kdim, y16);
-        } else {
-            const float *wo = w + (size_t)o * kdim;
-            if (mt == 1u) y16[0] = m->tier->dot_f32(wo, xptrs[0], kdim);
-            else ampk_dot_f32_mt(wo, xptrs, mt, kdim, y16);
-        }
-        for (uint32_t ri = 0u; ri < nr; ri++) {
-            for (uint32_t tk = 0u; tk < mt; tk++) {
-                float acc = y16[ri * mt + tk];
-                if (bias) acc = acc + bias[o + ri];
-                if (!ampk_is_finite(acc)) return AMPK_ERR_NONFINITE;
-                if (mel_min > 0.0f) {
-                    acc = sp_log10(ampk_fmax(acc, mel_min));
-                    if (!ampk_is_finite(acc)) return AMPK_ERR_NONFINITE;
+        uint32_t nr = (mt >= 4u && o + 4u <= n_out) ? 4u : 1u;
+        const float *wptrs[4];
+        for (uint32_t ri = 0u; ri < nr; ri++) wptrs[ri] = w + (size_t)(o + ri) * kdim;
+        for (uint32_t tk = 0u; tk < mt; ) {
+            uint32_t nt = (mt - tk >= 4u) ? 4u : (mt - tk);
+            float y16[16];
+            if (nr == 4u && nt == 4u) {
+                ampk_dot_f32_4x4(wptrs, xptrs + tk, kdim, y16);
+            } else {
+                for (uint32_t ri = 0u; ri < nr; ri++) {
+                    if (nt == 1u) y16[ri * nt] = m->tier->dot_f32(wptrs[ri], xptrs[tk], kdim);
+                    else ampk_dot_f32_mt(wptrs[ri], xptrs + tk, nt, kdim, y16 + ri * nt);
                 }
-                outs[tk][o + ri] = acc;
             }
+            for (uint32_t ri = 0u; ri < nr; ri++) {
+                float bv = bias ? bias[o + ri] : 0.0f;
+                for (uint32_t j = 0u; j < nt; j++) {
+                    float acc = y16[ri * nt + j];
+                    if (bias) acc = acc + bv;
+                    if (!ampk_is_finite(acc)) return AMPK_ERR_NONFINITE;
+                    if (mel_min > 0.0f) {
+                        acc = sp_log10(ampk_fmax(acc, mel_min));
+                        if (!ampk_is_finite(acc)) return AMPK_ERR_NONFINITE;
+                    }
+                    outs[tk + j][o + ri] = acc;
+                }
+            }
+            tk += nt;
         }
         o += nr;
     }
     return AMPK_OK;
 }
 
-/* Pass 1 of MEL_LOG: 8-partial dot over fft_bins (4 frames x 4 mel bins via ampk_dot_f32_4x4),
- * clamp to 1e-10f, binary32 log10 (0-ULP bit-exact). */
+/* Pass 1 of MEL_LOG: 8-partial dot over fft_bins (up to 32 frames x 4 mel bins via ampk_dot_f32_4x4
+ * with o-outer blocking so mel_w stays L1D-hot), clamp to 1e-10f, binary32 log10 (0-ULP bit-exact). */
 AMPK_SP_COLD
 static int mel_log_pass1(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     (void)tid;
     const mel_ctx *c = (const mel_ctx *)p;
     const float mel_min = ampk_bits_f32(AMPK_MEL_MIN_BITS);
-    for (uint32_t t0 = begin; t0 < end; t0 += 4u) {
-        uint32_t mt = (end - t0 < 4u) ? (end - t0) : 4u;
-        const float *in_ptrs[4];
-        float *out_ptrs[4];
+    for (uint32_t t0 = begin; t0 < end; t0 += 32u) {
+        uint32_t mt = (end - t0 < 32u) ? (end - t0) : 32u;
+        const float *in_ptrs[32];
+        float *out_ptrs[32];
         for (uint32_t tk = 0u; tk < mt; tk++) {
             in_ptrs[tk] = (const float *)(const void *)ampk_view_buf_row(c->m, c->v_in, t0 + tk);
             out_ptrs[tk] = (float *)(void *)ampk_view_buf_row(c->m, c->v_out, t0 + tk);
@@ -483,6 +535,7 @@ typedef struct {
     const float *bias;
     uint32_t v_in;
     uint32_t v_out;
+    uint32_t in_stride;
     uint32_t c_in;
     uint32_t c_out;
     uint32_t k_w;
@@ -505,26 +558,40 @@ static void conv1d_gather(const conv1d_ctx *c, uint32_t t, float *patch) {
     }
 }
 
-/* CONV1D worker across output frames [begin, end): gathers up to 4 frames when Region-4 scratch fits
- * so every 4 output channels reuse 4 gathered frames via ampk_dot_f32_4x4 (0-ULP bit-exact). */
+/* CONV1D worker across output frames [begin, end): batches up to 32 frames (zero-copy direct
+ * pointers into contiguous v_in for interior frames, Region-4 scratch for boundary/strided frames)
+ * and runs o-outer sp_gemm_batch_f32 so 4 weight rows stay L1D-hot across all 32 frames (0-ULP). */
 AMPK_SP_COLD
 static int conv1d_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     const conv1d_ctx *c = (const conv1d_ctx *)p;
     float *patch = (float *)(void *)(c->m->r4_scratch + (uint64_t)tid * c->m->lay.per_thread_scratch);
     uint32_t kdim = c->k_w * c->c_in;
-    uint32_t max_mt = (kdim > 0u && c->m->lay.per_thread_scratch >= 4ull * kdim * sizeof(float)) ? 4u : 1u;
-    for (uint32_t t0 = begin; t0 < end; t0 += max_mt) {
-        uint32_t mt = (end - t0 < max_mt) ? (end - t0) : max_mt;
-        const float *pptrs[4];
-        float *outs[4];
-        for (uint32_t tk = 0u; tk < mt; tk++) {
-            float *pt = patch + (size_t)tk * kdim;
-            conv1d_gather(c, t0 + tk, pt);
-            pptrs[tk] = pt;
-            outs[tk] = (float *)(void *)ampk_view_buf_row(c->m, c->v_out, t0 + tk);
+    uint32_t max_scr = (kdim > 0u) ? (uint32_t)(c->m->lay.per_thread_scratch / ((uint64_t)kdim * sizeof(float))) : 1u;
+    if (max_scr < 1u) max_scr = 1u;
+    const uint8_t *in_base = ampk_view_buf_row(c->m, c->v_in, 0u);
+    int contig = (c->in_stride == (uint64_t)c->c_in * sizeof(float));
+    for (uint32_t t0 = begin; t0 < end; ) {
+        const float *pptrs[32];
+        float *outs[32];
+        uint32_t mt = 0u, scr_used = 0u;
+        while (t0 + mt < end && mt < 32u) {
+            uint32_t t = t0 + mt;
+            uint64_t ts = (uint64_t)t * c->stride;
+            if (contig && ts >= c->pad && (ts - c->pad) + c->k_w <= c->in_len) {
+                pptrs[mt] = (const float *)(const void *)(in_base + (ts - c->pad) * c->in_stride);
+            } else {
+                if (scr_used >= max_scr) break;
+                float *pt = patch + (size_t)scr_used * kdim;
+                conv1d_gather(c, t, pt);
+                pptrs[mt] = pt;
+                scr_used++;
+            }
+            outs[mt] = (float *)(void *)ampk_view_buf_row(c->m, c->v_out, t);
+            mt++;
         }
         int rc = sp_gemm_batch_f32(c->m, c->w, c->bias, pptrs, outs, mt, c->c_out, kdim, 0.0f);
         if (rc != AMPK_OK) return rc;
+        t0 += mt;
     }
     return AMPK_OK;
 }
@@ -549,8 +616,12 @@ static int exec_conv1d(const ampk_model *m, uint32_t fl, const uint32_t *v, uint
         bias = (const float *)(const void *)bt.q;
         if (sp_check_finite(bias, c_out) != AMPK_OK) return AMPK_ERR_NONFINITE;
     }
+    uint32_t np = ampk_le32(m->plan_sec + AMPK_P_PROGRAMS);
+    const uint8_t *vi = m->plan_sec + AMPK_PLAN_HEADER + 16ull * np + 32ull * v[0];
+    uint32_t in_stride = ampk_le32(vi + AMPK_V_STRIDE);
     uint32_t pad = (fl & AMPK_OPF_CONV_PAD1) != 0u ? 1u : 0u;
-    conv1d_ctx c = {m, (const float *)(const void *)wt.q, bias, v[0], v[2], c_in, c_out, k_w, stride, in_len, pad};
+    conv1d_ctx c = {m, (const float *)(const void *)wt.q, bias, v[0], v[2], in_stride,
+                    c_in, c_out, k_w, stride, in_len, pad};
     return ampk_run_par(m, out_len, conv1d_worker, &c);
 }
 
@@ -659,6 +730,7 @@ static int exec_full_attn(const ampk_model *m, const uint32_t *v, float scale) {
 }
 
 /* Closed-form ENCODER_KV strides matching Appendix A.6 and theorem B35. */
+AMPK_SP_COLD
 static void enc_kv_strides(const ampk_model *m, uint64_t *row_b, uint64_t *head_s,
                            uint64_t *side_s, uint64_t *layer_s) {
     uint32_t kvh = ampk_meta32(&m->pi, AMPK_M_KV_HEADS);
@@ -684,6 +756,7 @@ typedef struct {
     uint64_t row_b;
 } cross_kv_ctx;
 
+AMPK_SP_COLD
 static int cross_kv_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     (void)tid;
     const cross_kv_ctx *c = (const cross_kv_ctx *)p;
