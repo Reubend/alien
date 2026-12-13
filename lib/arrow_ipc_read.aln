@@ -292,12 +292,16 @@
   (def- children-cover? ((cs (vec m/Array)) (i i64) (min i64)) -> bool
     (or (fx= i (len cs)) (and (fx>= (m/array-length (at cs i)) min) (children-cover? cs (fx+ i 1) min))))
 
+  ;; Byte length of an n-bit bitmap without 61-bit overflow for n near 2^60 - 1.
+  (def- bitmap-bytes ((n i64)) -> i64
+    (if (fx= n 0) 0 (fx+ (fxshr (fx- n 1) 3) 1)))
+
   ;; Validates the buffers and children of an array by its type (the shallow part of validate-array).
   (def- check-layout ((a m/Array)) -> (r/Result bool str)
     (let* ((ty (m/array-type a)) (n (m/array-length a)) (b1 (m/array-b1 a)) (cs (m/array-children a)) (w (m/fixed-width ty)))
       (match ty
         ((m/TNull) (if (fx= (m/array-nulls a) n) (r/Ok t) (r/Err "arrow: null array with non-null entries")))
-        ((m/TBool) (if (fx< (m/buf-len b1) (fxshr (fx+ n 7) 3)) (r/Err "arrow: boolean data buffer too short") (r/Ok t)))
+        ((m/TBool) (if (fx< (m/buf-len b1) (bitmap-bytes n)) (r/Err "arrow: boolean data buffer too short") (r/Ok t)))
         ((m/TUtf8) (check-offsets b1 n 4 (m/buf-len (m/array-b2 a)) "utf8"))
         ((m/TBinary) (check-offsets b1 n 4 (m/buf-len (m/array-b2 a)) "binary"))
         ((m/TLargeUtf8) (check-offsets b1 n 8 (m/buf-len (m/array-b2 a)) "large utf8"))
@@ -319,7 +323,7 @@
       (cond ((or (fx< n 0) (fx< nulls 0) (fx> nulls n)) (r/Err "arrow: invalid length or null count"))
             ((not (and (buf-ok? (m/array-validity a)) (buf-ok? (m/array-b1 a)) (buf-ok? (m/array-b2 a)))) (r/Err "arrow: buffer view out of range"))
             ((and (fx> nulls 0) (not (and (null d) (match (m/array-type a) ((m/TNull) t) (_ nil))))
-                  (fx< (m/buf-len (m/array-validity a)) (fxshr (fx+ n 7) 3)))
+                  (fx< (m/buf-len (m/array-validity a)) (bitmap-bytes n)))
              (r/Err "arrow: validity bitmap too short"))
             ((not (null d)) (check-indices a d))
             (t (check-layout a)))))
