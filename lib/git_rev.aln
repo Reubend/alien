@@ -647,17 +647,27 @@
                    (res/Ok (vec ents st1 tc1))))))
              (_ (res/Err "git: tree entry with mode 040000 is not a tree"))))))))
 
-  ;; Recursively traverse tree entries in exact on-disk order, charging EVERY visited tree and leaf against max-e.
-  (def- (ls-tree-rec-entries s !e)
+  ;; Pending directory frame for O(1)-stack recursive ls-tree traversal.
+  (struct LsTreeFrame (ents (list obj/GitTreeEntry)) (pfx str) (depth i64))
+
+  ;; Strictly self-tail-recursive tree traversal in exact on-disk order, charging every tree and leaf against max-e.
+  (def- (ls-tree-work s !e)
     ((st s) (ents (list obj/GitTreeEntry)) (pfx str) (depth i64) (cnt i64) (max-e i64)
      (lim obj/GitLimits) (tcache (map str (list obj/GitTreeEntry))) (acc (list GitTreePathEntry))
+     (stack (list LsTreeFrame))
      (loader (fn (s str) (res/Result (pair obj/GitObject s) str) !e)))
     -> (res/Result (tuple s i64 (map str (list obj/GitTreeEntry)) (list GitTreePathEntry)) str) !e
     (cond
-      ((null ents) (res/Ok (vec st cnt tcache acc)))
+      ((null ents)
+       (if (null stack)
+         (res/Ok (vec st cnt tcache acc))
+         (let ((fr (car stack)))
+           (ls-tree-work st (lstreeframe-ents fr) (lstreeframe-pfx fr) (lstreeframe-depth fr)
+                         cnt max-e lim tcache acc (cdr stack) loader))))
       ((fx>= cnt max-e) (res/Err "git: recursive ls-tree exceeds max-tree-entries"))
       (t
        (let* ((e (car ents))
+              (rem (cdr ents))
               (mode (obj/gittreeentry-mode e))
               (full (join-rel-path pfx (obj/gittreeentry-name e)))
               (cnt1 (fx+ cnt 1)))
@@ -667,13 +677,11 @@
              (match (load-tree-cached st (obj/gittreeentry-oid e) lim tcache loader)
                ((res/Err m) (res/Err m))
                ((res/Ok tr)
-                (match (ls-tree-rec-entries (at tr 1) (at tr 0) full (fx+ depth 1) cnt1 max-e lim (at tr 2) acc loader)
-                  ((res/Err m) (res/Err m))
-                  ((res/Ok r4)
-                   (ls-tree-rec-entries (at r4 0) (cdr ents) pfx depth (at r4 1) max-e lim (at r4 2) (at r4 3) loader))))))
+                (let ((st-next (if (null rem) stack (cons (make-lstreeframe rem pfx depth) stack))))
+                  (ls-tree-work (at tr 1) (at tr 0) full (fx+ depth 1) cnt1 max-e lim (at tr 2) acc st-next loader)))))
            (let ((pe (make-gittreepathentry mode (obj/gittreeentry-mode-str e)
                                             (obj/tree-entry-type mode) (obj/gittreeentry-oid e) full)))
-             (ls-tree-rec-entries st (cdr ents) pfx depth cnt1 max-e lim tcache (cons pe acc) loader)))))))
+             (ls-tree-work st rem pfx depth cnt1 max-e lim tcache (cons pe acc) stack loader)))))))
 
   ;; Recursively list all non-tree entries (blobs, symlinks, submodules) under tree-ish matching `git ls-tree -r`.
   (def (ls-tree-recursive-with s !e)
@@ -684,7 +692,7 @@
       (match (ls-tree-with st tree-ish cl loader)
         ((res/Err m) (res/Err m))
         ((res/Ok pr)
-         (match (ls-tree-rec-entries (cdr pr) (car pr) "" 0 0 (obj/gitlimits-max-tree-entries cl) cl (map) nil loader)
+         (match (ls-tree-work (cdr pr) (car pr) "" 0 0 (obj/gitlimits-max-tree-entries cl) cl (map) nil nil loader)
            ((res/Err m) (res/Err m))
            ((res/Ok r4) (res/Ok (cons (reverse (at r4 3)) (at r4 0)))))))))
 
@@ -716,80 +724,55 @@
   (def git-tree-name-cmp ((name-a str) (mode-a i64) (name-b str) (mode-b i64)) -> i64
     (tree-cmp-loop name-a (len name-a) mode-a name-b (len name-b) mode-b 0))
 
-  ;; Emit all leaves of one subtree as 'added or 'deleted diff entries, charging every visited tree and entry against max-e.
-  (def- (emit-side-tree s !e)
-    ((st s) (oid str) (pfx str) (status sym) (depth i64) (cnt i64) (max-e i64) (lim obj/GitLimits)
-     (tcache (map str (list obj/GitTreeEntry))) (acc (list GitTreeDiffEntry))
-     (loader (fn (s str) (res/Result (pair obj/GitObject s) str) !e)))
-    -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry))) str) !e
-    (cond
-      ((fx>= depth 256) (res/Err "git: tree diff recursion depth exceeded"))
-      ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
-      (t
-       (match (load-tree-cached st oid lim tcache loader)
-         ((res/Err m) (res/Err m))
-         ((res/Ok tr)
-          (emit-side-entries (at tr 1) (at tr 0) pfx status depth (fx+ cnt 1) max-e lim (at tr 2) acc loader))))))
+  ;; Explicit worklist frame for O(1)-stack structural tree diffing (two-sided merge or single-sided emit).
+  (data DiffFrame
+    (DFBoth (as (list obj/GitTreeEntry)) (bs (list obj/GitTreeEntry)) (pfx str) (depth i64))
+    (DFSide (ents (list obj/GitTreeEntry)) (pfx str) (status sym) (depth i64)))
 
-  ;; Walk entries of a single-sided subtree and emit added or deleted diff entries while enforcing max-e.
-  (def- (emit-side-entries s !e)
-    ((st s) (ents (list obj/GitTreeEntry)) (pfx str) (status sym) (depth i64) (cnt i64) (max-e i64)
-     (lim obj/GitLimits) (tcache (map str (list obj/GitTreeEntry))) (acc (list GitTreeDiffEntry))
-     (loader (fn (s str) (res/Result (pair obj/GitObject s) str) !e)))
-    -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry))) str) !e
-    (cond
-      ((null ents) (res/Ok (vec acc st cnt tcache)))
-      ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
-      (t
-       (let* ((e (car ents))
-              (m (obj/gittreeentry-mode e))
-              (p (join-rel-path pfx (obj/gittreeentry-name e))))
-         (if (fx= m 16384)
-           (match (emit-side-tree st (obj/gittreeentry-oid e) p status (fx+ depth 1) cnt max-e lim tcache acc loader)
-             ((res/Err err) (res/Err err))
-             ((res/Ok r4)
-              (emit-side-entries (at r4 1) (cdr ents) pfx status depth (at r4 2) max-e lim (at r4 3) (at r4 0) loader)))
-           (let ((de (if (eq status 'added)
-                       (make-gittreediffentry 'added p 0 m "" (obj/gittreeentry-oid e))
-                       (make-gittreediffentry 'deleted p m 0 (obj/gittreeentry-oid e) ""))))
-             (emit-side-entries st (cdr ents) pfx status depth (fx+ cnt 1) max-e lim tcache (cons de acc) loader)))))))
-
-  ;; Handle one unmatched entry from either tree-a (status 'deleted) or tree-b (status 'added) under max-e.
-  (def- (diff-one-entry s !e)
+  ;; Process one unmatched entry (added or deleted), emitting a leaf diff or pushing a DFSide subtree frame.
+  (def- (diff-step-one s !e)
     ((st s) (e obj/GitTreeEntry) (pfx str) (status sym) (depth i64) (cnt i64) (max-e i64)
      (lim obj/GitLimits) (tcache (map str (list obj/GitTreeEntry))) (acc (list GitTreeDiffEntry))
+     (rest (list DiffFrame))
      (loader (fn (s str) (res/Result (pair obj/GitObject s) str) !e)))
-    -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry))) str) !e
-    (if (fx>= cnt max-e)
-      (res/Err "git: tree diff exceeds max-tree-entries")
-      (let ((m (obj/gittreeentry-mode e))
-            (p (join-rel-path pfx (obj/gittreeentry-name e))))
-        (if (fx= m 16384)
-          (emit-side-tree st (obj/gittreeentry-oid e) p status (fx+ depth 1) cnt max-e lim tcache acc loader)
-          (let ((de (if (eq status 'added)
-                      (make-gittreediffentry 'added p 0 m "" (obj/gittreeentry-oid e))
-                      (make-gittreediffentry 'deleted p m 0 (obj/gittreeentry-oid e) ""))))
-            (res/Ok (vec (cons de acc) st (fx+ cnt 1) tcache)))))))
+    -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry)) (list DiffFrame)) str) !e
+    (let ((m (obj/gittreeentry-mode e))
+          (p (join-rel-path pfx (obj/gittreeentry-name e))))
+      (if (fx= m 16384)
+        (let ((d1 (fx+ depth 1)))
+          (cond
+            ((fx>= d1 256) (res/Err "git: tree diff recursion depth exceeded"))
+            ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
+            (t
+             (match (load-tree-cached st (obj/gittreeentry-oid e) lim tcache loader)
+               ((res/Err err) (res/Err err))
+               ((res/Ok tr)
+                (res/Ok (vec acc (at tr 1) (fx+ cnt 1) (at tr 2)
+                             (cons (DFSide (at tr 0) p status d1) rest))))))))
+        (let ((de (if (eq status 'added)
+                    (make-gittreediffentry 'added p 0 m "" (obj/gittreeentry-oid e))
+                    (make-gittreediffentry 'deleted p m 0 (obj/gittreeentry-oid e) ""))))
+          (res/Ok (vec (cons de acc) st (fx+ cnt 1) tcache rest))))))
 
-  ;; Merge-scan two sorted tree entry lists in O(N + M), skipping identical subtree OIDs and charging work against max-e.
-  (def- (diff-entries s !e)
-    ((st s) (as (list obj/GitTreeEntry)) (bs (list obj/GitTreeEntry)) (pfx str) (depth i64) (cnt i64) (max-e i64)
-     (lim obj/GitLimits) (tcache (map str (list obj/GitTreeEntry))) (acc (list GitTreeDiffEntry))
+  ;; Push a non-empty DFBoth continuation frame onto rest.
+  (def- push-both ((as (list obj/GitTreeEntry)) (bs (list obj/GitTreeEntry)) (pfx str) (depth i64)
+                   (rest (list DiffFrame))) -> (list DiffFrame)
+    (if (and (null as) (null bs)) rest (cons (DFBoth as bs pfx depth) rest)))
+
+  ;; Advance one DFBoth frame step without recursing, returning updated (acc st cnt tcache stack).
+  (def- (diff-step-both s !e)
+    ((st s) (as (list obj/GitTreeEntry)) (bs (list obj/GitTreeEntry)) (pfx str) (depth i64)
+     (cnt i64) (max-e i64) (lim obj/GitLimits) (tcache (map str (list obj/GitTreeEntry)))
+     (acc (list GitTreeDiffEntry)) (rest (list DiffFrame))
      (loader (fn (s str) (res/Result (pair obj/GitObject s) str) !e)))
-    -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry))) str) !e
+    -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry)) (list DiffFrame)) str) !e
     (cond
-      ((and (null as) (null bs)) (res/Ok (vec acc st cnt tcache)))
-      ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
       ((null as)
-       (match (diff-one-entry st (car bs) pfx 'added depth cnt max-e lim tcache acc loader)
-         ((res/Err m) (res/Err m))
-         ((res/Ok r4)
-          (diff-entries (at r4 1) nil (cdr bs) pfx depth (at r4 2) max-e lim (at r4 3) (at r4 0) loader))))
+       (diff-step-one st (car bs) pfx 'added depth cnt max-e lim tcache acc
+                      (push-both nil (cdr bs) pfx depth rest) loader))
       ((null bs)
-       (match (diff-one-entry st (car as) pfx 'deleted depth cnt max-e lim tcache acc loader)
-         ((res/Err m) (res/Err m))
-         ((res/Ok r4)
-          (diff-entries (at r4 1) (cdr as) nil pfx depth (at r4 2) max-e lim (at r4 3) (at r4 0) loader))))
+       (diff-step-one st (car as) pfx 'deleted depth cnt max-e lim tcache acc
+                      (push-both (cdr as) nil pfx depth rest) loader))
       (t
        (let* ((ea (car as))
               (eb (car bs))
@@ -798,49 +781,65 @@
               (cmp (git-tree-name-cmp (obj/gittreeentry-name ea) ma (obj/gittreeentry-name eb) mb)))
          (cond
            ((fx< cmp 0)
-            (match (diff-one-entry st ea pfx 'deleted depth cnt max-e lim tcache acc loader)
-              ((res/Err m) (res/Err m))
-              ((res/Ok r4)
-               (diff-entries (at r4 1) (cdr as) bs pfx depth (at r4 2) max-e lim (at r4 3) (at r4 0) loader))))
+            (diff-step-one st ea pfx 'deleted depth cnt max-e lim tcache acc
+                           (push-both (cdr as) bs pfx depth rest) loader))
            ((fx> cmp 0)
-            (match (diff-one-entry st eb pfx 'added depth cnt max-e lim tcache acc loader)
-              ((res/Err m) (res/Err m))
-              ((res/Ok r4)
-               (diff-entries (at r4 1) as (cdr bs) pfx depth (at r4 2) max-e lim (at r4 3) (at r4 0) loader))))
+            (diff-step-one st eb pfx 'added depth cnt max-e lim tcache acc
+                           (push-both as (cdr bs) pfx depth rest) loader))
            (t
             (let ((oa (obj/gittreeentry-oid ea))
                   (ob (obj/gittreeentry-oid eb))
-                  (p (join-rel-path pfx (obj/gittreeentry-name ea))))
+                  (p (join-rel-path pfx (obj/gittreeentry-name ea)))
+                  (next-rest (push-both (cdr as) (cdr bs) pfx depth rest)))
               (cond
                 ((and (fx= ma mb) (equal oa ob))
-                 (diff-entries st (cdr as) (cdr bs) pfx depth cnt max-e lim tcache acc loader))
+                 (res/Ok (vec acc st cnt tcache next-rest)))
                 ((and (fx= ma 16384) (fx= mb 16384))
-                 (match (diff-trees-rec st oa ob p (fx+ depth 1) cnt max-e lim tcache acc loader)
-                   ((res/Err m) (res/Err m))
-                   ((res/Ok r4)
-                    (diff-entries (at r4 1) (cdr as) (cdr bs) pfx depth (at r4 2) max-e lim (at r4 3) (at r4 0) loader))))
+                 (let ((d1 (fx+ depth 1)))
+                   (if (fx>= d1 256)
+                     (res/Err "git: tree diff recursion depth exceeded")
+                     (match (load-tree-cached st oa lim tcache loader)
+                       ((res/Err m) (res/Err m))
+                       ((res/Ok ta)
+                        (match (load-tree-cached (at ta 1) ob lim (at ta 2) loader)
+                          ((res/Err m) (res/Err m))
+                          ((res/Ok tb)
+                           (res/Ok (vec acc (at tb 1) (fx+ cnt 1) (at tb 2)
+                                        (cons (DFBoth (at ta 0) (at tb 0) p d1) next-rest))))))))))
                 (t
                  (let ((de (make-gittreediffentry 'modified p ma mb oa ob)))
-                   (diff-entries st (cdr as) (cdr bs) pfx depth (fx+ cnt 1) max-e lim tcache (cons de acc) loader)))))))))))
+                   (res/Ok (vec (cons de acc) st (fx+ cnt 1) tcache next-rest))))))))))))
 
-  ;; Recursively diff two tree OIDs, charging every visited subtree pair against max-e.
-  (def- (diff-trees-rec s !e)
-    ((st s) (oid-a str) (oid-b str) (pfx str) (depth i64) (cnt i64) (max-e i64) (lim obj/GitLimits)
+  ;; Strictly self-tail-recursive tree diff engine running in O(1) Wasm32 stack up to depth 256.
+  (def- (diff-work s !e)
+    ((st s) (stack (list DiffFrame)) (cnt i64) (max-e i64) (lim obj/GitLimits)
      (tcache (map str (list obj/GitTreeEntry))) (acc (list GitTreeDiffEntry))
      (loader (fn (s str) (res/Result (pair obj/GitObject s) str) !e)))
     -> (res/Result (tuple (list GitTreeDiffEntry) s i64 (map str (list obj/GitTreeEntry))) str) !e
-    (cond
-      ((equal oid-a oid-b) (res/Ok (vec acc st cnt tcache)))
-      ((fx>= depth 256) (res/Err "git: tree diff recursion depth exceeded"))
-      ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
-      (t
-       (match (load-tree-cached st oid-a lim tcache loader)
-         ((res/Err m) (res/Err m))
-         ((res/Ok ta)
-          (match (load-tree-cached (at ta 1) oid-b lim (at ta 2) loader)
-            ((res/Err m) (res/Err m))
-            ((res/Ok tb)
-             (diff-entries (at tb 1) (at ta 0) (at tb 0) pfx depth (fx+ cnt 1) max-e lim (at tb 2) acc loader))))))))
+    (if (null stack)
+      (res/Ok (vec acc st cnt tcache))
+      (let ((fr (car stack))
+            (rest (cdr stack)))
+        (match fr
+          ((DFSide ents pfx status depth)
+           (cond
+             ((null ents) (diff-work st rest cnt max-e lim tcache acc loader))
+             ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
+             (t
+              (let ((next-rest (if (null (cdr ents)) rest (cons (DFSide (cdr ents) pfx status depth) rest))))
+                (match (diff-step-one st (car ents) pfx status depth cnt max-e lim tcache acc next-rest loader)
+                  ((res/Err m) (res/Err m))
+                  ((res/Ok r5)
+                   (diff-work (at r5 1) (at r5 4) (at r5 2) max-e lim (at r5 3) (at r5 0) loader)))))))
+          ((DFBoth as bs pfx depth)
+           (cond
+             ((and (null as) (null bs)) (diff-work st rest cnt max-e lim tcache acc loader))
+             ((fx>= cnt max-e) (res/Err "git: tree diff exceeds max-tree-entries"))
+             (t
+              (match (diff-step-both st as bs pfx depth cnt max-e lim tcache acc rest loader)
+                ((res/Err m) (res/Err m))
+                ((res/Ok r5)
+                 (diff-work (at r5 1) (at r5 4) (at r5 2) max-e lim (at r5 3) (at r5 0) loader))))))))))
 
   ;; Compute the structural diff between two tree-ish OIDs (commits, tags, or trees).
   (def (diff-trees-with s !e)
@@ -865,7 +864,7 @@
                    (match (obj/parse-tree-with (obj/gitobject-data (car pb)) cl)
                      ((res/Err m) (res/Err m))
                      ((res/Ok eb)
-                      (match (diff-entries (cdr pb) ea eb "" 0 0 max-e cl (map) nil loader)
+                      (match (diff-work (cdr pb) (list (DFBoth ea eb "" 0)) 0 max-e cl (map) nil loader)
                         ((res/Err m) (res/Err m))
                         ((res/Ok r4) (res/Ok (cons (reverse (at r4 0)) (at r4 1)))))))))))))))))
 

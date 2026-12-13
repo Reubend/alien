@@ -1076,6 +1076,97 @@
              ((res/Err _) nil))
            "leftist-heap revwalk 512 ascending tips -> exact descending order")))
 
+;; Encode an OFS_DELTA negative distance offset into Git's big-endian continuation format.
+(def- push-ofs-dist ((d i64) (acc (list i64))) -> str
+  (let ((lo (fxand d 127))
+        (hi (fxshr d 7)))
+    (if (fx= hi 0)
+      (strbuf-to-str (push-ofs-bytes (cons lo acc) (strbuf-new 8)))
+      (push-ofs-dist (fx- hi 1) (cons lo acc)))))
+
+;; Emit big-endian OFS_DELTA bytes with MSB continuation bit set on every byte except the last.
+(def- push-ofs-bytes ((bs (list i64)) (sb !strbuf)) -> !strbuf
+  (cond
+    ((null bs) sb)
+    ((null (cdr bs)) (strbuf-push-byte! sb (car bs)))
+    (t (push-ofs-bytes (cdr bs) (strbuf-push-byte! sb (fxor (car bs) 128))))))
+
+;; Build a synthetic packfile with 1 blob base "a" followed by depth chained OFS_DELTA entries.
+(def- build-ofs-chain-pack ((sb !strbuf) (prev-off i64) (rem i64) (zdelta str) (dlen i64)) -> (pair str i64)
+  (if (fx<= rem 0)
+    (let ((body (strbuf-to-str sb)))
+      (cons (cat body (ch/sha1 body)) prev-off))
+    (let* ((cur-off (strbuf-len sb))
+           (ofs-bs (push-ofs-dist (fx- cur-off prev-off) nil))
+           ((s1 !strbuf) (strbuf-push-byte! sb (fxor 96 dlen)))
+           ((s2 !strbuf) (strbuf-push-str! s1 ofs-bs))
+           ((s3 !strbuf) (strbuf-push-str! s2 zdelta)))
+      (build-ofs-chain-pack s3 cur-off (fx- rem 1) zdelta dlen))))
+
+;; Build a nested Git tree chain of depth levels holding one leaf blob with payload leaf-data.
+(def- build-nested-tree-chain ((i i64) (total i64) (child-oid str) (objs (map str obj/GitObject)))
+    -> (pair str (map str obj/GitObject))
+  (if (fx> i total)
+    (cons child-oid objs)
+    (let* ((body (if (fx= i 1)
+                   (cat "100644 f" (bytes-byte 0) child-oid)
+                   (cat "40000 d" (str i) (bytes-byte 0) child-oid)))
+           (oid (g/git-hash-object (obj/GitTree) body))
+           (o (obj/make-gitobject (obj/GitTree) oid (len body) body)))
+      (build-nested-tree-chain (fx+ i 1) total oid (put objs oid o)))))
+
+;; Verify O(1)-stack Wasm32 safety for deep OFS_DELTA chains, deep recursive ls-tree/diff-trees, and delta bomb hint.
+(def- test-wasm32-o1-stack-and-delta-hint () -> bool
+  (let* (;; 1. 5-byte truncated delta claiming 64 MiB dst-sz must fail cleanly without 64 MiB upfront allocation.
+         (bomb-delta (strbuf-to-str (push-leb128 (push-leb128 (strbuf-new 16) 0) 67108864)))
+         (bomb-r (pk/apply-delta "" bomb-delta (obj/max-string-bytes)))
+         ;; 2. Deep OFS_DELTA chain (depth 128 > default 64, verified O(1) stack on Wasm32 --wasm-no-tail-call).
+         (zbase (zlib/zlib-compress "a"))
+         (delta-raw (cat (bytes-byte 1) (bytes-byte 1) (bytes-byte 144) (bytes-byte 1)))
+         (zdelta (zlib/zlib-compress delta-raw))
+         ((s0 !strbuf) (strbuf-push-str! (strbuf-new 4096) "PACK"))
+         ((s1 !strbuf) (push-be32 (push-be32 s0 2) 129))
+         (base-off (strbuf-len s1))
+         ((s2 !strbuf) (strbuf-push-str! (strbuf-push-byte! s1 (fxor 48 1)) zbase))
+         (ppr (build-ofs-chain-pack s2 base-off 128 zdelta 4))
+         (lim128 (obj/limits-with-max-delta-depth (g/default-limits) 200))
+         (no-ref (lambda ((st i64) (_oid str) (_d i64) (_ao (map i64 bool)) (_ai (map str bool)) (_c pk/GitPackCache))
+                   -> (res/Result (tuple obj/GitObject i64 pk/GitPackCache) str)
+                   (res/Err "git: unexpected ref")))
+         (ofs-r (pk/pack-read-at-with (car ppr) 0 (cdr ppr) nil lim128 (pk/pack-cache-new 8 65536) 0 no-ref))
+         ;; 3. Deep 200-level Git tree chain for ls-tree-recursive-with and diff-trees-with (single + two-sided).
+         (bx-oid (g/git-hash-object (obj/GitBlob) "x"))
+         (bx-obj (obj/make-gitobject (obj/GitBlob) bx-oid 1 "x"))
+         (by-oid (g/git-hash-object (obj/GitBlob) "y"))
+         (by-obj (obj/make-gitobject (obj/GitBlob) by-oid 1 "y"))
+         (em-oid (g/git-hash-object (obj/GitTree) ""))
+         (em-obj (obj/make-gitobject (obj/GitTree) em-oid 0 ""))
+         (m0 (put (put (put (map) bx-oid bx-obj) by-oid by-obj) em-oid em-obj))
+         (tx (build-nested-tree-chain 1 200 bx-oid m0))
+         (ty (build-nested-tree-chain 1 200 by-oid (cdr tx)))
+         (objs (cdr ty))
+         (ldr (lambda ((st (map str obj/GitObject)) (oid str))
+                -> (res/Result (pair obj/GitObject (map str obj/GitObject)) str)
+                (let ((o (get st oid)))
+                  (if (null o) (res/Err "git: missing") (res/Ok (cons o st))))))
+         (ls-r (rev/ls-tree-recursive-with objs (car tx) (g/default-limits) ldr))
+         (ds-r (rev/diff-trees-with objs em-oid (car tx) (g/default-limits) ldr))
+         (db-r (rev/diff-trees-with objs (car tx) (car ty) (g/default-limits) ldr)))
+    (and
+      (check (is-git-err? bomb-r) "apply-delta 5-byte 64 MiB truncated delta rejected cleanly")
+      (check (match ofs-r ((res/Ok t3) (equal (obj/gitobject-data (at t3 0)) "a")) ((res/Err _) nil))
+             "pack-read-at-with 128-deep OFS_DELTA chain O(1) stack")
+      (check (match ls-r ((res/Ok pr) (fx= (len (car pr)) 1)) ((res/Err _) nil))
+             "ls-tree-recursive-with 200-deep tree O(1) stack")
+      (check (match ds-r
+               ((res/Ok pr) (and (fx= (len (car pr)) 1) (eq (rev/gittreediffentry-status (car (car pr))) 'added)))
+               ((res/Err _) nil))
+             "diff-trees-with 200-deep single-sided tree O(1) stack")
+      (check (match db-r
+               ((res/Ok pr) (and (fx= (len (car pr)) 1) (eq (rev/gittreediffentry-status (car (car pr))) 'modified)))
+               ((res/Err _) nil))
+             "diff-trees-with 200-deep two-sided tree O(1) stack"))))
+
 ;; Entry point running all pure --caps none unit and synthetic binary checks.
 (def main () -> str
   (if (and (test-sha1-and-loose)
@@ -1087,6 +1178,7 @@
            (test-r58-audit-regressions)
            (test-r61-review-regressions)
            (test-r65-loose-base-parity)
-           (test-leftist-heap-revwalk))
+           (test-leftist-heap-revwalk)
+           (test-wasm32-o1-stack-and-delta-hint))
     "ALL_TESTS_PASSED"
     (error "git_test failed")))
