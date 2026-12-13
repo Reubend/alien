@@ -1078,8 +1078,15 @@
          (f0 (car forms))
          (lb (sx/local-binder f0 cx "x" off 0 (sx/lb-none)))
          (ls (sx/locals-at f0 cx off 0 nil))
-         (fb (sx/forms-binders forms cx "x" (list off) (lambda ((o i64)) -> i64 o))))
+         (fb (sx/forms-binders forms cx "x" (list off) (lambda ((o i64)) -> i64 o)))
+         (jobj64 (cat (rep-lsp-s "{\"a\":" 64 (strbuf-new 384)) "1" (rep-lsp-s "}" 64 (strbuf-new 64))))
+         (jobj65 (cat (rep-lsp-s "{\"a\":" 65 (strbuf-new 390)) "1" (rep-lsp-s "}" 65 (strbuf-new 65))))
+         (jarr64 (cat (rep-lsp-s "[" 64 (strbuf-new 64)) "1" (rep-lsp-s "]" 64 (strbuf-new 64)))))
     (and (check "jenc 4000-deep JArr O(1) stack" (fx= (len enc) 8001))
+         (check "jparse 64-deep JObj/JArr O(1) stack on Wasm32 compact"
+           (and (r/ok-p (lsp/json-parse jobj64))
+                (r/ok-p (lsp/json-parse jarr64))
+                (r/err-p (lsp/json-parse jobj65))))
          (check "lsp_sx 255-deep local-binder/locals-at/forms-binders"
            (and (sx/lb-found lb) (fx= (len ls) 255) (fx= (len fb) 1) (sx/lb-found (car fb))))
          (check "lsp_util clen-at-p/ctype-at-p 61-bit wrap guard"

@@ -63,14 +63,21 @@
     (let ((pn (len p)))
       (and (fx>= (len s) pn) (starts-ci-loop s p 0 pn))))
 
-  ;; True iff s[i..n) contains any C0 control (<= 31), DEL (127), or backslash (92).
-  (def html-url-has-bad-byte-p ((s str) (i i64) (n i64)) -> bool
+  ;; Inner bytewise scan over validated slice s[i..n) for C0 (<= 31), DEL (127), or backslash (92).
+  (def- url-bad-byte-loop ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
       nil
       (let ((b (byte s i)))
         (if (or (fx<= b 31) (fx= b 127) (fx= b 92))
           t
-          (html-url-has-bad-byte-p s (fx+ i 1) n)))))
+          (url-bad-byte-loop s (fx+ i 1) n)))))
+
+  ;; True iff s[i..n) contains any C0 control (<= 31), DEL (127), or backslash (92), failing closed on invalid bounds.
+  (def html-url-has-bad-byte-p ((s str) (i i64) (n i64)) -> bool
+    (cond
+      ((or (fx< i 0) (fx> n (len s))) t)
+      ((fx>= i n) nil)
+      (t (url-bad-byte-loop s i n))))
 
   ;; True iff u is a single-slash local relative path (starts with '/' and second byte is neither '/' nor '\').
   (def html-local-single-slash-p ((u str)) -> bool

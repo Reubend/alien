@@ -666,55 +666,57 @@
                  m1)))
          (agg-scan-1lit! m2 (fx+ row 1) cnt tups ar (fx- rem 1) sl conds negs ap vt)))))
 
-  ;; In-place body scan loop over rows [row..cnt) for one ScanLit, charging every row to max-join-steps.
-  (def- agg-scan-row! ((m !i32-vec) (row i64) (cnt i64) (d i64) (ar i64) (sl ScanLit)
-                       (slits (vec ScanLit)) (li i64) (nli i64)
-                       (conds (vec CCond)) (negs (vec CNeg)) (ap AggPlan) (vt ValTable)) -> !i32-vec
-    (cond
-      ((fx>= row cnt) m)
-      ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) m)
-      (t
-       (let ((rem (i32-vec-ref m (ar/h-steps))))
-         (if (fx<= rem 0)
-           (i32-vec-set m (ar/h-err) (ar/err-max-steps))
-           (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
-                  (tups (i32-vec-ref m0 (fx+ d 3)))
-                  (rbase (fx+ tups (fx* row ar)))
-                  (bcols (scanlit-bind-cols sl))
-                  ((m1 !i32-vec) (bind-scan-vars! m0 rbase bcols (scanlit-bind-vars sl) 0 (i32-vec-len bcols)))
-                  (ccols (scanlit-chk-cols sl))
-                  (ncc (i32-vec-len ccols)))
-             (if (and (fx> ncc 0) (not (check-scan-cols? m1 rbase ccols (scanlit-chk-srcs sl) 0 ncc)))
-               (agg-scan-row! m1 (fx+ row 1) cnt d ar sl slits li nli conds negs ap vt)
-               (let (((m2 !i32-vec) (agg-scan-lits! m1 slits (fx+ li 1) nli conds negs ap vt)))
-                 (agg-scan-row! m2 (fx+ row 1) cnt d ar sl slits li nli conds negs ap vt)))))))))
+  ;; Explicit continuation frame for O(1)-stack multi-literal aggregation and naive scans on Wasm32.
+  (struct ScanFrame (row i64) (cnt i64) (d i64) (ar i64) (li i64))
 
-  ;; Dispatches ScanLit li in place on m !i32-vec, or checks filters/negs and updates group table.
+  ;; Self-tail-recursive O(1)-stack body scan VM for aggregation rules (mode 0=enter li, 1=row, 2=pop frame).
+  (def- agg-scan-vm! ((m !i32-vec) (mode i64) (li i64) (row i64) (cnt i64) (d i64) (ar i64)
+                      (stk (list ScanFrame)) (slits (vec ScanLit)) (nli i64)
+                      (conds (vec CCond)) (negs (vec CNeg)) (ap AggPlan) (vt ValTable)) -> !i32-vec
+    (cond
+      ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) m)
+      ((fx= mode 2)
+       (if (null stk) m
+         (let ((f (car stk)))
+           (agg-scan-vm! m 1 (scanframe-li f) (scanframe-row f) (scanframe-cnt f)
+             (scanframe-d f) (scanframe-ar f) (cdr stk) slits nli conds negs ap vt))))
+      ((fx= mode 0)
+       (if (fx>= li nli)
+         (let (((m1 !i32-vec) (if (and (agg-conds-ok? m conds 0 (vec-len conds) vt)
+                                       (agg-negs-ok? m negs 0 (vec-len negs)))
+                                (agg-record-in-arena! m ap vt) m)))
+           (agg-scan-vm! m1 2 0 0 0 0 0 stk slits nli conds negs ap vt))
+         (let* ((sl (vec-ref slits li)) (d0 (ar/rdesc m (scanlit-pred-id sl))) (cnt0 (i32-vec-ref m (fx+ d0 1))))
+           (if (fx<= cnt0 0)
+             (agg-scan-vm! m 2 0 0 0 0 0 stk slits nli conds negs ap vt)
+             (agg-scan-vm! m 1 li 0 cnt0 d0 (scanlit-arity sl) stk slits nli conds negs ap vt)))))
+      (t
+       (if (fx>= row cnt)
+         (agg-scan-vm! m 2 0 0 0 0 0 stk slits nli conds negs ap vt)
+         (let ((rem (i32-vec-ref m (ar/h-steps))))
+           (if (fx<= rem 0)
+             (i32-vec-set m (ar/h-err) (ar/err-max-steps))
+             (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
+                    (sl (vec-ref slits li)) (rbase (fx+ (i32-vec-ref m0 (fx+ d 3)) (fx* row ar)))
+                    (bcols (scanlit-bind-cols sl))
+                    ((m1 !i32-vec) (bind-scan-vars! m0 rbase bcols (scanlit-bind-vars sl) 0 (i32-vec-len bcols)))
+                    (ccols (scanlit-chk-cols sl)) (ncc (i32-vec-len ccols)) (nx (fx+ row 1)))
+               (if (and (fx> ncc 0) (not (check-scan-cols? m1 rbase ccols (scanlit-chk-srcs sl) 0 ncc)))
+                 (agg-scan-vm! m1 1 li nx cnt d ar stk slits nli conds negs ap vt)
+                 (let ((stk1 (if (fx< nx cnt) (cons (make-scanframe nx cnt d ar li) stk) stk)))
+                   (agg-scan-vm! m1 0 (fx+ li 1) 0 0 0 0 stk1 slits nli conds negs ap vt))))))))))
+
+  ;; Dispatches ScanLit 0..nli-1 in place on m !i32-vec in O(1) call stack, preserving the 1-literal fast path.
   (def- agg-scan-lits! ((m !i32-vec) (slits (vec ScanLit)) (li i64) (nli i64)
                         (conds (vec CCond)) (negs (vec CNeg)) (ap AggPlan) (vt ValTable)) -> !i32-vec
-    (cond
-      ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) m)
-      ((fx>= li nli)
-       (if (and (agg-conds-ok? m conds 0 (vec-len conds) vt)
-                (agg-negs-ok? m negs 0 (vec-len negs)))
-         (agg-record-in-arena! m ap vt)
-         m))
-      ((and (fx= li 0) (fx= nli 1))
-       (let* ((sl (vec-ref slits 0))
-              (d (ar/rdesc m (scanlit-pred-id sl)))
-              (cnt (i32-vec-ref m (fx+ d 1))))
-         (if (fx<= cnt 0)
-           m
-           (let ((tups (i32-vec-ref m (fx+ d 3)))
-                 (rem0 (i32-vec-ref m (ar/h-steps))))
-             (agg-scan-1lit! m 0 cnt tups (scanlit-arity sl) rem0 sl conds negs ap vt)))))
-      (t
-       (let* ((sl (vec-ref slits li))
-              (d (ar/rdesc m (scanlit-pred-id sl)))
-              (cnt (i32-vec-ref m (fx+ d 1))))
-         (if (fx<= cnt 0)
-           m
-           (agg-scan-row! m 0 cnt d (scanlit-arity sl) sl slits li nli conds negs ap vt))))))
+    (if (and (fx= li 0) (fx= nli 1) (fx= (i32-vec-ref m (ar/h-err)) 0))
+      (let* ((sl (vec-ref slits 0))
+             (d (ar/rdesc m (scanlit-pred-id sl)))
+             (cnt (i32-vec-ref m (fx+ d 1))))
+        (if (fx<= cnt 0) m
+          (let ((tups (i32-vec-ref m (fx+ d 3))) (rem0 (i32-vec-ref m (ar/h-steps))))
+            (agg-scan-1lit! m 0 cnt tups (scanlit-arity sl) rem0 sl conds negs ap vt))))
+      (agg-scan-vm! m 0 li 0 0 0 0 nil slits nli conds negs ap vt)))
 
   ;; Materializes group g's finalized head tuple into m[320..320+har), interning count/sum ints in place.
   (def- fill-agg-head! ((m !i32-vec) (gbase i64) (ngk i64) (i i64) (har i64) (ki i64) (ai i64)
@@ -827,48 +829,51 @@
                ((m2 !i32-vec) (if (fx> har 0) (ar/blit-within m1 320 dst har) m1)))
           (i32-vec-set m2 (h-gcnt) ncnt)))))
 
-  ;; Pure unindexed nested-loop scan for naive rule evaluation, buffering derived head rows in place.
-  (def- naive-scan-row! ((m !i32-vec) (row i64) (cnt i64) (d i64) (ar i64) (sl ScanLit)
-                         (slits (vec ScanLit)) (li i64) (nli i64)
-                         (conds (vec CCond)) (negs (vec CNeg)) (hsrcs i32-vec) (vt ValTable)) -> !i32-vec
+  ;; Self-tail-recursive O(1)-stack naive body scan VM (mode 0=enter li, 1=row, 2=pop frame).
+  (def- naive-scan-vm! ((m !i32-vec) (mode i64) (li i64) (row i64) (cnt i64) (d i64) (ar i64)
+                        (stk (list ScanFrame)) (slits (vec ScanLit)) (nli i64)
+                        (conds (vec CCond)) (negs (vec CNeg)) (hsrcs i32-vec) (vt ValTable)) -> !i32-vec
     (cond
-      ((fx>= row cnt) m)
       ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) m)
+      ((fx= mode 2)
+       (if (null stk) m
+         (let ((f (car stk)))
+           (naive-scan-vm! m 1 (scanframe-li f) (scanframe-row f) (scanframe-cnt f)
+             (scanframe-d f) (scanframe-ar f) (cdr stk) slits nli conds negs hsrcs vt))))
+      ((fx= mode 0)
+       (if (fx>= li nli)
+         (let (((m2 !i32-vec)
+                (if (and (agg-conds-ok? m conds 0 (vec-len conds) vt)
+                         (agg-negs-ok? m negs 0 (vec-len negs)))
+                  (let* ((har (i32-vec-len hsrcs))
+                         ((m1 !i32-vec) (write-env-srcs! m hsrcs 0 har 320)))
+                    (naive-buf-push! m1 har))
+                  m)))
+           (naive-scan-vm! m2 2 0 0 0 0 0 stk slits nli conds negs hsrcs vt))
+         (let* ((sl (vec-ref slits li)) (d0 (ar/rdesc m (scanlit-pred-id sl))) (cnt0 (i32-vec-ref m (fx+ d0 1))))
+           (if (fx<= cnt0 0)
+             (naive-scan-vm! m 2 0 0 0 0 0 stk slits nli conds negs hsrcs vt)
+             (naive-scan-vm! m 1 li 0 cnt0 d0 (scanlit-arity sl) stk slits nli conds negs hsrcs vt)))))
       (t
-       (let ((rem (i32-vec-ref m (ar/h-steps))))
-         (if (fx<= rem 0)
-           (i32-vec-set m (ar/h-err) (ar/err-max-steps))
-           (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
-                  (tups (i32-vec-ref m0 (fx+ d 3)))
-                  (rbase (fx+ tups (fx* row ar)))
-                  (bcols (scanlit-bind-cols sl))
-                  ((m1 !i32-vec) (bind-scan-vars! m0 rbase bcols (scanlit-bind-vars sl) 0 (i32-vec-len bcols)))
-                  (ccols (scanlit-chk-cols sl))
-                  (ncc (i32-vec-len ccols)))
-             (if (and (fx> ncc 0) (not (check-scan-cols? m1 rbase ccols (scanlit-chk-srcs sl) 0 ncc)))
-               (naive-scan-row! m1 (fx+ row 1) cnt d ar sl slits li nli conds negs hsrcs vt)
-               (let (((m2 !i32-vec) (naive-scan-lits! m1 slits (fx+ li 1) nli conds negs hsrcs vt)))
-                 (naive-scan-row! m2 (fx+ row 1) cnt d ar sl slits li nli conds negs hsrcs vt)))))))))
+       (if (fx>= row cnt)
+         (naive-scan-vm! m 2 0 0 0 0 0 stk slits nli conds negs hsrcs vt)
+         (let ((rem (i32-vec-ref m (ar/h-steps))))
+           (if (fx<= rem 0)
+             (i32-vec-set m (ar/h-err) (ar/err-max-steps))
+             (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
+                    (sl (vec-ref slits li)) (rbase (fx+ (i32-vec-ref m0 (fx+ d 3)) (fx* row ar)))
+                    (bcols (scanlit-bind-cols sl))
+                    ((m1 !i32-vec) (bind-scan-vars! m0 rbase bcols (scanlit-bind-vars sl) 0 (i32-vec-len bcols)))
+                    (ccols (scanlit-chk-cols sl)) (ncc (i32-vec-len ccols)) (nx (fx+ row 1)))
+               (if (and (fx> ncc 0) (not (check-scan-cols? m1 rbase ccols (scanlit-chk-srcs sl) 0 ncc)))
+                 (naive-scan-vm! m1 1 li nx cnt d ar stk slits nli conds negs hsrcs vt)
+                 (let ((stk1 (if (fx< nx cnt) (cons (make-scanframe nx cnt d ar li) stk) stk)))
+                   (naive-scan-vm! m1 0 (fx+ li 1) 0 0 0 0 stk1 slits nli conds negs hsrcs vt))))))))))
 
-  ;; Dispatches naive literal li, or pushes projected head tuple into the temp slab.
+  ;; Dispatches naive literal li..nli-1 in O(1) call stack, pushing projected head tuples into the temp slab.
   (def- naive-scan-lits! ((m !i32-vec) (slits (vec ScanLit)) (li i64) (nli i64)
                           (conds (vec CCond)) (negs (vec CNeg)) (hsrcs i32-vec) (vt ValTable)) -> !i32-vec
-    (cond
-      ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) m)
-      ((fx>= li nli)
-       (if (and (agg-conds-ok? m conds 0 (vec-len conds) vt)
-                (agg-negs-ok? m negs 0 (vec-len negs)))
-         (let* ((har (i32-vec-len hsrcs))
-                ((m1 !i32-vec) (write-env-srcs! m hsrcs 0 har 320)))
-           (naive-buf-push! m1 har))
-         m))
-      (t
-       (let* ((sl (vec-ref slits li))
-              (d (ar/rdesc m (scanlit-pred-id sl)))
-              (cnt (i32-vec-ref m (fx+ d 1))))
-         (if (fx<= cnt 0)
-           m
-           (naive-scan-row! m 0 cnt d (scanlit-arity sl) sl slits li nli conds negs hsrcs vt))))))
+    (naive-scan-vm! m 0 li 0 0 0 0 nil slits nli conds negs hsrcs vt))
 
   ;; Inserts buffered naive rows [i..cnt) from temp slab into Full[hpred].
   (def- commit-naive-buf! ((m !i32-vec) (i i64) (cnt i64) (hpred i64) (har i64) (stride i64)) -> !i32-vec

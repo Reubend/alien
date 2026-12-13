@@ -1021,11 +1021,38 @@
 (def- rep-dl-s ((s str) (n i64) (sb !strbuf)) -> str
   (if (fx<= n 0) (strbuf-to-str sb) (rep-dl-s s (fx- n 1) (strbuf-push-str! sb s))))
 
-;; Verifies Datalog string literals with 5,000 escapes parse in O(1) stack on Wasm32 --wasm-no-tail-call.
+;; Builds an n-literal Datalog chain join e(V0, V1), ..., e(V{n-1}, Vn) into sb.
+(def- mk-dl-chain ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (let* (((sb1 !strbuf) (if (fx= i 0) sb (strbuf-push-str! sb ", ")))
+           ((sb2 !strbuf) (strbuf-push-str! sb1 (cat "e(V" (str i) ", V" (str (fx+ i 1)) ")"))))
+      (mk-dl-chain (fx+ i 1) n sb2))))
+
+;; Builds n repeated a(X) literals separated by commas into sb.
+(def- mk-dl-lits ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (mk-dl-lits (fx+ i 1) n (strbuf-push-str! (if (fx= i 0) sb (strbuf-push-str! sb ", ")) "a(X)"))))
+
+;; Verifies 5,000-escape strings and 120-literal semi-naive, agg, and naive joins run in O(1) stack on Wasm32 compact.
 (def- suite-wasm-stack ((acc TestAcc)) -> TestAcc
   (let* ((src (cat "p(\"" (rep-dl-s "\\n" 5000 (strbuf-new 10000)) "\")."))
-         (ok (match (dl/dl-parse src) ((r/Ok _) t) ((r/Err _) nil))))
-    (check acc "wasm_string_5000_escapes" ok "ok")))
+         (ok (match (dl/dl-parse src) ((r/Ok _) t) ((r/Err _) nil)))
+         (lim (dl/dataloglimits-with-max-body-lits (dl/default-datalog-limits) 128))
+         (ch-src (cat "e(1,1). p(V0) :- " (mk-dl-chain 0 120 (strbuf-new 2048)) "."))
+         (ok-ch (match (dl/dl-eval-src-limits ch-src lim) ((r/Ok db) (fx= (dl/dl-rel-count db "p") 1)) (_ nil)))
+         (agg-src (cat "a(1). b(2). q(X, count(Y)) :- b(Y), " (mk-dl-lits 0 119 (strbuf-new 1024)) "."))
+         (ok-agg (match (dl/dl-eval-src-limits agg-src lim) ((r/Ok db) (fx= (dl/dl-rel-count db "q") 1)) (_ nil)))
+         (nv-src (cat "a(1). p(X) :- " (mk-dl-lits 0 120 (strbuf-new 1024)) "."))
+         (ok-nv (match (dl/dl-parse-limits nv-src lim)
+                  ((r/Ok prog) (match (dl/dl-eval-naive-limits prog lim) ((r/Ok db) (fx= (dl/dl-rel-count db "p") 1)) (_ nil)))
+                  (_ nil))))
+    (-> acc
+      (check "wasm_string_5000_escapes" ok "ok")
+      (check "wasm_seminaive_120_lit_chain" ok-ch "1")
+      (check "wasm_agg_120_lit_body" ok-agg "1")
+      (check "wasm_naive_120_lit_body" ok-nv "1"))))
 
 ;; Main pure entrypoint returning canonical status string + SHA-256 parity digest.
 (def main () -> str

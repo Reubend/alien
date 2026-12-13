@@ -1513,143 +1513,129 @@
         (let (((m1 !i32-vec) (write-srcs! m hsrcs 0 ar 320)))
           (ar/rel-insert-full-buf m1 hpred 320)))))
 
-  ;; Scans rows [row..end) for an unindexed JoinStep, keeping rem in register across filtered rows.
-  (def- exec-scan-loop ((m !i32-vec) (row i64) (end i64) (d i64) (ar i64) (rem i64)
-                        (st JoinStep) (steps (vec JoinStep)) (step-idx i64) (nsteps i64)
-                        (hpred i64) (hsrcs i32-vec) (vt agg/ValTable)) -> !i32-vec
-    (cond
-      ((fx>= row end) (i32-vec-set m (ar/h-steps) rem))
-      ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) (i32-vec-set m (ar/h-steps) rem))
-      ((fx<= rem 0) (i32-vec-set (i32-vec-set m (ar/h-steps) 0) (ar/h-err) (ar/err-max-steps)))
-      (t
-       (let* ((nrem (fx- rem 1))
-              (tups-off (i32-vec-ref m (fx+ d 3)))
-              (rbase
-                (fx+ tups-off
-                  (cond
-                    ((fx= ar 2) (fxshl row 1))
-                    ((fx= ar 1) row)
-                    (t (fx* row ar)))))
-              (bcols (joinstep-bind-cols st))
-              (bvars (joinstep-bind-vars st))
-              (nb (i32-vec-len bcols))
-              ((m1 !i32-vec)
-               (cond
-                 ((fx= nb 0) m)
-                 ((fx= nb 1)
-                  (let ((v0 (i32-vec-ref m (fx+ rbase (i32-vec-ref bcols 0)))))
-                    (i32-vec-set m (fx+ 64 (i32-vec-ref bvars 0)) v0)))
-                 ((fx= nb 2)
-                  (let* ((v0 (i32-vec-ref m (fx+ rbase (i32-vec-ref bcols 0))))
-                         (v1 (i32-vec-ref m (fx+ rbase (i32-vec-ref bcols 1))))
-                         ((ma !i32-vec) (i32-vec-set m (fx+ 64 (i32-vec-ref bvars 0)) v0)))
-                    (i32-vec-set ma (fx+ 64 (i32-vec-ref bvars 1)) v1)))
-                 (t (bind-row-vars! m rbase bcols bvars 0 nb))))
-              (ccols (joinstep-chk-cols st))
-              (ncc (i32-vec-len ccols)))
-         (cond
-           ((or (and (fx> ncc 0) (not (check-row-cols? m1 rbase ccols (joinstep-chk-srcs st) 0 ncc)))
-                (not (check-filters m1 (joinstep-conds st) (joinstep-negs st) vt)))
-            (exec-scan-loop m1 (fx+ row 1) end d ar nrem st steps step-idx nsteps hpred hsrcs vt))
-           ((fx>= (fx+ step-idx 1) nsteps)
-            (exec-scan-loop (emit-head! m1 hpred hsrcs) (fx+ row 1) end d ar nrem
-              st steps step-idx nsteps hpred hsrcs vt))
-           (t
-            (let* (((m2 !i32-vec) (exec-step (i32-vec-set m1 (ar/h-steps) nrem)
-                                    steps (fx+ step-idx 1) nsteps hpred hsrcs vt))
-                   (rem2 (i32-vec-ref m2 (ar/h-steps))))
-              (exec-scan-loop m2 (fx+ row 1) end d ar rem2 st steps step-idx nsteps hpred hsrcs vt))))))))
+  ;; Read-only context shared across exec-join-vm iterations so the loop keeps compact registers.
+  (struct JoinEnv (steps (vec JoinStep)) (nsteps i64) (hpred i64) (hsrcs i32-vec) (vt agg/ValTable))
 
-  ;; Walks one linked-bucket hash chain for an indexed JoinStep (read-only checks, fast path for klen=1).
-  (def- exec-idx-loop ((m !i32-vec) (row i64) (max-row i64) (d i64) (ar i64) (next-off i64)
-                       (st JoinStep) (steps (vec JoinStep)) (step-idx i64) (nsteps i64)
-                       (hpred i64) (hsrcs i32-vec) (vt agg/ValTable)) -> !i32-vec
+  ;; Explicit continuation frame (kind 1=scan, 2=idx chain) for O(1)-stack join evaluation on Wasm32.
+  (struct JoinFrame (kind i64) (row i64) (end i64) (d i64) (ar i64) (noff i64) (step-idx i64))
+
+  ;; Binds row vars for st at rbase (fast paths for 0..2 bindings).
+  (def- bind-step-vars! ((m !i32-vec) (rbase i64) (st JoinStep)) -> !i32-vec
+    (let* ((bcols (joinstep-bind-cols st))
+           (bvars (joinstep-bind-vars st))
+           (nb (i32-vec-len bcols)))
+      (cond
+        ((fx= nb 0) m)
+        ((fx= nb 1)
+         (let ((v0 (i32-vec-ref m (fx+ rbase (i32-vec-ref bcols 0)))))
+           (i32-vec-set m (fx+ 64 (i32-vec-ref bvars 0)) v0)))
+        ((fx= nb 2)
+         (let* ((v0 (i32-vec-ref m (fx+ rbase (i32-vec-ref bcols 0))))
+                (v1 (i32-vec-ref m (fx+ rbase (i32-vec-ref bcols 1))))
+                ((ma !i32-vec) (i32-vec-set m (fx+ 64 (i32-vec-ref bvars 0)) v0)))
+           (i32-vec-set ma (fx+ 64 (i32-vec-ref bvars 1)) v1)))
+        (t (bind-row-vars! m rbase bcols bvars 0 nb)))))
+
+  ;; Tests step st's equality checks and filter/negation predicates on row rbase.
+  (def- step-row-ok? ((m &i32-vec) (rbase i64) (st JoinStep) (vt agg/ValTable)) -> bool
+    (let ((ccols (joinstep-chk-cols st))
+          (ncc (i32-vec-len (joinstep-chk-cols st))))
+      (and (or (fx= ncc 0) (check-row-cols? m rbase ccols (joinstep-chk-srcs st) 0 ncc))
+           (check-filters m (joinstep-conds st) (joinstep-negs st) vt))))
+
+  ;; Self-tail-recursive O(1)-stack join VM (mode 0=enter step, 1=scan, 2=idx chain, 3=pop frame).
+  (def- exec-join-vm ((m !i32-vec) (mode i64) (step-idx i64) (row i64) (end i64) (d i64) (ar i64) (noff i64)
+                      (stk (list JoinFrame)) (je JoinEnv)) -> !i32-vec
     (cond
-      ((fx< row 0) m)
       ((not (fx= (i32-vec-ref m (ar/h-err)) 0)) m)
+      ((fx= mode 3)
+       (if (null stk) m
+         (let ((f (car stk)))
+           (exec-join-vm m (joinframe-kind f) (joinframe-step-idx f) (joinframe-row f) (joinframe-end f)
+             (joinframe-d f) (joinframe-ar f) (joinframe-noff f) (cdr stk) je))))
+      ((fx= mode 0)
+       (let* ((st (vec-ref (joinenv-steps je) step-idx)) (pid (joinstep-pred-id st)) (ar0 (joinstep-arity st))
+              (smode (joinstep-mode st)) (ix (joinstep-idx-id st)) (d0 (ar/rdesc m pid))
+              (dstart (i32-vec-ref m (fx+ d0 7))) (dend (i32-vec-ref m (fx+ d0 8))))
+         (cond
+           ((fx<= dend 0) (exec-join-vm m 3 0 0 0 0 0 0 stk je))
+           ((fx= ix -2)
+            (let ((rem (i32-vec-ref m (ar/h-steps))))
+              (if (fx<= rem 0) (i32-vec-set m (ar/h-err) (ar/err-max-steps))
+                (let (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1))))
+                  (cond
+                    ((or (not (ar/rel-contains-srcs? m0 pid (joinstep-key-srcs st)))
+                         (not (check-filters m0 (joinstep-conds st) (joinstep-negs st) (joinenv-vt je))))
+                     (exec-join-vm m0 3 0 0 0 0 0 0 stk je))
+                    ((fx>= (fx+ step-idx 1) (joinenv-nsteps je))
+                     (exec-join-vm (emit-head! m0 (joinenv-hpred je) (joinenv-hsrcs je)) 3 0 0 0 0 0 0 stk je))
+                    (t (exec-join-vm m0 0 (fx+ step-idx 1) 0 0 0 0 0 stk je)))))))
+           ((fx>= ix 0)
+            (let ((max-row (if (fx= smode 2) dstart dend)))
+              (if (fx<= max-row 0) (exec-join-vm m 3 0 0 0 0 0 0 stk je)
+                (let (((m0 !i32-vec) (ar/idx-sync-one m ix)))
+                  (if (not (fx= (i32-vec-ref m0 (ar/h-err)) 0)) m0
+                    (let* ((ksrcs (joinstep-key-srcs st)) (klen (i32-vec-len ksrcs))
+                           ((m1 !i32-vec) (if (fx= klen 1) m0 (write-srcs! m0 ksrcs 0 klen 384)))
+                           (h (if (fx= klen 1) (ar/hash-1 (eval-src m1 (i32-vec-ref ksrcs 0))) (ar/hash-buf m1 384 klen)))
+                           (id (ar/idesc m1 ix)) (hoff (i32-vec-ref m1 (fx+ id 1)))
+                           (hmask (i32-vec-ref m1 (fx+ id 2))) (noff0 (i32-vec-ref m1 (fx+ id 4)))
+                           (bhead (i32-vec-ref m1 (fx+ hoff (fxand h hmask)))))
+                      (if (fx< bhead 0) (exec-join-vm m1 3 0 0 0 0 0 0 stk je)
+                        (exec-join-vm m1 2 step-idx bhead max-row d0 ar0 noff0 stk je))))))))
+           (t
+            (let ((rstart (if (fx= smode 1) dstart 0)) (rend (if (fx= smode 2) dstart dend)))
+              (if (fx>= rstart rend) (exec-join-vm m 3 0 0 0 0 0 0 stk je)
+                (exec-join-vm m 1 step-idx rstart rend d0 ar0 0 stk je)))))))
+      ((fx= mode 1)
+       (if (fx>= row end)
+         (exec-join-vm m 3 0 0 0 0 0 0 stk je)
+         (let ((rem (i32-vec-ref m (ar/h-steps))))
+           (if (fx<= rem 0) (i32-vec-set m (ar/h-err) (ar/err-max-steps))
+             (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
+                    (st (vec-ref (joinenv-steps je) step-idx))
+                    (rbase (fx+ (i32-vec-ref m0 (fx+ d 3))
+                             (cond ((fx= ar 2) (fxshl row 1)) ((fx= ar 1) row) (t (fx* row ar)))))
+                    ((m1 !i32-vec) (bind-step-vars! m0 rbase st))
+                    (nx (fx+ row 1)))
+               (cond
+                 ((not (step-row-ok? m1 rbase st (joinenv-vt je)))
+                  (exec-join-vm m1 1 step-idx nx end d ar 0 stk je))
+                 ((fx>= (fx+ step-idx 1) (joinenv-nsteps je))
+                  (exec-join-vm (emit-head! m1 (joinenv-hpred je) (joinenv-hsrcs je)) 1 step-idx nx end d ar 0 stk je))
+                 (t (let ((stk1 (if (fx< nx end) (cons (make-joinframe 1 nx end d ar 0 step-idx) stk) stk)))
+                      (exec-join-vm m1 0 (fx+ step-idx 1) 0 0 0 0 0 stk1 je)))))))))
       (t
-       (let ((rem (i32-vec-ref m (ar/h-steps))))
-         (if (fx<= rem 0)
-           (i32-vec-set m (ar/h-err) (ar/err-max-steps))
-           (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
-                  (nx (i32-vec-ref m0 (fx+ next-off row))))
-             (if (fx>= row max-row)
-               (exec-idx-loop m0 nx max-row d ar next-off st steps step-idx nsteps hpred hsrcs vt)
-               (let* ((tups-off (i32-vec-ref m0 (fx+ d 3)))
-                      (rbase (fx+ tups-off (fx* row ar)))
-                      (kcols (joinstep-key-cols st))
-                      (ksrcs (joinstep-key-srcs st))
-                      (klen (i32-vec-len kcols))
-                      ((m1 !i32-vec) (if (fx= klen 1) m0 (write-srcs! m0 ksrcs 0 klen 384)))
-                      (key-ok
-                        (if (fx= klen 1)
-                          (fx= (i32-vec-ref m1 (fx+ rbase (i32-vec-ref kcols 0)))
-                               (eval-src m1 (i32-vec-ref ksrcs 0)))
-                          (match-key-cols? m1 rbase kcols 0 klen))))
-                 (if (not key-ok)
-                   (exec-idx-loop m1 nx max-row d ar next-off st steps step-idx nsteps hpred hsrcs vt)
-                   (let* ((bcols (joinstep-bind-cols st))
-                          ((m2 !i32-vec) (bind-row-vars! m1 rbase bcols (joinstep-bind-vars st) 0 (i32-vec-len bcols)))
-                          (ccols (joinstep-chk-cols st))
-                          (ncc (i32-vec-len ccols)))
-                     (if (or (and (fx> ncc 0) (not (check-row-cols? m2 rbase ccols (joinstep-chk-srcs st) 0 ncc)))
-                             (not (check-filters m2 (joinstep-conds st) (joinstep-negs st) vt)))
-                       (exec-idx-loop m2 nx max-row d ar next-off st steps step-idx nsteps hpred hsrcs vt)
-                       (let* (((m3 !i32-vec) (if (fx>= (fx+ step-idx 1) nsteps)
-                                               (emit-head! m2 hpred hsrcs)
-                                               (exec-step m2 steps (fx+ step-idx 1) nsteps hpred hsrcs vt))))
-                         (exec-idx-loop m3 nx max-row d ar next-off st steps step-idx nsteps hpred hsrcs vt)))))))))))))
+       (if (fx< row 0)
+         (exec-join-vm m 3 0 0 0 0 0 0 stk je)
+         (let ((rem (i32-vec-ref m (ar/h-steps))))
+           (if (fx<= rem 0) (i32-vec-set m (ar/h-err) (ar/err-max-steps))
+             (let* (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1)))
+                    (nx (i32-vec-ref m0 (fx+ noff row))))
+               (if (fx>= row end)
+                 (exec-join-vm m0 2 step-idx nx end d ar noff stk je)
+                 (let* ((st (vec-ref (joinenv-steps je) step-idx))
+                        (rbase (fx+ (i32-vec-ref m0 (fx+ d 3)) (fx* row ar)))
+                        (kcols (joinstep-key-cols st)) (ksrcs (joinstep-key-srcs st)) (klen (i32-vec-len kcols))
+                        ((m1 !i32-vec) (if (fx= klen 1) m0 (write-srcs! m0 ksrcs 0 klen 384)))
+                        (key-ok (if (fx= klen 1)
+                                  (fx= (i32-vec-ref m1 (fx+ rbase (i32-vec-ref kcols 0))) (eval-src m1 (i32-vec-ref ksrcs 0)))
+                                  (match-key-cols? m1 rbase kcols 0 klen))))
+                   (if (not key-ok)
+                     (exec-join-vm m1 2 step-idx nx end d ar noff stk je)
+                     (let (((m2 !i32-vec) (bind-step-vars! m1 rbase st)))
+                       (cond
+                         ((not (step-row-ok? m2 rbase st (joinenv-vt je)))
+                          (exec-join-vm m2 2 step-idx nx end d ar noff stk je))
+                         ((fx>= (fx+ step-idx 1) (joinenv-nsteps je))
+                          (exec-join-vm (emit-head! m2 (joinenv-hpred je) (joinenv-hsrcs je)) 2 step-idx nx end d ar noff stk je))
+                         (t (let ((stk1 (if (fx>= nx 0) (cons (make-joinframe 2 nx end d ar noff step-idx) stk) stk)))
+                              (exec-join-vm m2 0 (fx+ step-idx 1) 0 0 0 0 0 stk1 je)))))))))))))))
 
-  ;; Executes JoinStep step-idx via primary hash probe (idx=-2), index lookup (idx>=0), or range scan (idx=-1).
+  ;; Executes JoinStep step-idx..nsteps-1 in O(1) call stack on Wasm32.
   (def- exec-step ((m !i32-vec) (steps (vec JoinStep)) (step-idx i64) (nsteps i64)
                    (hpred i64) (hsrcs i32-vec) (vt agg/ValTable)) -> !i32-vec
-    (if (not (fx= (i32-vec-ref m (ar/h-err)) 0))
-      m
-      (let* ((st (vec-ref steps step-idx))
-             (pid (joinstep-pred-id st))
-             (ar (joinstep-arity st))
-             (mode (joinstep-mode st))
-             (ix (joinstep-idx-id st))
-             (d (ar/rdesc m pid))
-             (dstart (i32-vec-ref m (fx+ d 7)))
-             (dend (i32-vec-ref m (fx+ d 8))))
-        (cond
-          ((fx<= dend 0) m)
-          ((fx= ix -2)
-           (let ((rem (i32-vec-ref m (ar/h-steps))))
-             (if (fx<= rem 0)
-               (i32-vec-set m (ar/h-err) (ar/err-max-steps))
-               (let (((m0 !i32-vec) (i32-vec-set m (ar/h-steps) (fx- rem 1))))
-                 (cond
-                   ((or (not (ar/rel-contains-srcs? m0 pid (joinstep-key-srcs st)))
-                        (not (check-filters m0 (joinstep-conds st) (joinstep-negs st) vt)))
-                    m0)
-                   ((fx>= (fx+ step-idx 1) nsteps)
-                    (emit-head! m0 hpred hsrcs))
-                   (t
-                    (exec-step m0 steps (fx+ step-idx 1) nsteps hpred hsrcs vt)))))))
-          ((fx>= ix 0)
-           (let ((max-row (if (fx= mode 2) dstart dend)))
-             (if (fx<= max-row 0)
-               m
-               (let (((m0 !i32-vec) (ar/idx-sync-one m ix)))
-                 (if (not (fx= (i32-vec-ref m0 (ar/h-err)) 0)) m0
-                   (let* ((ksrcs (joinstep-key-srcs st)) (klen (i32-vec-len ksrcs))
-                          ((m1 !i32-vec) (if (fx= klen 1) m0 (write-srcs! m0 ksrcs 0 klen 384)))
-                          (h (if (fx= klen 1) (ar/hash-1 (eval-src m1 (i32-vec-ref ksrcs 0)))
-                               (ar/hash-buf m1 384 klen)))
-                          (id (ar/idesc m1 ix)) (hoff (i32-vec-ref m1 (fx+ id 1)))
-                          (hmask (i32-vec-ref m1 (fx+ id 2))) (noff (i32-vec-ref m1 (fx+ id 4)))
-                          (bhead (i32-vec-ref m1 (fx+ hoff (fxand h hmask)))))
-                     (if (fx< bhead 0) m1
-                       (exec-idx-loop m1 bhead max-row d ar noff st steps step-idx nsteps hpred hsrcs vt))))))))
-          (t
-           (let ((rstart (if (fx= mode 1) dstart 0))
-                 (rend (if (fx= mode 2) dstart dend)))
-             (if (fx>= rstart rend)
-               m
-               (let ((rem (i32-vec-ref m (ar/h-steps))))
-                 (exec-scan-loop m rstart rend d ar rem st steps step-idx nsteps hpred hsrcs vt)))))))))
+    (exec-join-vm m 0 step-idx 0 0 0 0 0 nil (make-joinenv steps nsteps hpred hsrcs vt)))
 
   ;; Invariant context for 1-step filtered/negated binary scan fast path (zero var-env writes).
   (struct BinFiltCtx (tups0 i64) (end0 i64) (cond-op i64) (n0-bm i64) (n0-dom i64) (n0-col i64)

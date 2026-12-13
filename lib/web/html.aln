@@ -1511,8 +1511,8 @@
            (cons (pc-lit c1 "\"") next)))
         (t (cons (pc-seg c (DxAttr op (car (dxpc-st c)) nm x y (dxpc-res c))) next)))))
 
-  ;; Plan one operation at i of block state c in rd nested repeats: (state . next offset), or nil when malformed.
-  (def- pc-op ((prog str) (i i64) (c DxPc) (rd i64)) -> (? (pair DxPc i64))
+  ;; Plan one non-repeat operation at i of block state c: (state . next offset), or nil when malformed.
+  (def- pc-op ((prog str) (i i64) (c DxPc)) -> (? (pair DxPc i64))
     (let ((op (byte prog i)))
       (cond
         ((or (fx= op 97) (fx= op 117) (fx= op 100) (fx= op 114) (fx= op 115) (fx= op 83) (fx= op 112) (fx= op 80)) (pc-attr prog i op c))
@@ -1540,32 +1540,30 @@
          (let ((k (code-at prog (fx+ i 1))) (c1 (pc-seal c)) (p (dxpc-pend c)))
            (if (fx< k 0) nil
              (cons (pc-seg (if p (dxpc-with-flags c (fxor (dxpc-flags c) 16)) c1) (DxEmbed k p (dxpc-st c1) (dxpc-d c1) (dxpc-res c1))) (fx+ i 2)))))
-        ((fx= op 91) (pc-repeat prog i (pc-flush (pc-seal c)) rd))
         (t nil))))
 
-  ;; Plan "[" K body "]" at i in rd nested repeats (at most 128): a balanced body becomes DxRepeat, segments and DxEnd.
-  (def- pc-repeat ((prog str) (i i64) (c DxPc) (rd i64)) -> (? (pair DxPc i64))
-    (let ((k (code-at prog (fx+ i 1)))
-          (b (if (fx>= rd 128) nil (pc-block prog (fx+ i 2) (make-dxpc (dxpc-st c) nil (dxpc-d c) (dxpc-res c) nil nil 0 0 0) (fx+ rd 1)))))
-      (if (or (fx< k 0) (null b)) nil
-        (let* ((bc (car b)) (bf (pc-seal bc)) (j (cdr b)))
-          (if (or (fx>= j (len prog)) (not (fx= (byte prog j) 93)) (dxpc-pend bc) (not (equal (dxpc-st bc) (dxpc-st c)))) nil
-            (let* ((has-tail (not (null (dxpc-lit bf))))
-                   (tail-s (if has-tail (bytes-concat (reverse (dxpc-lit bf))) ""))
-                   (bsegs (dxpc-segs bf))
-                   (bn (dxpc-n bf))
-                   (end-seg (if has-tail (DxLitEnd tail-s (dxpc-res bf)) (DxEnd))))
-              (cons (make-dxpc (dxpc-st c) nil (dxpc-d c) (dxpc-res c) nil
-                      (cons end-seg (append bsegs
-                                      (list (DxRepeat k (fx+ bn 2) (dxpc-maxd bf) (dxpc-flags bf)))
-                                      (dxpc-segs c)))
-                      (fx+ (dxpc-n c) (fx+ bn 2)) (dxpc-maxd c) (dxpc-flags c))
-                (fx+ j 1))))))))
-
-  ;; Plan operations from i until "]" or the end: (state . offset of the "]" or end), or nil.
-  (def- pc-block ((prog str) (i i64) (c DxPc) (rd i64)) -> (? (pair DxPc i64))
-    (if (or (fx>= i (len prog)) (fx= (byte prog i) 93)) (cons c i)
-      (let ((r (pc-op prog i c rd))) (if (null r) nil (pc-block prog (cdr r) (car r) rd)))))
+  ;; Iterative O(1)-stack block planner over explicit repeat frames stk (max depth 128) for Wasm32 --wasm-compact safety.
+  (def- pc-block ((prog str) (i i64) (c DxPc) (rd i64) (stk (list (pair i64 DxPc)))) -> (? (pair DxPc i64))
+    (cond
+      ((fx>= i (len prog)) (if (null stk) (cons c i) nil))
+      ((fx= (byte prog i) 93)
+       (if (null stk) nil
+         (let* ((top (car stk)) (k (car top)) (out (cdr top)) (bf (pc-seal c)))
+           (if (or (dxpc-pend c) (not (equal (dxpc-st c) (dxpc-st out)))) nil
+             (let* ((has-tail (not (null (dxpc-lit bf))))
+                    (end-seg (if has-tail (DxLitEnd (bytes-concat (reverse (dxpc-lit bf))) (dxpc-res bf)) (DxEnd)))
+                    (bn (dxpc-n bf))
+                    (c2 (make-dxpc (dxpc-st out) nil (dxpc-d out) (dxpc-res out) nil
+                          (cons end-seg (append (dxpc-segs bf) (list (DxRepeat k (fx+ bn 2) (dxpc-maxd bf) (dxpc-flags bf))) (dxpc-segs out)))
+                          (fx+ (dxpc-n out) (fx+ bn 2)) (dxpc-maxd out) (dxpc-flags out))))
+               (pc-block prog (fx+ i 1) c2 (fx- rd 1) (cdr stk)))))))
+      ((fx= (byte prog i) 91)
+       (let ((k (code-at prog (fx+ i 1))))
+         (if (or (fx< k 0) (fx>= rd 128)) nil
+           (let ((c0 (pc-flush (pc-seal c))))
+             (pc-block prog (fx+ i 2) (make-dxpc (dxpc-st c0) nil (dxpc-d c0) (dxpc-res c0) nil nil 0 0 0)
+               (fx+ rd 1) (cons (cons k c0) stk))))))
+      (t (let ((r (pc-op prog i c))) (if (null r) nil (pc-block prog (cdr r) (car r) rd stk))))))
 
   ;; Close every element still open at the end of a top-level plan (their close tags are reserved).
   (def- pc-close-all ((c DxPc)) -> DxPc
@@ -1721,7 +1719,7 @@
   ;; Compile direct program prog (section 6c) once into a reusable opaque plan; a malformed program compiles to a plan
   ;; that renders the empty document.
   (def html-dx-compile-flat ((prog str)) -> DxPlan
-    (let ((b (pc-block prog 0 (make-dxpc nil nil 0 0 nil nil 0 0 0) 0)))
+    (let ((b (pc-block prog 0 (make-dxpc nil nil 0 0 nil nil 0 0 0) 0 nil)))
       (if (or (null b) (fx< (cdr b) (len prog))) (make-dxplan nil 0 0)
         (let ((c (pc-flush (pc-close-all (car b)))))
           (make-dxplan (apply vec (reverse (dxpc-segs c))) (dxpc-maxd c) (dxpc-flags c))))))
@@ -1960,10 +1958,12 @@
   (def- push-parts-loop ((sb !strbuf) (doc SafeHtml) (k i64) (n i64)) -> !strbuf
     (if (fx>= k n) sb (push-parts-loop (safehtml-push-part! sb doc k) doc (fx+ k 1) n)))
 
-  ;; Initial strbuf capacity for a table page: fixed markup plus a per-row budget that covers typical escaped name
-  ;; and URL cells, so common pages are written with zero buffer regrowth.
+  ;; Initial strbuf capacity for a table page: fixed markup plus a per-row budget capped at 16 MiB (no 61-bit wrap).
   (def- table-page-cap ((tp (TablePage !pure))) -> i64
-    (fx+ (fx+ 160 (fx* 6 (len (tablepage-title tp)))) (fx* (tablepage-rows tp) (fx+ 130 (len (tablepage-tail-mid tp))))))
+    (let* ((rows (tablepage-rows tp))
+           (r (if (fx> rows 131072) 131072 rows))
+           (est (fx+ (fx+ 160 (fx* 6 (len (tablepage-title tp)))) (fx* r (fx+ 130 (len (tablepage-tail-mid tp)))))))
+      (if (fx> est 16777216) 16777216 est)))
 
   ;; The complete document bytes; a deferred table page or chunked doc is materialized into one buffer on demand.
   (def safehtml-bytes ((doc SafeHtml)) -> str
@@ -1982,7 +1982,7 @@
            (tail-mid (cat tail-last "<tr><td>"))
            (rows (if (fx> count 0) count 0)))
       (make-safehtml "" nil 0 (make-tablepage title base rows name-fn url-fn tail-mid tail-last)
-        (fx+ (fx/ (fx+ rows 3) 4) 2) 7 t nil t nil nil nil)))
+        (if (fx= rows 0) 2 (fx+ (fx/ (fx- rows 1) 4) 3)) 7 t nil t nil nil nil)))
 
   ;; Validate a dynamic DOM patch SetAttr operation using the exact same tag, URL, and "u-" ID prefix rules as SSR.
   (def html-patch-attr-ok-p ((tag sym) (attr str) (val str)) -> bool
@@ -1992,7 +1992,7 @@
         ((and (fx>= (len lo) 5) (string-eq-at lo 0 "data-")) (and (tag-attr-ok-p tag 'data "") (html-safe-suffix-p (sub lo 5 (len lo)))))
         ((and (fx>= (len lo) 5) (string-eq-at lo 0 "aria-")) (and (tag-attr-ok-p tag 'aria "") (html-safe-suffix-p (sub lo 5 (len lo)))))
         ((or (equal lo "id") (equal lo "name"))
-         (and (not (eq tag 'meta)) (fx>= (len val) 3) (string-eq-at val 0 "u-") (not (url-has-bad-byte-p val 0 (len val)))))
+         (and (not (eq tag 'meta)) (not (eq tag 'link)) (fx>= (len val) 3) (string-eq-at val 0 "u-") (not (url-has-bad-byte-p val 0 (len val)))))
         ((or (equal lo "href") (equal lo "src") (equal lo "action") (equal lo "formaction")
              (equal lo "cite") (equal lo "poster"))
          (and (tag-attr-ok-p tag (sym lo) val) (not (equal (html-safe-url val) "#blocked-url"))))
