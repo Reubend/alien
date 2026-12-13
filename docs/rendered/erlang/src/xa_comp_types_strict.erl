@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 105 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 110 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_absorb_opaque_deep/2, xa_gtyp_absorb_opaque_loop/4, xa_gtyp_tp_fmt_name/1, xa_gtyp_tp_root_name/1, xa_gtyp_nom_pid_p/2, xa_gtyp_with_pid_noms/2, xa_gtyp_pid_noms/2, xa_gtyp_pid_fix/2, xa_gtyp_pid_pass/4, xa_gtyp_nom_fn_p/2, xa_gtyp_with_fn_noms/2, xa_gtyp_fn_noms/2, xa_gtyp_fn_fix/2, xa_gtyp_fn_pass/4, xa_gtyp_any_fn_p/2, xa_gtyp_type_has_fn_loop/2, xa_gtyp_type_has_fn_p/2, xa_gtyp_nom_nt_p/2, xa_gtyp_with_nt_noms/2, xa_gtyp_nt_noms/2, xa_gtyp_nt_fix/3, xa_gtyp_nt_pass/5, xa_gtyp_any_nt_p/2, xa_gtyp_type_has_nt_loop/3, xa_gtyp_type_has_nt_p/3, xa_gtyp_tp_ref_kind/1, xa_gtyp_tp_derive_id/2, xa_gtyp_tp_elem/2, xa_gtyp_tp_derived/3, xa_gtyp_tp_scalar_ref_p/1, xa_gtyp_tp_poly_ref_p/1, xa_gtyp_tp_closed_join_p/1, xa_gtyp_tp_poly_view/3, xa_gtyp_join_fn/7, xa_gtyp_struct_tp_safe_loop/5, xa_gtyp_struct_tp_narrow_ok_p/3, xa_gtyp_tp_pred_kind/1, xa_gtyp_strict_pid_fix/5, xa_gtyp_any_typed_pid_p/2, xa_gtyp_deref_last_uv/2, xa_gtyp_push_or_compat_loop/4, xa_gtyp_push_or_pairs_loop/4, xa_gtyp_strict_pid_rebind_loop/4, xa_gtyp_strict_pid_or_erased_p/4, xa_gtyp_strict_pid_bare_erasure_loop/3, xa_gtyp_strict_pid_chk_erasure/5, xa_gtyp_has_inv_container_loop/2, xa_gtyp_has_inv_container_p/2, xa_gtyp_partition_inv_args/7, xa_gtyp_type_has_typed_pid_loop/2, xa_gtyp_type_has_bare_pid_loop/2, xa_gtyp_type_has_bare_pid_p/2, xa_gtyp_type_has_typed_pid_p/2, xa_gtyp_type_has_tp_loop/2, xa_gtyp_type_has_tp_p/2, xa_gtyp_strict_pid_merge2/5, xa_gtyp_bare_pid_p/1, xa_gtyp_pid_gradual_pair_p/2, xa_gtyp_pid_strict_join/2, xa_gtyp_eval_vecref_slot/10, xa_gtyp_append_join_strict/3, xa_gtyp_append_strict_elems/4, xa_gtyp_split_last/2, xa_gtyp_repeat_val/3, xa_gtyp_drop_n/2, xa_gtyp_eval_exprs/5, xa_gtyp_apply_peel_pairs/4, xa_gtyp_apply_args/6, xa_gtyp_apply_known_empty_p/5, xa_gtyp_eval_apply_like/6, xa_gtyp_strict_fold_acc_join/4, xa_gtyp_rec_val_type/3, xa_gtyp_merge_slot_closed/4, xa_gtyp_rec_merge_map/4, xa_gtyp_vecset_tuple_dyn/5, xa_gtyp_vecref_het_dyn/3, xa_gtyp_vecref_nom_dyn/5, xa_gtyp_any_tp_p/2, xa_gtyp_nom_struct_or_adt_p/1, xa_gtyp_close_or_join/3, xa_gtyp_adt_const_slot/6, xa_gtyp_hlist_elem/3, xa_gtyp_pair_spine/3, xa_gtyp_pair_nth_step/4, xa_gtyp_pair_elems/3, xa_gtyp_pair_nth/4, xa_gtyp_reverse_pair/3, xa_gtyp_seq_list_elem/3, xa_gtyp_eval_assoc_member/4, xa_gtyp_tuple_getor_dyn/6, xa_gtyp_xatry_ret/3, xa_gtyp_cont_at_12/5, xa_gtyp_hlist_car_res/4, xa_gtyp_hlist_cdr_keep_p/3, xa_gtrec_common_type_close/2, xa_gtrec_common_type_loop/3, xa_gtyp_vecset_het_arm/6, xa_gtyp_eval_vecref_or/9, xa_gtyp_eval_vecref_or_loop/8, xa_gtyp_eval_vecset_or/6, xa_gtyp_eval_vecset_or_loop/7, xa_gtyp_eval_vecref_tuple/6, xa_gtyp_eval_vecset_tuple/7, xa_gtyp_quoted_struct_tag/1, xa_gtyp_narrow_struct_tag_env/5]).
+-export([xa_gtyp_absorb_opaque_deep/2, xa_gtyp_absorb_opaque_loop/4, xa_gtyp_tp_fmt_name/1, xa_gtyp_tp_root_name/1, xa_gtyp_nom_pid_p/2, xa_gtyp_with_pid_noms/2, xa_gtyp_pid_noms/2, xa_gtyp_pid_fix/2, xa_gtyp_pid_pass/4, xa_gtyp_nom_fn_p/2, xa_gtyp_with_fn_noms/2, xa_gtyp_fn_noms/2, xa_gtyp_fn_fix/2, xa_gtyp_fn_pass/4, xa_gtyp_any_fn_p/2, xa_gtyp_type_has_fn_loop/2, xa_gtyp_type_has_fn_p/2, xa_gtyp_nom_nt_p/2, xa_gtyp_with_nt_noms/2, xa_gtyp_nt_noms/2, xa_gtyp_nt_fix/3, xa_gtyp_nt_pass/5, xa_gtyp_any_nt_p/2, xa_gtyp_type_has_nt_loop/3, xa_gtyp_type_has_nt_p/3, xa_gtyp_tp_ref_kind/1, xa_gtyp_tp_derive_id/2, xa_gtyp_tp_elem/2, xa_gtyp_tp_derived/3, xa_gtyp_tp_scalar_ref_p/1, xa_gtyp_tp_poly_ref_p/1, xa_gtyp_tp_closed_join_p/1, xa_gtyp_tp_poly_view/3, xa_gtyp_join_fn/7, xa_gtyp_struct_tp_safe_loop/5, xa_gtyp_struct_tp_narrow_ok_p/3, xa_gtyp_tp_pred_kind/1, xa_gtyp_strict_pid_fix/5, xa_gtyp_any_typed_pid_p/2, xa_gtyp_deref_last_uv/2, xa_gtyp_push_or_compat_loop/4, xa_gtyp_push_or_pairs_loop/4, xa_gtyp_strict_pid_rebind_loop/4, xa_gtyp_strict_pid_or_erased_p/4, xa_gtyp_strict_pid_bare_erasure_loop/3, xa_gtyp_strict_pid_chk_erasure/5, xa_gtyp_has_inv_container_loop/2, xa_gtyp_has_inv_container_p/2, xa_gtyp_partition_inv_args/7, xa_gtyp_type_has_typed_pid_loop/2, xa_gtyp_type_has_bare_pid_loop/2, xa_gtyp_type_has_bare_pid_p/2, xa_gtyp_type_has_typed_pid_p/2, xa_gtyp_type_has_tp_loop/2, xa_gtyp_type_has_tp_p/2, xa_gtyp_strict_pid_merge2/5, xa_gtyp_bare_pid_p/1, xa_gtyp_pid_gradual_pair_p/2, xa_gtyp_pid_strict_join/2, xa_gtyp_eval_vecref_slot/10, xa_gtyp_append_join_strict/3, xa_gtyp_append_strict_elems/4, xa_gtyp_split_last/2, xa_gtyp_repeat_val/3, xa_gtyp_drop_n/2, xa_gtyp_eval_exprs/5, xa_gtyp_apply_peel_pairs/4, xa_gtyp_apply_args/6, xa_gtyp_apply_known_empty_p/5, xa_gtyp_proper_list_tail_all_p/4, xa_gtyp_proper_list_tail_ok_p/4, xa_gtyp_chk_apply_tail/4, xa_gtyp_chk_xatry_thunk/3, xa_gtyp_chk_append_args/3, xa_gtyp_eval_apply_like/6, xa_gtyp_strict_fold_acc_join/4, xa_gtyp_rec_val_type/3, xa_gtyp_merge_slot_closed/4, xa_gtyp_rec_merge_map/4, xa_gtyp_vecset_tuple_dyn/5, xa_gtyp_vecref_het_dyn/3, xa_gtyp_vecref_nom_dyn/5, xa_gtyp_any_tp_p/2, xa_gtyp_nom_struct_or_adt_p/1, xa_gtyp_close_or_join/3, xa_gtyp_adt_const_slot/6, xa_gtyp_hlist_elem/3, xa_gtyp_pair_spine/3, xa_gtyp_pair_nth_step/4, xa_gtyp_pair_elems/3, xa_gtyp_pair_nth/4, xa_gtyp_reverse_pair/3, xa_gtyp_seq_list_elem/3, xa_gtyp_eval_assoc_member/4, xa_gtyp_tuple_getor_dyn/6, xa_gtyp_xatry_ret/3, xa_gtyp_cont_at_12/5, xa_gtyp_hlist_car_res/4, xa_gtyp_hlist_cdr_keep_p/3, xa_gtrec_common_type_close/2, xa_gtrec_common_type_loop/3, xa_gtyp_vecset_het_arm/6, xa_gtyp_eval_vecref_or/9, xa_gtyp_eval_vecref_or_loop/8, xa_gtyp_eval_vecset_or/6, xa_gtyp_eval_vecset_or_loop/7, xa_gtyp_eval_vecref_tuple/6, xa_gtyp_eval_vecset_tuple/7, xa_gtyp_quoted_struct_tag/1, xa_gtyp_narrow_struct_tag_env/5]).
 
 %% Binds every unbound unification variable inside expected type `t2` to a fresh unforgeable opaque rigid type
 %% `("tp" (nil . "#ap:<gid>"))` rather than gradual `any`, so a `--strict-types` `apply` mismatch on a rigid or
@@ -1933,11 +1933,121 @@ xa_gtyp_apply_known_empty_p(RemVals, RemOrig, Env, State, Subst) ->
         false -> nil
     end.
 
+%% True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`.
+xa_gtyp_proper_list_tail_all_p(Ms, Subst, StrictP, N) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> true;
+        false -> case al_truthy(xa_gtyp_proper_list_tail_ok_p(al_car(Ms), Subst, StrictP, N)) of
+            true -> xa_gtyp_proper_list_tail_all_p(al_cdr(Ms), Subst, StrictP, N);
+            false -> nil
+        end
+    end.
+
+%% True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+%% proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+xa_gtyp_proper_list_tail_ok_p(T0, Subst, StrictP, N) ->
+    case (N =< 0) of
+        true -> true;
+        false ->
+            D = xa_gtyp_deref(T0, Subst),
+            case ((D =:= nil orelse D =:= []) orelse
+                (D =:= "__err__") orelse
+                (D =:= "list") orelse
+                (D =:= "nil") orelse
+                (D =:= "pair")) of
+                true -> true;
+                false -> case al_null((is_list(D) andalso D =/= [])) of
+                    true -> nil;
+                    false -> case (al_car(D) =:= "uv") of
+                        true -> true;
+                        false -> case ((al_car(D) =:= "h") andalso (al_nth(1, D) =:= "list")) of
+                            true -> true;
+                            false -> case (((al_car(D) =:= "g") orelse (al_car(D) =:= "m")) andalso (al_nth(1, D) =:= "list")) of
+                                true -> true;
+                                false -> case ((al_car(D) =:= "g") andalso
+                                    (al_nth(1, D) =:= "pair") andalso
+                                    (xa_list_len(al_nth(2, D)) =:= 2)) of
+                                    true -> xa_gtyp_proper_list_tail_ok_p(al_nth(1, al_nth(2, D)), Subst, StrictP, (N - 1));
+                                    false -> case (al_car(D) =:= "?") of
+                                        true -> xa_gtyp_proper_list_tail_ok_p(al_nth(1, D), Subst, StrictP, (N - 1));
+                                        false -> case al_truthy(xa_gtyp_or_p(D)) of
+                                            true -> xa_gtyp_proper_list_tail_all_p(al_nth(1, D), Subst, StrictP, (N - 1));
+                                            false -> case (al_car(D) =:= "tp") of
+                                                true -> Rk = xa_gtyp_tp_ref_kind(D),
+                                                case al_truthy(StrictP) of
+                                                    true -> ((Rk =:= "nil") orelse (Rk =:= "list") orelse (Rk =:= "pair"));
+                                                    false ->
+                                                        ((Rk =:= nil orelse Rk =:= []) orelse
+                                                            (Rk =:= "nil") orelse
+                                                            (Rk =:= "list") orelse
+                                                            (Rk =:= "pair"))
+                                                end;
+                                                false -> nil
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+%% runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+xa_gtyp_chk_apply_tail(Hn, RemVals, State, Subst) ->
+    case ((RemVals =:= nil orelse RemVals =:= []) orelse al_null(al_at(State, 10))) of
+        true -> true;
+        false ->
+            Dlval = xa_gtyp_deref(al_cdr(xa_gtyp_split_last(RemVals, nil)), Subst),
+            case al_truthy(xa_gtyp_proper_list_tail_ok_p(Dlval, Subst, true, 64)) of
+                true -> true;
+                false -> error(("Type error in " ++ (al_at(State, 0) ++ (": " ++ (Hn ++ (" spread argument must be a typed list under --strict-types, got " ++ xa_gtyp_fmt_eval(Dlval, Subst, nil)))))))
+            end
+    end.
+
+%% Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+%% rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+xa_gtyp_chk_xatry_thunk(Ft, State, Subst) ->
+    D = xa_gtyp_deref(Ft, Subst),
+    case ((D =:= nil orelse D =:= []) orelse (D =:= "fn") orelse (D =:= "__err__")) of
+        true -> true;
+        false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "uv")) of
+            true -> true;
+            false -> case ((is_list(D) andalso D =/= []) andalso
+                (al_car(D) =:= "tp") andalso
+                (xa_gtyp_tp_ref_kind(D) =:= "fn")) of
+                true -> true;
+                false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "fn")) of
+                    true -> case al_pairp(al_nth(1, D)) of
+                        true -> error(("Type error in " ++ (al_at(State, 0) ++ (": xa-try expects a 0-argument thunk, got " ++ (al_str(xa_list_len(al_nth(1, D))) ++ "-arg function")))));
+                        false -> true
+                    end;
+                    false -> error(("Type error in " ++ (al_at(State, 0) ++ (": xa-try expects a 0-argument thunk, got " ++ xa_gtyp_fmt_eval(D, Subst, nil)))))
+                end
+            end
+        end
+    end.
+
+%% Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+%% as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+xa_gtyp_chk_append_args(Xs, State, Subst) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse al_null(al_at(State, 10))) of
+        true -> true;
+        false ->
+            D = xa_gtyp_deref(al_car(Xs), Subst),
+            case al_truthy(xa_gtyp_proper_list_tail_ok_p(D, Subst, true, 64)) of
+                true -> xa_gtyp_chk_append_args(al_cdr(Xs), State, Subst);
+                false -> error(("Type error in " ++ (al_at(State, 0) ++ (": argument to append expected list, got " ++ xa_gtyp_fmt_eval(D, Subst, nil)))))
+            end
+    end.
+
 %% Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 %% `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 %% obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
-%% `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
-%% callee parameters are concrete), and checks claims/effects.
+%% `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+%% `--strict-types`, and checks claims/effects.
 xa_gtyp_eval_apply_like(Hn, ArgsOrig, ArgVals, Env, State, Dyn) ->
     Ft0 = xa_gtyp_deref(al_car(ArgVals), al_car(Dyn)),
     case ((is_list(Ft0) andalso Ft0 =/= []) andalso (al_car(Ft0) =:= "tp")) of
@@ -1956,6 +2066,7 @@ xa_gtyp_eval_apply_like(Hn, ArgsOrig, ArgVals, Env, State, Dyn) ->
                     )))) of
                     true -> error(("Type error in " ++ (al_at(State, 0) ++ (": cannot " ++ (Hn ++ (" functionp-refined type parameter of type " ++ (xa_gtyp_fmt_eval(Ft0, al_car(Dyn), nil) ++ " with arguments under --strict-types")))))));
                     false ->
+                        _Tl = xa_gtyp_chk_apply_tail(Hn, al_cdr(ArgVals), State, al_car(Dyn)),
                         _Ng = xa_gtyp_tp_fn_neg_chk(Hn, Ft0, State, al_car(Dyn)),
                         _Sl0 = case (is_list(ArgsOrig) andalso ArgsOrig =/= []) of
                             true -> xa_gtyp_chk_strict_lam_args([al_car(ArgsOrig)], nil, State, Dyn);
@@ -1976,7 +2087,8 @@ end, Dyn)
             al_truthy(xa_gtyp_any_typed_pid_p(al_cdr(ArgVals), al_car(Dyn)))) of
             true -> error(("Type error in " ++ (al_at(State, 0) ++ (": cannot " ++ (Hn ++ " untyped callable to typed (pid ...) argument under --strict-types")))));
             false -> case ((is_list(Ft0) andalso Ft0 =/= []) andalso (al_car(Ft0) =:= "fn")) of
-                true -> Sp = al_at(State, 10),
+                true -> _Tl_1 = xa_gtyp_chk_apply_tail(Hn, al_cdr(ArgVals), State, al_car(Dyn)),
+                Sp = al_at(State, 10),
                 StrictPidArgs = case al_truthy(Sp) of
                     true ->
                         xa_gtyp_any_typed_pid_p(al_cdr(ArgVals), al_car(Dyn));
@@ -2062,7 +2174,14 @@ end, Dyn)
                     true -> al_cons("pid", al_cdr(R));
                     false -> R
                 end;
-                false -> nil
+                false -> case ((Ft0 =:= nil orelse Ft0 =:= []) orelse
+                    (Ft0 =:= "fn") orelse
+                    (Ft0 =:= "__err__") orelse
+                    ((is_list(Ft0) andalso Ft0 =/= []) andalso (al_car(Ft0) =:= "uv"))) of
+                    true -> _Tl_2 = xa_gtyp_chk_apply_tail(Hn, al_cdr(ArgVals), State, al_car(Dyn)),
+                    nil;
+                    false -> error(("Type error in " ++ (al_at(State, 0) ++ (": argument to " ++ (Hn ++ (" expected function, got " ++ xa_gtyp_fmt_eval(Ft0, al_car(Dyn), nil)))))))
+                end
             end
         end
     end.

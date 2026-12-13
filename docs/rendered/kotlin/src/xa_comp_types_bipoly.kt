@@ -657,6 +657,7 @@ private fun xaGtypEvalBiPolySeq(hn: Any?, argc: Any?, args_orig: Any?, arg_vals:
             }
         }
         hn == "append" -> {
+            val _ok = xaGtypChkAppendArgs(arg_vals, state, dyn.first)
             return xaGtypEvalAppend(arg_vals, dyn, state[10])
         }
         else -> {

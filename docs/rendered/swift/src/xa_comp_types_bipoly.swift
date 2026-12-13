@@ -481,6 +481,7 @@ private func xaGtypEvalBiPolySeq(_ hn: Any?, _ argc: Any?, _ args_orig: Any?, _ 
             return (nil, dyn)
         }
     } else if hn == "append" {
+        let _ok = xaGtypChkAppendArgs(arg_vals, state, dyn.0)
         return xaGtypEvalAppend(arg_vals, dyn, state[10])
     } else {
         return nil

@@ -728,7 +728,8 @@ end, Dyn1_10);
                     end
                 end;
                 false -> case (Hn =:= "append") of
-                    true -> xa_gtyp_eval_append(ArgVals, Dyn, al_at(State, 10));
+                    true -> _Ok = xa_gtyp_chk_append_args(ArgVals, State, al_car(Dyn)),
+                    xa_gtyp_eval_append(ArgVals, Dyn, al_at(State, 10));
                     false -> nil
                 end
             end

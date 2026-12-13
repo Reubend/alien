@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 110 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1546,11 +1546,109 @@ pub fn xa_gtyp_apply_known_empty_p(rem_vals: Val, rem_orig: Val, env: Val, state
     }
 }
 
+/// True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`.
+pub fn xa_gtyp_proper_list_tail_all_p(ms: Val, subst: Val, strict_p: Val, n: Val) -> Val {
+    if ms.is_none() {
+        true
+    } else if al_truthy(&(xa_gtyp_proper_list_tail_ok_p(head(ms), subst, strict_p, n))) {
+        xa_gtyp_proper_list_tail_all_p(tail(ms), subst, strict_p, n)
+    } else {
+        None
+    }
+}
+
+/// True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+/// proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+pub fn xa_gtyp_proper_list_tail_ok_p(t0: Val, subst: Val, strict_p: Val, n: Val) -> Val {
+    if (n <= 0) {
+        true
+    } else {
+        let d = xa_gtyp_deref(t0, subst);
+        if (d.is_none() || (d == "__err__") || (d == "list") || (d == "nil") || (d == "pair")) {
+            true
+        } else if pairp(d).is_none() {
+            None
+        } else if (head(d) == "uv") {
+            true
+        } else if ((head(d) == "h") && (nth(1, d) == "list")) {
+            true
+        } else if (((head(d) == "g") || (head(d) == "m")) && (nth(1, d) == "list")) {
+            true
+        } else if ((head(d) == "g") && (nth(1, d) == "pair") && (xa_list_len(nth(2, d)) == 2)) {
+            xa_gtyp_proper_list_tail_ok_p(nth(1, nth(2, d)), subst, strict_p, (n - 1))
+        } else if (head(d) == "?") {
+            xa_gtyp_proper_list_tail_ok_p(nth(1, d), subst, strict_p, (n - 1))
+        } else if al_truthy(&(xa_gtyp_or_p(d))) {
+            xa_gtyp_proper_list_tail_all_p(nth(1, d), subst, strict_p, (n - 1))
+        } else if (head(d) == "tp") {
+            let rk = xa_gtyp_tp_ref_kind(d);
+            if al_truthy(&(strict_p)) {
+                ((rk == "nil") || ((rk == "list") || (rk == "pair")))
+            } else {
+                (rk.is_none() || ((rk == "nil") || ((rk == "list") || (rk == "pair"))))
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+/// runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+pub fn xa_gtyp_chk_apply_tail(hn: Val, rem_vals: Val, state: Val, subst: Val) -> Val {
+    if (rem_vals.is_none() || state[10].is_none()) {
+        true
+    } else {
+        let dlval = xa_gtyp_deref(tail(xa_gtyp_split_last(rem_vals, None)), subst);
+        if al_truthy(&(xa_gtyp_proper_list_tail_ok_p(dlval, subst, true, 64))) {
+            true
+        } else {
+            panic!("{}", concat("Type error in ", concat(state[0], concat(": ", concat(hn, concat(" spread argument must be a typed list under --strict-types, got ", xa_gtyp_fmt_eval(dlval, subst, None)))))));
+        }
+    }
+}
+
+/// Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+/// rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+pub fn xa_gtyp_chk_xatry_thunk(ft: Val, state: Val, subst: Val) -> Val {
+    let d = xa_gtyp_deref(ft, subst);
+    if (d.is_none() || (d == "fn") || (d == "__err__")) {
+        true
+    } else if (pairp(d) && (head(d) == "uv")) {
+        true
+    } else if (pairp(d) && (head(d) == "tp") && (xa_gtyp_tp_ref_kind(d) == "fn")) {
+        true
+    } else if (pairp(d) && (head(d) == "fn")) {
+        if pairp(nth(1, d)) {
+            panic!("{}", concat("Type error in ", concat(state[0], concat(": xa-try expects a 0-argument thunk, got ", concat((xa_list_len(nth(1, d))).to_string(), "-arg function")))));
+        } else {
+            true
+        }
+    } else {
+        panic!("{}", concat("Type error in ", concat(state[0], concat(": xa-try expects a 0-argument thunk, got ", xa_gtyp_fmt_eval(d, subst, None)))));
+    }
+}
+
+/// Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+/// as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+pub fn xa_gtyp_chk_append_args(xs: Val, state: Val, subst: Val) -> Val {
+    if (xs.is_none() || state[10].is_none()) {
+        true
+    } else {
+        let d = xa_gtyp_deref(head(xs), subst);
+        if al_truthy(&(xa_gtyp_proper_list_tail_ok_p(d, subst, true, 64))) {
+            xa_gtyp_chk_append_args(tail(xs), state, subst)
+        } else {
+            panic!("{}", concat("Type error in ", concat(state[0], concat(": argument to append expected list, got ", xa_gtyp_fmt_eval(d, subst, None)))));
+        }
+    }
+}
+
 /// Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 /// `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 /// obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
-/// `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
-/// callee parameters are concrete), and checks claims/effects.
+/// `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+/// `--strict-types`, and checks claims/effects.
 pub fn xa_gtyp_eval_apply_like(hn: Val, args_orig: Val, arg_vals: Val, env: Val, state: Val, dyn_: Val) -> Val {
     let ft0 = xa_gtyp_deref(head(arg_vals), head(dyn_));
     if (pairp(ft0) && (head(ft0) == "tp")) {
@@ -1559,6 +1657,7 @@ pub fn xa_gtyp_eval_apply_like(hn: Val, args_orig: Val, arg_vals: Val, env: Val,
                 (!(al_truthy(&(xa_gtyp_apply_known_empty_p(tail(arg_vals), (if pairp(args_orig) { tail(args_orig) } else { None }), env, state, head(dyn_))))))) {
                 panic!("{}", concat("Type error in ", concat(state[0], concat(": cannot ", concat(hn, concat(" functionp-refined type parameter of type ", concat(xa_gtyp_fmt_eval(ft0, head(dyn_), None), " with arguments under --strict-types")))))));
             } else {
+                let _tl = xa_gtyp_chk_apply_tail(hn, tail(arg_vals), state, head(dyn_));
                 let _ng = xa_gtyp_tp_fn_neg_chk(hn, ft0, state, head(dyn_));
                 let _sl0 = if pairp(args_orig) {
                     xa_gtyp_chk_strict_lam_args(vec![head(args_orig)], None, state, dyn_)
@@ -1578,6 +1677,7 @@ pub fn xa_gtyp_eval_apply_like(hn: Val, args_orig: Val, arg_vals: Val, env: Val,
         al_truthy(&(xa_gtyp_any_typed_pid_p(tail(arg_vals), head(dyn_))))) {
         panic!("{}", concat("Type error in ", concat(state[0], concat(": cannot ", concat(hn, " untyped callable to typed (pid ...) argument under --strict-types")))));
     } else if (pairp(ft0) && (head(ft0) == "fn")) {
+        let _tl = xa_gtyp_chk_apply_tail(hn, tail(arg_vals), state, head(dyn_));
         let sp = state[10];
         let strict_pid_args = (if al_truthy(&(sp)) { xa_gtyp_any_typed_pid_p(tail(arg_vals), head(dyn_)) } else { None });
         let strict_pid = if al_truthy(&(strict_pid_args)) {
@@ -1658,8 +1758,11 @@ pub fn xa_gtyp_eval_apply_like(hn: Val, args_orig: Val, arg_vals: Val, env: Val,
         } else {
             r
         }
-    } else {
+    } else if (ft0.is_none() || (ft0 == "fn") || (ft0 == "__err__") || (pairp(ft0) && (head(ft0) == "uv"))) {
+        let _tl = xa_gtyp_chk_apply_tail(hn, tail(arg_vals), state, head(dyn_));
         None
+    } else {
+        panic!("{}", concat("Type error in ", concat(state[0], concat(": argument to ", concat(hn, concat(" expected function, got ", xa_gtyp_fmt_eval(ft0, head(dyn_), None)))))));
     }
 }
 

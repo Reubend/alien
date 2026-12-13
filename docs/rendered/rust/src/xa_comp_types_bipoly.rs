@@ -620,6 +620,7 @@ fn xa_gtyp_eval_bi_poly_seq(hn: Val, argc: Val, args_orig: Val, arg_vals: Val, s
             cons(None, dyn_)
         }
     } else if (hn == "append") {
+        let _ok = xa_gtyp_chk_append_args(arg_vals, state, head(dyn_));
         xa_gtyp_eval_append(arg_vals, dyn_, state[10])
     } else {
         None

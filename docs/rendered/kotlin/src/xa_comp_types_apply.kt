@@ -147,6 +147,7 @@ fun xaGtypEvalHoBiCore(hn: Any?, argc: Any?, args_orig: Any?, arg_vals: Any?, en
             return xaGtypEvalApplyLike("spawn", args_orig, arg_vals, env, state, dyn)
         }
         (hn == "xa-try" && argc == 1L) -> {
+            val _tk = xaGtypChkXatryThunk(arg_vals.first, state, dyn.first)
             val dyn1 = xaGtypChkAnyArgs(hn, arg_vals, state, dyn)
             return Pair(xaGtypXatryRet(arg_vals.first, state, dyn1.first), dyn1)
         }

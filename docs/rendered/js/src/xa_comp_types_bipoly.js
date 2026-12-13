@@ -688,6 +688,7 @@ function xaGtypEvalBiPolySeq(hn, argc, args_orig, arg_vals, state, dyn) {
       return cons(null, dyn);
     }
   } else if (al_equal(hn, "append")) {
+    const _ok = xaGtypChkAppendArgs(arg_vals, state, head(dyn));
     return xaGtypEvalAppend(arg_vals, dyn, al_vec_ref(state, 10n));
   } else {
     return null;

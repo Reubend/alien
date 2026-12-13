@@ -616,6 +616,7 @@ def xa_gtyp_eval_bi_poly_seq(hn, argc, args_orig, arg_vals, state, dyn):
         else:
             return cons(None, dyn)
     elif al_equal(hn, "append"):
+        _ok = xa_gtyp_chk_append_args(arg_vals, state, head(dyn))
         return xa_gtyp_eval_append(arg_vals, dyn, state[10])
     else:
         return None

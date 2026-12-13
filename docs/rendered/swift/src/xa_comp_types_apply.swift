@@ -118,6 +118,7 @@ func xaGtypEvalHoBiCore(_ hn: Any?, _ argc: Any?, _ args_orig: Any?, _ arg_vals:
     } else if (hn == "spawn" && argc == 2 && pairp(arg_vals)) {
         return xaGtypEvalApplyLike("spawn", args_orig, arg_vals, env, state, dyn)
     } else if (hn == "xa-try" && argc == 1) {
+        let _tk = xaGtypChkXatryThunk(arg_vals.0, state, dyn.0)
         let dyn1 = xaGtypChkAnyArgs(hn, arg_vals, state, dyn)
         return (xaGtypXatryRet(arg_vals.0, state, dyn1.0), dyn1)
     } else if ((hn == "pmap-vec" || hn == "pmap") && argc == 2) {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1905,11 +1905,113 @@ func xaGtypApplyKnownEmptyP(remVals any, remOrig any, env any, state any, subst 
 	}
 }
 
+// True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`.
+func xaGtypProperListTailAllP(ms any, subst any, strictP any, n any) any {
+	if (ms == nil) {
+		return true
+	} else if alTruthy(xaGtypProperListTailOkP(alHead(ms), subst, strictP, n)) {
+		return xaGtypProperListTailAllP(alTail(ms), subst, strictP, n)
+	} else {
+		return nil
+	}
+}
+
+// True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+// proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+func xaGtypProperListTailOkP(t0 any, subst any, strictP any, n any) any {
+	if (n <= 0) {
+		return true
+	} else {
+		d := xaGtypDeref(t0, subst)
+		if ((d == nil) ||
+			alEqual(d, "__err__") ||
+			alEqual(d, "list") ||
+			alEqual(d, "nil") ||
+			alEqual(d, "pair")) {
+			return true
+		} else if (pairp(d) == nil) {
+			return nil
+		} else if alEqual(alHead(d), "uv") {
+			return true
+		} else if (alEqual(alHead(d), "h") && alEqual(nth(1, d), "list")) {
+			return true
+		} else if ((alEqual(alHead(d), "g") || alEqual(alHead(d), "m")) && alEqual(nth(1, d), "list")) {
+			return true
+		} else if (alEqual(alHead(d), "g") && alEqual(nth(1, d), "pair") && alEqual(xaListLen(nth(2, d)), 2)) {
+			return xaGtypProperListTailOkP(nth(1, nth(2, d)), subst, strictP, (n - 1))
+		} else if alEqual(alHead(d), "?") {
+			return xaGtypProperListTailOkP(nth(1, d), subst, strictP, (n - 1))
+		} else if alTruthy(xaGtypOrP(d)) {
+			return xaGtypProperListTailAllP(nth(1, d), subst, strictP, (n - 1))
+		} else if alEqual(alHead(d), "tp") {
+			rk := xaGtypTpRefKind(d)
+			if alTruthy(strictP) {
+				return (alEqual(rk, "nil") || alEqual(rk, "list") || alEqual(rk, "pair"))
+			} else {
+				return ((rk == nil) || alEqual(rk, "nil") || alEqual(rk, "list") || alEqual(rk, "pair"))
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+// runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+func xaGtypChkApplyTail(hn any, remVals any, state any, subst any) any {
+	if ((remVals == nil) || (alVecRef(state, 10) == nil)) {
+		return true
+	} else {
+		dlval := xaGtypDeref(alTail(xaGtypSplitLast(remVals, nil)), subst)
+		if alTruthy(xaGtypProperListTailOkP(dlval, subst, true, 64)) {
+			return true
+		} else {
+			panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": ", alCat(hn, alCat(" spread argument must be a typed list under --strict-types, got ", xaGtypFmtEval(dlval, subst, nil)))))))
+		}
+	}
+}
+
+// Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+// rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+func xaGtypChkXatryThunk(ft any, state any, subst any) any {
+	d := xaGtypDeref(ft, subst)
+	if ((d == nil) || alEqual(d, "fn") || alEqual(d, "__err__")) {
+		return true
+	} else if (pairp(d) && alEqual(alHead(d), "uv")) {
+		return true
+	} else if (pairp(d) && alEqual(alHead(d), "tp") && alEqual(xaGtypTpRefKind(d), "fn")) {
+		return true
+	} else if (pairp(d) && alEqual(alHead(d), "fn")) {
+		if pairp(nth(1, d)) {
+			panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": xa-try expects a 0-argument thunk, got ", alCat(alStr(xaListLen(nth(1, d))), "-arg function")))))
+		} else {
+			return true
+		}
+	} else {
+		panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": xa-try expects a 0-argument thunk, got ", xaGtypFmtEval(d, subst, nil)))))
+	}
+}
+
+// Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+// as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+func xaGtypChkAppendArgs(xs any, state any, subst any) any {
+	if ((xs == nil) || (alVecRef(state, 10) == nil)) {
+		return true
+	} else {
+		d := xaGtypDeref(alHead(xs), subst)
+		if alTruthy(xaGtypProperListTailOkP(d, subst, true, 64)) {
+			return xaGtypChkAppendArgs(alTail(xs), state, subst)
+		} else {
+			panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": argument to append expected list, got ", xaGtypFmtEval(d, subst, nil)))))
+		}
+	}
+}
+
 // Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 // `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 // obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
-// `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
-// callee parameters are concrete), and checks claims/effects.
+// `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+// `--strict-types`, and checks claims/effects.
 func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any, dyn any) any {
 	ft0 := xaGtypDeref(alHead(arg_vals), alHead(dyn))
 	if (pairp(ft0) && alEqual(alHead(ft0), "tp")) {
@@ -1924,6 +2026,7 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 				))))) {
 				panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": cannot ", alCat(hn, alCat(" functionp-refined type parameter of type ", alCat(xaGtypFmtEval(ft0, alHead(dyn), nil), " with arguments under --strict-types")))))))
 			} else {
+				_tl := xaGtypChkApplyTail(hn, alTail(arg_vals), state, alHead(dyn))
 				_ng := xaGtypTpFnNegChk(hn, ft0, state, alHead(dyn))
 				_sl0 := func() any { if pairp(args_orig) { return xaGtypChkStrictLamArgs([]any{alHead(args_orig)}, nil, state, dyn) }; return true }()
 				return alCons(func() any {
@@ -1944,6 +2047,7 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 		alTruthy(xaGtypAnyTypedPidP(alTail(arg_vals), alHead(dyn)))) {
 		panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": cannot ", alCat(hn, " untyped callable to typed (pid ...) argument under --strict-types")))))
 	} else if (pairp(ft0) && alEqual(alHead(ft0), "fn")) {
+		_tl := xaGtypChkApplyTail(hn, alTail(arg_vals), state, alHead(dyn))
 		sp := alVecRef(state, 10)
 		strictPidArgs := alAnd(sp, func() any { return xaGtypAnyTypedPidP(alTail(arg_vals), alHead(dyn)) })
 		strictPid := alOr(
@@ -2013,8 +2117,14 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 		} else {
 			return r
 		}
-	} else {
+	} else if ((ft0 == nil) ||
+		alEqual(ft0, "fn") ||
+		alEqual(ft0, "__err__") ||
+		(pairp(ft0) && alEqual(alHead(ft0), "uv"))) {
+		_tl := xaGtypChkApplyTail(hn, alTail(arg_vals), state, alHead(dyn))
 		return nil
+	} else {
+		panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": argument to ", alCat(hn, alCat(" expected function, got ", xaGtypFmtEval(ft0, alHead(dyn), nil)))))))
 	}
 }
 

@@ -134,7 +134,8 @@ xa_gtyp_eval_ho_bi_core(Hn, Argc, ArgsOrig, ArgVals, Env, State, Dyn) ->
                     false -> case ((Hn =:= "spawn") andalso (Argc =:= 2) andalso (is_list(ArgVals) andalso ArgVals =/= [])) of
                         true -> xa_gtyp_eval_apply_like("spawn", ArgsOrig, ArgVals, Env, State, Dyn);
                         false -> case ((Hn =:= "xa-try") andalso (Argc =:= 1)) of
-                            true -> Dyn1 = xa_gtyp_chk_any_args(Hn, ArgVals, State, Dyn),
+                            true -> _Tk = xa_gtyp_chk_xatry_thunk(al_car(ArgVals), State, al_car(Dyn)),
+                            Dyn1 = xa_gtyp_chk_any_args(Hn, ArgVals, State, Dyn),
                             al_cons(xa_gtyp_xatry_ret(al_car(ArgVals), State, al_car(Dyn1)), Dyn1);
                             false -> case (((Hn =:= "pmap-vec") orelse (Hn =:= "pmap")) andalso (Argc =:= 2)) of
                                 true -> Ctor = case (Hn =:= "pmap-vec") of

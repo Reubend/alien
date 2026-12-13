@@ -584,6 +584,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_equal(hn, "spawn") && al_equal(argc, int64_t{2}) && al_is_pair(arg_vals)) {
     return xa_gtyp_eval_apply_like("spawn", args_orig, arg_vals, env, state, dyn);
   } else if (al_equal(hn, "xa-try") && al_equal(argc, int64_t{1})) {
+    [[maybe_unused]] const auto _tk = xa_gtyp_chk_xatry_thunk(al_head(arg_vals), state, al_head(dyn));
     const auto dyn1 = xa_gtyp_chk_any_args(hn, arg_vals, state, dyn);
     return al_cons(xa_gtyp_xatry_ret(al_head(arg_vals), state, al_head(dyn1)), dyn1);
   } else if ((al_equal(hn, "pmap-vec") || al_equal(hn, "pmap")) && al_equal(argc, int64_t{2})) {

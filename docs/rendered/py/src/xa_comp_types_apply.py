@@ -156,6 +156,7 @@ def xa_gtyp_eval_ho_bi_core(hn, argc, args_orig, arg_vals, env, state, dyn):
     elif (al_equal(hn, "spawn") and al_equal(argc, 2) and pairp(arg_vals)):
         return xa_gtyp_eval_apply_like("spawn", args_orig, arg_vals, env, state, dyn)
     elif (al_equal(hn, "xa-try") and al_equal(argc, 1)):
+        _tk = xa_gtyp_chk_xatry_thunk(head(arg_vals), state, head(dyn))
         dyn1 = xa_gtyp_chk_any_args(hn, arg_vals, state, dyn)
         return cons(xa_gtyp_xatry_ret(head(arg_vals), state, head(dyn1)), dyn1)
     elif ((al_equal(hn, "pmap-vec") or al_equal(hn, "pmap")) and al_equal(argc, 2)):

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 110 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1635,12 +1635,125 @@ function xaGtypApplyKnownEmptyP(remVals, remOrig, env, state, subst) {
   }
 }
 
+/** True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`. */
+function xaGtypProperListTailAllP(ms, subst, strictP, n) {
+  if ((ms === null)) {
+    return true;
+  } else if (al_truthy(xaGtypProperListTailOkP(head(ms), subst, strictP, n))) {
+    return xaGtypProperListTailAllP(tail(ms), subst, strictP, n);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+ * proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+ */
+function xaGtypProperListTailOkP(t0, subst, strictP, n) {
+  if ((n <= 0n)) {
+    return true;
+  } else {
+    const d = xaGtypDeref(t0, subst);
+    if (((d === null) ||
+      al_equal(d, "__err__") ||
+      al_equal(d, "list") ||
+      al_equal(d, "nil") ||
+      al_equal(d, "pair"))) {
+      return true;
+    } else if ((pairp(d) === null)) {
+      return null;
+    } else if (al_equal(head(d), "uv")) {
+      return true;
+    } else if ((al_equal(head(d), "h") && al_equal(nth(1n, d), "list"))) {
+      return true;
+    } else if (((al_equal(head(d), "g") || al_equal(head(d), "m")) && al_equal(nth(1n, d), "list"))) {
+      return true;
+    } else if ((al_equal(head(d), "g") && al_equal(nth(1n, d), "pair") && al_equal(xaListLen(nth(2n, d)), 2n))) {
+      return xaGtypProperListTailOkP(nth(1n, nth(2n, d)), subst, strictP, (n - 1n));
+    } else if (al_equal(head(d), "?")) {
+      return xaGtypProperListTailOkP(nth(1n, d), subst, strictP, (n - 1n));
+    } else if (al_truthy(xaGtypOrP(d))) {
+      return xaGtypProperListTailAllP(nth(1n, d), subst, strictP, (n - 1n));
+    } else if (al_equal(head(d), "tp")) {
+      const rk = xaGtypTpRefKind(d);
+      if (al_truthy(strictP)) {
+        return (al_equal(rk, "nil") || (al_equal(rk, "list") || al_equal(rk, "pair")));
+      } else {
+        return (
+          al_bool((rk === null)) ||
+          (al_equal(rk, "nil") || (al_equal(rk, "list") || al_equal(rk, "pair")))
+        );
+      }
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+ * runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+ */
+function xaGtypChkApplyTail(hn, remVals, state, subst) {
+  if (((remVals === null) || (al_vec_ref(state, 10n) === null))) {
+    return true;
+  } else {
+    const dlval = xaGtypDeref(tail(xaGtypSplitLast(remVals, null)), subst);
+    if (al_truthy(xaGtypProperListTailOkP(dlval, subst, true, 64n))) {
+      return true;
+    } else {
+      throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": " + (hn + (" spread argument must be a typed list under --strict-types, got " + xaGtypFmtEval(dlval, subst, null)))))));
+    }
+  }
+}
+
+/**
+ * Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+ * rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+ */
+function xaGtypChkXatryThunk(ft, state, subst) {
+  const d = xaGtypDeref(ft, subst);
+  if (((d === null) || al_equal(d, "fn") || al_equal(d, "__err__"))) {
+    return true;
+  } else if ((pairp(d) && al_equal(head(d), "uv"))) {
+    return true;
+  } else if ((pairp(d) && al_equal(head(d), "tp") && al_equal(xaGtypTpRefKind(d), "fn"))) {
+    return true;
+  } else if ((pairp(d) && al_equal(head(d), "fn"))) {
+    if (pairp(nth(1n, d))) {
+      throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": xa-try expects a 0-argument thunk, got " + (al_str(xaListLen(nth(1n, d))) + "-arg function")))));
+    } else {
+      return true;
+    }
+  } else {
+    throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": xa-try expects a 0-argument thunk, got " + xaGtypFmtEval(d, subst, null)))));
+  }
+}
+
+/**
+ * Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+ * as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+ */
+function xaGtypChkAppendArgs(xs, state, subst) {
+  if (((xs === null) || (al_vec_ref(state, 10n) === null))) {
+    return true;
+  } else {
+    const d = xaGtypDeref(head(xs), subst);
+    if (al_truthy(xaGtypProperListTailOkP(d, subst, true, 64n))) {
+      return xaGtypChkAppendArgs(tail(xs), state, subst);
+    } else {
+      throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": argument to append expected list, got " + xaGtypFmtEval(d, subst, null)))));
+    }
+  }
+}
+
 /**
  * Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
  * `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
  * obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
- * `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
- * callee parameters are concrete), and checks claims/effects.
+ * `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+ * `--strict-types`, and checks claims/effects.
  */
 function xaGtypEvalApplyLike(hn, args_orig, arg_vals, env, state, dyn) {
   const ft0 = xaGtypDeref(head(arg_vals), head(dyn));
@@ -1650,6 +1763,7 @@ function xaGtypEvalApplyLike(hn, args_orig, arg_vals, env, state, dyn) {
         (!(al_truthy(xaGtypApplyKnownEmptyP(tail(arg_vals), (pairp(args_orig) ? tail(args_orig) : null), env, state, head(dyn))))))) {
         throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": cannot " + (hn + (" functionp-refined type parameter of type " + (xaGtypFmtEval(ft0, head(dyn), null) + " with arguments under --strict-types")))))));
       } else {
+        const _tl = xaGtypChkApplyTail(hn, tail(arg_vals), state, head(dyn));
         const _ng = xaGtypTpFnNegChk(hn, ft0, state, head(dyn));
         const _sl0 = (pairp(args_orig) ? xaGtypChkStrictLamArgs([head(args_orig)], null, state, dyn) : true);
         return cons(
@@ -1665,6 +1779,7 @@ function xaGtypEvalApplyLike(hn, args_orig, arg_vals, env, state, dyn) {
     al_truthy(xaGtypAnyTypedPidP(tail(arg_vals), head(dyn))))) {
     throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": cannot " + (hn + " untyped callable to typed (pid ...) argument under --strict-types")))));
   } else if ((pairp(ft0) && al_equal(head(ft0), "fn"))) {
+    const _tl = xaGtypChkApplyTail(hn, tail(arg_vals), state, head(dyn));
     const sp = al_vec_ref(state, 10n);
     const strictPidArgs = (al_truthy(sp) ? xaGtypAnyTypedPidP(tail(arg_vals), head(dyn)) : null);
     const strictPid = (
@@ -1737,8 +1852,14 @@ function xaGtypEvalApplyLike(hn, args_orig, arg_vals, env, state, dyn) {
     } else {
       return r;
     }
-  } else {
+  } else if (((ft0 === null) ||
+    al_equal(ft0, "fn") ||
+    al_equal(ft0, "__err__") ||
+    (pairp(ft0) && al_equal(head(ft0), "uv")))) {
+    const _tl = xaGtypChkApplyTail(hn, tail(arg_vals), state, head(dyn));
     return null;
+  } else {
+    throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": argument to " + (hn + (" expected function, got " + xaGtypFmtEval(ft0, head(dyn), null)))))));
   }
 }
 

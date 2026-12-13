@@ -1191,6 +1191,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(nullptr, dyn);
     }
   } else if (al_equal(hn, "append")) {
+    [[maybe_unused]] const auto _ok = xa_gtyp_chk_append_args(arg_vals, state, al_head(dyn));
     return xa_gtyp_eval_append(arg_vals, dyn, al_at_c<10>(state));
   } else {
     return nullptr;

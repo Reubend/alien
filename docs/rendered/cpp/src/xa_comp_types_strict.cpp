@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 110 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -441,6 +441,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_gtyp_type_has_bare_pid_p(auto t0, auto subst);
 [[nodiscard]] AlVal xa_gtyp_type_has_typed_pid_p(auto t0, auto subst);
 [[nodiscard]] AlVal xa_gtyp_strict_pid_merge2(auto d1, auto d2, auto fb, auto dyn, auto strict_p);
+[[nodiscard]] AlVal xa_gtyp_proper_list_tail_ok_p(auto t0, auto subst, auto strict_p, auto n);
 [[nodiscard]] AlVal xa_gtyp_any_tp_p(auto ts, auto subst);
 [[nodiscard]] AlVal xa_gtyp_adt_const_slot(auto vars, auto idx, auto tmap, auto st0, auto state, auto dyn1);
 [[nodiscard]] AlVal xa_gtyp_pair_spine(auto t0, auto subst, auto acc);
@@ -2400,11 +2401,121 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`.
+[[nodiscard]] AlVal xa_gtyp_proper_list_tail_all_p(auto ms, auto subst, auto strict_p, auto n) {
+  if (al_is_null(ms)) {
+    return true;
+  } else if (al_truthy(xa_gtyp_proper_list_tail_ok_p(al_head(ms), subst, strict_p, n))) {
+    return xa_gtyp_proper_list_tail_all_p(al_tail(ms), subst, strict_p, n);
+  } else {
+    return nullptr;
+  }
+}
+
+/// True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+/// proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+[[nodiscard]] AlVal xa_gtyp_proper_list_tail_ok_p(auto t0, auto subst, auto strict_p, auto n) {
+  if (n <= int64_t{0}) {
+    return true;
+  } else {
+    const auto d = xa_gtyp_deref(t0, subst);
+    if (al_is_null(d) ||
+      al_equal(d, "__err__") ||
+      al_equal(d, "list") ||
+      al_equal(d, "nil") ||
+      al_equal(d, "pair")) {
+      return true;
+    } else if (al_is_null(al_is_pair(d))) {
+      return nullptr;
+    } else if (al_equal(al_head(d), "uv")) {
+      return true;
+    } else if (al_equal(al_head(d), "h") && al_equal(al_nth(int64_t{1}, d), "list")) {
+      return true;
+    } else if ((al_equal(al_head(d), "g") || al_equal(al_head(d), "m")) &&
+      al_equal(al_nth(int64_t{1}, d), "list")) {
+      return true;
+    } else if (al_equal(al_head(d), "g") &&
+      al_equal(al_nth(int64_t{1}, d), "pair") &&
+      al_equal(xa_list_len(al_nth(int64_t{2}, d)), int64_t{2})) {
+      return xa_gtyp_proper_list_tail_ok_p(
+        al_nth(int64_t{1}, al_nth(int64_t{2}, d)),
+        subst,
+        strict_p,
+        (n - int64_t{1})
+      );
+    } else if (al_equal(al_head(d), "?")) {
+      return xa_gtyp_proper_list_tail_ok_p(al_nth(int64_t{1}, d), subst, strict_p, (n - int64_t{1}));
+    } else if (al_truthy(xa_gtyp_or_p(d))) {
+      return xa_gtyp_proper_list_tail_all_p(al_nth(int64_t{1}, d), subst, strict_p, (n - int64_t{1}));
+    } else if (al_equal(al_head(d), "tp")) {
+      const auto rk = xa_gtyp_tp_ref_kind(d);
+      if (al_truthy(strict_p)) {
+        return (al_equal(rk, "nil") || al_equal(rk, "list") || al_equal(rk, "pair"));
+      } else {
+        return (al_is_null(rk) || al_equal(rk, "nil") || al_equal(rk, "list") || al_equal(rk, "pair"));
+      }
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+/// runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+[[nodiscard]] AlVal xa_gtyp_chk_apply_tail(auto hn, auto rem_vals, auto state, auto subst) {
+  if (al_is_null(rem_vals) || al_is_null(al_at_c<10>(state))) {
+    return true;
+  } else {
+    const auto dlval = xa_gtyp_deref(al_tail(xa_gtyp_split_last(rem_vals, nullptr)), subst);
+    if (al_truthy(xa_gtyp_proper_list_tail_ok_p(dlval, subst, true, int64_t{64}))) {
+      return true;
+    } else {
+      throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": ", al_cat(hn, al_cat(" spread argument must be a typed list under --strict-types, got ", xa_gtyp_fmt_eval(dlval, subst, nullptr))))))));
+    }
+  }
+}
+
+/// Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+/// rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+[[nodiscard]] AlVal xa_gtyp_chk_xatry_thunk(auto ft, auto state, auto subst) {
+  const auto d = xa_gtyp_deref(ft, subst);
+  if (al_is_null(d) || al_equal(d, "fn") || al_equal(d, "__err__")) {
+    return true;
+  } else if (al_is_pair(d) && al_equal(al_head(d), "uv")) {
+    return true;
+  } else if (al_is_pair(d) && al_equal(al_head(d), "tp") && al_equal(xa_gtyp_tp_ref_kind(d), "fn")) {
+    return true;
+  } else if (al_is_pair(d) && al_equal(al_head(d), "fn")) {
+    if (al_is_pair(al_nth(int64_t{1}, d))) {
+      throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": xa-try expects a 0-argument thunk, got ", al_cat(al_str(xa_list_len(al_nth(int64_t{1}, d))), "-arg function"))))));
+    } else {
+      return true;
+    }
+  } else {
+    throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": xa-try expects a 0-argument thunk, got ", xa_gtyp_fmt_eval(d, subst, nullptr))))));
+  }
+}
+
+/// Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+/// as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+[[nodiscard]] AlVal xa_gtyp_chk_append_args(auto xs, auto state, auto subst) {
+  if (al_is_null(xs) || al_is_null(al_at_c<10>(state))) {
+    return true;
+  } else {
+    const auto d = xa_gtyp_deref(al_head(xs), subst);
+    if (al_truthy(xa_gtyp_proper_list_tail_ok_p(d, subst, true, int64_t{64}))) {
+      return xa_gtyp_chk_append_args(al_tail(xs), state, subst);
+    } else {
+      throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": argument to append expected list, got ", xa_gtyp_fmt_eval(d, subst, nullptr))))));
+    }
+  }
+}
+
 /// Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 /// `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 /// obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
-/// `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
-/// callee parameters are concrete), and checks claims/effects.
+/// `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+/// `--strict-types`, and checks claims/effects.
 [[nodiscard]] AlVal xa_gtyp_eval_apply_like(auto hn, auto args_orig, auto arg_vals, auto env, auto state, auto dyn) {
   const auto ft0 = xa_gtyp_deref(al_head(arg_vals), al_head(dyn));
   if (al_is_pair(ft0) && al_equal(al_head(ft0), "tp")) {
@@ -2419,6 +2530,7 @@ inline std::string al_string_downcase(std::string s) {
         ))))) {
         throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": cannot ", al_cat(hn, al_cat(" functionp-refined type parameter of type ", al_cat(xa_gtyp_fmt_eval(ft0, al_head(dyn), nullptr), " with arguments under --strict-types"))))))));
       } else {
+        [[maybe_unused]] const auto _tl = xa_gtyp_chk_apply_tail(hn, al_tail(arg_vals), state, al_head(dyn));
         [[maybe_unused]] const auto _ng = xa_gtyp_tp_fn_neg_chk(hn, ft0, state, al_head(dyn));
         [[maybe_unused]] const auto _sl0 = al_if(al_is_pair(args_orig), [&]() { return xa_gtyp_chk_strict_lam_args(al_list(al_head(args_orig)), nullptr, state, dyn); }, [&]() { return true; });
         return al_cons([&]() -> AlVal {
@@ -2439,6 +2551,7 @@ inline std::string al_string_downcase(std::string s) {
     al_truthy(xa_gtyp_any_typed_pid_p(al_tail(arg_vals), al_head(dyn)))) {
     throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": cannot ", al_cat(hn, " untyped callable to typed (pid ...) argument under --strict-types"))))));
   } else if (al_is_pair(ft0) && al_equal(al_head(ft0), "fn")) {
+    [[maybe_unused]] const auto _tl = xa_gtyp_chk_apply_tail(hn, al_tail(arg_vals), state, al_head(dyn));
     const auto sp = al_at_c<10>(state);
     const auto strict_pid_args = al_and(
       sp,
@@ -2603,8 +2716,14 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       return r;
     }
-  } else {
+  } else if (al_is_null(ft0) ||
+    al_equal(ft0, "fn") ||
+    al_equal(ft0, "__err__") ||
+    (al_is_pair(ft0) && al_equal(al_head(ft0), "uv"))) {
+    [[maybe_unused]] const auto _tl = xa_gtyp_chk_apply_tail(hn, al_tail(arg_vals), state, al_head(dyn));
     return nullptr;
+  } else {
+    throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": argument to ", al_cat(hn, al_cat(" expected function, got ", xa_gtyp_fmt_eval(ft0, al_head(dyn), nullptr))))))));
   }
 }
 

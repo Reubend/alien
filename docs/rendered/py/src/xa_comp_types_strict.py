@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 105 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 110 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1405,11 +1405,101 @@ def xa_gtyp_apply_known_empty_p(rem_vals, rem_orig, env, state, subst):
     else:
         return None
 
+# True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`.
+def xa_gtyp_proper_list_tail_all_p(ms, subst, strict_p, n):
+    if (ms is None):
+        return True
+    elif al_truthy(xa_gtyp_proper_list_tail_ok_p(head(ms), subst, strict_p, n)):
+        return xa_gtyp_proper_list_tail_all_p(tail(ms), subst, strict_p, n)
+    else:
+        return None
+
+# True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+# proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+def xa_gtyp_proper_list_tail_ok_p(t0, subst, strict_p, n):
+    if (n <= 0):
+        return True
+    else:
+        d = xa_gtyp_deref(t0, subst)
+        if ((d is None) or
+            al_equal(d, "__err__") or
+            al_equal(d, "list") or
+            al_equal(d, "nil") or
+            al_equal(d, "pair")):
+            return True
+        elif (pairp(d) is None):
+            return None
+        elif al_equal(head(d), "uv"):
+            return True
+        elif (al_equal(head(d), "h") and al_equal(nth(1, d), "list")):
+            return True
+        elif ((al_equal(head(d), "g") or al_equal(head(d), "m")) and al_equal(nth(1, d), "list")):
+            return True
+        elif (al_equal(head(d), "g") and al_equal(nth(1, d), "pair") and al_equal(xa_list_len(nth(2, d)), 2)):
+            return xa_gtyp_proper_list_tail_ok_p(nth(1, nth(2, d)), subst, strict_p, (n - 1))
+        elif al_equal(head(d), "?"):
+            return xa_gtyp_proper_list_tail_ok_p(nth(1, d), subst, strict_p, (n - 1))
+        elif al_truthy(xa_gtyp_or_p(d)):
+            return xa_gtyp_proper_list_tail_all_p(nth(1, d), subst, strict_p, (n - 1))
+        elif al_equal(head(d), "tp"):
+            rk = xa_gtyp_tp_ref_kind(d)
+            if al_truthy(strict_p):
+                return (al_equal(rk, "nil") or (al_equal(rk, "list") or al_equal(rk, "pair")))
+            else:
+                return (
+                    al_bool((rk is None)) or
+                    (al_equal(rk, "nil") or (al_equal(rk, "list") or al_equal(rk, "pair")))
+                )
+        else:
+            return None
+
+# Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+# runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+def xa_gtyp_chk_apply_tail(hn, rem_vals, state, subst):
+    if ((rem_vals is None) or (state[10] is None)):
+        return True
+    else:
+        dlval = xa_gtyp_deref(tail(xa_gtyp_split_last(rem_vals, None)), subst)
+        if al_truthy(xa_gtyp_proper_list_tail_ok_p(dlval, subst, True, 64)):
+            return True
+        else:
+            raise RuntimeError(("Type error in " + (state[0] + (": " + (hn + (" spread argument must be a typed list under --strict-types, got " + xa_gtyp_fmt_eval(dlval, subst, None)))))))
+
+# Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+# rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+def xa_gtyp_chk_xatry_thunk(ft, state, subst):
+    d = xa_gtyp_deref(ft, subst)
+    if ((d is None) or al_equal(d, "fn") or al_equal(d, "__err__")):
+        return True
+    elif (pairp(d) and al_equal(head(d), "uv")):
+        return True
+    elif (pairp(d) and al_equal(head(d), "tp") and al_equal(xa_gtyp_tp_ref_kind(d), "fn")):
+        return True
+    elif (pairp(d) and al_equal(head(d), "fn")):
+        if pairp(nth(1, d)):
+            raise RuntimeError(("Type error in " + (state[0] + (": xa-try expects a 0-argument thunk, got " + (str(xa_list_len(nth(1, d))) + "-arg function")))))
+        else:
+            return True
+    else:
+        raise RuntimeError(("Type error in " + (state[0] + (": xa-try expects a 0-argument thunk, got " + xa_gtyp_fmt_eval(d, subst, None)))))
+
+# Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+# as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+def xa_gtyp_chk_append_args(xs, state, subst):
+    if ((xs is None) or (state[10] is None)):
+        return True
+    else:
+        d = xa_gtyp_deref(head(xs), subst)
+        if al_truthy(xa_gtyp_proper_list_tail_ok_p(d, subst, True, 64)):
+            return xa_gtyp_chk_append_args(tail(xs), state, subst)
+        else:
+            raise RuntimeError(("Type error in " + (state[0] + (": argument to append expected list, got " + xa_gtyp_fmt_eval(d, subst, None)))))
+
 # Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 # `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 # obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
-# `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
-# callee parameters are concrete), and checks claims/effects.
+# `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+# `--strict-types`, and checks claims/effects.
 def xa_gtyp_eval_apply_like(hn, args_orig, arg_vals, env, state, dyn):
     ft0 = xa_gtyp_deref(head(arg_vals), head(dyn))
     if (pairp(ft0) and al_equal(head(ft0), "tp")):
@@ -1418,6 +1508,7 @@ def xa_gtyp_eval_apply_like(hn, args_orig, arg_vals, env, state, dyn):
                 (not al_truthy(xa_gtyp_apply_known_empty_p(tail(arg_vals), (tail(args_orig) if pairp(args_orig) else None), env, state, head(dyn))))):
                 raise RuntimeError(("Type error in " + (state[0] + (": cannot " + (hn + (" functionp-refined type parameter of type " + (xa_gtyp_fmt_eval(ft0, head(dyn), None) + " with arguments under --strict-types")))))))
             else:
+                _tl = xa_gtyp_chk_apply_tail(hn, tail(arg_vals), state, head(dyn))
                 _ng = xa_gtyp_tp_fn_neg_chk(hn, ft0, state, head(dyn))
                 _sl0 = (xa_gtyp_chk_strict_lam_args([head(args_orig)], None, state, dyn) if pairp(args_orig) else True)
                 return cons(
@@ -1431,6 +1522,7 @@ def xa_gtyp_eval_apply_like(hn, args_orig, arg_vals, env, state, dyn):
         al_truthy(xa_gtyp_any_typed_pid_p(tail(arg_vals), head(dyn)))):
         raise RuntimeError(("Type error in " + (state[0] + (": cannot " + (hn + " untyped callable to typed (pid ...) argument under --strict-types")))))
     elif (pairp(ft0) and al_equal(head(ft0), "fn")):
+        _tl = xa_gtyp_chk_apply_tail(hn, tail(arg_vals), state, head(dyn))
         sp = state[10]
         strict_pid_args = (xa_gtyp_any_typed_pid_p(tail(arg_vals), head(dyn)) if al_truthy(sp) else None)
         strict_pid = (
@@ -1521,8 +1613,14 @@ def xa_gtyp_eval_apply_like(hn, args_orig, arg_vals, env, state, dyn):
             return cons("pid", tail(r))
         else:
             return r
-    else:
+    elif ((ft0 is None) or
+        al_equal(ft0, "fn") or
+        al_equal(ft0, "__err__") or
+        (pairp(ft0) and al_equal(head(ft0), "uv"))):
+        _tl = xa_gtyp_chk_apply_tail(hn, tail(arg_vals), state, head(dyn))
         return None
+    else:
+        raise RuntimeError(("Type error in " + (state[0] + (": argument to " + (hn + (" expected function, got " + xa_gtyp_fmt_eval(ft0, head(dyn), None)))))))
 
 # Joins a fold's initial accumulator type `tinit` and step-result type `tret`: preserves typed `(pid M)` protocols
 # (including nested containers) under `--strict-types` instead of letting bare `pid` overwrite them via gradual
