@@ -587,10 +587,46 @@
                                                (funcall nodes-opts 80 nil)))
                (equal (out-of (sz/html-sanitize-opts (rep "<!---->" 58) (funcall nodes-opts 64 nil))) "")))))))
 
+;; Red-team pins for streaming XSS sanitizer mXSS containers, entity/control URL obfuscation, malformed comments, and SWAR entity/UTF-8 tails.
+(def- mxss-swar-boundary-regress ((fails (list str))) -> (list str) !try
+  (let* ((o0 (sz/sanitize-opts-with-verify (sz/sanitize-default-opts) nil))
+         (o-wide (sz/sanitize-opts '("a" "p" "img" "button") '("href" "src" "srcset" "formaction" "xlink:href" "title" "onclick") '("http" "https") nil))
+         (par? (lambda ((src str) (o sz/SanitizeOpts)) -> bool
+                 (let ((ov0 (sz/sanitize-opts-with-verify o nil)))
+                   (equal (out-of (sz/html-sanitize-opts src ov0))
+                          (out-of (sz/html-sanitize-doc (doc-of (h/html-parse-fragment src)) ov0)))))))
+    (->> fails
+      (probe "MXSS containers and malformed comments streaming-vs-DOM parity"
+        (lambda () -> bool
+          (and (funcall par? "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">" o0)
+               (funcall par? "<math><mtext><table><mglyph><style><!--</style><img title=\"--&gt;&lt;img src=1 onerror=alert(1)&gt;\">" o0)
+               (funcall par? "<template><script>alert(1)</script></template><xmp><b>x</b></xmp><textarea>y</textarea>" o0)
+               (funcall par? "<!--><script>alert(1)</script><!---><script>alert(2)</script><!-- a --!><script>alert(3)</script>-->" o0)
+               (equal (out-of (sz/html-sanitize "<!--><script>alert(1)</script>")) "")
+               (equal (out-of (sz/html-sanitize "<!---><script>alert(1)</script>")) "")
+               (equal (out-of (sz/html-sanitize "<!-- a --!><script>alert(1)</script>-->")) "--&gt;"))))
+      (probe "Entity-encoded URLs without semicolons, control chars, formaction, xlink:href, srcset parity"
+        (lambda () -> bool
+          (and (equal (out-of (sz/html-sanitize-opts "<a href=\"&#106avascript:alert(1)\">x</a>" o-wide)) "<a>x</a>")
+               (equal (out-of (sz/html-sanitize-opts "<a href=\"&#x09;j&#x0a;a&#x0d;vascript:alert(1)\">x</a>" o-wide)) "<a>x</a>")
+               (equal (out-of (sz/html-sanitize-opts "<button formaction=\"&#x6a;avascript:alert(1)\">g</button>" o-wide)) "<button>g</button>")
+               (equal (out-of (sz/html-sanitize-opts "<a xlink:href=\"javascript:alert(1)\" onclick=\"alert(1)\">x</a>" o-wide)) "<a>x</a>")
+               (equal (out-of (sz/html-sanitize-opts "<img srcset=\"https://ok.example/a.png 1x, &#106;avascript:alert(1) 2x\">" o-wide)) "<img>"))))
+      (probe "SWAR entity decode tail boundaries and numeric overflow parity"
+        (lambda () -> bool
+          (let ((chk (lambda ((s str) (a bool)) -> bool
+                       (equal (ent/html-decode-refs s 0 (len s) a)
+                              (strbuf-to-str (ent/html-decode-into-buf (strbuf-new 16) s 0 (len s) -1 a))))))
+            (and (funcall chk "&" nil) (funcall chk "&#" nil) (funcall chk "&#x" nil)
+                 (funcall chk "&#0;&#999999999999999999999;&#xFFFFFFFFFFFFFFFF;" nil)
+                 (funcall chk "abcdef&lt;" nil) (funcall chk "abcdefg&lt;" nil)
+                 (funcall chk "&amp=1&copy=2" t) (funcall chk "&hellip;x" nil))))))))
+
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try
   (let ((fails (reverse (->> nil (h1) (h2) (h3) (h4) (m1) (m2) (m3) (m4) (r361) (m5) (stack-safety)
                              (custom-tag-scans) (fastpath-regress) (long-run-regress)
-                             (fp-parser-regress) (ent-utf8-regress) (stream-san-regress) (swing113-review-regress)))))
+                             (fp-parser-regress) (ent-utf8-regress) (stream-san-regress) (swing113-review-regress)
+                             (mxss-swar-boundary-regress)))))
     (if (null fails) "REGRESS_OK H1-H4 M1-M4 ALL_TESTS_PASSED"
       (error (cat "REGRESSIONS FAILED (" (str (length fails)) "): " (string-join fails "; "))))))
