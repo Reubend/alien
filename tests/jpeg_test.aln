@@ -468,6 +468,51 @@
                     ((res/Err _) nil))))
     (and dc-ok ovf-ok mk-ok rgb-ok tall-ok probe-ok dc11-ok)))
 
+;; Appends non-overlapping single-band progressive AC scans Ss=k..kmax (Ah, Al) for component cid onto sb.
+(def- push-prog-ac-bands ((cid i64) (k i64) (kmax i64) (ah i64) (al i64) (sb !strbuf)) -> !strbuf
+  (if (fx> k kmax)
+    sb
+    (let ((sos (bytes-concat (list (bytes-byte 255) (bytes-byte 218) (bytes-byte 0) (bytes-byte 8)
+                                   (bytes-byte 1) (bytes-byte cid) (bytes-byte 0)
+                                   (bytes-byte k) (bytes-byte k) (bytes-byte (fxor (fxshl ah 4) al))
+                                   (bytes-byte 127)))))
+      (push-prog-ac-bands cid (fx+ k 1) kmax ah al (strbuf-push-str! sb sos)))))
+
+;; Builds a valid 8x8 3-component progressive JPEG with 256 (extra-ref=1) or 257 (extra-ref=2) non-overlapping SOS scans
+;; to verify O(1) stack depth in marker-loop on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- build-256-scan-prog-jpeg ((extra-ref i64)) -> str
+  (let* ((soi (unhex "ffd8"))
+         (dqt (mk-const-dqt 1))
+         (sof2 (unhex "ffc20011080008000803011100021100031100"))
+         (dht-dc (unhex "ffc40014000100000000000000000000000000000000"))
+         (dht-ac (unhex "ffc40014100100000000000000000000000000000000"))
+         (dc1 (unhex "ffda00080101000000007f"))
+         (dc2 (unhex "ffda00080102000000007f"))
+         (dc3 (unhex "ffda00080103000000007f"))
+         ((s0 !strbuf) (strbuf-new 4096))
+         ((s1 !strbuf) (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! s0 soi) dqt) sof2) dht-dc) dht-ac))
+         ((s2 !strbuf) (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! s1 dc1) dc2) dc3))
+         ((s3 !strbuf) (push-prog-ac-bands 1 1 63 0 1 s2))
+         ((s4 !strbuf) (push-prog-ac-bands 2 1 63 0 1 s3))
+         ((s5 !strbuf) (push-prog-ac-bands 3 1 63 0 1 s4))
+         ((s6 !strbuf) (push-prog-ac-bands 1 1 63 1 0 s5))
+         ((s7 !strbuf) (push-prog-ac-bands 2 1 extra-ref 1 0 s6)))
+    (strbuf-to-str (strbuf-push-str! s7 (unhex "ffd9")))))
+
+;; Regression: 256-scan progressive JPEG must decode cleanly in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call
+;; (marker-loop self-tail-recursive), and 257 scans must be rejected cleanly.
+(def- test-prog-256-scans-o1-stack () -> bool
+  (let* ((j256 (build-256-scan-prog-jpeg 1))
+         (j257 (build-256-scan-prog-jpeg 2))
+         (ok256 (match (jpeg/jpeg-decode j256)
+                  ((res/Ok d) (and (fx= (img/image-width (jpeg/jpegdecoded-image d)) 8)
+                                   (fx= (img/image-height (jpeg/jpegdecoded-image d)) 8)))
+                  ((res/Err _) nil)))
+         (rej257 (match (jpeg/jpeg-decode j257)
+                   ((res/Err m) (equal m "jpeg: too many SOS scans"))
+                   ((res/Ok _) nil))))
+    (and ok256 rej257)))
+
 ;; Runs all jpeg pure tests.
 (def main () -> str
   (cond
@@ -477,4 +522,5 @@
     ((not (test-w10-hardening)) "FAIL: test-w10-hardening")
     ((not (test-o1-stack-and-idct-sat)) "FAIL: test-o1-stack-and-idct-sat")
     ((not (test-prog-r5-regressions)) "FAIL: test-prog-r5-regressions")
+    ((not (test-prog-256-scans-o1-stack)) "FAIL: test-prog-256-scans-o1-stack")
     (t "ALL_TESTS_PASSED")))

@@ -1069,6 +1069,24 @@
            ((res/Err m) (equal m "deflate: output exceeds limit"))
            ((res/Ok _) nil)))))
 
+;; Verifies indexed PNG accepts a single empty tRNS chunk as opaque RGB while rejecting duplicate tRNS after an empty tRNS.
+(def- test-empty-and-dup-trns () -> bool
+  (let* ((ihdr (mk-chunk "IHDR" (mk-ihdr 1 1 8 3 0)))
+         (plte (mk-chunk "PLTE" (bytes-of (list 255 0 0) (strbuf-new 3))))
+         (trns0 (mk-chunk "tRNS" ""))
+         (trns1 (mk-chunk "tRNS" (bytes-byte 128)))
+         (idat (mk-chunk "IDAT" (z/zlib-compress (bytes-of (list 0 0) (strbuf-new 2)))))
+         (iend (mk-chunk "IEND" ""))
+         (one-empty (cat (png-sig) (cat ihdr (cat plte (cat trns0 (cat idat iend))))))
+         (dup-nonempty (cat (png-sig) (cat ihdr (cat plte (cat trns0 (cat trns1 (cat idat iend)))))))
+         (dup-empty (cat (png-sig) (cat ihdr (cat plte (cat trns0 (cat trns0 (cat idat iend)))))))
+         (ok-one (match (png/png-decode one-empty)
+                   ((res/Ok d) (fx= (img/image-channels (png/pngdecoded-image d)) 3))
+                   ((res/Err _) nil))))
+    (and ok-one
+         (err-eq? (png/png-decode dup-nonempty) "png: duplicate tRNS chunk")
+         (err-eq? (png/png-decode dup-empty) "png: duplicate tRNS chunk"))))
+
 ;; Runs all png pure tests.
 (def main () -> str
   (cond
@@ -1086,4 +1104,5 @@
     ((not (test-pal8-fast-path)) "FAIL: test-pal8-fast-path")
     ((not (test-r5-zlib-stack-and-bounds)) "FAIL: test-r5-zlib-stack-and-bounds")
     ((not (test-chunked-inflate-stack-safe)) "FAIL: test-chunked-inflate-stack-safe")
+    ((not (test-empty-and-dup-trns)) "FAIL: test-empty-and-dup-trns")
     (t "ALL_TESTS_PASSED")))

@@ -83,6 +83,7 @@
     (has-plte bool)
     (plte u8-vec)
     (plte-n i64)
+    (saw-trns bool)
     (has-trns bool)
     (trns-alpha u8-vec)
     (trns-r i64)
@@ -96,7 +97,7 @@
 
   ;; Initial empty chunk parser state.
   (def- init-st () -> PngSt
-    (make-pngst 0 0 0 0 0 nil nil (u8-vec-make 0 0) 0 nil (u8-vec-make 0 0) 0 0 0 -1 -1 0 nil 0))
+    (make-pngst 0 0 0 0 0 nil nil (u8-vec-make 0 0) 0 nil nil (u8-vec-make 0 0) 0 0 0 -1 -1 0 nil 0))
 
   ;; Ensures an error string carries a single "png: " prefix without doubling.
   (def- png-err ((e str)) -> str
@@ -128,7 +129,7 @@
                     ((res/Ok _)
                      (if (fx< (pf/png-expected-bytes w h ct bd im) 0)
                        (res/Err "png: filtered scanline size exceeds limit")
-                       (res/Ok (make-pngst w h bd ct im t nil (u8-vec-make 0 0) 0 nil (u8-vec-make 0 0)
+                       (res/Ok (make-pngst w h bd ct im t nil (u8-vec-make 0 0) 0 nil nil (u8-vec-make 0 0)
                                            0 0 0 -1 -1 0 nil 0))))))))))))
 
   ;; Parses and validates a PLTE chunk payload.
@@ -148,30 +149,31 @@
     (let ((ct (pngst-ct st))
           (od (if (fx= (pngst-bd st) 16) 16 8)))
       (cond
-        ((pngst-has-trns st) (res/Err "png: duplicate tRNS chunk"))
+        ((pngst-saw-trns st) (res/Err "png: duplicate tRNS chunk"))
         ((fx> (pngst-idat-state st) 0) (res/Err "png: tRNS chunk after IDAT"))
         ((or (fx= ct 4) (fx= ct 6)) (res/Err "png: tRNS forbidden for color types with alpha"))
         ((and (fx= ct 3) (not (pngst-has-plte st))) (res/Err "png: tRNS before PLTE for indexed image"))
         ((and (fx= ct 3) (fx> clen (pngst-plte-n st))) (res/Err "png: tRNS exceeds palette entry count"))
-        ((and (fx= ct 3) (fx= clen 0)) (res/Ok st))
+        ((and (fx= ct 3) (fx= clen 0)) (res/Ok (pngst-with-saw-trns st t)))
         (t (match (img/image-check-dims (pngst-w st) (pngst-h st) (out-channels ct t) od lim)
              ((res/Err e) (res/Err (png-err e)))
              ((res/Ok _)
-              (cond
-                ((fx= ct 3)
-                 (let ((av (str-slice-u8 data off clen (u8-vec-make (pngst-plte-n st) 255) 0)))
-                   (res/Ok (pngst-with-trns-alpha (pngst-with-has-trns st t) av))))
-                ((fx= ct 0)
-                 (if (not (fx= clen 2))
-                   (res/Err "png: invalid tRNS length for grayscale")
-                   (res/Ok (pngst-with-trns-r (pngst-with-has-trns st t) (be16 data off)))))
-                (t (if (not (fx= clen 6))
-                     (res/Err "png: invalid tRNS length for RGB")
-                     (res/Ok (pngst-with-trns-b
-                               (pngst-with-trns-g
-                                 (pngst-with-trns-r (pngst-with-has-trns st t) (be16 data off))
-                                 (be16 data (fx+ off 2)))
-                               (be16 data (fx+ off 4)))))))))))))
+              (let ((st1 (pngst-with-has-trns (pngst-with-saw-trns st t) t)))
+                (cond
+                  ((fx= ct 3)
+                   (let ((av (str-slice-u8 data off clen (u8-vec-make (pngst-plte-n st) 255) 0)))
+                     (res/Ok (pngst-with-trns-alpha st1 av))))
+                  ((fx= ct 0)
+                   (if (not (fx= clen 2))
+                     (res/Err "png: invalid tRNS length for grayscale")
+                     (res/Ok (pngst-with-trns-r st1 (be16 data off)))))
+                  (t (if (not (fx= clen 6))
+                       (res/Err "png: invalid tRNS length for RGB")
+                       (res/Ok (pngst-with-trns-b
+                                 (pngst-with-trns-g
+                                   (pngst-with-trns-r st1 (be16 data off))
+                                   (be16 data (fx+ off 2)))
+                                 (be16 data (fx+ off 4))))))))))))))
 
   ;; Parses a gAMA chunk (must appear before PLTE and IDAT, length 4).
   (def- handle-gama ((st PngSt) (data str) (off i64) (clen i64)) -> (res/Result PngSt str)
