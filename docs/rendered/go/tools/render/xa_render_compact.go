@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 104 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 107 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -568,6 +568,43 @@ func xarCompactQqCtx(expr any, depth any, bound any, stbl any, modCtx any) any {
 }
 
 // AST-level compact canonicalizer rewriting exact aliases (`mv-let`->`bind`, 0-arg `make-map`->`map`,
+// Strip any leading `mod/` prefix from a symbol name so qualified `lib/macros.aln` binders are recognized.
+// local
+func xarCompactBaseName(s string) string {
+	n := alLen(s)
+	return xarCompactBaseNameLoop(s, alWrap((n - 1)), n)
+}
+
+// Tail-recursive backward scan for `/` in `xar-compact-base-name`.
+// local
+func xarCompactBaseNameLoop(s string, i int64, n int64) string {
+	if (i < 0) {
+		return s
+	} else if (alAt(s, i) == 47) {
+		return alSub(s, alWrap((i + 1)), n)
+	} else {
+		return xarCompactBaseNameLoop(s, alWrap((i - 1)), n)
+	}
+}
+
+// Rewrite `let-some` / `let-result` (both standard and 2-ctor forms) with sequential `let*` scoping.
+// local
+func xarCompactLetAdtCtx(hd any, args any, bound any, stbl any, modCtx any) any {
+	if (pairp(args) &&
+		pairp(alHead(args)) &&
+		pairp(alHead(alHead(args))) &&
+		alTruthy(xarProperListP(alHead(args)))) {
+		bnds2, bound2 := xarCompactLetstarBndsCtx(alHead(args), bound, stbl, modCtx, nil)
+		return alCons(hd, alCons(bnds2, xarCompactExprListCtx(alTail(args), bound2, stbl, modCtx, nil)))
+	} else if (pairp(args) && pairp(alTail(args)) && alTruthy(xarProperListP(alHead(alTail(args))))) {
+		bnds2, bound2 := xarCompactLetstarBndsCtx(alHead(alTail(args)), bound, stbl, modCtx, nil)
+		return alCons(hd, alCons(alHead(args), alCons(bnds2, xarCompactExprListCtx(alTail(alTail(args)), bound2, stbl, modCtx, nil))))
+	} else {
+		return alCons(hd, xarCompactExprListCtx(args, bound, stbl, modCtx, nil))
+	}
+}
+
+// Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
 // `string-append`->`cat`, etc.) while respecting lexical shadowing.
 func xarCompactExprCtx(expr any, bound any, stbl any, modCtx any) any {
 	if ((!pairp(expr)) || (!alTruthy(xarProperListP(expr)))) {
@@ -579,6 +616,7 @@ func xarCompactExprCtx(expr any, bound any, stbl any, modCtx any) any {
 			return alCons(xarCompactExprCtx(hd, bound, stbl, modCtx), xarCompactExprListCtx(args, bound, stbl, modCtx, nil))
 		} else {
 			hn := alStr(hd)
+			bhn := xarCompactBaseName(hn)
 			if alTruthy(xarStrEq2(hn, "quote", "__xa_vec_lit")) {
 				return expr
 			} else if (alEqual(hn, "quasiquote") && (xarProperListLen(args) == 1)) {
@@ -594,9 +632,25 @@ func xarCompactExprCtx(expr any, bound any, stbl any, modCtx any) any {
 				alTruthy(xarProperListP(alHead(args)))) {
 				bnds2, bound2 := xarCompactLetBndsCtx(alHead(args), bound, bound, stbl, modCtx, nil)
 				return alCons(func() any { if alEqual(hn, "par-let") { return alSym("par-let") }; return alSym("let") }(), alCons(bnds2, xarCompactExprListCtx(alTail(args), bound2, stbl, modCtx, nil)))
-			} else if (alEqual(hn, "let*") && pairp(args) && alTruthy(xarProperListP(alHead(args)))) {
+			} else if ((alEqual(hn, "let*") || alEqual(bhn, "let-ok") || alEqual(bhn, "and-let*")) &&
+				pairp(args) &&
+				alTruthy(xarProperListP(alHead(args)))) {
 				bnds2, bound2 := xarCompactLetstarBndsCtx(alHead(args), bound, stbl, modCtx, nil)
-				return alCons(alSym("let*"), alCons(bnds2, xarCompactExprListCtx(alTail(args), bound2, stbl, modCtx, nil)))
+				return alCons(hd, alCons(bnds2, xarCompactExprListCtx(alTail(args), bound2, stbl, modCtx, nil)))
+			} else if (alEqual(bhn, "let-some") || alEqual(bhn, "let-result")) {
+				return xarCompactLetAdtCtx(hd, args, bound, stbl, modCtx)
+			} else if (alEqual(bhn, "do-with") &&
+				pairp(args) &&
+				pairp(alTail(args)) &&
+				alTruthy(xarProperListP(alHead(alTail(args))))) {
+				bf2 := xarCompactExprCtx(alHead(args), bound, stbl, modCtx)
+				bnds2, bound2 := xarCompactLetstarBndsCtx(alHead(alTail(args)), bound, stbl, modCtx, nil)
+				return alCons(hd, alCons(bf2, alCons(bnds2, xarCompactExprListCtx(alTail(alTail(args)), bound2, stbl, modCtx, nil))))
+			} else if (alEqual(bhn, "as->") && pairp(args) && pairp(alTail(args))) {
+				e2 := xarCompactExprCtx(alHead(args), bound, stbl, modCtx)
+				nm := alHead(alTail(args))
+				bound2 := xarCompactBindLhs(nm, bound)
+				return alCons(hd, alCons(e2, alCons(nm, xarCompactExprListCtx(alTail(alTail(args)), bound2, stbl, modCtx, nil))))
 			} else if (alEqual(hn, "lambda") && pairp(args)) {
 				params := alHead(args)
 				bound2 := xarCompactBindParams(params, bound)
@@ -611,7 +665,10 @@ func xarCompactExprCtx(expr any, bound any, stbl any, modCtx any) any {
 				return alCons(alSym("match"), alCons(xarCompactExprCtx(alHead(args), bound, stbl, modCtx), xarCompactMatchClausesCtx(alTail(args), bound, stbl, modCtx, nil)))
 			} else if (alEqual(hn, "recv-match") && pairp(args)) {
 				return alCons(alSym("recv-match"), xarCompactRecvClausesCtx(args, bound, stbl, modCtx, nil))
-			} else if ((alEqual(hn, "if-some") || alEqual(hn, "when-some")) &&
+			} else if ((alEqual(bhn, "if-some") ||
+					alEqual(bhn, "when-some") ||
+					alEqual(bhn, "if-let") ||
+					alEqual(bhn, "when-let")) &&
 				pairp(args) &&
 				pairp(alHead(args)) &&
 				pairp(alTail(alHead(args)))) {
@@ -621,7 +678,7 @@ func xarCompactExprCtx(expr any, bound any, stbl any, modCtx any) any {
 				nbnd := alCons(lhs, alCons(rhs2, alTail(alTail(bnd))))
 				bound2 := xarCompactBindLhs(lhs, bound)
 				rest := alTail(args)
-				if (alEqual(hn, "if-some") && pairp(rest) && pairp(alTail(rest))) {
+				if ((alEqual(bhn, "if-some") || alEqual(bhn, "if-let")) && pairp(rest) && pairp(alTail(rest))) {
 					return alCons(hd, alCons(nbnd, alCons(xarCompactExprCtx(alHead(rest), bound2, stbl, modCtx), alCons(xarCompactExprCtx(alHead(alTail(rest)), bound, stbl, modCtx), xarCompactExprListCtx(alTail(alTail(rest)), bound, stbl, modCtx, nil)))))
 				} else {
 					return alCons(hd, alCons(nbnd, xarCompactExprListCtx(rest, bound2, stbl, modCtx, nil)))
@@ -1631,6 +1688,12 @@ func xarCsCloseFrame(stk any) any {
 						return nil
 					} else if (alEq(pk, alSym("rec-field")) && alEq(fk, alSym("pat"))) {
 						return nil
+					} else if (alEq(pk, alSym("let-adt")) &&
+						alEq(fk, alSym("bnds-star")) &&
+						alEq(alAt(fr, 5), alSym("atom-pair"))) {
+						return alSym("need-bnds")
+					} else if (alEq(pk, alSym("let-adt")) && alEq(fk, alSym("bnds-star"))) {
+						return nil
 					} else {
 						return alAt(par, 5)
 					}
@@ -1641,7 +1704,12 @@ func xarCsCloseFrame(stk any) any {
 						return fextra
 					} else if (alEq(fk, alSym("bnd")) && alEq(pk, alSym("bnds-star"))) {
 						return fextra
-					} else if (alTruthy(xarCsMSymIn(fk, bnds, bndsStar)) && alTruthy(xarCsMSymIn(pk, let, parLet, letStar))) {
+					} else if (alEq(fk, alSym("bnds-star")) &&
+						alEq(pk, alSym("let-adt")) &&
+						alEq(alAt(fr, 5), alSym("atom-pair"))) {
+						return pbound
+					} else if (alTruthy(xarCsMSymIn(fk, bnds, bndsStar)) &&
+						alTruthy(xarCsMSymIn(pk, let, parLet, letStar, letAdt, doWith))) {
 						return fextra
 					} else if (alEq(fk, alSym("pat")) && alEq(pk, alSym("match-cl"))) {
 						return fextra
@@ -1726,6 +1794,10 @@ func xarCsPushOpen(stk any, pending any) any {
 			} else if ((alEq(fk, alSym("let")) || alEq(fk, alSym("par-let"))) && (fidx == 1)) {
 				return []any{alSym("bnds"), 0, 1, fbound, fbound, nil, 0}
 			} else if (alEq(fk, alSym("let*")) && (fidx == 1)) {
+				return []any{alSym("bnds-star"), 0, 1, fbound, fbound, nil, 0}
+			} else if (alEq(fk, alSym("let-adt")) && ((fidx == 1) || alEq(fctx, alSym("need-bnds")))) {
+				return []any{alSym("bnds-star"), 0, 1, fbound, fbound, nil, 0}
+			} else if (alEq(fk, alSym("do-with")) && (fidx == 2)) {
 				return []any{alSym("bnds-star"), 0, 1, fbound, fbound, nil, 0}
 			} else if ((alEq(fk, alSym("if-some")) || alEq(fk, alSym("when-some"))) && (fidx == 1)) {
 				return []any{alSym("bnd"), 0, 0, fbound, fbound, nil, 0}
@@ -1867,7 +1939,7 @@ func xarCsHandleAtom(src any, i any, end any, n any, topfns any, stk any, pendin
 					} else {
 						nextra := alPut(fextra, nm, true)
 						nbound := func() any { if alEq(fk, alSym("bnds-star")) { return nextra }; return fbound }()
-						return alCons([]any{fk, alWrap((fidx + 1)), fq, nbound, nextra, fctx, fqq}, rem), spanStart, out
+						return alCons([]any{fk, alWrap((fidx + 1)), fq, nbound, nextra, alSym("atom-pair"), fqq}, rem), spanStart, out
 					}
 				} else if (alEq(fk, alSym("pat")) || alEq(fk, alSym("rec-field"))) {
 					return alCons(xarCsStepPatFrame(src, i, end, fr), rem), spanStart, out
@@ -1908,6 +1980,13 @@ func xarCsHandleAtom(src any, i any, end any, n any, topfns any, stk any, pendin
 				} else {
 					return alCons([]any{fk, 1, 0, alPut(fbound, nm, true), fextra, fctx, 0}, rem), spanStart, out
 				}
+			} else if (alEq(fk, alSym("as-arrow")) && (fidx == 2)) {
+				nm := xarCsBindableSym(src, i, end)
+				if (nm == nil) {
+					return alCons(xarCsBump(fr), rem), spanStart, out
+				} else {
+					return alCons([]any{fk, 3, 0, alPut(fbound, nm, true), fextra, fctx, 0}, rem), spanStart, out
+				}
 			} else if (alEq(fk, alSym("case-cl")) && (fidx == 0)) {
 				return alCons(xarCsBump(fr), rem), spanStart, out
 			} else if ((alEq(fk, alSym("defun")) || alEq(fk, alSym("lambda"))) && alEq(fctx, alSym("ret-ty"))) {
@@ -1921,6 +2000,7 @@ func xarCsHandleAtom(src any, i any, end any, n any, topfns any, stk any, pendin
 				}
 			} else if (alEq(fk, alSym("expr")) && (fidx == 0)) {
 				hn := xarCsDecodeSym(src, i, end)
+				bhn := xarCompactBaseName(hn)
 				isBar := xarCsBarTokP(src, i, end)
 				if alTruthy(xarPjtrMStrIn(hn, "quote", "export", "import", ":type")) {
 					return alCons([]any{fk, 1, 1, fbound, fextra, nil, 0}, rem), spanStart, out
@@ -1943,47 +2023,66 @@ func xarCsHandleAtom(src any, i any, end any, n any, topfns any, stk any, pendin
 					} else {
 						return alCons(nfr, rem), spanStart, out
 					}
-				} else if alTruthy(xarPjtrMStrIn(
-					hn,
-					"defun",
-					"def",
-					"defun-local",
-					"def-",
-					"defmacro",
-					"lambda",
-					"let",
-					"par-let",
-					"let*",
-					"mv-let",
-					"bind",
-					"if-some",
-					"when-some",
-					"if-match",
-					"when-match",
-					"case",
-					"match",
-					"recv-match",
-					"defstruct",
-					"struct",
-					"data",
-					"type",
-				)) {
-					nfr := xarPjtrMStrCase(
+				} else if (alTruthy(xarPjtrMStrIn(
 						hn,
-						("defun"("def", "defun-local", "def-", "defmacro"))([]any{alSym("defun"), 1, 0, fbound, fextra, nil, 0}),
-						"lambda"([]any{alSym("lambda"), 1, 0, fbound, fextra, nil, 0}),
-						"let"([]any{alSym("let"), 1, 0, fbound, fextra, nil, 0}),
-						"par-let"([]any{alSym("par-let"), 1, 0, fbound, fextra, nil, 0}),
-						"let*"([]any{alSym("let*"), 1, 0, fbound, fextra, nil, 0}),
-						"mv-let"("bind")([]any{alSym("bind"), 1, 0, fbound, fbound, nil, 0}),
-						"if-some"([]any{alSym("if-some"), 1, 0, fbound, fbound, nil, 0}),
-						"when-some"([]any{alSym("when-some"), 1, 0, fbound, fbound, nil, 0}),
-						"if-match"([]any{alSym("if-match"), 1, 0, fbound, fbound, nil, 0}),
-						"when-match"([]any{alSym("when-match"), 1, 0, fbound, fbound, nil, 0}),
-						"case"([]any{alSym("case"), 1, 0, fbound, fextra, nil, 0}),
-						"match"([]any{alSym("match"), 1, 0, fbound, fextra, nil, 0}),
-						"recv-match"([]any{alSym("recv-match"), 1, 0, fbound, fextra, nil, 0}),
-						else_([]any{alSym("struct"), 1, 1, fbound, fextra, nil, 0}),
+						"defun",
+						"def",
+						"defun-local",
+						"def-",
+						"defmacro",
+						"lambda",
+						"let",
+						"par-let",
+						"let*",
+						"mv-let",
+						"bind",
+						"if-some",
+						"when-some",
+						"if-match",
+						"when-match",
+						"case",
+						"match",
+						"recv-match",
+						"defstruct",
+						"struct",
+						"data",
+						"type",
+					)) ||
+					alTruthy(xarPjtrMStrIn(
+						bhn,
+						"if-let",
+						"when-let",
+						"let-ok",
+						"and-let*",
+						"let-some",
+						"let-result",
+						"do-with",
+						"as->",
+					))) {
+					nfr := xarPjtrMStrCase(
+						bhn,
+						"if-let"("if-some")([]any{alSym("if-some"), 1, 0, fbound, fbound, nil, 0}),
+						"when-let"("when-some")([]any{alSym("when-some"), 1, 0, fbound, fbound, nil, 0}),
+						("let*"("let-ok", "and-let*"))([]any{alSym("let*"), 1, 0, fbound, fextra, nil, 0}),
+						"let-some"("let-result")([]any{alSym("let-adt"), 1, 0, fbound, fextra, nil, 0}),
+						"do-with"([]any{alSym("do-with"), 1, 0, fbound, fextra, nil, 0}),
+						"as->"([]any{alSym("as-arrow"), 1, 0, fbound, fextra, nil, 0}),
+						else_(
+							xarPjtrMStrCase(
+								hn,
+								("defun"("def", "defun-local", "def-", "defmacro"))([]any{alSym("defun"), 1, 0, fbound, fextra, nil, 0}),
+								"lambda"([]any{alSym("lambda"), 1, 0, fbound, fextra, nil, 0}),
+								"let"([]any{alSym("let"), 1, 0, fbound, fextra, nil, 0}),
+								"par-let"([]any{alSym("par-let"), 1, 0, fbound, fextra, nil, 0}),
+								"mv-let"("bind")([]any{alSym("bind"), 1, 0, fbound, fbound, nil, 0}),
+								"if-match"([]any{alSym("if-match"), 1, 0, fbound, fbound, nil, 0}),
+								"when-match"([]any{alSym("when-match"), 1, 0, fbound, fbound, nil, 0}),
+								"case"([]any{alSym("case"), 1, 0, fbound, fextra, nil, 0}),
+								"match"([]any{alSym("match"), 1, 0, fbound, fextra, nil, 0}),
+								"recv-match"([]any{alSym("recv-match"), 1, 0, fbound, fextra, nil, 0}),
+								else_([]any{alSym("struct"), 1, 1, fbound, fextra, nil, 0}),
+							),
+						),
 					)
 					rep := func() any {
 						if alTruthy(isBar) {

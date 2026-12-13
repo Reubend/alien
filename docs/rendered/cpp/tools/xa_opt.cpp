@@ -1,4 +1,5 @@
-// [Alien pure view (cpp) | 15 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 19 fns, 0 structs | 11 effectful]
+// effects: sys-exec=1
 
 #include <any>
 #include <cstddef>
@@ -169,6 +170,14 @@ struct AlPair {
 using AlMap = std::unordered_map<AlVal, AlVal>;
 
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
+template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
+template <typename... Args> struct al_list_elem { using type = void; };
+template <typename T, typename... Rest> struct al_list_elem<T, Rest...> { using type = std::conditional_t<(std::is_same_v<al_list_decay_t<T>, al_list_decay_t<Rest>> && ...), al_list_decay_t<T>, void>; };
+template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed elements build a real vector
+  using E = typename al_list_elem<Args...>::type;
+  if constexpr (std::is_void_v<E>) { ((void)xs, ...); return AlVal{}; }
+  else return std::vector<E>{E(std::forward<Args>(xs))...};
+}
 template <typename T> inline bool al_is_null(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return true; }
@@ -419,10 +428,18 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
+template <typename C> inline std::string al_string_join(const C& xs, const std::string& sep) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; bool first = true;
+    for (const auto& s : xs) { if (!first) out += sep; first = false; out += al_str(s); }
+    return out;
+  } else { (void)xs; (void)sep; return {}; }
+}
 inline AlVal al_print(const AlVal&) { return nullptr; }
 template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline std::string al_read_file(const std::string&) { return {}; }
 inline AlVal al_write_file(const std::string&, const std::string&) { return nullptr; }
+inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
 inline int64_t al_sys_time_ns() { return 0; }
 inline AlVal al_sys_stat(const std::string&) { return nullptr; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
@@ -695,6 +712,105 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+// local
+[[nodiscard]] std::vector<std::string> xao_norm_path_loop(std::string p, int64_t i, int64_t n, int64_t seg_start, std::vector<std::string> acc) {
+  if (i > n) {
+    return al_reverse(acc);
+  } else if ((i < n) && (!(al_at(p, i) == int64_t{47}))) {
+    return xao_norm_path_loop(p, al_fx_add(i, int64_t{1}), n, seg_start, acc);
+  } else {
+    const auto seg = al_sub(p, seg_start, i);
+    return xao_norm_path_loop(
+      p,
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_fx_add(i, int64_t{1}),
+      al_if(((al_len(seg) == int64_t{0}) || al_equal(seg, ".")), [&]() { return acc; }, [&]() { return al_cons(seg, acc); })
+    );
+  }
+}
+
+/// Return a canonically formatted lexical path for comparing two output paths before either exists.
+// local
+[[nodiscard]] std::string xao_norm_path(std::string p) {
+  const auto abs_p = ((al_len(p) > int64_t{0}) && (al_at_c<0>(p) == int64_t{47}));
+  const auto segs = xao_norm_path_loop(p, int64_t{0}, al_len(p), int64_t{0}, {});
+  const auto joined = al_string_join(segs, "/");
+  if (al_truthy(abs_p)) {
+    return al_cat("/", joined);
+  } else if (al_len(joined) == int64_t{0}) {
+    return ".";
+  } else {
+    return joined;
+  }
+}
+
+/// Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`).
+// local
+// effects: (!fs-ro !exec !try)
+[[nodiscard]] bool xao_same_file_p(std::string a, std::string b) {
+  if (al_equal(xao_norm_path(a), xao_norm_path(b))) {
+    return true;
+  } else {
+    const auto ra = al_try([=]() -> AlVal {
+      return al_sys_stat(a);
+    });
+    const auto rb = al_try([=]() -> AlVal {
+      return al_sys_stat(b);
+    });
+    const auto sa = al_if((al_is_vec(ra) && al_eq(al_at_c<0>(ra), al_sym("ok"))), [&]() { return al_at_c<1>(ra); }, [&]() { return nullptr; });
+    const auto sb = al_if((al_is_vec(rb) && al_eq(al_at_c<0>(rb), al_sym("ok"))), [&]() { return al_at_c<1>(rb); }, [&]() { return nullptr; });
+    if (al_is_null(sa) || al_is_null(sb)) {
+      return false;
+    } else if ((!(al_equal(al_nth(int64_t{0}, sa), al_nth(int64_t{0}, sb)))) ||
+      (!(al_equal(al_nth(int64_t{1}, sa), al_nth(int64_t{1}, sb)))) ||
+      (!(al_nth(int64_t{2}, sa) == al_nth(int64_t{2}, sb)))) {
+      return false;
+    } else {
+      return (al_head(al_sys_exec(al_list("/bin/sh", "-c", "[ \"$1\" -ef \"$2\" ]", "_", a, b), "")) == int64_t{0});
+    }
+  }
+}
+
+/// Refuse output paths that alias the input file, the custom laws file, or each other.
+// local
+// effects: (!fs-ro !exec !try)
+[[nodiscard]] AlVal xao_validate_out_aliases(auto out_path, auto lean_proof_path, auto in_path, auto laws_path) {
+  if ((!al_is_null(out_path)) &&
+    (!al_is_null(in_path)) &&
+    xao_same_file_p(al_narrow<std::string>(out_path), al_narrow<std::string>(in_path))) {
+    return al_cat("refusing to overwrite input file: ", out_path);
+  } else if ((!al_is_null(lean_proof_path)) &&
+    (!al_is_null(in_path)) &&
+    xao_same_file_p(
+      al_narrow<std::string>(lean_proof_path),
+      al_narrow<std::string>(in_path)
+    )) {
+    return al_cat("refusing to overwrite input file: ", lean_proof_path);
+  } else if ((!al_is_null(out_path)) &&
+    (!al_is_null(laws_path)) &&
+    xao_same_file_p(al_narrow<std::string>(out_path), al_narrow<std::string>(laws_path))) {
+    return al_cat("refusing to overwrite laws file: ", out_path);
+  } else if ((!al_is_null(lean_proof_path)) &&
+    (!al_is_null(laws_path)) &&
+    xao_same_file_p(
+      al_narrow<std::string>(lean_proof_path),
+      al_narrow<std::string>(laws_path)
+    )) {
+    return al_cat("refusing to overwrite laws file: ", lean_proof_path);
+  } else if ((!al_is_null(out_path)) &&
+    (!al_is_null(lean_proof_path)) &&
+    xao_same_file_p(
+      al_narrow<std::string>(out_path),
+      al_narrow<std::string>(lean_proof_path)
+    )) {
+    return al_cat("--out and --emit-lean-proof must not refer to the same file: ", out_path);
+  } else {
+    return nullptr;
+  }
+}
+
 /// Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string.
 // local
 // effects: (!fs !try)
@@ -710,7 +826,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 }
 
 /// Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats.
-// effects: (!io !fs !try)
+// effects: (!io !fs !exec !try)
 [[nodiscard]] int64_t xao_run_optimize_file(XaoOptsMap opts) {
   const auto in_path = al_get(opts, "file");
   const auto laws_path = al_get(opts, "laws");
@@ -721,7 +837,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   const auto out_err = al_or(
     xao_validate_out_path("--out", out_path),
     [&]() -> AlVal {
-      return xao_validate_out_path("--emit-lean-proof", lean_proof_path);
+      return al_or(
+        xao_validate_out_path("--emit-lean-proof", lean_proof_path),
+        [&]() -> AlVal {
+          return xao_validate_out_aliases(out_path, lean_proof_path, in_path, laws_path);
+        }
+      );
     }
   );
   if (al_is_null(in_path)) {

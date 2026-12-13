@@ -1,4 +1,5 @@
-% [Alien pure view (erlang) | 15 fns, 0 structs | 9 effectful]
+% [Alien pure view (erlang) | 19 fns, 0 structs | 11 effectful]
+% effects: sys-exec=1
 -module(alien_mod).
 -export([xao_guard_keep_all/1, xao_optimize_program_guarded_res/6, xao_optimize_program_guarded_res_lg/7, xao_optimize_program_guarded_ex/7, xao_optimize_program_guarded/6, xao_law_notes_loop/2, xao_format_stats/8, xao_parse_program_file/2, xao_run_optimize_file/1, xa_cli_main/0]).
 
@@ -254,6 +255,103 @@ xao_validate_out_path(Flag, OutPath) ->
         end
     end.
 
+%% Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+% local
+% -spec xao_norm_path_loop(string(), integer(), integer(), integer(), list(string())) -> list(string()).
+xao_norm_path_loop(P, I, N, SegStart, Acc) ->
+    case (I > N) of
+        true -> lists:reverse(Acc);
+        false -> case ((I < N) andalso (not (al_at(P, I) =:= 47))) of
+            true -> xao_norm_path_loop(P, al_wrap((I + 1)), N, SegStart, Acc);
+            false -> Seg = al_sub(P, SegStart, I),
+            xao_norm_path_loop(
+                P,
+                al_wrap((I + 1)),
+                N,
+                al_wrap((I + 1)),
+                case ((al_len(Seg) =:= 0) orelse (Seg =:= ".")) of
+                    true -> Acc;
+                    false -> al_cons(Seg, Acc)
+                end
+            )
+        end
+    end.
+
+%% Return a canonically formatted lexical path for comparing two output paths before either exists.
+% local
+% -spec xao_norm_path(string()) -> string().
+xao_norm_path(P) ->
+    AbsP = ((al_len(P) > 0) andalso (al_at(P, 0) =:= 47)),
+    Segs = xao_norm_path_loop(P, 0, al_len(P), 0, nil),
+    Joined = string_join(Segs, "/"),
+    case al_truthy(AbsP) of
+        true -> ("/" ++ Joined);
+        false -> case (al_len(Joined) =:= 0) of
+            true -> ".";
+            false -> Joined
+        end
+    end.
+
+%% Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`).
+% local
+% !caps: (!fs-ro !exec !try)
+% -spec xao_same_file_p(string(), string()) -> boolean().
+xao_same_file_p(A, B) ->
+    case (xao_norm_path(A) =:= xao_norm_path(B)) of
+        true -> true;
+        false ->
+            Ra = al_try(fun() -> sys_stat(A) end),
+            Rb = al_try(fun() -> sys_stat(B) end),
+            Sa = case ((is_tuple(Ra) andalso element(1, Ra) =:= al_vec) andalso (al_at(Ra, 0) =:= ok)) of
+                true -> al_at(Ra, 1);
+                false -> nil
+            end,
+            Sb = case ((is_tuple(Rb) andalso element(1, Rb) =:= al_vec) andalso (al_at(Rb, 0) =:= ok)) of
+                true -> al_at(Rb, 1);
+                false -> nil
+            end,
+            case ((Sa =:= nil orelse Sa =:= []) orelse (Sb =:= nil orelse Sb =:= [])) of
+                true -> nil;
+                false -> case ((not (al_nth(0, Sa) =:= al_nth(0, Sb))) orelse
+                    (not (al_nth(1, Sa) =:= al_nth(1, Sb))) orelse
+                    (not (al_nth(2, Sa) =:= al_nth(2, Sb)))) of
+                    true -> nil;
+                    false -> (al_car(sys_exec(["/bin/sh", "-c", "[ \"$1\" -ef \"$2\" ]", "_", A, B], "")) =:= 0)
+                end
+            end
+    end.
+
+%% Refuse output paths that alias the input file, the custom laws file, or each other.
+% local
+% !caps: (!fs-ro !exec !try)
+xao_validate_out_aliases(OutPath, LeanProofPath, InPath, LawsPath) ->
+    case ((not (OutPath =:= nil orelse OutPath =:= [])) andalso
+        (not (InPath =:= nil orelse InPath =:= [])) andalso
+        al_truthy(xao_same_file_p(OutPath, InPath))) of
+        true -> ("refusing to overwrite input file: " ++ OutPath);
+        false -> case ((not (LeanProofPath =:= nil orelse LeanProofPath =:= [])) andalso
+            (not (InPath =:= nil orelse InPath =:= [])) andalso
+            al_truthy(xao_same_file_p(LeanProofPath, InPath))) of
+            true -> ("refusing to overwrite input file: " ++ LeanProofPath);
+            false -> case ((not (OutPath =:= nil orelse OutPath =:= [])) andalso
+                (not (LawsPath =:= nil orelse LawsPath =:= [])) andalso
+                al_truthy(xao_same_file_p(OutPath, LawsPath))) of
+                true -> ("refusing to overwrite laws file: " ++ OutPath);
+                false -> case ((not (LeanProofPath =:= nil orelse LeanProofPath =:= [])) andalso
+                    (not (LawsPath =:= nil orelse LawsPath =:= [])) andalso
+                    al_truthy(xao_same_file_p(LeanProofPath, LawsPath))) of
+                    true -> ("refusing to overwrite laws file: " ++ LeanProofPath);
+                    false -> case ((not (OutPath =:= nil orelse OutPath =:= [])) andalso
+                        (not (LeanProofPath =:= nil orelse LeanProofPath =:= [])) andalso
+                        al_truthy(xao_same_file_p(OutPath, LeanProofPath))) of
+                        true -> ("--out and --emit-lean-proof must not refer to the same file: " ++ OutPath);
+                        false -> nil
+                    end
+                end
+            end
+        end
+    end.
+
 %% Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string.
 % local
 % !caps: (!fs !try)
@@ -266,7 +364,7 @@ xao_safe_write_file(OutPath, Text) ->
     end.
 
 %% Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats.
-% !caps: (!io !fs !try)
+% !caps: (!io !fs !exec !try)
 % -spec xao_run_optimize_file(xao_opts_map()) -> integer().
 xao_run_optimize_file(Opts) ->
     InPath = maps:get("file", Opts, nil),
@@ -278,7 +376,11 @@ xao_run_optimize_file(Opts) ->
     OutErr = case xao_validate_out_path("--out", OutPath) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            xao_validate_out_path("--emit-lean-proof", LeanProofPath)
+            case xao_validate_out_path("--emit-lean-proof", LeanProofPath) of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    xao_validate_out_aliases(OutPath, LeanProofPath, InPath, LawsPath)
+            end
     end,
     case (InPath =:= nil orelse InPath =:= []) of
         true -> xao_err("missing --file <in.aln> (or pass --self-test / --list-builtin-laws / --help)");

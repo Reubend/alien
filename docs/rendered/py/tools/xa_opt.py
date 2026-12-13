@@ -1,4 +1,5 @@
-# [Alien pure view (python) | 15 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 19 fns, 0 structs | 11 effectful]
+# effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -224,6 +225,77 @@ def xao_validate_out_path(flag: str, out_path):
             else:
                 return None
 
+# Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+# local
+def xao_norm_path_loop(p: str, i: int, n: int, seg_start: int, acc: list[str]) -> list[str]:
+    if (i > n):
+        return reverse(acc)
+    elif ((i < n) and (not al_num_eq(al_at(p, i), 47))):
+        return xao_norm_path_loop(p, al_wrap((i + 1)), n, seg_start, acc)
+    else:
+        seg = al_sub(p, seg_start, i)
+        return xao_norm_path_loop(p, al_wrap((i + 1)), n, al_wrap((i + 1)), (acc if (al_num_eq(al_len(seg), 0) or al_equal(seg, ".")) else cons(seg, acc)))
+
+# Return a canonically formatted lexical path for comparing two output paths before either exists.
+# local
+def xao_norm_path(p: str) -> str:
+    abs_p = (al_bool((al_len(p) > 0)) and al_bool(al_num_eq(al_at(p, 0), 47)))
+    segs = xao_norm_path_loop(p, 0, al_len(p), 0, None)
+    joined = string_join(segs, "/")
+    if al_truthy(abs_p):
+        return ("/" + joined)
+    elif al_num_eq(al_len(joined), 0):
+        return "."
+    else:
+        return joined
+
+# Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`).
+# local
+# !caps: (!fs-ro !exec !try)
+def xao_same_file_p(a: str, b: str) -> bool:
+    if al_equal(xao_norm_path(a), xao_norm_path(b)):
+        return True
+    else:
+        ra = xa_try((lambda : sys_stat(a)))
+        rb = xa_try((lambda : sys_stat(b)))
+        sa = (al_at(ra, 1) if (vecp(ra) and al_eq(al_at(ra, 0), sym("ok"))) else None)
+        sb = (al_at(rb, 1) if (vecp(rb) and al_eq(al_at(rb, 0), sym("ok"))) else None)
+        if ((sa is None) or (sb is None)):
+            return None
+        elif ((not al_equal(nth(0, sa), nth(0, sb))) or
+            (not al_equal(nth(1, sa), nth(1, sb))) or
+            (not al_num_eq(nth(2, sa), nth(2, sb)))):
+            return None
+        else:
+            return al_bool(al_num_eq(head(sys_exec(["/bin/sh", "-c", "[ \"$1\" -ef \"$2\" ]", "_", a, b], "")), 0))
+
+# Refuse output paths that alias the input file, the custom laws file, or each other.
+# local
+# !caps: (!fs-ro !exec !try)
+def xao_validate_out_aliases(out_path, lean_proof_path, in_path, laws_path):
+    if ((not (out_path is None)) and
+        (not (in_path is None)) and
+        al_truthy(xao_same_file_p(out_path, in_path))):
+        return ("refusing to overwrite input file: " + out_path)
+    elif ((not (lean_proof_path is None)) and
+        (not (in_path is None)) and
+        al_truthy(xao_same_file_p(lean_proof_path, in_path))):
+        return ("refusing to overwrite input file: " + lean_proof_path)
+    elif ((not (out_path is None)) and
+        (not (laws_path is None)) and
+        al_truthy(xao_same_file_p(out_path, laws_path))):
+        return ("refusing to overwrite laws file: " + out_path)
+    elif ((not (lean_proof_path is None)) and
+        (not (laws_path is None)) and
+        al_truthy(xao_same_file_p(lean_proof_path, laws_path))):
+        return ("refusing to overwrite laws file: " + lean_proof_path)
+    elif ((not (out_path is None)) and
+        (not (lean_proof_path is None)) and
+        al_truthy(xao_same_file_p(out_path, lean_proof_path))):
+        return ("--out and --emit-lean-proof must not refer to the same file: " + out_path)
+    else:
+        return None
+
 # Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string.
 # local
 # !caps: (!fs !try)
@@ -235,7 +307,7 @@ def xao_safe_write_file(out_path: str, text: str):
         return ("cannot write output file: " + out_path)
 
 # Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats.
-# !caps: (!io !fs !try)
+# !caps: (!io !fs !exec !try)
 def xao_run_optimize_file(opts: XaoOptsMap) -> int:
     in_path = opts.get("file")
     laws_path = opts.get("laws")
@@ -245,7 +317,10 @@ def xao_run_optimize_file(opts: XaoOptsMap) -> int:
     lib_err = xao_validate_lib_dirs(lib_dirs)
     out_err = al_or(
         xao_validate_out_path("--out", out_path),
-        lambda: xao_validate_out_path("--emit-lean-proof", lean_proof_path)
+        lambda: al_or(
+            xao_validate_out_path("--emit-lean-proof", lean_proof_path),
+            lambda: xao_validate_out_aliases(out_path, lean_proof_path, in_path, laws_path)
+        )
     )
     if (in_path is None):
         return xao_err("missing --file <in.aln> (or pass --self-test / --list-builtin-laws / --help)")

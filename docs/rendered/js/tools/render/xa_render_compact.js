@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 104 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 107 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -438,6 +438,50 @@ function xarCompactQqCtx(expr, depth, bound, stbl, modCtx) {
 
 /**
  * AST-level compact canonicalizer rewriting exact aliases (`mv-let`->`bind`, 0-arg `make-map`->`map`,
+ * Strip any leading `mod/` prefix from a symbol name so qualified `lib/macros.aln` binders are recognized.
+ */
+// local
+/** @param {string} s @returns {string} */
+function xarCompactBaseName(s) {
+  const n = al_len(s);
+  return xarCompactBaseNameLoop(s, al_wrap((n - 1n)), n);
+}
+
+/** Tail-recursive backward scan for `/` in `xar-compact-base-name`. */
+// local
+/** @param {string} s @param {bigint} i @param {bigint} n @returns {string} */
+function xarCompactBaseNameLoop(s, i, n) {
+  if ((i < 0n)) {
+    return s;
+  } else if ((al_at(s, i) === 47n)) {
+    return al_sub(s, al_wrap((i + 1n)), n);
+  } else {
+    return xarCompactBaseNameLoop(s, al_wrap((i - 1n)), n);
+  }
+}
+
+/** Rewrite `let-some` / `let-result` (both standard and 2-ctor forms) with sequential `let*` scoping. */
+// local
+function xarCompactLetAdtCtx(hd, args, bound, stbl, modCtx) {
+  if ((pairp(args) &&
+    pairp(head(args)) &&
+    pairp(head(head(args))) &&
+    al_truthy(xarProperListP(head(args))))) {
+    const [bnds2, bound2] = xarCompactLetstarBndsCtx(head(args), bound, stbl, modCtx, null);
+    return cons(hd, cons(bnds2, xarCompactExprListCtx(tail(args), bound2, stbl, modCtx, null)));
+  } else if ((pairp(args) && pairp(tail(args)) && al_truthy(xarProperListP(head(tail(args)))))) {
+    const [bnds2, bound2] = xarCompactLetstarBndsCtx(head(tail(args)), bound, stbl, modCtx, null);
+    return cons(
+      hd,
+      cons(head(args), cons(bnds2, xarCompactExprListCtx(tail(tail(args)), bound2, stbl, modCtx, null)))
+    );
+  } else {
+    return cons(hd, xarCompactExprListCtx(args, bound, stbl, modCtx, null));
+  }
+}
+
+/**
+ * Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
  * `string-append`->`cat`, etc.) while respecting lexical shadowing.
  */
 function xarCompactExprCtx(expr, bound, stbl, modCtx) {
@@ -453,6 +497,7 @@ function xarCompactExprCtx(expr, bound, stbl, modCtx) {
       );
     } else {
       const hn = al_str(hd);
+      const bhn = xarCompactBaseName(hn);
       if (al_truthy(xarStrEq2(hn, "quote", "__xa_vec_lit"))) {
         return expr;
       } else if ((al_equal(hn, "quasiquote") && (xarProperListLen(args) === 1n))) {
@@ -471,9 +516,28 @@ function xarCompactExprCtx(expr, bound, stbl, modCtx) {
           (al_equal(hn, "par-let") ? sym("par-let") : sym("let")),
           cons(bnds2, xarCompactExprListCtx(tail(args), bound2, stbl, modCtx, null))
         );
-      } else if ((al_equal(hn, "let*") && pairp(args) && al_truthy(xarProperListP(head(args))))) {
+      } else if (((al_equal(hn, "let*") || al_equal(bhn, "let-ok") || al_equal(bhn, "and-let*")) &&
+        pairp(args) &&
+        al_truthy(xarProperListP(head(args))))) {
         const [bnds2, bound2] = xarCompactLetstarBndsCtx(head(args), bound, stbl, modCtx, null);
-        return cons(sym("let*"), cons(bnds2, xarCompactExprListCtx(tail(args), bound2, stbl, modCtx, null)));
+        return cons(hd, cons(bnds2, xarCompactExprListCtx(tail(args), bound2, stbl, modCtx, null)));
+      } else if ((al_equal(bhn, "let-some") || al_equal(bhn, "let-result"))) {
+        return xarCompactLetAdtCtx(hd, args, bound, stbl, modCtx);
+      } else if ((al_equal(bhn, "do-with") &&
+        pairp(args) &&
+        pairp(tail(args)) &&
+        al_truthy(xarProperListP(head(tail(args)))))) {
+        const bf2 = xarCompactExprCtx(head(args), bound, stbl, modCtx);
+        const [bnds2, bound2] = xarCompactLetstarBndsCtx(head(tail(args)), bound, stbl, modCtx, null);
+        return cons(
+          hd,
+          cons(bf2, cons(bnds2, xarCompactExprListCtx(tail(tail(args)), bound2, stbl, modCtx, null)))
+        );
+      } else if ((al_equal(bhn, "as->") && pairp(args) && pairp(tail(args)))) {
+        const e2 = xarCompactExprCtx(head(args), bound, stbl, modCtx);
+        const nm = head(tail(args));
+        const bound2 = xarCompactBindLhs(nm, bound);
+        return cons(hd, cons(e2, cons(nm, xarCompactExprListCtx(tail(tail(args)), bound2, stbl, modCtx, null))));
       } else if ((al_equal(hn, "lambda") && pairp(args))) {
         const params = head(args);
         const bound2 = xarCompactBindParams(params, bound);
@@ -500,7 +564,10 @@ function xarCompactExprCtx(expr, bound, stbl, modCtx) {
         );
       } else if ((al_equal(hn, "recv-match") && pairp(args))) {
         return cons(sym("recv-match"), xarCompactRecvClausesCtx(args, bound, stbl, modCtx, null));
-      } else if (((al_equal(hn, "if-some") || al_equal(hn, "when-some")) &&
+      } else if (((al_equal(bhn, "if-some") ||
+          al_equal(bhn, "when-some") ||
+          al_equal(bhn, "if-let") ||
+          al_equal(bhn, "when-let")) &&
         pairp(args) &&
         pairp(head(args)) &&
         pairp(tail(head(args))))) {
@@ -510,7 +577,7 @@ function xarCompactExprCtx(expr, bound, stbl, modCtx) {
         const nbnd = cons(lhs, cons(rhs2, tail(tail(bnd))));
         const bound2 = xarCompactBindLhs(lhs, bound);
         const rest = tail(args);
-        if ((al_equal(hn, "if-some") && pairp(rest) && pairp(tail(rest)))) {
+        if (((al_equal(bhn, "if-some") || al_equal(bhn, "if-let")) && pairp(rest) && pairp(tail(rest)))) {
           return cons(
             hd,
             cons(
@@ -1590,10 +1657,14 @@ function xarCsCloseFrame(stk) {
         const pq = al_at(par, 2n);
         const pbound = al_at(par, 3n);
         const pextra = al_at(par, 4n);
-        const pctx = (al_eq(al_at(par, 5n), sym("ret-ty")) ? null : ((al_eq(pk, sym("rec-field")) && al_eq(fk, sym("pat"))) ? null : al_at(par, 5n)));
+        const pctx = (al_eq(al_at(par, 5n), sym("ret-ty")) ? null : ((al_eq(pk, sym("rec-field")) && al_eq(fk, sym("pat"))) ? null : ((al_eq(pk, sym("let-adt")) &&
+          al_eq(fk, sym("bnds-star")) &&
+          al_eq(al_at(fr, 5n), sym("atom-pair"))) ? sym("need-bnds") : ((al_eq(pk, sym("let-adt")) && al_eq(fk, sym("bnds-star"))) ? null : al_at(par, 5n)))));
         const pqq = al_at(par, 6n);
-        const nb = ((al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) ? fextra : ((al_eq(fk, sym("bnd")) && al_eq(pk, sym("bnds-star"))) ? fextra : ((al_truthy(xarCsMSymIn(fk, bnds, bndsStar)) &&
-          al_truthy(xarCsMSymIn(pk, let_, parLet, letStar))) ? fextra : ((al_eq(fk, sym("pat")) && al_eq(pk, sym("match-cl"))) ? fextra : pbound))));
+        const nb = ((al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) ? fextra : ((al_eq(fk, sym("bnd")) && al_eq(pk, sym("bnds-star"))) ? fextra : ((al_eq(fk, sym("bnds-star")) &&
+          al_eq(pk, sym("let-adt")) &&
+          al_eq(al_at(fr, 5n), sym("atom-pair"))) ? pbound : ((al_truthy(xarCsMSymIn(fk, bnds, bndsStar)) &&
+          al_truthy(xarCsMSymIn(pk, let_, parLet, letStar, letAdt, doWith))) ? fextra : ((al_eq(fk, sym("pat")) && al_eq(pk, sym("match-cl"))) ? fextra : pbound)))));
         const ne = ((al_eq(fk, sym("params")) && al_eq(pk, sym("bind"))) ? fextra : ((al_eq(fk, sym("param-pair")) && al_truthy(xarCsMSymIn(pk, params, bnd))) ? fextra : ((al_eq(fk, sym("bnd")) && al_truthy(xarCsMSymIn(pk, bnds, bndsStar, ifSome, whenSome))) ? fextra : ((al_eq(fk, sym("pat")) && al_truthy(xarCsMSymIn(pk, pat, recField, ifMatch, whenMatch))) ? fextra : (((al_eq(fk, sym("rec-field")) || al_eq(fk, sym("rec-def"))) && al_eq(pk, sym("pat"))) ? fextra : pextra)))));
         return cons([pk, pidx, pq, nb, ne, pctx, pqq], tail(rem));
       }
@@ -1624,7 +1695,7 @@ function xarCsPushOpen(stk, pending) {
       (!(al_eq(fctx, sym("no-bind")))) &&
       (fidx >= 1n)) ? [sym("pat"), 0n, 1n, fbound, fextra, null, 0n] : ((nfq > 0n) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((nqq > 0n) ? [sym("expr"), 0n, 0n, fbound, null, null, nqq] : ((al_eq(fk, sym("defun")) && (fidx === 1n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((al_eq(fk, sym("pack-dyn")) && (fidx === 1n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((al_eq(fk, sym("defun")) && (fidx === 2n)) ||
       (al_eq(fk, sym("lambda")) && (fidx === 1n)) ||
-      (al_eq(fk, sym("bind")) && (fidx === 1n))) ? [sym("params"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx === 1n)) ? [sym("bnds"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let*")) && (fidx === 1n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx === 1n)) ? [sym("bnd"), 0n, 0n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx === 1n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("case")) && (fidx >= 2n)) ? [sym("case-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("case-cl")) && (fidx === 0n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((al_eq(fk, sym("match")) && (fidx >= 2n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("recv-match")) && (fidx >= 1n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("match-cl")) && (fidx === 0n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : (() => {
+      (al_eq(fk, sym("bind")) && (fidx === 1n))) ? [sym("params"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx === 1n)) ? [sym("bnds"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let*")) && (fidx === 1n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let-adt")) && ((fidx === 1n) || al_eq(fctx, sym("need-bnds")))) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("do-with")) && (fidx === 2n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx === 1n)) ? [sym("bnd"), 0n, 0n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx === 1n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("case")) && (fidx >= 2n)) ? [sym("case-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("case-cl")) && (fidx === 0n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((al_eq(fk, sym("match")) && (fidx >= 2n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("recv-match")) && (fidx >= 1n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("match-cl")) && (fidx === 0n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : (() => {
       const ebound = (
         ((al_eq(fk, sym("bind")) && (fidx >= 3n)) ||
           (al_eq(fk, sym("if-some")) && (fidx === 2n)) ||
@@ -1635,7 +1706,7 @@ function xarCsPushOpen(stk, pending) {
           : fbound
       );
       return [sym("expr"), 0n, 0n, ebound, null, null, 0n];
-    })()))))))))))))))))))))));
+    })()))))))))))))))))))))))));
     return cons(child, stk);
   }
 }
@@ -1729,7 +1800,7 @@ function xarCsHandleAtom(src, i, end, n, topfns, stk, pending, spanStart, out) {
           } else {
             const nextra = mapPut(fextra, nm, true);
             const nbound = (al_eq(fk, sym("bnds-star")) ? nextra : fbound);
-            return [cons([fk, al_wrap((fidx + 1n)), fq, nbound, nextra, fctx, fqq], rem), spanStart, out];
+            return [cons([fk, al_wrap((fidx + 1n)), fq, nbound, nextra, sym("atom-pair"), fqq], rem), spanStart, out];
           }
         } else if ((al_eq(fk, sym("pat")) || al_eq(fk, sym("rec-field")))) {
           return [cons(xarCsStepPatFrame(src, i, end, fr), rem), spanStart, out];
@@ -1770,6 +1841,13 @@ function xarCsHandleAtom(src, i, end, n, topfns, stk, pending, spanStart, out) {
         } else {
           return [cons([fk, 1n, 0n, mapPut(fbound, nm, true), fextra, fctx, 0n], rem), spanStart, out];
         }
+      } else if ((al_eq(fk, sym("as-arrow")) && (fidx === 2n))) {
+        const nm = xarCsBindableSym(src, i, end);
+        if ((nm === null)) {
+          return [cons(xarCsBump(fr), rem), spanStart, out];
+        } else {
+          return [cons([fk, 3n, 0n, mapPut(fbound, nm, true), fextra, fctx, 0n], rem), spanStart, out];
+        }
       } else if ((al_eq(fk, sym("case-cl")) && (fidx === 0n))) {
         return [cons(xarCsBump(fr), rem), spanStart, out];
       } else if (((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty")))) {
@@ -1783,6 +1861,7 @@ function xarCsHandleAtom(src, i, end, n, topfns, stk, pending, spanStart, out) {
         }
       } else if ((al_eq(fk, sym("expr")) && (fidx === 0n))) {
         const hn = xarCsDecodeSym(src, i, end);
+        const bhn = xarCompactBaseName(hn);
         const isBar = xarCsBarTokP(src, i, end);
         if (al_truthy(xarPjtrMStrIn(hn, "quote", "export", "import", ":type"))) {
           return [cons([fk, 1n, 1n, fbound, fextra, null, 0n], rem), spanStart, out];
@@ -1805,47 +1884,66 @@ function xarCsHandleAtom(src, i, end, n, topfns, stk, pending, spanStart, out) {
           } else {
             return [cons(nfr, rem), spanStart, out];
           }
-        } else if (al_truthy(xarPjtrMStrIn(
-          hn,
-          "defun",
-          "def",
-          "defun-local",
-          "def-",
-          "defmacro",
-          "lambda",
-          "let",
-          "par-let",
-          "let*",
-          "mv-let",
-          "bind",
-          "if-some",
-          "when-some",
-          "if-match",
-          "when-match",
-          "case",
-          "match",
-          "recv-match",
-          "defstruct",
-          "struct",
-          "data",
-          "type"
-        ))) {
-          const nfr = xarPjtrMStrCase(
+        } else if ((al_truthy(xarPjtrMStrIn(
             hn,
-            ("defun"("def", "defun-local", "def-", "defmacro"))([sym("defun"), 1n, 0n, fbound, fextra, null, 0n]),
-            "lambda"([sym("lambda"), 1n, 0n, fbound, fextra, null, 0n]),
-            "let"([sym("let"), 1n, 0n, fbound, fextra, null, 0n]),
-            "par-let"([sym("par-let"), 1n, 0n, fbound, fextra, null, 0n]),
-            "let*"([sym("let*"), 1n, 0n, fbound, fextra, null, 0n]),
-            "mv-let"("bind")([sym("bind"), 1n, 0n, fbound, fbound, null, 0n]),
-            "if-some"([sym("if-some"), 1n, 0n, fbound, fbound, null, 0n]),
-            "when-some"([sym("when-some"), 1n, 0n, fbound, fbound, null, 0n]),
-            "if-match"([sym("if-match"), 1n, 0n, fbound, fbound, null, 0n]),
-            "when-match"([sym("when-match"), 1n, 0n, fbound, fbound, null, 0n]),
-            "case"([sym("case"), 1n, 0n, fbound, fextra, null, 0n]),
-            "match"([sym("match"), 1n, 0n, fbound, fextra, null, 0n]),
-            "recv-match"([sym("recv-match"), 1n, 0n, fbound, fextra, null, 0n]),
-            else_([sym("struct"), 1n, 1n, fbound, fextra, null, 0n])
+            "defun",
+            "def",
+            "defun-local",
+            "def-",
+            "defmacro",
+            "lambda",
+            "let",
+            "par-let",
+            "let*",
+            "mv-let",
+            "bind",
+            "if-some",
+            "when-some",
+            "if-match",
+            "when-match",
+            "case",
+            "match",
+            "recv-match",
+            "defstruct",
+            "struct",
+            "data",
+            "type"
+          )) ||
+          al_truthy(xarPjtrMStrIn(
+            bhn,
+            "if-let",
+            "when-let",
+            "let-ok",
+            "and-let*",
+            "let-some",
+            "let-result",
+            "do-with",
+            "as->"
+          )))) {
+          const nfr = xarPjtrMStrCase(
+            bhn,
+            "if-let"("if-some")([sym("if-some"), 1n, 0n, fbound, fbound, null, 0n]),
+            "when-let"("when-some")([sym("when-some"), 1n, 0n, fbound, fbound, null, 0n]),
+            ("let*"("let-ok", "and-let*"))([sym("let*"), 1n, 0n, fbound, fextra, null, 0n]),
+            "let-some"("let-result")([sym("let-adt"), 1n, 0n, fbound, fextra, null, 0n]),
+            "do-with"([sym("do-with"), 1n, 0n, fbound, fextra, null, 0n]),
+            "as->"([sym("as-arrow"), 1n, 0n, fbound, fextra, null, 0n]),
+            else_(
+              xarPjtrMStrCase(
+                hn,
+                ("defun"("def", "defun-local", "def-", "defmacro"))([sym("defun"), 1n, 0n, fbound, fextra, null, 0n]),
+                "lambda"([sym("lambda"), 1n, 0n, fbound, fextra, null, 0n]),
+                "let"([sym("let"), 1n, 0n, fbound, fextra, null, 0n]),
+                "par-let"([sym("par-let"), 1n, 0n, fbound, fextra, null, 0n]),
+                "mv-let"("bind")([sym("bind"), 1n, 0n, fbound, fbound, null, 0n]),
+                "if-match"([sym("if-match"), 1n, 0n, fbound, fbound, null, 0n]),
+                "when-match"([sym("when-match"), 1n, 0n, fbound, fbound, null, 0n]),
+                "case"([sym("case"), 1n, 0n, fbound, fextra, null, 0n]),
+                "match"([sym("match"), 1n, 0n, fbound, fextra, null, 0n]),
+                "recv-match"([sym("recv-match"), 1n, 0n, fbound, fextra, null, 0n]),
+                else_([sym("struct"), 1n, 1n, fbound, fextra, null, 0n])
+              )
+            )
           );
           const rep = (
             al_truthy(isBar)

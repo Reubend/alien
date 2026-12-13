@@ -1,4 +1,5 @@
-// [Alien pure view (rust) | 15 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 19 fns, 0 structs | 11 effectful]
+// effects: sys-exec=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -245,6 +246,94 @@ fn xao_validate_out_path(flag: String, out_path: Val) -> Val {
     }
 }
 
+/// Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+// local
+fn xao_norm_path_loop(p: String, i: i64, n: i64, seg_start: i64, acc: Vec<String>) -> Vec<String> {
+    if (i > n) {
+        reverse(acc)
+    } else if ((i < n) && (!(al_at(p, i) == 47))) {
+        xao_norm_path_loop(p, al_wrap((i + 1)), n, seg_start, acc)
+    } else {
+        let seg = (&p[seg_start..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+        xao_norm_path_loop(p, al_wrap((i + 1)), n, al_wrap((i + 1)), (if ((seg.len() == 0) || (seg == ".")) { acc } else { cons(seg, acc) }))
+    }
+}
+
+/// Return a canonically formatted lexical path for comparing two output paths before either exists.
+// local
+fn xao_norm_path(p: String) -> String {
+    let abs_p = ((p.len() > 0) && (al_at(p, 0) == 47));
+    let segs = xao_norm_path_loop(p, 0, p.len(), 0, None);
+    let joined = string_join(segs, "/");
+    if al_truthy(&(abs_p)) {
+        concat("/", joined)
+    } else if (joined.len() == 0) {
+        "."
+    } else {
+        joined
+    }
+}
+
+/// Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`).
+// local
+// !caps: (!fs-ro !exec !try)
+fn xao_same_file_p(a: String, b: String) -> bool {
+    if (xao_norm_path(a) == xao_norm_path(b)) {
+        true
+    } else {
+        let ra = xa_try(
+            (|| {
+                sys_stat(a)
+            })
+        );
+        let rb = xa_try(
+            (|| {
+                sys_stat(b)
+            })
+        );
+        let sa = (if (vecp(ra) && al_eq(al_at(ra, 0), sym("ok"))) { al_at(ra, 1) } else { None });
+        let sb = (if (vecp(rb) && al_eq(al_at(rb, 0), sym("ok"))) { al_at(rb, 1) } else { None });
+        if (sa.is_none() || sb.is_none()) {
+            None
+        } else if ((!(nth(0, sa) == nth(0, sb))) ||
+            (!(nth(1, sa) == nth(1, sb))) ||
+            (!(nth(2, sa) == nth(2, sb)))) {
+            None
+        } else {
+            (head(sys_exec(vec!["/bin/sh", "-c", "[ \"$1\" -ef \"$2\" ]", "_", a, b], "")) == 0)
+        }
+    }
+}
+
+/// Refuse output paths that alias the input file, the custom laws file, or each other.
+// local
+// !caps: (!fs-ro !exec !try)
+fn xao_validate_out_aliases(out_path: Val, lean_proof_path: Val, in_path: Val, laws_path: Val) -> Val {
+    if ((!out_path.is_none()) &&
+        (!in_path.is_none()) &&
+        al_truthy(&(xao_same_file_p(out_path, in_path)))) {
+        concat("refusing to overwrite input file: ", out_path)
+    } else if ((!lean_proof_path.is_none()) &&
+        (!in_path.is_none()) &&
+        al_truthy(&(xao_same_file_p(lean_proof_path, in_path)))) {
+        concat("refusing to overwrite input file: ", lean_proof_path)
+    } else if ((!out_path.is_none()) &&
+        (!laws_path.is_none()) &&
+        al_truthy(&(xao_same_file_p(out_path, laws_path)))) {
+        concat("refusing to overwrite laws file: ", out_path)
+    } else if ((!lean_proof_path.is_none()) &&
+        (!laws_path.is_none()) &&
+        al_truthy(&(xao_same_file_p(lean_proof_path, laws_path)))) {
+        concat("refusing to overwrite laws file: ", lean_proof_path)
+    } else if ((!out_path.is_none()) &&
+        (!lean_proof_path.is_none()) &&
+        al_truthy(&(xao_same_file_p(out_path, lean_proof_path)))) {
+        concat("--out and --emit-lean-proof must not refer to the same file: ", out_path)
+    } else {
+        None
+    }
+}
+
 /// Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string.
 // local
 // !caps: (!fs !try)
@@ -262,7 +351,7 @@ fn xao_safe_write_file(out_path: String, text: String) -> Val {
 }
 
 /// Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats.
-// !caps: (!io !fs !try)
+// !caps: (!io !fs !exec !try)
 pub fn xao_run_optimize_file(opts: XaoOptsMap) -> i64 {
     let in_path = opts.get("file");
     let laws_path = opts.get("laws");
@@ -272,7 +361,10 @@ pub fn xao_run_optimize_file(opts: XaoOptsMap) -> i64 {
     let lib_err = xao_validate_lib_dirs(lib_dirs);
     let out_err = al_or(
         xao_validate_out_path("--out", out_path),
-        || xao_validate_out_path("--emit-lean-proof", lean_proof_path)
+        || al_or(
+            xao_validate_out_path("--emit-lean-proof", lean_proof_path),
+            || xao_validate_out_aliases(out_path, lean_proof_path, in_path, laws_path)
+        )
     );
     if in_path.is_none() {
         xao_err("missing --file <in.aln> (or pass --self-test / --list-builtin-laws / --help)")

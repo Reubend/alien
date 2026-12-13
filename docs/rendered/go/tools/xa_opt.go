@@ -1,4 +1,5 @@
-// [Alien pure view (go) | 15 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 19 fns, 0 structs | 11 effectful]
+// effects: sys-exec=1
 package alien
 
 // Alien semantics helpers used below
@@ -405,6 +406,96 @@ func xaoValidateOutPath(flag string, outPath any) any {
 	}
 }
 
+// Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+// local
+func xaoNormPathLoop(p string, i int64, n int64, segStart int64, acc []string) []string {
+	if (i > n) {
+		return reverse(acc)
+	} else if ((i < n) && (!(alAt(p, i) == 47))) {
+		return xaoNormPathLoop(p, alWrap((i + 1)), n, segStart, acc)
+	} else {
+		seg := alSub(p, segStart, i)
+		return xaoNormPathLoop(
+			p,
+			alWrap((i + 1)),
+			n,
+			alWrap((i + 1)),
+			func() any { if ((alLen(seg) == 0) || alEqual(seg, ".")) { return acc }; return alCons(seg, acc) }(),
+		)
+	}
+}
+
+// Return a canonically formatted lexical path for comparing two output paths before either exists.
+// local
+func xaoNormPath(p string) string {
+	absP := ((alLen(p) > 0) && (alAt(p, 0) == 47))
+	segs := xaoNormPathLoop(p, 0, alLen(p), 0, nil)
+	joined := stringJoin(segs, "/")
+	if alTruthy(absP) {
+		return alCat("/", joined)
+	} else if (alLen(joined) == 0) {
+		return "."
+	} else {
+		return joined
+	}
+}
+
+// Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`).
+// local
+// !caps: (!fs-ro !exec !try)
+func xaoSameFileP(a string, b string) bool {
+	if alEqual(xaoNormPath(a), xaoNormPath(b)) {
+		return true
+	} else {
+		ra := xaTry(
+			func() any {
+				return sysStat(a)
+			},
+		)
+		rb := xaTry(
+			func() any {
+				return sysStat(b)
+			},
+		)
+		sa := func() any { if (vecp(ra) && alEq(alAt(ra, 0), alSym("ok"))) { return alAt(ra, 1) }; return nil }()
+		sb := func() any { if (vecp(rb) && alEq(alAt(rb, 0), alSym("ok"))) { return alAt(rb, 1) }; return nil }()
+		if ((sa == nil) || (sb == nil)) {
+			return nil
+		} else if ((!(alEqual(nth(0, sa), nth(0, sb)))) ||
+			(!(alEqual(nth(1, sa), nth(1, sb)))) ||
+			(!(nth(2, sa) == nth(2, sb)))) {
+			return nil
+		} else {
+			return (alHead(sysExec([]any{"/bin/sh", "-c", "[ \"$1\" -ef \"$2\" ]", "_", a, b}, "")) == 0)
+		}
+	}
+}
+
+// Refuse output paths that alias the input file, the custom laws file, or each other.
+// local
+// !caps: (!fs-ro !exec !try)
+func xaoValidateOutAliases(outPath any, leanProofPath any, inPath any, lawsPath any) any {
+	if ((!(outPath == nil)) && (!(inPath == nil)) && alTruthy(xaoSameFileP(outPath, inPath))) {
+		return alCat("refusing to overwrite input file: ", outPath)
+	} else if ((!(leanProofPath == nil)) &&
+		(!(inPath == nil)) &&
+		alTruthy(xaoSameFileP(leanProofPath, inPath))) {
+		return alCat("refusing to overwrite input file: ", leanProofPath)
+	} else if ((!(outPath == nil)) && (!(lawsPath == nil)) && alTruthy(xaoSameFileP(outPath, lawsPath))) {
+		return alCat("refusing to overwrite laws file: ", outPath)
+	} else if ((!(leanProofPath == nil)) &&
+		(!(lawsPath == nil)) &&
+		alTruthy(xaoSameFileP(leanProofPath, lawsPath))) {
+		return alCat("refusing to overwrite laws file: ", leanProofPath)
+	} else if ((!(outPath == nil)) &&
+		(!(leanProofPath == nil)) &&
+		alTruthy(xaoSameFileP(outPath, leanProofPath))) {
+		return alCat("--out and --emit-lean-proof must not refer to the same file: ", outPath)
+	} else {
+		return nil
+	}
+}
+
 // Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string.
 // local
 // !caps: (!fs !try)
@@ -422,7 +513,7 @@ func xaoSafeWriteFile(outPath string, text string) any {
 }
 
 // Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats.
-// !caps: (!io !fs !try)
+// !caps: (!io !fs !exec !try)
 func xaoRunOptimizeFile(opts XaoOptsMap) int64 {
 	inPath := alGet(opts, "file")
 	lawsPath := alGet(opts, "laws")
@@ -433,7 +524,12 @@ func xaoRunOptimizeFile(opts XaoOptsMap) int64 {
 	outErr := alOr(
 		xaoValidateOutPath("--out", outPath),
 		func() any {
-			return xaoValidateOutPath("--emit-lean-proof", leanProofPath)
+			return alOr(
+				xaoValidateOutPath("--emit-lean-proof", leanProofPath),
+				func() any {
+					return xaoValidateOutAliases(outPath, leanProofPath, inPath, lawsPath)
+				},
+			)
 		},
 	)
 	if (inPath == nil) {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 104 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -386,6 +386,49 @@ pub fn xar_compact_qq_ctx(expr: Val, depth: Val, bound: Val, stbl: Val, mod_ctx:
 }
 
 /// AST-level compact canonicalizer rewriting exact aliases (`mv-let`->`bind`, 0-arg `make-map`->`map`,
+/// Strip any leading `mod/` prefix from a symbol name so qualified `lib/macros.aln` binders are recognized.
+// local
+fn xar_compact_base_name(s: String) -> String {
+    let n = s.len();
+    xar_compact_base_name_loop(s, al_wrap((n - 1)), n)
+}
+
+/// Tail-recursive backward scan for `/` in `xar-compact-base-name`.
+// local
+fn xar_compact_base_name_loop(s: String, i: i64, n: i64) -> String {
+    if (i < 0) {
+        s
+    } else if (al_at(s, i) == 47) {
+        (&s[al_wrap((i + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+    } else {
+        xar_compact_base_name_loop(s, al_wrap((i - 1)), n)
+    }
+}
+
+/// Rewrite `let-some` / `let-result` (both standard and 2-ctor forms) with sequential `let*` scoping.
+// local
+fn xar_compact_let_adt_ctx(hd: Val, args: Val, bound: Val, stbl: Val, mod_ctx: Val) -> Val {
+    if (pairp(args) &&
+        pairp(head(args)) &&
+        pairp(head(head(args))) &&
+        al_truthy(&(xar_proper_list_p(head(args))))) {
+        let (bnds2, bound2) = xar_compact_letstar_bnds_ctx(head(args), bound, stbl, mod_ctx, None);
+        cons(hd, cons(bnds2, xar_compact_expr_list_ctx(tail(args), bound2, stbl, mod_ctx, None)))
+    } else if (pairp(args) && pairp(tail(args)) && al_truthy(&(xar_proper_list_p(head(tail(args)))))) {
+        let (bnds2, bound2) = xar_compact_letstar_bnds_ctx(head(tail(args)), bound, stbl, mod_ctx, None);
+        cons(
+            hd,
+            cons(
+                head(args),
+                cons(bnds2, xar_compact_expr_list_ctx(tail(tail(args)), bound2, stbl, mod_ctx, None))
+            )
+        )
+    } else {
+        cons(hd, xar_compact_expr_list_ctx(args, bound, stbl, mod_ctx, None))
+    }
+}
+
+/// Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
 /// `string-append`->`cat`, etc.) while respecting lexical shadowing.
 pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> Val {
     if ((!pairp(expr)) || (!al_truthy(&(xar_proper_list_p(expr))))) {
@@ -400,6 +443,7 @@ pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> V
             )
         } else {
             let hn = hd.to_string();
+            let bhn = xar_compact_base_name(hn);
             if al_truthy(&(xar_str_eq2(hn, "quote", "__xa_vec_lit"))) {
                 expr
             } else if ((hn == "quasiquote") && (xar_proper_list_len(args) == 1)) {
@@ -418,9 +462,31 @@ pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> V
                     (if (hn == "par-let") { sym("par-let") } else { sym("let") }),
                     cons(bnds2, xar_compact_expr_list_ctx(tail(args), bound2, stbl, mod_ctx, None))
                 )
-            } else if ((hn == "let*") && pairp(args) && al_truthy(&(xar_proper_list_p(head(args))))) {
+            } else if (((hn == "let*") || (bhn == "let-ok") || (bhn == "and-let*")) &&
+                pairp(args) &&
+                al_truthy(&(xar_proper_list_p(head(args))))) {
                 let (bnds2, bound2) = xar_compact_letstar_bnds_ctx(head(args), bound, stbl, mod_ctx, None);
-                cons(sym("let*"), cons(bnds2, xar_compact_expr_list_ctx(tail(args), bound2, stbl, mod_ctx, None)))
+                cons(hd, cons(bnds2, xar_compact_expr_list_ctx(tail(args), bound2, stbl, mod_ctx, None)))
+            } else if ((bhn == "let-some") || (bhn == "let-result")) {
+                xar_compact_let_adt_ctx(hd, args, bound, stbl, mod_ctx)
+            } else if ((bhn == "do-with") &&
+                pairp(args) &&
+                pairp(tail(args)) &&
+                al_truthy(&(xar_proper_list_p(head(tail(args)))))) {
+                let bf2 = xar_compact_expr_ctx(head(args), bound, stbl, mod_ctx);
+                let (bnds2, bound2) = xar_compact_letstar_bnds_ctx(head(tail(args)), bound, stbl, mod_ctx, None);
+                cons(
+                    hd,
+                    cons(bf2, cons(bnds2, xar_compact_expr_list_ctx(tail(tail(args)), bound2, stbl, mod_ctx, None)))
+                )
+            } else if ((bhn == "as->") && pairp(args) && pairp(tail(args))) {
+                let e2 = xar_compact_expr_ctx(head(args), bound, stbl, mod_ctx);
+                let nm = head(tail(args));
+                let bound2 = xar_compact_bind_lhs(nm, bound);
+                cons(
+                    hd,
+                    cons(e2, cons(nm, xar_compact_expr_list_ctx(tail(tail(args)), bound2, stbl, mod_ctx, None)))
+                )
             } else if ((hn == "lambda") && pairp(args)) {
                 let params = head(args);
                 let bound2 = xar_compact_bind_params(params, bound);
@@ -447,7 +513,7 @@ pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> V
                 )
             } else if ((hn == "recv-match") && pairp(args)) {
                 cons(sym("recv-match"), xar_compact_recv_clauses_ctx(args, bound, stbl, mod_ctx, None))
-            } else if (((hn == "if-some") || (hn == "when-some")) &&
+            } else if (((bhn == "if-some") || (bhn == "when-some") || (bhn == "if-let") || (bhn == "when-let")) &&
                 pairp(args) &&
                 pairp(head(args)) &&
                 pairp(tail(head(args)))) {
@@ -457,7 +523,7 @@ pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> V
                 let nbnd = cons(lhs, cons(rhs2, tail(tail(bnd))));
                 let bound2 = xar_compact_bind_lhs(lhs, bound);
                 let rest = tail(args);
-                if ((hn == "if-some") && pairp(rest) && pairp(tail(rest))) {
+                if (((bhn == "if-some") || (bhn == "if-let")) && pairp(rest) && pairp(tail(rest))) {
                     cons(
                         hd,
                         cons(
@@ -1494,10 +1560,14 @@ pub fn xar_cs_close_frame(stk: Val) -> Val {
                 let pq = al_at(par, 2);
                 let pbound = al_at(par, 3);
                 let pextra = al_at(par, 4);
-                let pctx = (if al_eq(al_at(par, 5), sym("ret-ty")) { None } else { (if (al_eq(pk, sym("rec-field")) && al_eq(fk, sym("pat"))) { None } else { al_at(par, 5) }) });
+                let pctx = (if al_eq(al_at(par, 5), sym("ret-ty")) { None } else { (if (al_eq(pk, sym("rec-field")) && al_eq(fk, sym("pat"))) { None } else { (if (al_eq(pk, sym("let-adt")) &&
+                    al_eq(fk, sym("bnds-star")) &&
+                    al_eq(al_at(fr, 5), sym("atom-pair"))) { sym("need-bnds") } else { (if (al_eq(pk, sym("let-adt")) && al_eq(fk, sym("bnds-star"))) { None } else { al_at(par, 5) }) }) }) });
                 let pqq = al_at(par, 6);
-                let nb = (if (al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) { fextra } else { (if (al_eq(fk, sym("bnd")) && al_eq(pk, sym("bnds-star"))) { fextra } else { (if (al_truthy(&(xar_cs_m_sym_in(fk, bnds, bnds_star))) &&
-                    al_truthy(&(xar_cs_m_sym_in(pk, let_, par_let, let_star_)))) { fextra } else { (if (al_eq(fk, sym("pat")) && al_eq(pk, sym("match-cl"))) { fextra } else { pbound }) }) }) });
+                let nb = (if (al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) { fextra } else { (if (al_eq(fk, sym("bnd")) && al_eq(pk, sym("bnds-star"))) { fextra } else { (if (al_eq(fk, sym("bnds-star")) &&
+                    al_eq(pk, sym("let-adt")) &&
+                    al_eq(al_at(fr, 5), sym("atom-pair"))) { pbound } else { (if (al_truthy(&(xar_cs_m_sym_in(fk, bnds, bnds_star))) &&
+                    al_truthy(&(xar_cs_m_sym_in(pk, let_, par_let, let_star_, let_adt, do_with)))) { fextra } else { (if (al_eq(fk, sym("pat")) && al_eq(pk, sym("match-cl"))) { fextra } else { pbound }) }) }) }) });
                 let ne = (if (al_eq(fk, sym("params")) && al_eq(pk, sym("bind"))) { fextra } else { (if (al_eq(fk, sym("param-pair")) && al_truthy(&(xar_cs_m_sym_in(pk, params, bnd)))) { fextra } else { (if (al_eq(fk, sym("bnd")) &&
                     al_truthy(&(xar_cs_m_sym_in(pk, bnds, bnds_star, if_some, when_some)))) { fextra } else { (if (al_eq(fk, sym("pat")) &&
                     al_truthy(&(xar_cs_m_sym_in(pk, pat, rec_field, if_match, when_match)))) { fextra } else { (if ((al_eq(fk, sym("rec-field")) || al_eq(fk, sym("rec-def"))) && al_eq(pk, sym("pat"))) { fextra } else { pextra }) }) }) }) });
@@ -1528,7 +1598,7 @@ pub fn xar_cs_push_open(stk: Val, pending: Val) -> Val {
         let (nfq, nqq) = xar_cs_apply_pending(pending, fq, fqq);
         let child = (if ((!pending.is_none()) && (nfq > 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("params"))) { vec![sym("param-pair"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && (al_eq(fk, sym("bnds")) || al_eq(fk, sym("bnds-star")))) { vec![sym("bnd"), 0, 0, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("bnd")) && (fidx == 0)) { vec![sym("param-pair"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("pat")) && al_eq(fctx, sym("rec-pat")) && (fidx >= 1)) { vec![sym("rec-field"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("rec-field")) && (fidx == 1)) { vec![sym("pat"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("pat")) && (!(al_eq(fctx, sym("no-bind")))) && (fidx >= 1)) { vec![sym("pat"), 0, 1, fbound, fextra, None, 0] } else { (if (nfq > 0) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (nqq > 0) { vec![sym("expr"), 0, 0, fbound, None, None, nqq] } else { (if (al_eq(fk, sym("defun")) && (fidx == 1)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("pack-dyn")) && (fidx == 1)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("defun")) && (fidx == 2)) ||
             (al_eq(fk, sym("lambda")) && (fidx == 1)) ||
-            (al_eq(fk, sym("bind")) && (fidx == 1))) { vec![sym("params"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx == 1)) { vec![sym("bnds"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let*")) && (fidx == 1)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx == 1)) { vec![sym("bnd"), 0, 0, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx == 1)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("case")) && (fidx >= 2)) { vec![sym("case-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("case-cl")) && (fidx == 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match")) && (fidx >= 2)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("recv-match")) && (fidx >= 1)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match-cl")) && (fidx == 0)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { {
+            (al_eq(fk, sym("bind")) && (fidx == 1))) { vec![sym("params"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx == 1)) { vec![sym("bnds"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let*")) && (fidx == 1)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let-adt")) && ((fidx == 1) || al_eq(fctx, sym("need-bnds")))) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("do-with")) && (fidx == 2)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx == 1)) { vec![sym("bnd"), 0, 0, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx == 1)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("case")) && (fidx >= 2)) { vec![sym("case-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("case-cl")) && (fidx == 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match")) && (fidx >= 2)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("recv-match")) && (fidx >= 1)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match-cl")) && (fidx == 0)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { {
             let ebound = if ((al_eq(fk, sym("bind")) && (fidx >= 3)) ||
                     (al_eq(fk, sym("if-some")) && (fidx == 2)) ||
                     (al_eq(fk, sym("when-some")) && (fidx >= 2)) ||
@@ -1539,7 +1609,7 @@ pub fn xar_cs_push_open(stk: Val, pending: Val) -> Val {
                 fbound
             };
             vec![sym("expr"), 0, 0, ebound, None, None, 0]
-        } }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
+        } }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
         cons(child, stk)
     }
 }
@@ -1643,7 +1713,7 @@ pub fn xar_cs_handle_atom(src: Val, i: Val, end: Val, n: Val, topfns: Val, stk: 
                     } else {
                         let nextra = map_put(fextra, nm, true);
                         let nbound = (if al_eq(fk, sym("bnds-star")) { nextra } else { fbound });
-                        (cons(vec![fk, al_wrap((fidx + 1)), fq, nbound, nextra, fctx, fqq], rem), span_start, out)
+                        (cons(vec![fk, al_wrap((fidx + 1)), fq, nbound, nextra, sym("atom-pair"), fqq], rem), span_start, out)
                     }
                 } else if (al_eq(fk, sym("pat")) || al_eq(fk, sym("rec-field"))) {
                     (cons(xar_cs_step_pat_frame(src, i, end, fr), rem), span_start, out)
@@ -1684,6 +1754,13 @@ pub fn xar_cs_handle_atom(src: Val, i: Val, end: Val, n: Val, topfns: Val, stk: 
                 } else {
                     (cons(vec![fk, 1, 0, map_put(fbound, nm, true), fextra, fctx, 0], rem), span_start, out)
                 }
+            } else if (al_eq(fk, sym("as-arrow")) && (fidx == 2)) {
+                let nm = xar_cs_bindable_sym(src, i, end);
+                if nm.is_none() {
+                    (cons(xar_cs_bump(fr), rem), span_start, out)
+                } else {
+                    (cons(vec![fk, 3, 0, map_put(fbound, nm, true), fextra, fctx, 0], rem), span_start, out)
+                }
             } else if (al_eq(fk, sym("case-cl")) && (fidx == 0)) {
                 (cons(xar_cs_bump(fr), rem), span_start, out)
             } else if ((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) {
@@ -1697,6 +1774,7 @@ pub fn xar_cs_handle_atom(src: Val, i: Val, end: Val, n: Val, topfns: Val, stk: 
                 }
             } else if (al_eq(fk, sym("expr")) && (fidx == 0)) {
                 let hn = xar_cs_decode_sym(src, i, end);
+                let bhn = xar_compact_base_name(hn);
                 let is_bar = xar_cs_bar_tok_p(src, i, end);
                 if al_truthy(&(xar_pjtr_m_str_in(hn, "quote", "export", "import", ":type"))) {
                     (cons(vec![fk, 1, 1, fbound, fextra, None, 0], rem), span_start, out)
@@ -1719,47 +1797,66 @@ pub fn xar_cs_handle_atom(src: Val, i: Val, end: Val, n: Val, topfns: Val, stk: 
                     } else {
                         (cons(nfr, rem), span_start, out)
                     }
-                } else if al_truthy(&(xar_pjtr_m_str_in(
-                    hn,
-                    "defun",
-                    "def",
-                    "defun-local",
-                    "def-",
-                    "defmacro",
-                    "lambda",
-                    "let",
-                    "par-let",
-                    "let*",
-                    "mv-let",
-                    "bind",
-                    "if-some",
-                    "when-some",
-                    "if-match",
-                    "when-match",
-                    "case",
-                    "match",
-                    "recv-match",
-                    "defstruct",
-                    "struct",
-                    "data",
-                    "type"
-                ))) {
-                    let nfr = xar_pjtr_m_str_case(
+                } else if (al_truthy(&(xar_pjtr_m_str_in(
                         hn,
-                        ("defun"("def", "defun-local", "def-", "defmacro"))(vec![sym("defun"), 1, 0, fbound, fextra, None, 0]),
-                        "lambda"(vec![sym("lambda"), 1, 0, fbound, fextra, None, 0]),
-                        "let"(vec![sym("let"), 1, 0, fbound, fextra, None, 0]),
-                        "par-let"(vec![sym("par-let"), 1, 0, fbound, fextra, None, 0]),
-                        "let*"(vec![sym("let*"), 1, 0, fbound, fextra, None, 0]),
-                        "mv-let"("bind")(vec![sym("bind"), 1, 0, fbound, fbound, None, 0]),
-                        "if-some"(vec![sym("if-some"), 1, 0, fbound, fbound, None, 0]),
-                        "when-some"(vec![sym("when-some"), 1, 0, fbound, fbound, None, 0]),
-                        "if-match"(vec![sym("if-match"), 1, 0, fbound, fbound, None, 0]),
-                        "when-match"(vec![sym("when-match"), 1, 0, fbound, fbound, None, 0]),
-                        "case"(vec![sym("case"), 1, 0, fbound, fextra, None, 0]),
-                        "match"(vec![sym("match"), 1, 0, fbound, fextra, None, 0]),
-                        "recv-match"(vec![sym("recv-match"), 1, 0, fbound, fextra, None, 0]),
-                        else_(vec![sym("struct"), 1, 1, fbound, fextra, None, 0])
+                        "defun",
+                        "def",
+                        "defun-local",
+                        "def-",
+                        "defmacro",
+                        "lambda",
+                        "let",
+                        "par-let",
+                        "let*",
+                        "mv-let",
+                        "bind",
+                        "if-some",
+                        "when-some",
+                        "if-match",
+                        "when-match",
+                        "case",
+                        "match",
+                        "recv-match",
+                        "defstruct",
+                        "struct",
+                        "data",
+                        "type"
+                    ))) ||
+                    al_truthy(&(xar_pjtr_m_str_in(
+                        bhn,
+                        "if-let",
+                        "when-let",
+                        "let-ok",
+                        "and-let*",
+                        "let-some",
+                        "let-result",
+                        "do-with",
+                        "as->"
+                    )))) {
+                    let nfr = xar_pjtr_m_str_case(
+                        bhn,
+                        "if-let"("if-some")(vec![sym("if-some"), 1, 0, fbound, fbound, None, 0]),
+                        "when-let"("when-some")(vec![sym("when-some"), 1, 0, fbound, fbound, None, 0]),
+                        ("let*"("let-ok", "and-let*"))(vec![sym("let*"), 1, 0, fbound, fextra, None, 0]),
+                        "let-some"("let-result")(vec![sym("let-adt"), 1, 0, fbound, fextra, None, 0]),
+                        "do-with"(vec![sym("do-with"), 1, 0, fbound, fextra, None, 0]),
+                        "as->"(vec![sym("as-arrow"), 1, 0, fbound, fextra, None, 0]),
+                        else_(
+                            xar_pjtr_m_str_case(
+                                hn,
+                                ("defun"("def", "defun-local", "def-", "defmacro"))(vec![sym("defun"), 1, 0, fbound, fextra, None, 0]),
+                                "lambda"(vec![sym("lambda"), 1, 0, fbound, fextra, None, 0]),
+                                "let"(vec![sym("let"), 1, 0, fbound, fextra, None, 0]),
+                                "par-let"(vec![sym("par-let"), 1, 0, fbound, fextra, None, 0]),
+                                "mv-let"("bind")(vec![sym("bind"), 1, 0, fbound, fbound, None, 0]),
+                                "if-match"(vec![sym("if-match"), 1, 0, fbound, fbound, None, 0]),
+                                "when-match"(vec![sym("when-match"), 1, 0, fbound, fbound, None, 0]),
+                                "case"(vec![sym("case"), 1, 0, fbound, fextra, None, 0]),
+                                "match"(vec![sym("match"), 1, 0, fbound, fextra, None, 0]),
+                                "recv-match"(vec![sym("recv-match"), 1, 0, fbound, fextra, None, 0]),
+                                else_(vec![sym("struct"), 1, 1, fbound, fextra, None, 0])
+                            )
+                        )
                     );
                     let rep = if al_truthy(&(is_bar)) {
                         None

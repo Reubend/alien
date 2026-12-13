@@ -1,4 +1,5 @@
-// [Alien pure view (js) | 15 fns, 0 structs | 9 effectful]
+// [Alien pure view (js) | 19 fns, 0 structs | 11 effectful]
+// effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -284,6 +285,92 @@ function xaoValidateOutPath(flag, outPath) {
   }
 }
 
+/** Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection. */
+// local
+/** @param {string} p @param {bigint} i @param {bigint} n @param {bigint} segStart @param {readonly string[]} acc @returns {readonly string[]} */
+function xaoNormPathLoop(p, i, n, segStart, acc) {
+  if ((i > n)) {
+    return reverse(acc);
+  } else if (((i < n) && (!(al_at(p, i) === 47n)))) {
+    return xaoNormPathLoop(p, al_wrap((i + 1n)), n, segStart, acc);
+  } else {
+    const seg = al_sub(p, segStart, i);
+    return xaoNormPathLoop(p, al_wrap((i + 1n)), n, al_wrap((i + 1n)), (((al_len(seg) === 0n) || al_equal(seg, ".")) ? acc : cons(seg, acc)));
+  }
+}
+
+/** Return a canonically formatted lexical path for comparing two output paths before either exists. */
+// local
+/** @param {string} p @returns {string} */
+function xaoNormPath(p) {
+  const absP = (al_bool((al_len(p) > 0n)) && al_bool((al_at(p, 0n) === 47n)));
+  const segs = xaoNormPathLoop(p, 0n, al_len(p), 0n, null);
+  const joined = stringJoin(segs, "/");
+  if (al_truthy(absP)) {
+    return ("/" + joined);
+  } else if ((al_len(joined) === 0n)) {
+    return ".";
+  } else {
+    return joined;
+  }
+}
+
+/** Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`). */
+// local
+/** @param {string} a @param {string} b @caps (!fs-ro !exec !try) @returns {boolean} */
+function xaoSameFileP(a, b) {
+  if (al_equal(xaoNormPath(a), xaoNormPath(b))) {
+    return true;
+  } else {
+    const ra = xaTry(
+      (() => {
+        return sysStat(a);
+      })
+    );
+    const rb = xaTry(
+      (() => {
+        return sysStat(b);
+      })
+    );
+    const sa = ((vecp(ra) && al_eq(al_at(ra, 0n), sym("ok"))) ? al_at(ra, 1n) : null);
+    const sb = ((vecp(rb) && al_eq(al_at(rb, 0n), sym("ok"))) ? al_at(rb, 1n) : null);
+    if (((sa === null) || (sb === null))) {
+      return null;
+    } else if (((!(al_equal(nth(0n, sa), nth(0n, sb)))) ||
+      (!(al_equal(nth(1n, sa), nth(1n, sb)))) ||
+      (!(nth(2n, sa) === nth(2n, sb))))) {
+      return null;
+    } else {
+      return al_bool((head(sysExec(["/bin/sh", "-c", "[ \"$1\" -ef \"$2\" ]", "_", a, b], "")) === 0n));
+    }
+  }
+}
+
+/** Refuse output paths that alias the input file, the custom laws file, or each other. */
+// local
+/** @caps (!fs-ro !exec !try) */
+function xaoValidateOutAliases(outPath, leanProofPath, inPath, lawsPath) {
+  if (((!(outPath === null)) && (!(inPath === null)) && al_truthy(xaoSameFileP(outPath, inPath)))) {
+    return ("refusing to overwrite input file: " + outPath);
+  } else if (((!(leanProofPath === null)) &&
+    (!(inPath === null)) &&
+    al_truthy(xaoSameFileP(leanProofPath, inPath)))) {
+    return ("refusing to overwrite input file: " + leanProofPath);
+  } else if (((!(outPath === null)) && (!(lawsPath === null)) && al_truthy(xaoSameFileP(outPath, lawsPath)))) {
+    return ("refusing to overwrite laws file: " + outPath);
+  } else if (((!(leanProofPath === null)) &&
+    (!(lawsPath === null)) &&
+    al_truthy(xaoSameFileP(leanProofPath, lawsPath)))) {
+    return ("refusing to overwrite laws file: " + leanProofPath);
+  } else if (((!(outPath === null)) &&
+    (!(leanProofPath === null)) &&
+    al_truthy(xaoSameFileP(outPath, leanProofPath)))) {
+    return ("--out and --emit-lean-proof must not refer to the same file: " + outPath);
+  } else {
+    return null;
+  }
+}
+
 /** Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string. */
 // local
 /** @param {string} outPath @param {string} text @caps (!fs !try) */
@@ -301,7 +388,7 @@ function xaoSafeWriteFile(outPath, text) {
 }
 
 /** Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats. */
-/** @param {XaoOptsMap} opts @caps (!io !fs !try) @returns {bigint} */
+/** @param {XaoOptsMap} opts @caps (!io !fs !exec !try) @returns {bigint} */
 function xaoRunOptimizeFile(opts) {
   const inPath = (opts.get("file") ?? null);
   const lawsPath = (opts.get("laws") ?? null);
@@ -311,7 +398,10 @@ function xaoRunOptimizeFile(opts) {
   const libErr = xaoValidateLibDirs(libDirs);
   const outErr = al_or(
     xaoValidateOutPath("--out", outPath),
-    () => xaoValidateOutPath("--emit-lean-proof", leanProofPath)
+    () => al_or(
+      xaoValidateOutPath("--emit-lean-proof", leanProofPath),
+      () => xaoValidateOutAliases(outPath, leanProofPath, inPath, lawsPath)
+    )
   );
   if ((inPath === null)) {
     return xaoErr("missing --file <in.aln> (or pass --self-test / --list-builtin-laws / --help)");

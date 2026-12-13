@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 104 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 107 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_compact_rename_builtin/1, xar_compact_bind_sym/2, xar_compact_bind_lhs/2, xar_compact_bind_params/2, xar_compact_params_list_ctx/5, xar_compact_bind_var_list/2, xar_compact_pat_bind_list/2, xar_compact_pat_bind/2, xar_compact_expr_list_ctx/5, xar_compact_let_bnds_ctx/6, xar_compact_letstar_bnds_ctx/5, xar_compact_cond_clauses_ctx/5, xar_compact_case_clauses_ctx/5, xar_compact_match_clauses_ctx/5, xar_compact_recv_clauses_ctx/5, xar_compact_ret_rest_tp_ev/6, xar_compact_ret_rest_tp/5, xar_compact_ret_rest_ctx/4, xar_compact_qq_ctx/5, xar_compact_expr_ctx/4, xar_compact_top_form_ctx_b/4, xar_compact_top_form_ctx/3, xar_compact_forms_ctx_loop/5, xar_compact_forms_ctx/4, xar_fmt_collect_list/2, xar_fmt_push_rev_elems/2, xar_fmt_compact_flat_loop/2, xar_fmt_compact_flat/1, xar_fmt_compact_has_empty_bindlist_p/1, xar_fmt_compact_params/1, xar_fmt_compact_items/4, xar_fmt_compact_binding/2, xar_fmt_compact_bindings/4, xar_fmt_compact_clause/2, xar_fmt_compact_clauses/4, xar_fmt_compact_defun/3, xar_fmt_compact_let/3, xar_fmt_compact_bind/3, xar_fmt_compact_if/2, xar_fmt_compact_trait_impl/2, xar_fmt_compact_node/2, xar_fmt_compact_top_loop/4, xar_render_compact/3, xar_cs_rename_builtin/1, xar_cs_add_struct_fields/3, xar_cs_add_data_fields/3, xar_cs_add_data_variants/2, xar_cs_add_sym_list/2, xar_cs_add_trait_methods/2, xar_cs_add_impl_members/2, xar_cs_collect_topfns_loop/2, xar_cs_collect_topfns/1, xar_cs_skip_str_esc/3, xar_cs_skip_str/3, xar_cs_bar_name_loop/4, xar_cs_bar_tok_p/3, xar_cs_decode_sym/3, xar_cs_bindable_sym/3, xar_cs_apply_pending_loop/3, xar_cs_apply_pending/3, xar_cs_bump/1, xar_cs_close_frame/1, xar_cs_push_open/2, xar_cs_emit/5, xar_cs_handle_atom/9, xar_cs_loop_ann/10, xar_compact_src_rewrite_opts/3, xar_compact_src_rewrite/2, xar_render_compact_src/3, xar_mnorm_variants/2, xar_mnorm_variant_names/2, xar_mnorm_alt_vars/3, xar_mnorm_alt_vars_list/3, xar_mnorm_check_pat/2, xar_mnorm_check_pats/2, xar_mnorm_check_alts/3, xar_mnorm_ctor/2, xar_mnorm_disjoint_p/3, xar_mnorm_seq_kind_p/2, xar_mnorm_disjoint_list_p/3, xar_mnorm_alts_disjoint_p/2, xar_mnorm_disjoint_all_p/3, xar_mnorm_bad_or_p/4, xar_mnorm_bad_or_list_p/4, xar_mnorm_clauses/4, xar_mnorm_match_form/3, xar_mnorm_forms/2, xar_py_ident_span_p/3, xar_py_has_param_ann_loop/3, xar_py_needs_future_ann_p/2, xar_render_program_with_cases/5, xar_render_program_dispatch/5, xar_render_program_src/4, xar_render_program/3]).
 
@@ -398,6 +398,44 @@ xar_compact_qq_ctx(Expr, Depth, Bound, Stbl, ModCtx) ->
     end.
 
 %% AST-level compact canonicalizer rewriting exact aliases (`mv-let`->`bind`, 0-arg `make-map`->`map`,
+%% Strip any leading `mod/` prefix from a symbol name so qualified `lib/macros.aln` binders are recognized.
+% local
+% -spec xar_compact_base_name(string()) -> string().
+xar_compact_base_name(S) ->
+    N = al_len(S),
+    xar_compact_base_name_loop(S, al_wrap((N - 1)), N).
+
+%% Tail-recursive backward scan for `/` in `xar-compact-base-name`.
+% local
+% -spec xar_compact_base_name_loop(string(), integer(), integer()) -> string().
+xar_compact_base_name_loop(S, I, N) ->
+    case (I < 0) of
+        true -> S;
+        false -> case (al_at(S, I) =:= 47) of
+            true -> al_sub(S, al_wrap((I + 1)), N);
+            false -> xar_compact_base_name_loop(S, al_wrap((I - 1)), N)
+        end
+    end.
+
+%% Rewrite `let-some` / `let-result` (both standard and 2-ctor forms) with sequential `let*` scoping.
+% local
+xar_compact_let_adt_ctx(Hd, Args, Bound, Stbl, ModCtx) ->
+    case ((is_list(Args) andalso Args =/= []) andalso
+        al_pairp(al_car(Args)) andalso
+        al_pairp(al_car(al_car(Args))) andalso
+        al_truthy(xar_proper_list_p(al_car(Args)))) of
+        true -> {values, Bnds2, Bound2} = xar_compact_letstar_bnds_ctx(al_car(Args), Bound, Stbl, ModCtx, nil),
+        [Hd | al_cons(Bnds2, xar_compact_expr_list_ctx(al_cdr(Args), Bound2, Stbl, ModCtx, nil))];
+        false -> case ((is_list(Args) andalso Args =/= []) andalso
+            al_pairp(al_cdr(Args)) andalso
+            al_truthy(xar_proper_list_p(al_car(al_cdr(Args))))) of
+            true -> {values, Bnds2_1, Bound2_1} = xar_compact_letstar_bnds_ctx(al_car(al_cdr(Args)), Bound, Stbl, ModCtx, nil),
+            [Hd | [al_car(Args) | al_cons(Bnds2_1, xar_compact_expr_list_ctx(al_cdr(al_cdr(Args)), Bound2_1, Stbl, ModCtx, nil))]];
+            false -> al_cons(Hd, xar_compact_expr_list_ctx(Args, Bound, Stbl, ModCtx, nil))
+        end
+    end.
+
+%% Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
 %% `string-append`->`cat`, etc.) while respecting lexical shadowing.
 xar_compact_expr_ctx(Expr, Bound, Stbl, ModCtx) ->
     case ((not (is_list(Expr) andalso Expr =/= [])) orelse (not al_truthy(xar_proper_list_p(Expr)))) of
@@ -409,6 +447,7 @@ xar_compact_expr_ctx(Expr, Bound, Stbl, ModCtx) ->
                 true -> al_cons(xar_compact_expr_ctx(Hd, Bound, Stbl, ModCtx), xar_compact_expr_list_ctx(Args, Bound, Stbl, ModCtx, nil));
                 false ->
                     Hn = al_str(Hd),
+                    Bhn = xar_compact_base_name(Hn),
                     case al_truthy(xar_str_eq2(Hn, "quote", "__xa_vec_lit")) of
                         true -> Expr;
                         false -> case ((Hn =:= "quasiquote") andalso (xar_proper_list_len(Args) =:= 1)) of
@@ -429,70 +468,92 @@ xar_compact_expr_ctx(Expr, Bound, Stbl, ModCtx) ->
     true -> 'par-let';
     false -> 'let'
 end | al_cons(Bnds2, xar_compact_expr_list_ctx(al_cdr(Args), Bound2_1, Stbl, ModCtx, nil))];
-                                    false -> case ((Hn =:= "let*") andalso
+                                    false -> case (((Hn =:= "let*") orelse (Bhn =:= "let-ok") orelse (Bhn =:= "and-let*")) andalso
                                         (is_list(Args) andalso Args =/= []) andalso
                                         al_truthy(xar_proper_list_p(al_car(Args)))) of
                                         true -> {values, Bnds2_1, Bound2_2} = xar_compact_letstar_bnds_ctx(al_car(Args), Bound, Stbl, ModCtx, nil),
-                                        ['let*' | al_cons(Bnds2_1, xar_compact_expr_list_ctx(al_cdr(Args), Bound2_2, Stbl, ModCtx, nil))];
-                                        false -> case ((Hn =:= "lambda") andalso (is_list(Args) andalso Args =/= [])) of
-                                            true -> Params = al_car(Args),
-                                            Bound2_3 = xar_compact_bind_params(Params, Bound),
-                                            Params2 = xar_compact_params_list_ctx(Params, Bound2_3, Stbl, ModCtx, nil),
-                                            Rest2 = xar_compact_ret_rest_ctx(al_cdr(Args), Bound2_3, Stbl, ModCtx),
-                                            [lambda | al_cons(Params2, Rest2)];
-                                            false -> case (Hn =:= "cond") of
-                                                true -> al_cons('cond', xar_compact_cond_clauses_ctx(Args, Bound, Stbl, ModCtx, nil));
-                                                false -> case ((Hn =:= "case") andalso (is_list(Args) andalso Args =/= [])) of
-                                                    true -> ['case' | al_cons(xar_compact_expr_ctx(al_car(Args), Bound, Stbl, ModCtx), xar_compact_case_clauses_ctx(al_cdr(Args), Bound, Stbl, ModCtx, nil))];
-                                                    false -> case ((Hn =:= "match") andalso (is_list(Args) andalso Args =/= [])) of
-                                                        true -> [match | al_cons(xar_compact_expr_ctx(al_car(Args), Bound, Stbl, ModCtx), xar_compact_match_clauses_ctx(al_cdr(Args), Bound, Stbl, ModCtx, nil))];
-                                                        false -> case ((Hn =:= "recv-match") andalso (is_list(Args) andalso Args =/= [])) of
-                                                            true -> al_cons('recv-match', xar_compact_recv_clauses_ctx(Args, Bound, Stbl, ModCtx, nil));
-                                                            false -> case (((Hn =:= "if-some") orelse (Hn =:= "when-some")) andalso
-                                                                (is_list(Args) andalso Args =/= []) andalso
-                                                                al_pairp(al_car(Args)) andalso
-                                                                al_pairp(al_cdr(al_car(Args)))) of
-                                                                true -> Bnd = al_car(Args),
-                                                                Lhs = al_car(Bnd),
-                                                                Rhs2 = xar_compact_expr_ctx(al_car(al_cdr(Bnd)), Bound, Stbl, ModCtx),
-                                                                Nbnd = [Lhs | al_cons(Rhs2, al_cdr(al_cdr(Bnd)))],
-                                                                Bound2_4 = xar_compact_bind_lhs(Lhs, Bound),
-                                                                Rest = al_cdr(Args),
-                                                                case ((Hn =:= "if-some") andalso (is_list(Rest) andalso Rest =/= []) andalso al_pairp(al_cdr(Rest))) of
-                                                                    true -> [Hd | [Nbnd | [xar_compact_expr_ctx(al_car(Rest), Bound2_4, Stbl, ModCtx) | al_cons(xar_compact_expr_ctx(al_car(al_cdr(Rest)), Bound, Stbl, ModCtx), xar_compact_expr_list_ctx(al_cdr(al_cdr(Rest)), Bound, Stbl, ModCtx, nil))]]];
-                                                                    false -> [Hd | al_cons(Nbnd, xar_compact_expr_list_ctx(Rest, Bound2_4, Stbl, ModCtx, nil))]
-                                                                end;
-                                                                false -> case (((Hn =:= "if-match") orelse (Hn =:= "when-match")) andalso
-                                                                    (is_list(Args) andalso Args =/= []) andalso
-                                                                    al_pairp(al_cdr(Args))) of
-                                                                    true -> Pat = al_car(Args),
-                                                                    Scrut2 = xar_compact_expr_ctx(al_car(al_cdr(Args)), Bound, Stbl, ModCtx),
-                                                                    Bound2_5 = xar_compact_pat_bind(Pat, Bound),
-                                                                    Rest_1 = al_cdr(al_cdr(Args)),
-                                                                    case ((Hn =:= "if-match") andalso
-                                                                        (is_list(Rest_1) andalso Rest_1 =/= []) andalso
-                                                                        al_pairp(al_cdr(Rest_1))) of
-                                                                        true -> [Hd | [Pat | [Scrut2 | [xar_compact_expr_ctx(al_car(Rest_1), Bound2_5, Stbl, ModCtx) | al_cons(xar_compact_expr_ctx(al_car(al_cdr(Rest_1)), Bound, Stbl, ModCtx), xar_compact_expr_list_ctx(al_cdr(al_cdr(Rest_1)), Bound, Stbl, ModCtx, nil))]]]];
-                                                                        false -> [Hd | [Pat | al_cons(Scrut2, xar_compact_expr_list_ctx(Rest_1, Bound2_5, Stbl, ModCtx, nil))]]
-                                                                    end;
-                                                                    false -> case ((Hn =:= "pack-dyn") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
-                                                                        true -> [Hd | al_cons(al_car(Args), xar_compact_expr_list_ctx(al_cdr(Args), Bound, Stbl, ModCtx, nil))];
-                                                                        false -> case al_truthy(xar_str_eq2(Hn, "with-arena", "->>")) of
-                                                                            true -> al_cons(Hd, xar_compact_expr_list_ctx(Args, Bound, Stbl, ModCtx, nil));
-                                                                            false -> case ((Hn =:= "make-map") andalso (Args =:= nil orelse Args =:= [])) of
-                                                                                true -> case (maps:is_key("make-map", Bound) orelse maps:is_key("map", Bound)) of
-                                                                                    true -> Expr;
-                                                                                    false -> [map]
+                                        [Hd | al_cons(Bnds2_1, xar_compact_expr_list_ctx(al_cdr(Args), Bound2_2, Stbl, ModCtx, nil))];
+                                        false -> case ((Bhn =:= "let-some") orelse (Bhn =:= "let-result")) of
+                                            true -> xar_compact_let_adt_ctx(Hd, Args, Bound, Stbl, ModCtx);
+                                            false -> case ((Bhn =:= "do-with") andalso
+                                                (is_list(Args) andalso Args =/= []) andalso
+                                                al_pairp(al_cdr(Args)) andalso
+                                                al_truthy(xar_proper_list_p(al_car(al_cdr(Args))))) of
+                                                true -> Bf2 = xar_compact_expr_ctx(al_car(Args), Bound, Stbl, ModCtx),
+                                                {values, Bnds2_2, Bound2_3} = xar_compact_letstar_bnds_ctx(al_car(al_cdr(Args)), Bound, Stbl, ModCtx, nil),
+                                                [Hd | [Bf2 | al_cons(Bnds2_2, xar_compact_expr_list_ctx(al_cdr(al_cdr(Args)), Bound2_3, Stbl, ModCtx, nil))]];
+                                                false -> case ((Bhn =:= "as->") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                                                    true -> E2 = xar_compact_expr_ctx(al_car(Args), Bound, Stbl, ModCtx),
+                                                    Nm = al_car(al_cdr(Args)),
+                                                    Bound2_4 = xar_compact_bind_lhs(Nm, Bound),
+                                                    [Hd | [E2 | al_cons(Nm, xar_compact_expr_list_ctx(al_cdr(al_cdr(Args)), Bound2_4, Stbl, ModCtx, nil))]];
+                                                    false -> case ((Hn =:= "lambda") andalso (is_list(Args) andalso Args =/= [])) of
+                                                        true -> Params = al_car(Args),
+                                                        Bound2_5 = xar_compact_bind_params(Params, Bound),
+                                                        Params2 = xar_compact_params_list_ctx(Params, Bound2_5, Stbl, ModCtx, nil),
+                                                        Rest2 = xar_compact_ret_rest_ctx(al_cdr(Args), Bound2_5, Stbl, ModCtx),
+                                                        [lambda | al_cons(Params2, Rest2)];
+                                                        false -> case (Hn =:= "cond") of
+                                                            true -> al_cons('cond', xar_compact_cond_clauses_ctx(Args, Bound, Stbl, ModCtx, nil));
+                                                            false -> case ((Hn =:= "case") andalso (is_list(Args) andalso Args =/= [])) of
+                                                                true -> ['case' | al_cons(xar_compact_expr_ctx(al_car(Args), Bound, Stbl, ModCtx), xar_compact_case_clauses_ctx(al_cdr(Args), Bound, Stbl, ModCtx, nil))];
+                                                                false -> case ((Hn =:= "match") andalso (is_list(Args) andalso Args =/= [])) of
+                                                                    true -> [match | al_cons(xar_compact_expr_ctx(al_car(Args), Bound, Stbl, ModCtx), xar_compact_match_clauses_ctx(al_cdr(Args), Bound, Stbl, ModCtx, nil))];
+                                                                    false -> case ((Hn =:= "recv-match") andalso (is_list(Args) andalso Args =/= [])) of
+                                                                        true -> al_cons('recv-match', xar_compact_recv_clauses_ctx(Args, Bound, Stbl, ModCtx, nil));
+                                                                        false -> case (((Bhn =:= "if-some") orelse
+                                                                                (Bhn =:= "when-some") orelse
+                                                                                (Bhn =:= "if-let") orelse
+                                                                                (Bhn =:= "when-let")) andalso
+                                                                            (is_list(Args) andalso Args =/= []) andalso
+                                                                            al_pairp(al_car(Args)) andalso
+                                                                            al_pairp(al_cdr(al_car(Args)))) of
+                                                                            true -> Bnd = al_car(Args),
+                                                                            Lhs = al_car(Bnd),
+                                                                            Rhs2 = xar_compact_expr_ctx(al_car(al_cdr(Bnd)), Bound, Stbl, ModCtx),
+                                                                            Nbnd = [Lhs | al_cons(Rhs2, al_cdr(al_cdr(Bnd)))],
+                                                                            Bound2_6 = xar_compact_bind_lhs(Lhs, Bound),
+                                                                            Rest = al_cdr(Args),
+                                                                            case (((Bhn =:= "if-some") orelse (Bhn =:= "if-let")) andalso
+                                                                                (is_list(Rest) andalso Rest =/= []) andalso
+                                                                                al_pairp(al_cdr(Rest))) of
+                                                                                true -> [Hd | [Nbnd | [xar_compact_expr_ctx(al_car(Rest), Bound2_6, Stbl, ModCtx) | al_cons(xar_compact_expr_ctx(al_car(al_cdr(Rest)), Bound, Stbl, ModCtx), xar_compact_expr_list_ctx(al_cdr(al_cdr(Rest)), Bound, Stbl, ModCtx, nil))]]];
+                                                                                false -> [Hd | al_cons(Nbnd, xar_compact_expr_list_ctx(Rest, Bound2_6, Stbl, ModCtx, nil))]
+                                                                            end;
+                                                                            false -> case (((Hn =:= "if-match") orelse (Hn =:= "when-match")) andalso
+                                                                                (is_list(Args) andalso Args =/= []) andalso
+                                                                                al_pairp(al_cdr(Args))) of
+                                                                                true -> Pat = al_car(Args),
+                                                                                Scrut2 = xar_compact_expr_ctx(al_car(al_cdr(Args)), Bound, Stbl, ModCtx),
+                                                                                Bound2_7 = xar_compact_pat_bind(Pat, Bound),
+                                                                                Rest_1 = al_cdr(al_cdr(Args)),
+                                                                                case ((Hn =:= "if-match") andalso
+                                                                                    (is_list(Rest_1) andalso Rest_1 =/= []) andalso
+                                                                                    al_pairp(al_cdr(Rest_1))) of
+                                                                                    true -> [Hd | [Pat | [Scrut2 | [xar_compact_expr_ctx(al_car(Rest_1), Bound2_7, Stbl, ModCtx) | al_cons(xar_compact_expr_ctx(al_car(al_cdr(Rest_1)), Bound, Stbl, ModCtx), xar_compact_expr_list_ctx(al_cdr(al_cdr(Rest_1)), Bound, Stbl, ModCtx, nil))]]]];
+                                                                                    false -> [Hd | [Pat | al_cons(Scrut2, xar_compact_expr_list_ctx(Rest_1, Bound2_7, Stbl, ModCtx, nil))]]
                                                                                 end;
-                                                                                false -> Ren = case maps:is_key(Hn, Bound) of
-                                                                                    true -> nil;
-                                                                                    false -> xar_compact_rename_builtin(Hn)
-                                                                                end,
-                                                                                Nhd = case ((not (Ren =:= nil orelse Ren =:= [])) andalso (not maps:is_key(al_str(Ren), Bound))) of
-                                                                                    true -> Ren;
-                                                                                    false -> Hd
-                                                                                end,
-                                                                                al_cons(Nhd, xar_compact_expr_list_ctx(Args, Bound, Stbl, ModCtx, nil))
+                                                                                false -> case ((Hn =:= "pack-dyn") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                                                                                    true -> [Hd | al_cons(al_car(Args), xar_compact_expr_list_ctx(al_cdr(Args), Bound, Stbl, ModCtx, nil))];
+                                                                                    false -> case al_truthy(xar_str_eq2(Hn, "with-arena", "->>")) of
+                                                                                        true -> al_cons(Hd, xar_compact_expr_list_ctx(Args, Bound, Stbl, ModCtx, nil));
+                                                                                        false -> case ((Hn =:= "make-map") andalso (Args =:= nil orelse Args =:= [])) of
+                                                                                            true -> case (maps:is_key("make-map", Bound) orelse maps:is_key("map", Bound)) of
+                                                                                                true -> Expr;
+                                                                                                false -> [map]
+                                                                                            end;
+                                                                                            false -> Ren = case maps:is_key(Hn, Bound) of
+                                                                                                true -> nil;
+                                                                                                false -> xar_compact_rename_builtin(Hn)
+                                                                                            end,
+                                                                                            Nhd = case ((not (Ren =:= nil orelse Ren =:= [])) andalso (not maps:is_key(al_str(Ren), Bound))) of
+                                                                                                true -> Ren;
+                                                                                                false -> Hd
+                                                                                            end,
+                                                                                            al_cons(Nhd, xar_compact_expr_list_ctx(Args, Bound, Stbl, ModCtx, nil))
+                                                                                        end
+                                                                                    end
+                                                                                end
                                                                             end
                                                                         end
                                                                     end
@@ -1563,7 +1624,13 @@ xar_cs_close_frame(Stk) ->
                                 true -> nil;
                                 false -> case ((Pk =:= 'rec-field') andalso (Fk =:= pat)) of
                                     true -> nil;
-                                    false -> al_at(Par, 5)
+                                    false -> case ((Pk =:= 'let-adt') andalso (Fk =:= 'bnds-star') andalso (al_at(Fr, 5) =:= 'atom-pair')) of
+                                        true -> 'need-bnds';
+                                        false -> case ((Pk =:= 'let-adt') andalso (Fk =:= 'bnds-star')) of
+                                            true -> nil;
+                                            false -> al_at(Par, 5)
+                                        end
+                                    end
                                 end
                             end,
                             Pqq = al_at(Par, 6),
@@ -1571,12 +1638,15 @@ xar_cs_close_frame(Stk) ->
                                 true -> Fextra;
                                 false -> case ((Fk =:= bnd) andalso (Pk =:= 'bnds-star')) of
                                     true -> Fextra;
-                                    false -> case (al_truthy(xar_cs_m_sym_in(Fk, [bnds, 'bnds-star'])) andalso
-                                        al_truthy(xar_cs_m_sym_in(Pk, ['let', 'par-let', 'let*']))) of
-                                        true -> Fextra;
-                                        false -> case ((Fk =:= pat) andalso (Pk =:= 'match-cl')) of
+                                    false -> case ((Fk =:= 'bnds-star') andalso (Pk =:= 'let-adt') andalso (al_at(Fr, 5) =:= 'atom-pair')) of
+                                        true -> Pbound;
+                                        false -> case (al_truthy(xar_cs_m_sym_in(Fk, [bnds, 'bnds-star'])) andalso
+                                            al_truthy(xar_cs_m_sym_in(Pk, ['let', 'par-let', 'let*', 'let-adt', 'do-with']))) of
                                             true -> Fextra;
-                                            false -> Pbound
+                                            false -> case ((Fk =:= pat) andalso (Pk =:= 'match-cl')) of
+                                                true -> Fextra;
+                                                false -> Pbound
+                                            end
                                         end
                                     end
                                 end
@@ -1670,29 +1740,35 @@ xar_cs_push_open(Stk, Pending) ->
                                                                     true -> al_vec([bnds, 0, 1, Fbound, Fbound, nil, 0]);
                                                                     false -> case ((Fk =:= 'let*') andalso (Fidx =:= 1)) of
                                                                         true -> al_vec(['bnds-star', 0, 1, Fbound, Fbound, nil, 0]);
-                                                                        false -> case (((Fk =:= 'if-some') orelse (Fk =:= 'when-some')) andalso (Fidx =:= 1)) of
-                                                                            true -> al_vec([bnd, 0, 0, Fbound, Fbound, nil, 0]);
-                                                                            false -> case (((Fk =:= 'if-match') orelse (Fk =:= 'when-match')) andalso (Fidx =:= 1)) of
-                                                                                true -> al_vec([pat, 0, 1, Fbound, Fbound, nil, 0]);
-                                                                                false -> case ((Fk =:= 'case') andalso (Fidx >= 2)) of
-                                                                                    true -> al_vec(['case-cl', 0, 0, Fbound, nil, nil, 0]);
-                                                                                    false -> case ((Fk =:= 'case-cl') andalso (Fidx =:= 0)) of
-                                                                                        true -> al_vec([raw, 0, 1, Fbound, nil, nil, 0]);
-                                                                                        false -> case ((Fk =:= match) andalso (Fidx >= 2)) of
-                                                                                            true -> al_vec(['match-cl', 0, 0, Fbound, nil, nil, 0]);
-                                                                                            false -> case ((Fk =:= 'recv-match') andalso (Fidx >= 1)) of
-                                                                                                true -> al_vec(['match-cl', 0, 0, Fbound, nil, nil, 0]);
-                                                                                                false -> case ((Fk =:= 'match-cl') andalso (Fidx =:= 0)) of
-                                                                                                    true -> al_vec([pat, 0, 1, Fbound, Fbound, nil, 0]);
-                                                                                                    false -> Ebound = case (((Fk =:= bind) andalso (Fidx >= 3)) orelse
-                                                                                                        ((Fk =:= 'if-some') andalso (Fidx =:= 2)) orelse
-                                                                                                        ((Fk =:= 'when-some') andalso (Fidx >= 2)) orelse
-                                                                                                        ((Fk =:= 'if-match') andalso (Fidx =:= 3)) orelse
-                                                                                                        ((Fk =:= 'when-match') andalso (Fidx >= 3))) of
-                                                                                                        true -> Fextra;
-                                                                                                        false -> Fbound
-                                                                                                    end,
-                                                                                                    al_vec([expr, 0, 0, Ebound, nil, nil, 0])
+                                                                        false -> case ((Fk =:= 'let-adt') andalso ((Fidx =:= 1) orelse (Fctx =:= 'need-bnds'))) of
+                                                                            true -> al_vec(['bnds-star', 0, 1, Fbound, Fbound, nil, 0]);
+                                                                            false -> case ((Fk =:= 'do-with') andalso (Fidx =:= 2)) of
+                                                                                true -> al_vec(['bnds-star', 0, 1, Fbound, Fbound, nil, 0]);
+                                                                                false -> case (((Fk =:= 'if-some') orelse (Fk =:= 'when-some')) andalso (Fidx =:= 1)) of
+                                                                                    true -> al_vec([bnd, 0, 0, Fbound, Fbound, nil, 0]);
+                                                                                    false -> case (((Fk =:= 'if-match') orelse (Fk =:= 'when-match')) andalso (Fidx =:= 1)) of
+                                                                                        true -> al_vec([pat, 0, 1, Fbound, Fbound, nil, 0]);
+                                                                                        false -> case ((Fk =:= 'case') andalso (Fidx >= 2)) of
+                                                                                            true -> al_vec(['case-cl', 0, 0, Fbound, nil, nil, 0]);
+                                                                                            false -> case ((Fk =:= 'case-cl') andalso (Fidx =:= 0)) of
+                                                                                                true -> al_vec([raw, 0, 1, Fbound, nil, nil, 0]);
+                                                                                                false -> case ((Fk =:= match) andalso (Fidx >= 2)) of
+                                                                                                    true -> al_vec(['match-cl', 0, 0, Fbound, nil, nil, 0]);
+                                                                                                    false -> case ((Fk =:= 'recv-match') andalso (Fidx >= 1)) of
+                                                                                                        true -> al_vec(['match-cl', 0, 0, Fbound, nil, nil, 0]);
+                                                                                                        false -> case ((Fk =:= 'match-cl') andalso (Fidx =:= 0)) of
+                                                                                                            true -> al_vec([pat, 0, 1, Fbound, Fbound, nil, 0]);
+                                                                                                            false -> Ebound = case (((Fk =:= bind) andalso (Fidx >= 3)) orelse
+                                                                                                                ((Fk =:= 'if-some') andalso (Fidx =:= 2)) orelse
+                                                                                                                ((Fk =:= 'when-some') andalso (Fidx >= 2)) orelse
+                                                                                                                ((Fk =:= 'if-match') andalso (Fidx =:= 3)) orelse
+                                                                                                                ((Fk =:= 'when-match') andalso (Fidx >= 3))) of
+                                                                                                                true -> Fextra;
+                                                                                                                false -> Fbound
+                                                                                                            end,
+                                                                                                            al_vec([expr, 0, 0, Ebound, nil, nil, 0])
+                                                                                                        end
+                                                                                                    end
                                                                                                 end
                                                                                             end
                                                                                         end
@@ -1841,7 +1917,7 @@ xar_cs_handle_atom(Src, I, End, N, Topfns, Stk, Pending, SpanStart, Out) ->
                                                 true -> Nextra;
                                                 false -> Fbound
                                             end,
-                                            {values, al_cons(al_vec([Fk, al_wrap((Fidx + 1)), Fq, Nbound, Nextra, Fctx, Fqq]), Rem), SpanStart, Out}
+                                            {values, al_cons(al_vec([Fk, al_wrap((Fidx + 1)), Fq, Nbound, Nextra, 'atom-pair', Fqq]), Rem), SpanStart, Out}
                                     end;
                                     false -> case ((Fk =:= pat) orelse (Fk =:= 'rec-field')) of
                                         true -> {values, al_cons(xar_cs_step_pat_frame(Src, I, End, Fr), Rem), SpanStart, Out};
@@ -1880,119 +1956,146 @@ xar_cs_handle_atom(Src, I, End, N, Topfns, Stk, Pending, SpanStart, Out) ->
                                                 true -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out};
                                                 false -> {values, al_cons(al_vec([Fk, 1, 0, al_put(Fbound, Nm_4, true), Fextra, Fctx, 0]), Rem), SpanStart, Out}
                                             end;
-                                            false -> case ((Fk =:= 'case-cl') andalso (Fidx =:= 0)) of
-                                                true -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out};
-                                                false -> case (((Fk =:= defun) orelse (Fk =:= lambda)) andalso (Fctx =:= 'ret-ty')) of
-                                                    true -> {values, al_cons(al_vec([Fk, al_wrap((Fidx + 1)), 0, Fbound, Fextra, nil, 0]), Rem), SpanStart, Out};
-                                                    false -> case (((Fk =:= defun) orelse (Fk =:= lambda)) andalso
-                                                        (Fidx =:= case (Fk =:= defun) of
-                                                            true -> 3;
-                                                            false -> 2
-                                                        end)) of
-                                                        true -> case (xar_cs_decode_sym(Src, I, End) =:= "->") of
-                                                            true -> {values, al_cons(al_vec([Fk, al_wrap((Fidx + 1)), 0, Fbound, Fextra, 'ret-ty', 0]), Rem), SpanStart, Out};
-                                                            false -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out}
-                                                        end;
-                                                        false -> case ((Fk =:= expr) andalso (Fidx =:= 0)) of
-                                                            true -> Hn_1 = xar_cs_decode_sym(Src, I, End),
-                                                            IsBar = xar_cs_bar_tok_p(Src, I, End),
-                                                            case al_truthy(xar_pjtr_m_str_in(Hn_1, "quote", "export", "import", ":type")) of
-                                                                true -> {values, al_cons(al_vec([Fk, 1, 1, Fbound, Fextra, nil, 0]), Rem), SpanStart, Out};
-                                                                false -> case (Hn_1 =:= "pack-dyn") of
-                                                                    true -> {values, al_cons(al_vec(['pack-dyn', 1, 0, Fbound, Fextra, nil, 0]), Rem), SpanStart, Out};
-                                                                    false -> case (Hn_1 =:= "quasiquote") of
-                                                                        true -> {values, al_cons(al_vec([qq, 1, 0, Fbound, Fextra, nil, 1]), Rem), SpanStart, Out};
-                                                                        false -> case (Hn_1 =:= "make-map") of
-                                                                            true -> Nfr = al_vec([expr, 1, 0, Fbound, Fextra, nil, 0]),
-                                                                            case ((not al_truthy(IsBar)) andalso
-                                                                                (not maps:is_key("make-map", Fbound)) andalso
-                                                                                (not maps:is_key("make-map", Topfns)) andalso
-                                                                                (not maps:is_key("map", Fbound)) andalso
-                                                                                (not maps:is_key("map", Topfns)) andalso
-                                                                                al_truthy(begin
-                                                                                    Nxt = xar_skip_ws(Src, End, N),
-                                                                                    ((Nxt < N) andalso (al_at(Src, Nxt) =:= 41))
-                                                                                end)) of
-                                                                                true -> {values, al_cons(Nfr, Rem), End, xar_cs_emit(Src, SpanStart, I, "map", Out)};
-                                                                                false -> {values, al_cons(Nfr, Rem), SpanStart, Out}
-                                                                            end;
-                                                                            false -> case al_truthy(xar_pjtr_m_str_in(
-                                                                                Hn_1,
-                                                                                "defun",
-                                                                                "def",
-                                                                                "defun-local",
-                                                                                "def-",
-                                                                                "defmacro",
-                                                                                "lambda",
-                                                                                "let",
-                                                                                "par-let",
-                                                                                "let*",
-                                                                                "mv-let",
-                                                                                "bind",
-                                                                                "if-some",
-                                                                                "when-some",
-                                                                                "if-match",
-                                                                                "when-match",
-                                                                                "case",
-                                                                                "match",
-                                                                                "recv-match",
-                                                                                "defstruct",
-                                                                                "struct",
-                                                                                "data",
-                                                                                "type"
-                                                                            )) of
-                                                                                true -> Nfr_1 = xar_pjtr_m_str_case(
-                                                                                    Hn_1,
-                                                                                    (("defun")("def", "defun-local", "def-", "defmacro"))(al_vec([defun, 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    ("lambda")(al_vec([lambda, 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    ("let")(al_vec(['let', 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    ("par-let")(al_vec(['par-let', 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    ("let*")(al_vec(['let*', 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    (("mv-let")("bind"))(al_vec([bind, 1, 0, Fbound, Fbound, nil, 0])),
-                                                                                    ("if-some")(al_vec(['if-some', 1, 0, Fbound, Fbound, nil, 0])),
-                                                                                    ("when-some")(al_vec(['when-some', 1, 0, Fbound, Fbound, nil, 0])),
-                                                                                    ("if-match")(al_vec(['if-match', 1, 0, Fbound, Fbound, nil, 0])),
-                                                                                    ("when-match")(al_vec(['when-match', 1, 0, Fbound, Fbound, nil, 0])),
-                                                                                    ("case")(al_vec(['case', 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    ("match")(al_vec([match, 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    ("recv-match")(al_vec(['recv-match', 1, 0, Fbound, Fextra, nil, 0])),
-                                                                                    else_(al_vec([struct, 1, 1, Fbound, Fextra, nil, 0]))
-                                                                                ),
-                                                                                Rep = case al_truthy(IsBar) of
-                                                                                    true -> nil;
-                                                                                    false ->
-                                                                                        xar_pjtr_m_str_case(
-                                                                                            Hn_1,
-                                                                                            ("defun")("def"),
-                                                                                            ("defun-local")("def-"),
-                                                                                            ("mv-let")("bind"),
-                                                                                            ("defstruct")("struct"),
-                                                                                            else_(nil)
-                                                                                        )
-                                                                                end,
-                                                                                case (Rep =:= nil orelse Rep =:= []) of
-                                                                                    true -> {values, al_cons(Nfr_1, Rem), SpanStart, Out};
-                                                                                    false -> {values, al_cons(Nfr_1, Rem), End, xar_cs_emit(Src, SpanStart, I, Rep, Out)}
+                                            false -> case ((Fk =:= 'as-arrow') andalso (Fidx =:= 2)) of
+                                                true -> Nm_5 = xar_cs_bindable_sym(Src, I, End),
+                                                case (Nm_5 =:= nil orelse Nm_5 =:= []) of
+                                                    true -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out};
+                                                    false -> {values, al_cons(al_vec([Fk, 3, 0, al_put(Fbound, Nm_5, true), Fextra, Fctx, 0]), Rem), SpanStart, Out}
+                                                end;
+                                                false -> case ((Fk =:= 'case-cl') andalso (Fidx =:= 0)) of
+                                                    true -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out};
+                                                    false -> case (((Fk =:= defun) orelse (Fk =:= lambda)) andalso (Fctx =:= 'ret-ty')) of
+                                                        true -> {values, al_cons(al_vec([Fk, al_wrap((Fidx + 1)), 0, Fbound, Fextra, nil, 0]), Rem), SpanStart, Out};
+                                                        false -> case (((Fk =:= defun) orelse (Fk =:= lambda)) andalso
+                                                            (Fidx =:= case (Fk =:= defun) of
+                                                                true -> 3;
+                                                                false -> 2
+                                                            end)) of
+                                                            true -> case (xar_cs_decode_sym(Src, I, End) =:= "->") of
+                                                                true -> {values, al_cons(al_vec([Fk, al_wrap((Fidx + 1)), 0, Fbound, Fextra, 'ret-ty', 0]), Rem), SpanStart, Out};
+                                                                false -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out}
+                                                            end;
+                                                            false -> case ((Fk =:= expr) andalso (Fidx =:= 0)) of
+                                                                true -> Hn_1 = xar_cs_decode_sym(Src, I, End),
+                                                                Bhn = xar_compact_base_name(Hn_1),
+                                                                IsBar = xar_cs_bar_tok_p(Src, I, End),
+                                                                case al_truthy(xar_pjtr_m_str_in(Hn_1, "quote", "export", "import", ":type")) of
+                                                                    true -> {values, al_cons(al_vec([Fk, 1, 1, Fbound, Fextra, nil, 0]), Rem), SpanStart, Out};
+                                                                    false -> case (Hn_1 =:= "pack-dyn") of
+                                                                        true -> {values, al_cons(al_vec(['pack-dyn', 1, 0, Fbound, Fextra, nil, 0]), Rem), SpanStart, Out};
+                                                                        false -> case (Hn_1 =:= "quasiquote") of
+                                                                            true -> {values, al_cons(al_vec([qq, 1, 0, Fbound, Fextra, nil, 1]), Rem), SpanStart, Out};
+                                                                            false -> case (Hn_1 =:= "make-map") of
+                                                                                true -> Nfr = al_vec([expr, 1, 0, Fbound, Fextra, nil, 0]),
+                                                                                case ((not al_truthy(IsBar)) andalso
+                                                                                    (not maps:is_key("make-map", Fbound)) andalso
+                                                                                    (not maps:is_key("make-map", Topfns)) andalso
+                                                                                    (not maps:is_key("map", Fbound)) andalso
+                                                                                    (not maps:is_key("map", Topfns)) andalso
+                                                                                    al_truthy(begin
+                                                                                        Nxt = xar_skip_ws(Src, End, N),
+                                                                                        ((Nxt < N) andalso (al_at(Src, Nxt) =:= 41))
+                                                                                    end)) of
+                                                                                    true -> {values, al_cons(Nfr, Rem), End, xar_cs_emit(Src, SpanStart, I, "map", Out)};
+                                                                                    false -> {values, al_cons(Nfr, Rem), SpanStart, Out}
                                                                                 end;
-                                                                                false -> Nfr_2 = al_vec([expr, 1, 0, Fbound, Fextra, nil, 0]),
-                                                                                Rep_1 = case al_truthy(IsBar) of
-                                                                                    true -> nil;
-                                                                                    false -> xar_cs_rename_builtin(Hn_1)
-                                                                                end,
-                                                                                case ((not (Rep_1 =:= nil orelse Rep_1 =:= [])) andalso
-                                                                                    (not maps:is_key(Hn_1, Fbound)) andalso
-                                                                                    (not maps:is_key(Hn_1, Topfns)) andalso
-                                                                                    (not maps:is_key(Rep_1, Fbound)) andalso
-                                                                                    (not maps:is_key(Rep_1, Topfns))) of
-                                                                                    true -> {values, al_cons(Nfr_2, Rem), End, xar_cs_emit(Src, SpanStart, I, Rep_1, Out)};
-                                                                                    false -> {values, al_cons(Nfr_2, Rem), SpanStart, Out}
+                                                                                false -> case (al_truthy(xar_pjtr_m_str_in(
+                                                                                        Hn_1,
+                                                                                        "defun",
+                                                                                        "def",
+                                                                                        "defun-local",
+                                                                                        "def-",
+                                                                                        "defmacro",
+                                                                                        "lambda",
+                                                                                        "let",
+                                                                                        "par-let",
+                                                                                        "let*",
+                                                                                        "mv-let",
+                                                                                        "bind",
+                                                                                        "if-some",
+                                                                                        "when-some",
+                                                                                        "if-match",
+                                                                                        "when-match",
+                                                                                        "case",
+                                                                                        "match",
+                                                                                        "recv-match",
+                                                                                        "defstruct",
+                                                                                        "struct",
+                                                                                        "data",
+                                                                                        "type"
+                                                                                    )) orelse
+                                                                                    al_truthy(xar_pjtr_m_str_in(
+                                                                                        Bhn,
+                                                                                        "if-let",
+                                                                                        "when-let",
+                                                                                        "let-ok",
+                                                                                        "and-let*",
+                                                                                        "let-some",
+                                                                                        "let-result",
+                                                                                        "do-with",
+                                                                                        "as->"
+                                                                                    ))) of
+                                                                                    true -> Nfr_1 = xar_pjtr_m_str_case(
+                                                                                        Bhn,
+                                                                                        (("if-let")("if-some"))(al_vec(['if-some', 1, 0, Fbound, Fbound, nil, 0])),
+                                                                                        (("when-let")("when-some"))(al_vec(['when-some', 1, 0, Fbound, Fbound, nil, 0])),
+                                                                                        (("let*")("let-ok", "and-let*"))(al_vec(['let*', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                        (("let-some")("let-result"))(al_vec(['let-adt', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                        ("do-with")(al_vec(['do-with', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                        ("as->")(al_vec(['as-arrow', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                        else_(
+                                                                                            xar_pjtr_m_str_case(
+                                                                                                Hn_1,
+                                                                                                (("defun")("def", "defun-local", "def-", "defmacro"))(al_vec([defun, 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                ("lambda")(al_vec([lambda, 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                ("let")(al_vec(['let', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                ("par-let")(al_vec(['par-let', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                (("mv-let")("bind"))(al_vec([bind, 1, 0, Fbound, Fbound, nil, 0])),
+                                                                                                ("if-match")(al_vec(['if-match', 1, 0, Fbound, Fbound, nil, 0])),
+                                                                                                ("when-match")(al_vec(['when-match', 1, 0, Fbound, Fbound, nil, 0])),
+                                                                                                ("case")(al_vec(['case', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                ("match")(al_vec([match, 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                ("recv-match")(al_vec(['recv-match', 1, 0, Fbound, Fextra, nil, 0])),
+                                                                                                else_(al_vec([struct, 1, 1, Fbound, Fextra, nil, 0]))
+                                                                                            )
+                                                                                        )
+                                                                                    ),
+                                                                                    Rep = case al_truthy(IsBar) of
+                                                                                        true -> nil;
+                                                                                        false ->
+                                                                                            xar_pjtr_m_str_case(
+                                                                                                Hn_1,
+                                                                                                ("defun")("def"),
+                                                                                                ("defun-local")("def-"),
+                                                                                                ("mv-let")("bind"),
+                                                                                                ("defstruct")("struct"),
+                                                                                                else_(nil)
+                                                                                            )
+                                                                                    end,
+                                                                                    case (Rep =:= nil orelse Rep =:= []) of
+                                                                                        true -> {values, al_cons(Nfr_1, Rem), SpanStart, Out};
+                                                                                        false -> {values, al_cons(Nfr_1, Rem), End, xar_cs_emit(Src, SpanStart, I, Rep, Out)}
+                                                                                    end;
+                                                                                    false -> Nfr_2 = al_vec([expr, 1, 0, Fbound, Fextra, nil, 0]),
+                                                                                    Rep_1 = case al_truthy(IsBar) of
+                                                                                        true -> nil;
+                                                                                        false -> xar_cs_rename_builtin(Hn_1)
+                                                                                    end,
+                                                                                    case ((not (Rep_1 =:= nil orelse Rep_1 =:= [])) andalso
+                                                                                        (not maps:is_key(Hn_1, Fbound)) andalso
+                                                                                        (not maps:is_key(Hn_1, Topfns)) andalso
+                                                                                        (not maps:is_key(Rep_1, Fbound)) andalso
+                                                                                        (not maps:is_key(Rep_1, Topfns))) of
+                                                                                        true -> {values, al_cons(Nfr_2, Rem), End, xar_cs_emit(Src, SpanStart, I, Rep_1, Out)};
+                                                                                        false -> {values, al_cons(Nfr_2, Rem), SpanStart, Out}
+                                                                                    end
                                                                                 end
                                                                             end
                                                                         end
                                                                     end
-                                                                end
-                                                            end;
-                                                            false -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out}
+                                                                end;
+                                                                false -> {values, al_cons(xar_cs_bump(Fr), Rem), SpanStart, Out}
+                                                            end
                                                         end
                                                     end
                                                 end
