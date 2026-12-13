@@ -219001,7 +219001,7 @@ oH U2 ^ !oH0 xA8w
            (tg (if (or (pairp a) (vecp a)) (xa-air-v-op-tag a) nil))
            (br0 (cond
                   ((eq tg 'blk-ref) a)
-                  ((and (eq tg 'case) (or (pairp (xa-air-v-op-arg2 a)) (vecp (xa-air-v-op-arg2 a)))
+                  ((and (eq tg 'sw-arm) (or (pairp (xa-air-v-op-arg2 a)) (vecp (xa-air-v-op-arg2 a)))
                         (eq (xa-air-v-op-tag (xa-air-v-op-arg2 a)) 'blk-ref))
                    (xa-air-v-op-arg2 a))
                   (t nil)))
@@ -219023,11 +219023,12 @@ oH U2 ^ !oH0 xA8w
                     best)))
       (xa-be-x64-loop-max-end blks (fx+ idx 1) nblks tgt-name t-pos blk-spans bjoin-m best1))))
 
-;; Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+;; Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 (def- xa-be-x64-has-sp-in-range-p (sps lo hi)
   (cond
     ((not (pairp sps)) nil)
-    ((and (fx>= (car sps) lo) (fx<= (car sps) hi)) t)
+    ((fx>= (car sps) hi) nil)
+    ((fx>= (car sps) lo) t)
     (t (xa-be-x64-has-sp-in-range-p (cdr sps) lo hi))))
 
 ;; Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
@@ -219044,12 +219045,13 @@ oH U2 ^ !oH0 xA8w
         (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map wr-m)))))
 
 ;; Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-;; ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+;; ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 (def xa-be-x64-backedge-scrub-locs (bref air-fn ctx)
   (let* ((fr (at ctx 4))
+         (ra-res (at ctx 5))
          (n-gc (xa-be-x64-fr-n-gc-ra fr))
          (k-roots (xa-list-len (xa-be-x64-fr-saved-roots fr))))
-    (if (or (not (xa-be-x64-fr-counted-p fr)) (fx<= n-gc k-roots))
+    (if (or (not (xa-be-x64-fr-counted-p fr)) (fx<= n-gc k-roots) (eq (xa-air-ra-res-mode ra-res) 'fast))
       nil
       (let* ((tgt-name (xa-air-v-op-arg1 bref))
              (dst-bid (get (at ctx 7) tgt-name))
@@ -219058,7 +219060,7 @@ oH U2 ^ !oH0 xA8w
              (battrs (xa-air-blk-attrs dblk)))
         (if (not (and (pairp battrs) (xa-air-v-has-attr-p battrs "loop-header")))
           nil
-          (let* ((ivinfo (xa-air-ra-res-ivinfo (at ctx 5)))
+          (let* ((ivinfo (xa-air-ra-res-ivinfo ra-res))
                  (blk-spans (if (null ivinfo) nil (xa-air-ra-ivinfo-blk-spans ivinfo)))
                  (sp (if (null blk-spans) nil (get blk-spans dst-bid))))
             (if (null sp)
@@ -219066,7 +219068,8 @@ oH U2 ^ !oH0 xA8w
               (let* ((t-pos (car sp))
                      (bjoin-m (if (fx> (vec-len ctx) 9) (at ctx 9) nil))
                      (loop-end (xa-be-x64-loop-max-end blks 0 (xa-air-v-nblks blks) tgt-name t-pos blk-spans bjoin-m (cdr sp))))
-                (if (not (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-safepoints ivinfo) t-pos loop-end))
+                (if (not (or (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-safepoints ivinfo) t-pos loop-end)
+                             (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-csps ivinfo) t-pos loop-end)))
                   nil
                   (let* ((ivs (xa-air-ra-ivinfo-ivs ivinfo))
                          (loc-map (at ctx 2))
@@ -222496,7 +222499,7 @@ oH U2 ^ !oH0 xA8w
                  (xa-be-x64-op-gpr-id (xa-be-x64-vreg-loc (xa-air-v-op-arg1 op-scrut) loc-map vmap fr))
                  -1))
            (movs (xa-be-x64-bref-edge-movs bref air-fn ctx))
-           (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs)))
+           (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs) (pairp (xa-be-x64-backedge-scrub-locs bref air-fn ctx))))
            (st-cmp
              (cond
                ((and (fx>= sg 0) (numberp key)
@@ -222608,7 +222611,7 @@ oH U2 ^ !oH0 xA8w
                       (get (at ctx 12) dst-bid)
                       nil))
                (movs (xa-be-x64-bref-edge-movs bref air-fn ctx))
-               (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs))))
+               (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs) (pairp (xa-be-x64-backedge-scrub-locs bref air-fn ctx)))))
           (if (and (not has-ec) (not (null jbl)))
             (xa-be-x64-jtbl-prep-arms src-bid (cdr arms) (put kmap key jbl) tramps air-fn ctx st)
             (let* ((lp (xa-be-x64-new-data-lbl "xjta_" st))
@@ -243321,6 +243324,97 @@ oH U2 ^ !oH0 xA8w
             'sml (and (pairp sml-ir) (xa-be-x64-chk-guard-at-p (cdr sml-ir) 0))
             'bf (car bad-fast) 'bs (car bad-small) 'bk (car bad-skip) 'ok (car ok-big)))))
 
+;; Count post-prologue nil-scrub stores `(142 5 off 7)` (`off < -8`) appearing after the first local label.
+(def- xa-be-x64-count-body-nil-scrubs (xs seen-lbl acc)
+  (if (null xs)
+    acc
+    (let* ((ins (car xs))
+           (op (car ins))
+           (sl (or seen-lbl (and (fx= op 0) (xa-be-x64-peep-local-lbl-p (nth 1 ins)))))
+           (hit (and sl (fx= op 142) (fx= (nth 1 ins) 5) (fx< (nth 2 ins) -8) (equal (nth 3 ins) 7))))
+      (xa-be-x64-count-body-nil-scrubs (cdr xs) sl (if hit (fx+ acc 1) acc)))))
+
+;; Verify loop-header dead GC-slot scrubbing declines fast RA (no backward liveness) and safepoint-free loops,
+;; while still scrubbing dead assigned GC slots on allocating loops. Raises on failure.
+(def xa-be-x64-backedge-scrub-selftest ()
+  (let* ((src
+           "(air-module bs_scrub
+              (func f_pure_lp ((x val) (n i64)) -> (val)
+                (attrs (effects read write alloc move hp trap div) (caps))
+                (block entry ((x val) (n i64))
+                  (= (a val) (call.rt (sym rt_b_cons) x x))
+                  (= (b val) (call.rt (sym rt_b_cons) a x))
+                  (= (c val) (call.rt (sym rt_b_cons) b a))
+                  (= (d val) (call.rt (sym rt_b_cons) c b))
+                  (= (e val) (call.rt (sym rt_b_cons) d c))
+                  (= (f1 val) (call.rt (sym rt_b_cons) e a))
+                  (= (f2 val) (call.rt (sym rt_b_cons) f1 b))
+                  (= (f3 val) (call.rt (sym rt_b_cons) f2 c))
+                  (= (f4 val) (call.rt (sym rt_b_cons) f3 d))
+                  (jump (lh (i 0) (i 0))))
+                (block lh ((i i64) (acc i64)) (attrs loop-header)
+                  (= (c0 b1) (l.ge i n))
+                  (br c0 exit body))
+                (block body ()
+                  (= (ni i64) (l.add i (i 1)))
+                  (= (na i64) (l.xor acc ni))
+                  (jump (lh ni na)))
+                (block exit ()
+                  (= (r val) (call.rt (sym rt_b_cons) x x))
+                  (ret r)))
+              (func f_fast_edge ((x val) (n i64)) -> (val)
+                (attrs (effects read write alloc move hp trap div) (caps))
+                (block entry ((x val) (n i64))
+                  (= (k val) (call.rt (sym rt_b_cons) x x))
+                  (jump (lh (i 0) x)))
+                (block lh ((i i64) (acc val)) (attrs loop-header)
+                  (= (c b1) (l.ge i n))
+                  (br c exit body))
+                (block body ()
+                  (= (u val) (call.rt (sym rt_b_cons) acc acc))
+                  (= (ni i64) (l.add i (i 1)))
+                  (= (eq2 b1) (l.eq i (i 2)))
+                  (br eq2 (lh ni k) (lh ni u)))
+                (block exit ()
+                  (ret acc)))
+              (func f_alloc_lp ((x val) (n i64)) -> (val)
+                (attrs (effects read write alloc move hp trap div) (caps))
+                (block entry ((x val) (n i64))
+                  (jump (lh (i 0) x)))
+                (block lh ((i i64) (acc val)) (attrs loop-header)
+                  (= (c b1) (l.ge i n))
+                  (br c exit body))
+                (block body ()
+                  (= (t1 val) (call.rt (sym rt_b_cons) acc acc))
+                  (= (t2 val) (call.rt (sym rt_b_cons) t1 acc))
+                  (= (t3 val) (call.rt (sym rt_b_cons) t2 acc))
+                  (= (t4 val) (call.rt (sym rt_b_cons) t3 acc))
+                  (= (t5 val) (call.rt (sym rt_b_cons) t4 acc))
+                  (= (t6 val) (call.rt (sym rt_b_cons) t5 t1))
+                  (= (t7 val) (call.rt (sym rt_b_cons) t6 t2))
+                  (= (t8 val) (call.rt (sym rt_b_cons) t7 t3))
+                  (= (t9 val) (call.rt (sym rt_b_cons) t8 t4))
+                  (= (ni i64) (l.add i (i 1)))
+                  (jump (lh ni t9)))
+                (block exit ()
+                  (ret acc))))")
+         (pr (xa-air-parse-str src))
+         (r-full (if (car pr) (xa-be-x64-compile-mod (cdr pr) (map) (xa-cmod-new) nil) (xa-air-err "bs parse")))
+         (r-fast (if (car pr) (xa-be-x64-compile-mod (cdr pr) (map) (xa-cmod-new) t) (xa-air-err "bs parse")))
+         (irs-full (if (xa-air-err-p r-full) nil (nth 0 (cdr r-full))))
+         (irs-fast (if (xa-air-err-p r-fast) nil (nth 0 (cdr r-fast)))))
+    (if (and (pairp irs-full) (pairp irs-fast)
+             (fx= (xa-be-x64-count-body-nil-scrubs (nth 0 irs-full) nil 0) 0)
+             (fx= (xa-be-x64-count-body-nil-scrubs (nth 1 irs-fast) nil 0) 0)
+             (fx> (xa-be-x64-count-body-nil-scrubs (nth 2 irs-full) nil 0) 0))
+      t
+      (error (cat "x64 selftest: backedge scrub: "
+               (str (list (if (xa-air-err-p r-full) r-full 'ok)
+                          (if (xa-air-err-p r-fast) r-fast 'ok)
+                          (if (pairp irs-full) (xa-be-x64-count-body-nil-scrubs (nth 0 irs-full) nil 0) -1)
+                          (if (pairp irs-fast) (xa-be-x64-count-body-nil-scrubs (nth 1 irs-fast) nil 0) -1)
+                          (if (pairp irs-full) (xa-be-x64-count-body-nil-scrubs (nth 2 irs-full) nil 0) -1))))))))
+
 ;; Comprehensive built-in self-test covering runtime ABIs, full/fast RA codegen, SIMD/FP/atomics,
 ;; arenas/catches, privileged ops, SIB addressing, branch fusion, jump tables, and frameless retry.
 ;; Main entry point of x86-64 backend selftest: parses an AIR-L test module and cascades check batches.
@@ -243328,6 +243422,7 @@ oH U2 ^ !oH0 xA8w
   (let*
     (
          (_jtbl-mask-check (xa-be-x64-jtbl-mask-selftest))
+         (_bs-scrub-check (xa-be-x64-backedge-scrub-selftest))
          (_peep-sext-check (xa-be-x64-peep-sext-selftest))
          (_peep-ctz-check (xa-be-x64-peep-ctz-selftest))
          (_rotate-check (xa-be-x64-rotate-selftest))
@@ -374073,10 +374168,17 @@ oH U2 ^ !oH0 xA8w
 (def xa-gtyp-size-chk (n lim)
   (xa-gtyp-size-chk-in n lim nil))
 
-;; Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
-;; plus the stdlib uses about 20000-60000), else unbounded (nil).
+;; Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
+;; 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
+;; and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
+;; per-operation F1 alias/size/unify/join/fmt DoS budget.
 (def xa-gtyp-work-lim (mod)
-  (if (xa-cmod-sandbox-p mod) 200000 nil))
+  (if (xa-cmod-sandbox-p mod)
+    (let ((cspec (xa-cmod-caps mod)))
+      (if (and (pairp cspec) (eq (car cspec) 'xa-macro-scratch))
+        nil
+        200000))
+    nil))
 
 ;; Counts the nodes of generic type terms (dereferencing bound unification variables), stopping once past `lim`.
 (def xa-gtyp-size-n (stk subst n lim)
