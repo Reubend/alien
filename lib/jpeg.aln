@@ -795,14 +795,23 @@
           (let ((c2 (fx- c1 k)))
             (values (fxand (fxshr b1 c2) (fx- (fxshl 1 k) 1)) p1 b1 c2 m1))))))
 
+  ;; Scans forward in data[p..n) for the next non-stuffed JPEG marker (libjpeg-tolerant DRI parity with jpeg_scan).
+  (def- dry-find-rst ((data str) (p i64) (n i64)) -> (values i64 i64)
+    (let ((ff (bytes-find-byte data p 255)))
+      (if (or (fx< ff 0) (fx>= ff n))
+        (values -1 n)
+        (let ((mp (ent-skip-ff data (fx+ ff 1) n)))
+          (if (fx= (car mp) 0)
+            (dry-find-rst data (cdr mp) n)
+            (values (car mp) (cdr mp)))))))
+
   ;; Consumes one expected RST marker (0xD0..0xD7) during zero-alloc progressive AC dry-run.
   (def- dry-consume-rst ((data str) (n i64) (pos i64) (mk i64) (exp-rst i64)) -> (values bool i64)
-    (cond
-      ((not (fx= mk 0)) (values (fx= mk (fx+ 208 exp-rst)) pos))
-      ((or (fx>= pos n) (not (fx= (byte data pos) 255))) (values nil pos))
-      (t
-       (let ((mp (ent-skip-ff data (fx+ pos 1) n)))
-         (values (fx= (car mp) (fx+ 208 exp-rst)) (cdr mp))))))
+    (let ((want (fx+ 208 exp-rst)))
+      (if (not (fx= mk 0))
+        (values (fx= mk want) pos)
+        (bind ((m1 i64) (p1 i64)) (dry-find-rst data pos n)
+          (values (fx= m1 want) p1)))))
 
   ;; Zero-allocation progressive AC (Ah=0) bitstream dry-run validating all tot-blks before allocating huge planes.
   (def- prog-ac-dry-loop ((data str) (n i64) (tab i64-vec) (ss i64) (se i64) (dri i64)
@@ -831,14 +840,14 @@
                  ((fx= sz 0)
                   (cond
                     ((fx= r 15)
-                     (if (fx> (fx+ k 16) se) nil
+                     (if (not (mg/jpeg-ac-step-ok k 16 se t)) nil
                        (prog-ac-dry-loop data n tab ss se dri blk tot-blks (fx+ k 16) 0 rst-rem exp-rst p1 b1 c1 m1)))
                     (t (bind ((ex i64) (p2 i64) (b2 i64) (c2 i64) (m2 i64)) (dry-bits data n r p1 b1 c1 m1)
                          (if (fx< ex 0) nil
                            (let ((run (fx- (fx+ (fxshl 1 r) ex) 1)))
                              (prog-ac-dry-loop data n tab ss se dri (fx+ blk 1) tot-blks ss run
                                                (if (fx> dri 0) (fx- rst-rem 1) 0) exp-rst p2 b2 c2 m2)))))))
-                 ((or (fx> sz 11) (fx> (fx+ k r) se)) nil)
+                 ((or (fx> sz 11) (not (mg/jpeg-ac-step-ok k r se nil))) nil)
                  (t (bind ((ex i64) (p2 i64) (b2 i64) (c2 i64) (m2 i64)) (dry-bits data n sz p1 b1 c1 m1)
                       (if (fx< ex 0) nil
                         (prog-ac-dry-loop data n tab ss se dri blk tot-blks (fx+ (fx+ k r) 1) 0 rst-rem exp-rst p2 b2 c2 m2)))))))))))
