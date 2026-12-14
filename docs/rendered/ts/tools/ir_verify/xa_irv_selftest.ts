@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 92 fns, 0 structs | 26 effectful]
+// [Alien pure view (ts) | 91 fns, 0 structs | 25 effectful]
 // effects: sys-exec=1, spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -5542,14 +5542,6 @@ export function xavRunAirExtraNegs(rs: readonly unknown[], cnt: bigint, verbose:
       ));
     }
   }
-}
-
-/** Run all AIR-H/AIR-L and lowered x86-64 MIR negative fault-injection tests, failing if any faulty case passes. */
-/** @caps !io */
-export function xavRunAirNegLoop(tests: XaiNegCaseList, cnt: bigint, verbose: unknown): unknown {
-  const [ok, ncnt, logs, err] = xavRunAirNegRtLoop(tests, xavMakeRtTables(), cnt, verbose, null);
-  xavPrintLines(logs);
-  return [ok, ncnt, err];
 }
 
 /** Source fixture shared by the runtime regression corpus and the AIR verifier suites. */

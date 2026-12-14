@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 82 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 81 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_t15_space_name_p/1, xao_t15_kw_sym_p/1, xao_t15_rec_head_p/1, xao_t15_pimpl_shape_p/1, xao_t15_tvar_p/1, xao_t15_impl_head_ok_p/1, xao_t15_pimpl_form_p/1, xao_t15_cimpl_form_p/1, xao_t15_assoc_decl_p/1, xao_t15_trait_form_p/1, xao_t15_hdr_pre/1, xao_t15_hdr_where/1, xao_t15_hdr_has_where_p/1, xao_t15_constraint_ok_p/1, xao_t15_hdr_where_ok_p/1, xao_t15_max_rec_depth/0, xao_t15_rec_depth/2, xao_t15_rec_key_p/1, xao_t15_rec_field_types/4, xao_t15_rec_app_fields/3, xao_t15_assoc_key/1, xao_t15_assoc_name_p/2, xao_t15_decl_kind/3, xao_t15_reg_assoc/3, xao_t15_unsafe_forms_p/1, xao_t15_litget_names/0, xao_t15_lit_key_p/1, xao_t15_lit_key_name/1, xao_t15_litmap_entries/1, xao_t15_litget_step/4, xao_t15_binder_names/1, xao_t15_form_iv/2, xao_t15_lg_expr_d/5, xao_t15_lg_expr/4, xao_t15_form_shadow/2, xao_t15_lg_opaque_head_p/1, xao_t15_litget_body/4, xao_t15_litget_flag/0, xao_t15_litget_on_p/2, xao_t15_assoc_binding_p/1, xao_t15_drop_assoc_bindings/1]).
+-export([xao_t15_space_name_p/1, xao_t15_kw_sym_p/1, xao_t15_rec_head_p/1, xao_t15_pimpl_shape_p/1, xao_t15_tvar_p/1, xao_t15_impl_head_ok_p/1, xao_t15_pimpl_form_p/1, xao_t15_cimpl_form_p/1, xao_t15_assoc_decl_p/1, xao_t15_trait_form_p/1, xao_t15_hdr_pre/1, xao_t15_hdr_where/1, xao_t15_hdr_has_where_p/1, xao_t15_constraint_ok_p/1, xao_t15_hdr_where_ok_p/1, xao_t15_max_rec_depth/0, xao_t15_rec_depth/2, xao_t15_rec_key_p/1, xao_t15_rec_field_types/4, xao_t15_rec_app_fields/3, xao_t15_assoc_key/1, xao_t15_assoc_name_p/2, xao_t15_decl_kind/3, xao_t15_reg_assoc/3, xao_t15_unsafe_forms_p/1, xao_t15_litget_names/0, xao_t15_lit_key_p/1, xao_t15_lit_key_name/1, xao_t15_litmap_entries/1, xao_t15_litget_step/4, xao_t15_binder_names/1, xao_t15_form_iv/2, xao_t15_lg_expr_d/5, xao_t15_form_shadow/2, xao_t15_lg_opaque_head_p/1, xao_t15_litget_body/4, xao_t15_litget_flag/0, xao_t15_litget_on_p/2, xao_t15_assoc_binding_p/1, xao_t15_drop_assoc_bindings/1]).
 
 %% Wave-T15 reserves every declared name that starts with a space: Alien `|...|` symbols can begin with one, and the
 %% checker's record encoding uses space-led names, so no user declaration may ever spell one.
@@ -1327,12 +1327,6 @@ xao_t15_lg_expr_d(E, Shadow, IntVars, ImpureFns, Depth) ->
             end
         end
     end.
-
-%% Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-%% `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-%% Returns `(new-expr . count)`.
-xao_t15_lg_expr(E, Shadow, IntVars, ImpureFns) ->
-    xao_t15_lg_expr_d(E, Shadow, IntVars, ImpureFns, 0).
 
 %% Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
 %% binding form. The verifier uses it for all subforms; the rewriter never rewrites the subforms outside a binder's

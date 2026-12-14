@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 193 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 189 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_origin/3, xav_a64_sa_alloc_clo_arity/4, xav_a64_sa_ind_call_arity/3, xav_a64_sa_cstin_for/3, xav_a64_sa_ataken_put/3, xav_a64_sa_find_k48/4, xav_a64_sa_t5_pred_kind/1, xav_a64_t5_pred_arg_reg/4, xav_a64_load_reads_hi_p/2, xav_a64_word_merge/5, xav_a64_elig_merge/2, xav_a64_word_mark_loop/10, xav_a64_fp_store_op_p/1, xav_a64_step_words/5, xav_a64_sa_acc_ret/11, xav_a64_sa_resolve_tgt/7, xav_a64_del_disc_consts/1, xav_a64_merge_disc_consts/7, xav_a64_inval_disc_consts/5, xav_a64_st_drop_sa_mask/3, xav_a64_sa_disc_fwd/6, xav_a64_sa_disc_clear/5, xav_a64_st_drop_slot_from_ld/5, xav_a64_consts_slot_inval/3, xav_a64_step_consts_extra/7, xav_a64_sa_ins_blk/2, xav_a64_tcm_nt5_p/2, xav_a64_tcm_set_nt5/3, xav_a64_tcm_join/2, xav_a64_sa_movk_spoff/3, xav_a64_sa_csel_tcm/11, xav_a64_sa_alu1_tcm/7, xav_a64_sa_alu1_spoff/6, xav_a64_step_us/3, xav_a64_sa_ldp_spoff/4, xav_a64_sa_ld_spoff/8, xav_a64_sa_ldp_tcm/7, xav_a64_sa_find_x1_spill/3, xav_a64_sa_call_effect/11, xav_a64_spoff_del/2, xav_a64_spoff_inval_slot/4, xav_a64_spoff_del_mask/2, xav_a64_spoff_join/2, xav_a64_sa_tsink_mask/1, xav_a64_sa_generic_spoff/10, xav_a64_sa_eq_small_clear/5, xav_a64_sa_in_nt5_p/8, xav_a64_sa_merge_x1d/5, xav_a64_st_drop_hi/2, xav_a64_tag_test_info/3, xav_a64_step_sa_ldp/7]).
 
@@ -2853,19 +2853,6 @@ xav_a64_csp_stale_tok_p(X, Vt, Raw) ->
         end
     end.
 
-%% Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
-%% internal forward and backward branches.
-% local
-% -spec xav_a64_csp_cold_lbls(list(), integer(), integer(), map()) -> map().
-xav_a64_csp_cold_lbls(V, K, Ce, M) ->
-    case (K >= Ce) of
-        true -> M;
-        false -> case (al_car(al_at(V, K)) =:= lbl) of
-            true -> xav_a64_csp_cold_lbls(V, al_wrap((K + 1)), Ce, al_put(M, xav_i1(al_at(V, K)), K));
-            false -> xav_a64_csp_cold_lbls(V, al_wrap((K + 1)), Ce, M)
-        end
-    end.
-
 %% Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
 %% at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
 %% fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -2957,7 +2944,7 @@ xav_a64_csp_cold_watch(V, CmCold, Bid, Idx, J, Lc, Res, Lco, Iv, Ni, Al, W) ->
                     xav_a64_csp_cold_exits(
                         V,
                         Ce,
-                        xav_a64_csp_cold_lbls(V, al_wrap((J + 1)), Ce, #{}),
+                        xav_a64_csp_lbl_map(V, al_wrap((J + 1)), Ce, #{}),
                         [al_wrap((J + 1))],
                         #{},
                         ResLive,
@@ -3095,94 +3082,6 @@ xav_a64_csp_bad_sel_clob(O1, R0, V, Cfg, P, Ch, Gcs) ->
     case (K >= Ps) of
         true -> xav_a64_csp_bad_sel_clob_ins(O1, R0, al_at(V, K), Ch, Gcs);
         false -> R0
-    end.
-
-%% Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
-%% exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
-% local
-% -spec xav_a64_csp_const_phis(list(), map()) -> map().
-xav_a64_csp_const_phis(Af, Cm) ->
-    Pm = xav_a64_csp_in_edges_map(al_at(Af, 7), 0, al_at(Af, 6), #{}),
-    xav_a64_csp_const_phis_sweep(
-        Af,
-        Pm,
-        xav_a64_csp_const_phis_sweep(Af, Pm, Cm, 0, al_at(Af, 6)),
-        0,
-        al_at(Af, 6)
-    ).
-
-%% One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`.
-% local
-% -spec xav_a64_csp_const_phis_sweep(list(), map(), map(), integer(), integer()) -> map().
-xav_a64_csp_const_phis_sweep(Af, Pm, Cm, Bi, Nb) ->
-    case (Bi >= Nb) of
-        true -> Cm;
-        false ->
-            Ps = al_at(al_at(al_at(Af, 10), Bi), 2),
-            Ies = al_map_get_or(Pm, Bi, nil),
-            xav_a64_csp_const_phis_sweep(
-                Af,
-                Pm,
-                case ((Ps =:= nil orelse Ps =:= []) orelse (Ies =:= nil orelse Ies =:= [])) of
-                    true -> Cm;
-                    false -> xav_a64_csp_const_blk_phis(Ies, Cm, Ps, 0)
-                end,
-                al_wrap((Bi + 1)),
-                Nb
-            )
-    end.
-
-%% Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
-%% map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
-% local
-% -spec xav_a64_csp_const_blk_phis(list(), map(), list(), integer()) -> map().
-xav_a64_csp_const_blk_phis(Ies, Cm, Ps, Pi) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Cm;
-        false ->
-            Pnm = al_car(al_car(Ps)),
-            Cm1 = case maps:is_key(Pnm, Cm) of
-                true -> Cm;
-                false ->
-                    Kw = xav_list_fold(
-                        fun(Acc, As) -> case (Acc =:= bad) of
-                                true -> bad;
-                                false ->
-                                    A = case ((is_list(As) andalso As =/= []) andalso (Pi < xav_list_len(As))) of
-                                        true -> al_nth(Pi, As);
-                                        false -> nil
-                                    end,
-                                    An = case is_atom(A) of
-                                        true -> al_str(A);
-                                        false -> ""
-                                    end,
-                                    V = case is_atom(A) of
-                                        true -> al_map_get_or(Cm, An, nil);
-                                        false -> nil
-                                    end,
-                                    case (An =:= Pnm) of
-                                        true -> Acc;
-                                        false -> case (not al_truthy(fixnump(V))) of
-                                            true -> bad;
-                                            false -> case (Acc =:= none) of
-                                                true -> V;
-                                                false -> case (Acc =:= V) of
-                                                    true -> Acc;
-                                                    false -> bad
-                                                end
-                                            end
-                                        end
-                                    end
-                            end end,
-                        none,
-                        Ies
-                    ),
-                    case al_truthy(fixnump(Kw)) of
-                        true -> al_put(Cm, Pnm, Kw);
-                        false -> Cm
-                    end
-            end,
-            xav_a64_csp_const_blk_phis(Ies, Cm1, al_cdr(Ps), al_wrap((Pi + 1)))
     end.
 
 %% Exact tagged machine word of a constant AIR instruction `pi` (`(h.const (i N))` -> `N << 3`, `nil` -> `7`, `t` ->

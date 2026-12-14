@@ -408,19 +408,12 @@
         i
         (xac-find-nl s (fx+ i 1) n)))))
 
-;; Advance past leading whitespace and blank lines before extracting an error summary.
-(def xac-skip-ws-nl ((s str) (i i64) (n i64)) -> i64
-  (cond
-    ((fx>= i n) i)
-    ((xac-ws-byte-p (at s i)) (xac-skip-ws-nl s (fx+ i 1) n))
-    (t i)))
-
 ;; Extract the headline diagnostic line before any Backtrace section, stripping a leading LispError prefix.
 (def xac-first-err-line ((s any)) -> str
   (if (null s)
     ""
     (let* ((n (len s))
-           (st (xac-skip-ws-nl s 0 n))
+           (st (xac-trim-left s 0 n))
            (s1 (sub s st n))
            (bt (xac-str-find-from s1 "\nBacktrace:" 0))
            (s2 (if (fx>= bt 0) (sub s1 0 bt) s1))
@@ -656,10 +649,6 @@
        (let ((mode (nth 2 st)))
          (and (fx= (fxand mode 61440) 32768)
               (not (fx= (fxand mode 73) 0))))))
-
-;; Check via a single sys-stat that a path exists, is a regular file (S_IFREG), and has an execute bit.
-(def xac-regular-exec-p ((path str)) -> bool (!fs-ro !try)
-  (xac-stat-regular-exec-p (xac-try-stat path)))
 
 ;; Return (path . stat-tuple) for the first absolute, regular, executable path from a candidate list, or nil.
 (def- xac-probe-exec-st ((paths xac-StrList)) -> any (!fs-ro !try)
@@ -1113,12 +1102,6 @@
 ;; Resolve the native AIR/MIR verifier binary (alien-ir-verify).
 (def xac-resolve-ir-verify-bin ((opts xac-Opts) (self-dir str)) -> (xac-Result str) (!fs-ro !exec !try)
   (xac-resolve-tool opts "ir-verify-bin" self-dir (list "alien-ir-verify") "ir verifier" "--ir-verify-bin"))
-
-;; Reverse-append a reversed prefix list onto a tail list in O(n) tail-recursive steps.
-(def (xac-rev-append a) ((rxs (list a)) (tail (list a))) -> (list a)
-  (if (null rxs)
-    tail
-    (xac-rev-append (cdr rxs) (cons (car rxs) tail))))
 
 ;; Unlink a path only if it exists as a regular file.
 (def xac-safe-unlink ((path any)) (!fs !try)
@@ -2095,18 +2078,11 @@
     ((pairp hdr) (xac-warn-sym-str (car hdr)))
     (t "")))
 
-;; Extract binder symbol name from `x` or `(x T)`.
-(def- xac-warn-binder-name ((b any)) -> str
-  (cond
-    ((and (symbolp b) (not (null b))) (string-downcase (str b)))
-    ((pairp b) (xac-warn-sym-str (car b)))
-    (t "")))
-
 ;; Add parameter names from a parameter list into `env`.
 (def- xac-warn-bind-params ((ps any) (env xac-StrSet)) -> xac-StrSet
   (if (not (pairp ps))
     env
-    (let ((nm (xac-warn-binder-name (car ps))))
+    (let ((nm (xac-warn-def-name (car ps))))
       (xac-warn-bind-params (cdr ps)
         (if (or (equal nm "") (equal nm "&rest")) env (put env nm t))))))
 
@@ -2373,7 +2349,7 @@
   (if (not (pairp bnds))
     nil
     (let ((b (car bnds)))
-      (if (and (pairp b) (equal (xac-warn-binder-name (car b)) target))
+      (if (and (pairp b) (equal (xac-warn-def-name (car b)) target))
         t
         (xac-warn-bnds-bind-p (cdr bnds) target)))))
 
@@ -2391,7 +2367,7 @@
     (xac-warn-push-qlist body 0 stk)
     (let* ((b (car bnds))
            (s1 (if (and (pairp b) (pairp (cdr b))) (cons (cons (nth 1 b) 0) stk) stk)))
-      (if (and (pairp b) (equal (xac-warn-binder-name (car b)) target))
+      (if (and (pairp b) (equal (xac-warn-def-name (car b)) target))
         s1
         (xac-warn-push-letstar-free (cdr bnds) body target s1)))))
 
@@ -2500,7 +2476,7 @@
     (let ((b (car bnds)))
       (if (not (and (pairp b) (pairp (cdr b))))
         (xac-warn-check-let (cdr bnds) body env benv lenv blenv mask ctx fn lbl stk warns)
-        (let* ((nm (xac-warn-binder-name (car b)))
+        (let* ((nm (xac-warn-def-name (car b)))
                (ign (xac-warn-ignored-p nm))
                (stag (if (has lenv nm) 'shadow-local 'shadow-param))
                (w1 (if (and (not ign) (not (fx= (fxand mask 2) 0)) (has env nm))
@@ -2523,7 +2499,7 @@
     (let ((b (car bnds)))
       (if (not (and (pairp b) (pairp (cdr b))))
         (xac-warn-check-letstar (cdr bnds) body env lenv mask ctx fn stk warns)
-        (let* ((nm (xac-warn-binder-name (car b)))
+        (let* ((nm (xac-warn-def-name (car b)))
                (ign (xac-warn-ignored-p nm))
                (stag (if (has lenv nm) 'shadow-local 'shadow-param))
                (w1 (if (and (not ign) (not (fx= (fxand mask 2) 0)) (has env nm))

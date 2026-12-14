@@ -14,13 +14,6 @@
           ((equal lang "compact-ast") (xar-st-m-rcmp forms "" (map)))
           (t (xar-st-m-rs src forms lang nil)))))))
 
-;; True when every needle in `needles` occurs in `hay`.
-(def- xar-t21a-has-all ((hay str) needles) -> bool
-  (cond
-    ((null needles) t)
-    ((xar-str-contains-p hay (car needles)) (xar-t21a-has-all hay (cdr needles)))
-    (t nil)))
-
 ;; True when none of `needles` occurs in `hay`.
 (def- xar-t21a-has-none ((hay str) needles) -> bool
   (cond
@@ -109,19 +102,19 @@
 (def- xar-t21a-text-ok ((py str) (js str) (ts str) (rs str) (go str) (cpp str) (sw str) (kt str) (erl str)) -> bool
   (let ((no-broken (list "newtype(" "al_toplevel")))
     (and
-      (xar-t21a-has-all py
+      (xar-t15-test-has-list py
         (list "from typing import Any, NewType" "UserId = NewType(\"UserId\", int)"
               "Price = NewType(\"Price\", float)" "UserId("))
       (xar-t21a-has-none py no-broken)
-      (xar-t21a-has-all js (list "@typedef {bigint} UserId" "@typedef {number} Price"))
+      (xar-t15-test-has-list js (list "@typedef {bigint} UserId" "@typedef {number} Price"))
       (xar-t21a-has-none js no-broken)
-      (xar-t21a-has-all ts
+      (xar-t15-test-has-list ts
         (list "type UserId = bigint & { readonly __brand: \"UserId\" };"
               "type Price = number & { readonly __brand: \"Price\" };"
               "type Tagged<A> = A & { readonly __brand: \"Tagged\" };"
               "as UserId)" "as bigint)"))
       (xar-t21a-has-none ts no-broken)
-      (xar-t21a-has-all rs
+      (xar-t15-test-has-list rs
         (list "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);"
               "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);"
               "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);"
@@ -130,29 +123,29 @@
               "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);"
               "pub fn first_score(s: &Scores) -> i64" "UserId(" ".0"))
       (xar-t21a-has-none rs no-broken)
-      (xar-t21a-has-all go
+      (xar-t15-test-has-list go
         (list "type UserId int64" "type Price float64" "type Tagged[A any] struct{ Val A }"
               "UserId(" "int64(" ".Val"))
       (xar-t21a-has-none go no-broken)
-      (xar-t21a-has-all cpp
+      (xar-t15-test-has-list cpp
         (list "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };"
               "struct Price { double amount; bool operator==(const Price&) const = default; };"
               "struct Tagged { A val; bool operator==(const Tagged&) const = default; };"
               "UserId{" ".val" ".amount"))
       (xar-t21a-has-none cpp no-broken)
-      (xar-t21a-has-all sw
+      (xar-t15-test-has-list sw
         (list "struct UserId: Hashable { var val: Int64 }"
               "struct Price: Equatable { var amount: Double }"
               "struct Tagged<A> { var val: A }"
               "UserId(val: " ".val" ".amount"))
       (xar-t21a-has-none sw no-broken)
-      (xar-t21a-has-all kt
+      (xar-t15-test-has-list kt
         (list "@JvmInline value class UserId(val `val`: Long)"
               "@JvmInline value class Price(val amount: Double)"
               "@JvmInline value class Tagged<A>(val `val`: A)"
               "UserId(" ".`val`" ".amount"))
       (xar-t21a-has-none kt no-broken)
-      (xar-t21a-has-all erl
+      (xar-t15-test-has-list erl
         (list "-opaque userid() :: integer()."
               "-opaque price() :: float()."
               "-opaque tagged(A) :: A."))
@@ -173,8 +166,8 @@
          (csrc (xar-t21a-test-render src "compact-src"))
          (cast (xar-t21a-test-render src "compact-ast"))
          (txt-ok (xar-t21a-text-ok py js ts rs go cpp sw kt erl))
-         (cmp-ok (and (xar-t21a-has-all csrc (list "(newtype UserId i64)" "(make-userid 20)" "(userid-val a)"))
-                      (xar-t21a-has-all cast (list "(newtype userid i64)" "(make-userid 20)" "(userid-val a)"))))
+         (cmp-ok (and (xar-t15-test-has-list csrc (list "(newtype UserId i64)" "(make-userid 20)" "(userid-val a)"))
+                      (xar-t15-test-has-list cast (list "(newtype userid i64)" "(make-userid 20)" "(userid-val a)"))))
          (th-ok (and (xar-thread-bad-head-p "newtype")
                      (xar-thread-bad-head-p "pack-dyn")
                      (xar-thread-bad-head-p "quasiquote")

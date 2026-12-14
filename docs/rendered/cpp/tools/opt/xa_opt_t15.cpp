@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 81 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1649,13 +1649,6 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(al_head(r), al_fx_add(al_tail(r), int64_t{1}));
     }
   }
-}
-
-/// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-/// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-/// Returns `(new-expr . count)`.
-[[nodiscard]] AlVal xao_t15_lg_expr(auto e, auto shadow, auto int_vars, auto impure_fns) {
-  return xao_t15_lg_expr_d(e, shadow, int_vars, impure_fns, int64_t{0});
 }
 
 /// Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -934,7 +934,7 @@ func xaeMtpParamsOk(ps any) any {
 			(pairp(p) &&
 				(symbolp(alHead(p)) || alTruthy(xaeMtpHoleP(alHead(p)))) &&
 				pairp(alTail(p)) &&
-				alTruthy(xaeProperListP(p)) &&
+				alTruthy(xaeCaseProperP(p)) &&
 				(xaeProperListLenLoop(p, 0) <= 3))) {
 			return xaeMtpParamsOk(alTail(ps))
 		} else {
@@ -965,7 +965,7 @@ func xaeMtpRwType(texpr any, mlex any, env any) any {
 	} else if (alTruthy(xaeT12RefineShapeP(texpr)) &&
 		alTruthy(xaeT12ModRefineBaseP(alHead(texpr), xaeModEnvTpset(env), env))) {
 		return alCons(xaeMtpRwType(alHead(texpr), mlex, env), xaeMtpOpaque(alTail(texpr), mlex, env))
-	} else if (pairp(texpr) && alTruthy(xaeProperListP(texpr))) {
+	} else if (pairp(texpr) && alTruthy(xaeCaseProperP(texpr))) {
 		hd := alHead(texpr)
 		args := alTail(texpr)
 		if (symbolp(hd) &&
@@ -981,7 +981,7 @@ func xaeMtpRwType(texpr any, mlex any, env any) any {
 			rps := func() any {
 				if alTruthy(xaeMtpHoleP(ps)) {
 					return xaeMtpHole(ps, mlex, env)
-				} else if (pairp(ps) && alTruthy(xaeProperListP(ps))) {
+				} else if (pairp(ps) && alTruthy(xaeCaseProperP(ps))) {
 					return xaeMtpRwTypeList(ps, mlex, env, nil)
 				} else {
 					return xaeMtpRwType(ps, mlex, env)
@@ -1026,7 +1026,7 @@ func xaeMtpHdrOk(hdr any) any {
 						pairp(hdr),
 						func() any {
 							return alAnd(
-								xaeProperListP(hdr),
+								xaeCaseProperP(hdr),
 								func() any {
 									return alAnd(
 										pairp(alTail(hdr)),
@@ -1258,7 +1258,7 @@ func xaeMtpPredCallP(p0 any, typs any, aliases any, modmap any, tpset any) bool 
 // application of a builtin or parameterized module type, never a predicate call. Mirrors `xa-ret-or-type-union-p`.
 func xaeMtpOrTypeP(p0 any, typs any, aliases any, modmap any) bool {
 	return (alTruthy(xaeOrHeadP(p0)) &&
-		alTruthy(xaeProperListP(p0)) &&
+		alTruthy(xaeCaseProperP(p0)) &&
 		(xaeProperListLenLoop(alTail(p0), 0) >= 2) &&
 		alTruthy(xaeMtpOrArgsP(alTail(p0), typs, aliases, modmap)))
 }
@@ -1463,7 +1463,7 @@ func xaeMtpBndsOk(bnds any) any {
 		if ((symbolp(b) && (!(b == nil))) ||
 			alTruthy(xaeMtpHoleP(b)) ||
 			(pairp(b) &&
-				alTruthy(xaeProperListP(b)) &&
+				alTruthy(xaeCaseProperP(b)) &&
 				pairp(alTail(b)) &&
 				(alTail(alTail(b)) == nil) &&
 				(symbolp(alHead(b)) ||
@@ -1722,7 +1722,7 @@ func xaeMtpSomeForm(f any, isIf any, sc any, mlex any, env any) any {
 			return alCons(alHead(f), alCons(xaeMtpHole(spec, mlex, env), xaeMtpList(rest, sc, mlex, env)))
 		} else if (pairp(spec) &&
 			(symbolp(alHead(spec)) || alTruthy(xaeMtpHoleP(alHead(spec)))) &&
-			alTruthy(xaeProperListP(spec)) &&
+			alTruthy(xaeCaseProperP(spec)) &&
 			(xaeProperListLenLoop(spec, 0) == 2)) {
 			br := xaeMtpBndsLoop([]any{spec}, sc, true, sc, mlex, env, nil)
 			nspec := alHead(alHead(br))
@@ -1777,7 +1777,7 @@ func xaeMtpExpr(f any, sc any, mlex any, env any) any {
 		}
 	} else if alTruthy(xaeMtpHoleP(f)) {
 		return xaeMtpHole(f, mlex, env)
-	} else if (xaeProperListP(f) == nil) {
+	} else if (xaeCaseProperP(f) == nil) {
 		return xaeMtpOpaque(f, mlex, env)
 	} else if (symbolp(alHead(f)) == nil) {
 		return xaeMtpList(f, sc, mlex, env)
@@ -1976,7 +1976,7 @@ func xaeModAllProperPairsP(xs any) any {
 		return true
 	} else if (!pairp(xs)) {
 		return nil
-	} else if (pairp(alHead(xs)) && alTruthy(xaeProperListP(alHead(xs)))) {
+	} else if (pairp(alHead(xs)) && alTruthy(xaeCaseProperP(alHead(xs)))) {
 		return xaeModAllProperPairsP(alTail(xs))
 	} else {
 		return nil
@@ -1991,7 +1991,7 @@ func xaeModRwExpr(expr any, lex any, env any) any {
 		} else {
 			return expr
 		}
-	} else if (!alTruthy(xaeProperListP(alTail(expr)))) {
+	} else if (!alTruthy(xaeCaseProperP(alTail(expr)))) {
 		return expr
 	} else {
 		hd := alHead(expr)
@@ -2033,12 +2033,12 @@ func xaeModRwExpr(expr any, lex any, env any) any {
 			} else if ((alEqual(hn, "mv-let") || alEqual(hn, "bind")) &&
 				pairp(args) &&
 				pairp(alTail(args)) &&
-				alTruthy(xaeProperListP(alHead(args)))) {
+				alTruthy(xaeCaseProperP(alHead(args)))) {
 				pr := xaeModRwParams(alHead(args), lex, env)
 				nbnds := alHead(pr)
 				nlex := alTail(pr)
 				return alCons(hd, alCons(nbnds, alCons(xaeModRwExpr(alHead(alTail(args)), lex, env), xaeModRwExprs(alTail(alTail(args)), nlex, env))))
-			} else if (alEqual(hn, "lambda") && pairp(args) && alTruthy(xaeProperListP(alHead(args)))) {
+			} else if (alEqual(hn, "lambda") && pairp(args) && alTruthy(xaeCaseProperP(alHead(args)))) {
 				pr := xaeModRwParams(alHead(args), lex, env)
 				nparams := alHead(pr)
 				nlex := alTail(pr)
@@ -2717,7 +2717,7 @@ func xaeModRwTraitCtrs(cs any, lex any, env any, acc any) any {
 		return reverse(acc)
 	} else {
 		c := alHead(cs)
-		if (pairp(c) && symbolp(alHead(c)) && alTruthy(xaeProperListP(c))) {
+		if (pairp(c) && symbolp(alHead(c)) && alTruthy(xaeCaseProperP(c))) {
 			elex := func() any { if alEqual(stringDowncase(alStr(alHead(c))), "ensures") { return alPut(lex, "result", true) }; return lex }()
 			return xaeModRwTraitCtrs(
 				alTail(cs),
@@ -2768,7 +2768,7 @@ func xaeModRwTraitMethod(m any, curmod any, tpset any, env any, tdisp string) an
 	} else if (!(pairp(m) &&
 		symbolp(alHead(m)) &&
 		(!(alHead(m) == nil)) &&
-		alTruthy(xaeProperListP(m)) &&
+		alTruthy(xaeCaseProperP(m)) &&
 		pairp(alTail(m)))) {
 		return m
 	} else {
@@ -2784,7 +2784,7 @@ func xaeModRwTraitMethod(m any, curmod any, tpset any, env any, tdisp string) an
 func xaeModRwSuperSpec(spec any, env any) any {
 	if (pairp(spec) && symbolp(alHead(spec)) && (!(alHead(spec) == nil))) {
 		return alCons(xaeModRwSym(alHead(spec), map[any]any{}, nil, env), alTail(spec))
-	} else if (pairp(spec) && alTruthy(xaeProperListP(spec))) {
+	} else if (pairp(spec) && alTruthy(xaeCaseProperP(spec))) {
 		return xaeModRwSuperList(spec, env, nil)
 	} else {
 		return spec
@@ -2826,9 +2826,9 @@ func xaeModRwTraitMethods(ms any, curmod any, tpset any, env any, tdisp string, 
 func xaeModRwTraitForm(f any, env any) any {
 	curmod := alAt(env, 0)
 	hdr := func() any { if pairp(alTail(f)) { return alHead(alTail(f)) }; return nil }()
-	if (!(alTruthy(xaeProperListP(f)) &&
+	if (!(alTruthy(xaeCaseProperP(f)) &&
 		pairp(hdr) &&
-		alTruthy(xaeProperListP(hdr)) &&
+		alTruthy(xaeCaseProperP(hdr)) &&
 		symbolp(alHead(hdr)) &&
 		(!(alHead(hdr) == nil)))) {
 		return xaeRaise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
@@ -2876,7 +2876,7 @@ func xaeModRwImplMethod(d any, curmod any, env any, tdisp string) any {
 		return xaeT15ModRwAssocBind(d, env)
 	} else if (!(pairp(d) &&
 		symbolp(alHead(d)) &&
-		alTruthy(xaeProperListP(d)) &&
+		alTruthy(xaeCaseProperP(d)) &&
 		alTruthy(xaeImplDefHeadP(alHead(d))) &&
 		pairp(alTail(d)) &&
 		symbolp(alHead(alTail(d))) &&
@@ -2980,7 +2980,7 @@ func xaeModRwImplParForm(f any, env any) any {
 func xaeModRwImplPlainForm(f any, env any) any {
 	curmod := alAt(env, 0)
 	hdr := func() any { if pairp(alTail(f)) { return alHead(alTail(f)) }; return nil }()
-	if (!(alTruthy(xaeProperListP(f)) &&
+	if (!(alTruthy(xaeCaseProperP(f)) &&
 		pairp(hdr) &&
 		(xaeProperListLenLoop(hdr, 0) >= 2) &&
 		symbolp(alHead(hdr)) &&
@@ -3014,7 +3014,7 @@ func xaeModRwHdrTnames(ts any, env any, acc any) any {
 // Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 func xaeModRwHdrTcon(p any, env any) any {
 	if (pairp(p) &&
-		alTruthy(xaeProperListP(p)) &&
+		alTruthy(xaeCaseProperP(p)) &&
 		symbolp(alHead(p)) &&
 		(!(alHead(p) == nil)) &&
 		pairp(alTail(p))) {
@@ -3041,7 +3041,7 @@ func xaeModRwHdrTcons(ps any, env any, acc any) any {
 
 // Resolves the trait constraints of a definition header before it is qualified.
 func xaeModRwDefHdrCons(hdr any, env any) any {
-	if (pairp(hdr) && alTruthy(xaeProperListP(hdr)) && symbolp(alHead(hdr)) && (!(alHead(hdr) == nil))) {
+	if (pairp(hdr) && alTruthy(xaeCaseProperP(hdr)) && symbolp(alHead(hdr)) && (!(alHead(hdr) == nil))) {
 		return alCons(alHead(hdr), xaeModRwHdrTcons(alTail(hdr), env, nil))
 	} else {
 		return hdr
@@ -3126,7 +3126,7 @@ func xaeModRwTopListU(outerTypes any, forms any, env any, stk any, acc any) any 
 					func() any { if (cp == nil) { return alCons(xaeModRwDefForm(f, env), acc) }; return alCons(cp, alCons(xaeModRwDefForm(f, env), acc)) }(),
 				)
 			} else if alEqual(hn, "defmacro") {
-				if ((!alTruthy(xaeProperListP(f))) ||
+				if ((!alTruthy(xaeCaseProperP(f))) ||
 					(xaeProperListLenLoop(f, 0) < 4) ||
 					(!symbolp(alHead(alTail(f))))) {
 					return xaeRaise("Malformed defmacro")
@@ -3147,7 +3147,7 @@ func xaeModRwTopListU(outerTypes any, forms any, env any, stk any, acc any) any 
 				}
 			} else if (alEqual(hn, "struct") || alEqual(hn, "defstruct")) {
 				hinfo := xaeParseTypeHdr(alHead(alTail(f)), "Struct error")
-				_pchk := func() any { if alTruthy(xaeProperListP(f)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
+				_pchk := func() any { if alTruthy(xaeCaseProperP(f)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
 				tpset := xaeTparamSet(alAt(hinfo, 2), map[any]any{})
 				typs := mapMerge(outerTypes, xaeModAllTypesMap(env))
 				fields0 := xaeModRawStructFields(alTail(alTail(f)), tpset, typs)
@@ -3566,7 +3566,7 @@ func xaeModGenUnits(stk []any, acc []any) []any {
 		hn := xaeModGenHead(f)
 		if (alEqual(hn, "__xa_mod_top") && pairp(alTail(alTail(f)))) {
 			return xaeModGenUnits(alCons(alCons(alHead(alTail(f)), nth(2, f)), alTail(stk)), acc)
-		} else if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
+		} else if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
 			return xaeModGenUnits(xaeModGenOwnAll(alHead(u), alTail(f), alTail(stk)), acc)
 		} else {
 			return xaeModGenUnits(alTail(stk), alCons(u, acc))
@@ -3714,7 +3714,7 @@ func xaeModGenSureTypeP(x any, hdr any, decls any) bool {
 	if alTruthy(xaeT21aNtbaseP(x)) {
 		return true
 	} else if pairp(x) {
-		return (symbolp(alHead(x)) && (!(alHead(x) == nil)) && alTruthy(xaeProperListP(x)))
+		return (symbolp(alHead(x)) && (!(alHead(x) == nil)) && alTruthy(xaeCaseProperP(x)))
 	} else if (symbolp(x) && (!(x == nil))) {
 		s := stringDowncase(alStr(x))
 		return ((stringFind(s, "/", 0) >= 0) ||
@@ -4030,7 +4030,7 @@ func xaeModGenPinWalk(stk []any, acc any) any {
 			)
 		} else if (alEqual(hn, "case") && pairp(alTail(x))) {
 			return xaeModGenPinWalk(
-				alCons(alCons(alHead(alTail(x)), d), xaeModGenPinClauses(alTail(alTail(x)), d, rem)),
+				alCons(alCons(alHead(alTail(x)), d), xaeModGenPinRec(alTail(alTail(x)), d, rem)),
 				acc,
 			)
 		} else if (alEqual(hn, "record") || alEqual(hn, "!record")) {
@@ -4070,21 +4070,6 @@ func xaeModGenPinVec(v any, i int64, n int64, rem []any) []any {
 	}
 }
 
-// Pushes the `case` clauses `cls` onto `rem` for `xae-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-func xaeModGenPinClauses(cls any, d any, rem []any) []any {
-	if (!pairp(cls)) {
-		return alCons(alCons(cls, d), rem)
-	} else if pairp(alHead(cls)) {
-		return xaeModGenPinClauses(
-			alTail(cls),
-			d,
-			alCons(alCons(alHead(alHead(cls)), true), alCons(alCons(alTail(alHead(cls)), d), rem)),
-		)
-	} else {
-		return xaeModGenPinClauses(alTail(cls), d, alCons(alCons(alHead(cls), d), rem))
-	}
-}
-
 // Enforces module privacy and authorized qualified declarations across top-level forms, unwrapping `__xa_mod_top` markers
 // and splicing every proper `progn` body (wrapped bodies stay with their module), whose declarations the evaluator runs
 // as top-level ones.
@@ -4095,14 +4080,14 @@ func xaeModEnforcePrivsLoop(forms []any, privmap XaeStrMap, hasauth bool, authco
 		f := alHead(forms)
 		if (pairp(f) && symbolp(alHead(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
-			if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
+			if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
 				return xaeModEnforcePrivsLoop(append(alTail(f), alTail(forms)), privmap, hasauth, authcounts, acc)
 			} else if (alEqual(hn, "__xa_mod_top") &&
 				pairp(alTail(f)) &&
 				pairp(alTail(alTail(f))) &&
 				(alTail(alTail(alTail(f))) == nil) &&
 				alEqual(xaeModGenHead(nth(2, f)), "progn") &&
-				alTruthy(xaeProperListP(nth(2, f)))) {
+				alTruthy(xaeCaseProperP(nth(2, f)))) {
 				return xaeModEnforcePrivsLoop(
 					append(reverse(xaeMacWrapMtopOnto(alHead(alTail(f)), alTail(nth(2, f)), nil)), alTail(forms)),
 					privmap,
@@ -4328,8 +4313,8 @@ func xaeMresIndex(stk any, mods any) any {
 			alEqual(hn, "data"))
 		hd := func() any { if alTruthy(decl) { return xaeDefHdrName(alHead(alTail(f))) }; return nil }()
 		sp := func() any { if (symbolp(hd) && (!(hd == nil))) { return xaeMresSplit(stringDowncase(alStr(hd))) }; return nil }()
-		if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
-			return xaeMresIndex(xaeMacPushAny(alTail(f), rem), mods)
+		if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
+			return xaeMresIndex(xaeXatPatPush(alTail(f), rem), mods)
 		} else if (sp == nil) {
 			return xaeMresIndex(rem, mods)
 		} else {
@@ -4841,7 +4826,7 @@ func xaeModImpUnqualOpts(opts any, hasonly any, onlyset any) any {
 		} else if alEqual(ks, ":only") {
 			if (alTruthy(hasonly) ||
 				(!pairp(alTail(opts))) ||
-				(!alTruthy(xaeProperListP(alHead(alTail(opts)))))) {
+				(!alTruthy(xaeCaseProperP(alHead(alTail(opts)))))) {
 				return nil
 			} else {
 				os := xaeModImpOnlySet(alHead(alTail(opts)), map[any]any{})
@@ -4875,7 +4860,7 @@ func xaeModImpAddTypes(ks any, expmap any, typmap any, hasonly any, onlyset any,
 
 // Extends top-level type arities with exported types brought into scope by an unqualified top-level (import ...).
 func xaeModImpTypesStep(impform any, modmap any, typs any) any {
-	if ((!alTruthy(xaeProperListP(impform))) ||
+	if ((!alTruthy(xaeCaseProperP(impform))) ||
 		(!pairp(alTail(impform))) ||
 		(!symbolp(alHead(alTail(impform))))) {
 		return typs
@@ -4912,9 +4897,9 @@ func xaeModTopDeclDefs(forms any, modmap any, toptypes any, defs any) any {
 				sname := alAt(hinfo, 0)
 				d0 := alPut(alPut(alPut(defs, sname, true), alCat("make-", sname), true), alCat(sname, "-p"), true)
 				d1 := func() any {
-					if alTruthy(xaeProperListP(f)) {
+					if alTruthy(xaeCaseProperP(f)) {
 						fields := xaeModRawStructFields(alTail(alTail(f)), xaeTparamSet(alAt(hinfo, 2), map[any]any{}), toptypes)
-						if alTruthy(xaeProperListP(fields)) {
+						if alTruthy(xaeCaseProperP(fields)) {
 							return xaeModAddStructDefs(sname, fields, d0)
 						} else {
 							return d0
@@ -5000,7 +4985,7 @@ func xaePrescanCollectLoop(forms any, smap any, sdSeen any, alSeen any, alNames 
 		f := alHead(forms)
 		if (pairp(f) && symbolp(alHead(f)) && pairp(alTail(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
-			if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
+			if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
 				return xaePrescanCollectLoop(append(alTail(f), alTail(forms)), smap, sdSeen, alSeen, alNames)
 			} else if (alEqual(hn, "struct") || alEqual(hn, "defstruct") || alEqual(hn, "data")) {
 				hdr := alHead(alTail(f))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 69 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -759,13 +759,6 @@ def xar_go_render_defun_env(form, kind_tag, env0, stbl):
         )(*(xar_go_env_alloc(sym("result"), env1)))))
         return (kind_cmt + req_note + cap_cmt + uniq_cmt + bor_cmt + "func " + fn_name + tdecl + "(" + pstr + ")" + ret_sp + " {\n" + dec_s + req_s + bstr + "}\n\n")
 
-# Convert generic type parameter names to PascalCase Go type parameter identifiers.
-def xar_go_pascal_tparams(tparams, kw, acc):
-    if (tparams is None):
-        return reverse(acc)
-    else:
-        return xar_go_pascal_tparams(tail(tparams), kw, cons(xar_go_pascal_ident(head(tparams), kw), acc))
-
 # Format Go generic type parameter declarations as `[T any, U any]` when non-empty.
 def xar_go_fmt_tparams_decl(tvars, acc):
     if (tvars is None):
@@ -787,10 +780,6 @@ def xar_go_trait_name_in(traw: str, env, stbl, kw) -> str:
         return xar_go_fix_head((xar_go_mod_pascal_pfx(tmod, kw) + "__" + pbase), kw)
     else:
         return pbase
-
-# Exported Go name of a trait without module scope.
-def xar_go_trait_name(traw: str, stbl, kw) -> str:
-    return xar_go_trait_name_in(traw, None, stbl, kw)
 
 # Format the `name Type` parameters of a Go trait method or generated forwarder.
 def xar_go_sig_params(params, env, stbl, kw, tpset, acc: XarStrlist) -> str:
@@ -1201,10 +1190,6 @@ def xar_go_impl_recv_in(impl, env, stbl, kw) -> str:
         stbl
     )
 
-# Collision-free Go name of an impl's dictionary struct without module scope.
-def xar_go_impl_recv(impl, stbl, kw) -> str:
-    return xar_go_impl_recv_in(impl, None, stbl, kw)
-
 # Render the per-impl member functions of an impl with the ordinary Go function renderer.
 def xar_go_render_impl_bodies(ds, env, stbl, acc: XarStrlist) -> str:
     if (ds is None):
@@ -1266,13 +1251,6 @@ xar_cge_m_twin(
     )
 )
 
-# Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors.
-def xar_go_ctor_inits(fnames, pnames, acc):
-    if (fnames is None):
-        return string_join(reverse(acc), ", ")
-    else:
-        return xar_go_ctor_inits(tail(fnames), tail(pnames), cons((head(fnames) + ": " + head(pnames)), acc))
-
 # Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined.
 def xar_go_render_defstruct_env(form, env, stbl):
     _ssym, sname_raw, tparams = xar_split_type_hdr(head(tail(form)))
@@ -1302,7 +1280,7 @@ def xar_go_render_defstruct_env(form, env, stbl):
     ctor = (
         ""
         if al_truthy(user_has_make)
-        else ("func " + make_fn + tdecl + "(" + xar_go_ctor_params(pnames, ftypes, None) + ") " + cname + tuse + " {\n" + "\treturn " + cname + tuse + "{" + xar_go_ctor_inits(fnames, pnames, None) + "}\n" + "}\n\n")
+        else ("func " + make_fn + tdecl + "(" + xar_go_ctor_params(pnames, ftypes, None) + ") " + cname + tuse + " {\n" + "\treturn " + cname + tuse + "{" + xar_fmt_rust_closure_params(fnames, pnames, None) + "}\n" + "}\n\n")
     )
     return (tdef + ctor)
 
@@ -2100,10 +2078,6 @@ def xar_render_go_program_full(forms0, annotate, cases, docs):
             )(xar_prescan_with_cases(forms, cases))
     )(*(xar_t11_prepare(forms0, "go")))
     return (al_at(r, 0), al_at(r, 1), al_at(r, 2), al_at(r, 3), al_at(r, 4))
-
-# Render parsed Alien forms to Go without raw-source docblocks.
-def xar_render_go_program(forms, annotate, cases):
-    return xar_render_go_program_full(forms, annotate, cases, {})
 
 # Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks.
 def xar_render_go_program_src(src, forms, annotate):

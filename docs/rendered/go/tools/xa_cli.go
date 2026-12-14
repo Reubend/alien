@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 38 fns, 0 structs | 14 effectful]
+// [Alien pure view (go) | 36 fns, 0 structs | 12 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -658,12 +658,6 @@ func xacDispatchSt(opts XacOpts, selfDir string, t0 int64, fileSt any) int64 {
 	}
 }
 
-// Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes.
-// !caps: (!io !fs !net !exec !try)
-func xacDispatch(opts XacOpts, selfDir string, t0 int64) int64 {
-	return xacDispatchSt(opts, selfDir, t0, nil)
-}
-
 // Dispatch parsed CLI options with optional cached sys-stat tuple for --file.
 // local
 // !caps: (!io !fs !net !exec !try)
@@ -713,12 +707,6 @@ func xacDispatchBuildSt(opts XacOpts, selfDir string, t0 int64, fileSt any) int6
 	} else {
 		return xacDoCompileSt(opts, selfDir, t0, fileSt)
 	}
-}
-
-// Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler.
-// !caps: (!io !fs !net !exec !try)
-func xacDispatchBuild(opts XacOpts, selfDir string, t0 int64) int64 {
-	return xacDispatchBuildSt(opts, selfDir, t0, nil)
 }
 
 // Return embedded reader edge-case snippets (|...| escapes, quasiquote, BOM/NBSP/CR comments, shebang, malformed forms) for --reader-self-test.

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 152 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 151 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_step_post/4, xav_a64_hdlv_post/3, xav_a64_hdlv_merge/2, xav_a64_refine_branch_mv/5, xav_a64_sa_ind_store_err/6, xav_a64_sa_find_movz/4, xav_a64_sa_bl_wr_reg/4, xav_a64_merge_disc_keep/5, xav_a64_disc_match_dr/3, xav_a64_csel_disc_consts/5, xav_a64_build_sa_ret/6, xav_a64_call_sa_pack/3, xav_a64_gc_air_gfp_fixret/1, xav_a64_gc_r14_verify_mod/4]).
 
@@ -5266,16 +5266,6 @@ xav_a64_gc_reg_tag_p(R, Rr) ->
 % -spec xav_a64_gc_reg_nfx_p(integer(), integer()) -> boolean().
 xav_a64_gc_reg_nfx_p(R, Nfx) ->
     ((R >= 0) andalso (R < 31) andalso (not ((Nfx band xav_bit(R)) =:= 0))).
-
-%% True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`).
-% local
-% -spec xav_a64_gc_reg_fxcand_p(integer(), integer(), integer()) -> boolean().
-xav_a64_gc_reg_fxcand_p(R, Rr, Nfx) ->
-    case al_truthy(xav_a64_gc_reg_tag_p(R, Rr)) of
-        true ->
-            (not al_truthy(xav_a64_gc_reg_nfx_p(R, Nfx)));
-        false -> nil
-    end.
 
 %% Set or clear bit `r` (0..30) in bitmask `m`.
 % local

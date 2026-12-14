@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 143 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -511,7 +511,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xao_push_path_items(auto xs, auto path, auto stk);
 [[nodiscard]] bool xao_some_key_grew_p(auto ks, auto mc, auto me);
-[[nodiscard]] AlVal xao_egraph_optimize_single_k(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto k);
 [[nodiscard]] AlVal xao_optimize_expr_rec_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth);
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_optimize_expr_rec_k_d(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, auto root_k, int64_t depth);
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_rec_let(auto hd, auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto has_setq, auto epset, int64_t depth);
@@ -530,30 +529,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] XaoShadowSet xao_apply_imports_in_body(std::vector<AlVal> body, XaoModExports mod_exps, XaoShadowSet shadow);
 [[nodiscard]] AlVal xao_opt_program_loop_ex_a(std::vector<AlVal> forms, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, XaoShadowSet top_shadow, XaoModExports mod_exps, bool require_lean_cert, XaoSymSet bmap, bool allow_par, auto aliases);
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xao_optimize_program_cert_with_shadow_ex_tl(std::vector<AlVal> forms, auto laws, int64_t max_iters, int64_t node_cap, bool require_lean_cert, XaoShadowSet top_shadow, XaoModExports mod_exps, auto mod_tdecls, bool litget);
-
-/// Drop laws referencing any lexically shadowed symbol before proof verification.
-[[nodiscard]] AlVal xao_filter_unshadowed_laws_loop(auto laws, auto shadow, auto acc) {
-  if (al_is_null(laws)) {
-    return al_reverse(acc);
-  } else {
-    const auto law = al_head(laws);
-    if (al_truthy(xao_pat_uses_shadow_p(xao_law_lhs(law), shadow)) ||
-      al_truthy(xao_pat_uses_shadow_p(xao_law_rhs(law), shadow))) {
-      return xao_filter_unshadowed_laws_loop(al_tail(laws), shadow, acc);
-    } else {
-      return xao_filter_unshadowed_laws_loop(al_tail(laws), shadow, al_cons(law, acc));
-    }
-  }
-}
-
-/// Filter the law list to only unshadowed laws, short-circuiting when the shadow map is empty.
-[[nodiscard]] AlVal xao_filter_unshadowed_laws(auto laws, auto shadow) {
-  if (al_is_null(shadow) || (al_len(shadow) == int64_t{0})) {
-    return laws;
-  } else {
-    return xao_filter_unshadowed_laws_loop(laws, shadow, nullptr);
-  }
-}
 
 /// Iterative pre-scan checking whether an expression calls any unshadowed law-indexed or constant-foldable operator so irrelevant expressions bypass e-graph building.
 [[nodiscard]] AlVal xao_expr_has_relevant_op_loop(auto stk, auto rel_ops, auto shadow) {
@@ -757,21 +732,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Run proof-carrying e-graph saturation on a single expression (with opaque subforms already optimized)
-/// Returns (values opt-expr steps verified-p changed-p)
-[[nodiscard]] AlVal xao_egraph_optimize_single(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars) {
-  return xao_egraph_optimize_single_k(
-    expr,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    shadow,
-    int_vars,
-    nullptr
-  );
-}
-
 /// E-graph optimization under root class `k` and effect/alias context `tctx`.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xao_egraph_optimize_single_k_ctx(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto k, auto tctx) {
   if ((max_iters <= int64_t{0}) ||
@@ -856,21 +816,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     }
   }
-}
-
-/// E-graph optimization where k (nil or the declared return class) marks expr as a def body root for the root exception.
-[[nodiscard]] AlVal xao_egraph_optimize_single_k(auto expr, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto k) {
-  return xao_egraph_optimize_single_k_ctx(
-    expr,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    shadow,
-    int_vars,
-    k,
-    nullptr
-  );
 }
 
 /// Recursive bottom-up optimizer preserving quote, let/let* bindings, lambda params,
@@ -2558,11 +2503,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Extract struct field specifications with an empty generic type-parameter set.
-[[nodiscard]] AlVal xao_extract_struct_fields(auto r2) {
-  return xao_extract_struct_fields_with(r2, AlMap{});
-}
-
 /// Recognize the Traits v2 `:super` header option keyword, whose following element lists supertraits rather than a
 /// method spec, so neither contributes a dispatchable method name.
 [[nodiscard]] bool xao_trait_super_kw_p(auto x) {
@@ -2955,11 +2895,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
-/// Index a module body's declared result positions with no alias scope.
-[[nodiscard]] XaoSymAnyMap xao_collect_module_taints(std::vector<AlVal> body, std::string mpfx, XaoSymAnyMap acc) {
-  return xao_collect_module_taints_al(body, mpfx, acc, nullptr);
-}
-
 /// Merge one taint map into another, keeping every entry of both.
 [[nodiscard]] XaoSymAnyMap xao_taints_merge(std::vector<AlVal> ks, XaoSymAnyMap src, XaoSymAnyMap dst) {
   if (al_list_empty(ks)) {
@@ -3187,24 +3122,6 @@ template <typename K = AlVal, typename V = AlVal>
       );
     }
   }
-}
-
-/// Check whether a rewritten defun can emit a complete Lean 4 soundness theorem
-[[nodiscard]] AlVal xao_defun_certifiable_p(auto params, auto allow_big, auto orig_body, auto opt_body, auto body_certs, auto chg, auto ok, auto psh, auto bmap) {
-  return xao_defun_certifiable_p_ctx(
-    params,
-    allow_big,
-    orig_body,
-    opt_body,
-    body_certs,
-    chg,
-    ok,
-    psh,
-    nullptr,
-    nullptr,
-    bmap,
-    nullptr
-  );
 }
 
 /// Gather explicitly exported symbol names from (export ...) forms inside a module body.
@@ -3734,11 +3651,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Check whether an already-split return base type names a user-defined struct, ADT, or type parameter.
-[[nodiscard]] bool xao_user_struct_base_p(auto base) {
-  return xao_user_struct_base_with_p(base, nullptr);
-}
-
 /// Pure per-defun optimizer with `(type ...)` alias map `aliases`, returning (values opt-form dcnt rcnt vcnt crecs-list).
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xao_opt_one_defun_form_a(auto f, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto top_shadow, auto require_lean_cert, auto bmap, auto aliases) {
   const auto kw = al_nth(int64_t{0}, f);
@@ -3923,21 +3835,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Pure per-defun optimizer without pre-collected aliases.
-[[nodiscard]] AlVal xao_opt_one_defun_form(auto f, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto top_shadow, auto require_lean_cert, auto bmap) {
-  return xao_opt_one_defun_form_a(
-    f,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    top_shadow,
-    require_lean_cert,
-    bmap,
-    nullptr
-  );
-}
-
 /// Optimize the `def` members of an `(impl (Trait Type) ...)` block with the per-defun optimizer, keeping every
 /// non-def member verbatim, and accumulate defun/rewrite/verified counts and Lean certificate records in source order.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xao_opt_impl_members_loop(auto ms, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto top_shadow, auto require_lean_cert, auto bmap, auto aliases, auto acc, auto crecs, auto dcnt, auto rcnt, auto vcnt) {
@@ -4088,23 +3985,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Pure per-form optimizer returning (values opt-form dcnt rcnt vcnt crecs-list)
-[[nodiscard]] AlVal xao_opt_one_top_form(auto f, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto top_shadow, auto mod_exps, auto require_lean_cert, auto bmap, auto allow_par) {
-  return xao_opt_one_top_form_a(
-    f,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    top_shadow,
-    mod_exps,
-    require_lean_cert,
-    bmap,
-    allow_par,
-    nullptr
-  );
-}
-
 /// Packed single-form task wrapper returning (vec opt-form dcnt rcnt vcnt crecs-list)
 [[nodiscard]] AlVal xao_opt_one_form_task(auto f, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto top_shadow, auto require_lean_cert, auto bmap) {
   const auto [nf, dd, dr, dv, fcrecs] = xao_opt_one_top_form_a(
@@ -4187,28 +4067,6 @@ template <typename K = AlVal, typename V = AlVal>
       );
     }
   }
-}
-
-/// Sequential program loop returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs)
-[[nodiscard]] AlVal xao_opt_program_seq_loop_m(auto forms, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto top_shadow, auto mod_exps, auto require_lean_cert, auto bmap, auto allow_par, auto acc, auto crecs, auto dcnt, auto rcnt, auto vcnt) {
-  return xao_opt_program_seq_loop_m_a(
-    forms,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    top_shadow,
-    mod_exps,
-    require_lean_cert,
-    bmap,
-    allow_par,
-    nullptr,
-    acc,
-    crecs,
-    dcnt,
-    rcnt,
-    vcnt
-  );
 }
 
 /// Sequential whole-program optimization driver collecting in-file module exports and type declarations first.
@@ -4334,21 +4192,6 @@ template <typename K = AlVal, typename V = AlVal>
     int64_t{0}
   );
   return std::vector<AlVal>{oforms, cnts, crecs};
-}
-
-/// Worker entrypoint optimizing one AST-weighted chunk of top-level forms without pre-collected aliases.
-[[nodiscard]] AlVal xao_opt_program_chunk(auto pforms, auto laws, auto max_iters, auto node_cap, auto impure_fns, auto mod_exps, auto require_lean_cert, auto bmap) {
-  return xao_opt_program_chunk_a(
-    pforms,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    mod_exps,
-    require_lean_cert,
-    bmap,
-    nullptr
-  );
 }
 
 /// AST-weighted 4-chunk deterministic splitter for balanced 4-core pmap-vec dispatch
@@ -4503,22 +4346,6 @@ template <typename A = AlVal, typename B = AlVal>
   return std::vector<AlVal>{oforms, cnts, crecs};
 }
 
-/// Optimize one chunk of top-level forms sharing a uniform `top-shadow` map without pre-collected aliases.
-[[nodiscard]] std::vector<AlVal> xao_opt_forms_chunk_uniform(std::vector<AlVal> forms, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, XaoShadowSet top_shadow, XaoModExports mod_exps, bool require_lean_cert, XaoSymSet bmap) {
-  return xao_opt_forms_chunk_uniform_a(
-    forms,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    top_shadow,
-    mod_exps,
-    require_lean_cert,
-    bmap,
-    nullptr
-  );
-}
-
 /// Partition plain top-level forms into 4 weight-balanced chunks for parallel optimization via `pmap-vec`.
 [[nodiscard]] std::vector<std::vector<AlVal>> xao_split_4_chunks_plain(std::vector<AlVal> forms) {
   return xao_split_4_chunks_by(forms, xao_form_opt_weight);
@@ -4587,49 +4414,6 @@ template <typename A = AlVal, typename B = AlVal>
       _x_th_2
     );
     return xao_merge_chunk_results(_x_th_3);
-  }
-}
-
-/// Whole-program optimizer without pre-collected aliases, returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs).
-[[nodiscard]] AlVal xao_opt_program_loop_ex(std::vector<AlVal> forms, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, XaoShadowSet top_shadow, XaoModExports mod_exps, bool require_lean_cert, XaoSymSet bmap, bool allow_par) {
-  return xao_opt_program_loop_ex_a(
-    forms,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    top_shadow,
-    mod_exps,
-    require_lean_cert,
-    bmap,
-    allow_par,
-    nullptr
-  );
-}
-
-/// Top-level program optimization loop with module-export and type-declaration resolution and parallel dispatch enabled.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xao_opt_program_loop(std::vector<AlVal> forms, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, XaoShadowSet top_shadow, bool require_lean_cert, XaoSymSet bmap) {
-  const auto ar = xao_collect_and_validate_aliases_with(forms, AlMap{}, AlMap{});
-  if (al_is_null(al_at_c<0>(ar))) {
-    return std::make_tuple(forms, std::vector<AlVal>{xao_count_defuns(forms, int64_t{0}), int64_t{0}, int64_t{0}}, nullptr);
-  } else {
-    return xao_opt_program_loop_ex_a(
-      forms,
-      laws,
-      max_iters,
-      node_cap,
-      impure_fns,
-      top_shadow,
-      xao_collect_mod_exports(forms, AlMap{}),
-      require_lean_cert,
-      bmap,
-      true,
-      xao_pack_tdecls(
-        al_at_c<1>(ar),
-        al_at_c<2>(ar),
-        xao_collect_taint_decls_al(forms, AlMap{}, al_at_c<1>(ar))
-      )
-    );
   }
 }
 

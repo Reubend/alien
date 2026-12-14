@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 203 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 189 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1925,11 +1925,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Validates the shape and optional type annotations of all bindings in a let/let*/par-let form.
-[[nodiscard]] AlVal xal_valid_let_binds_p(auto binds, auto tmap) {
-  return xal_valid_let_binds_eff_p(binds, tmap, nullptr);
-}
-
 /// Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T).
 [[nodiscard]] AlVal xal_mv_binder_syms(auto bnds, auto acc) {
   if (al_is_null(bnds)) {
@@ -3471,11 +3466,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Parses and validates one `!cap` annotation without declared effect variables.
-[[nodiscard]] AlVal xal_parse_one_cap(auto sym) {
-  return xal_parse_one_cap_with(sym, nullptr);
-}
-
 /// Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears.
 [[nodiscard]] AlVal xal_parse_cap_list_loop_with(auto xs, auto epset, auto hasother, auto has_concrete, auto acc) {
   if (al_is_null(xs)) {
@@ -3547,11 +3537,6 @@ template <typename A = AlVal>
   } else {
     return nullptr;
   }
-}
-
-/// Validates that every element of a type-argument list is a well-formed Alien type expression.
-[[nodiscard]] AlVal xal_type_expr_list_p(auto xs, auto tmap, auto allow_bang) {
-  return xal_type_expr_list_eff_p(xs, tmap, nullptr, allow_bang);
 }
 
 /// Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types.
@@ -3913,21 +3898,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Recognizes valid Alien type expressions without declared effect variables in scope.
-[[nodiscard]] AlVal xal_type_expr_p_with(auto expr, auto tmap, auto allow_bang, auto in_arg) {
-  return xal_type_expr_p_with_eff(expr, tmap, nullptr, allow_bang, in_arg);
-}
-
-/// Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations).
-[[nodiscard]] AlVal xal_type_expr_p(auto expr, auto tmap) {
-  return xal_type_expr_p_with(expr, tmap, true, nullptr);
-}
-
-/// Alias delegating type-expression recognition during signature parsing.
-[[nodiscard]] AlVal xal_type_expr_head_p(auto expr, auto tmap) {
-  return xal_type_expr_p(expr, tmap);
-}
-
 /// Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
 /// anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
 [[nodiscard]] AlVal xal_ret_mentions_result_loop(auto stk) {
@@ -4083,11 +4053,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter.
-[[nodiscard]] AlVal xal_split_ret_refinement_with(auto rawret, auto tmap) {
-  return xal_split_ret_refinement_in(rawret, tmap, nullptr, nullptr);
-}
-
 /// Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body.
 [[nodiscard]] AlVal xal_split_contracts_loop(auto forms, auto reqs_rev, auto ens_rev, auto decs_rev) {
   if (al_is_pair(forms) &&
@@ -4206,27 +4171,6 @@ template <typename A = AlVal>
       );
     }
   );
-}
-
-/// Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`.
-[[nodiscard]] AlVal xal_parse_tparams_checked(auto tps, auto nstr, auto seen, auto acc) {
-  if (al_is_null(tps)) {
-    return al_cons(true, al_reverse(acc));
-  } else if (!al_is_pair(tps)) {
-    return al_cons(nullptr, al_cat("Type error: malformed type parameter list in ", nstr));
-  } else {
-    const auto tp = al_head(tps);
-    if (!al_truthy(xal_tparam_sym_valid_p(tp))) {
-      return al_cons(nullptr, al_cat("Type error: invalid type parameter ", al_str(tp), " in ", nstr));
-    } else {
-      const auto low = al_string_downcase(al_str(tp));
-      if (al_has(seen, low)) {
-        return al_cons(nullptr, al_cat("Type error: duplicate type parameter ", low, " in ", nstr));
-      } else {
-        return xal_parse_tparams_checked(al_tail(tps), nstr, al_put(seen, low, true), al_cons(tp, acc));
-      }
-    }
-  }
 }
 
 /// Validates a generic function header parameter list, partitioning value type params from `!e` effect params.
@@ -4479,30 +4423,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Parses a def/defun form without a user-defined type map (builtin types only).
-[[nodiscard]] AlVal xal_parse_defun_form(auto f) {
-  return xal_parse_defun_form_with(f, nullptr);
-}
-
-/// Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct.
-[[nodiscard]] AlVal xal_check_tparams_loop(auto tps, auto seen) {
-  if (al_is_null(tps)) {
-    return true;
-  } else {
-    const auto tp = al_head(tps);
-    if (al_truthy(xal_tparam_sym_valid_p(tp))) {
-      const auto low = al_string_downcase(al_str(tp));
-      if (!(al_has(seen, low))) {
-        return xal_check_tparams_loop(al_tail(tps), al_put(seen, low, true));
-      } else {
-        return nullptr;
-      }
-    } else {
-      return nullptr;
-    }
-  }
-}
-
 /// Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names.
 [[nodiscard]] AlVal xal_type_decl_name_valid_p(auto nm) {
   return al_and(
@@ -4659,11 +4579,6 @@ template <typename A = AlVal>
   } else {
     return nullptr;
   }
-}
-
-/// Parses a defstruct/struct declaration without an external user-type map.
-[[nodiscard]] AlVal xal_parse_defstruct_form(auto f) {
-  return xal_parse_defstruct_form_with(f, nullptr);
 }
 
 /// Returns nil or (vec vname fields ftypes)
@@ -4906,16 +4821,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations.
-[[nodiscard]] AlVal xal_check_opt_types_valid_with_p(auto tys, auto tmap, auto allow_bang) {
-  return xal_check_opt_types_valid_eff_p(tys, tmap, nullptr, allow_bang, nullptr);
-}
-
-/// Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed).
-[[nodiscard]] AlVal xal_check_opt_types_valid_p(auto tys, auto tmap) {
-  return xal_check_opt_types_valid_with_p(tys, tmap, true);
-}
-
 /// Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields).
 [[nodiscard]] AlVal xal_check_variants_types_valid_eff_p(auto vs, auto tmap, auto epset) {
   if (al_is_null(vs)) {
@@ -4925,11 +4830,6 @@ template <typename A = AlVal>
   } else {
     return nullptr;
   }
-}
-
-/// Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields).
-[[nodiscard]] AlVal xal_check_variants_types_valid_p(auto vs, auto tmap) {
-  return xal_check_variants_types_valid_eff_p(vs, tmap, nullptr);
 }
 
 /// Collects all type parameters declared by generic structs and data types into tmap for defun signature validation.

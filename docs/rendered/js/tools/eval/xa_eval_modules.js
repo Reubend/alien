@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 213 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -774,7 +774,7 @@ function xaeMtpParamsOk(ps) {
       (pairp(p) &&
         (symbolp(head(p)) || al_truthy(xaeMtpHoleP(head(p)))) &&
         pairp(tail(p)) &&
-        al_truthy(xaeProperListP(p)) &&
+        al_truthy(xaeCaseProperP(p)) &&
         (xaeProperListLenLoop(p, 0n) <= 3n)))) {
       return xaeMtpParamsOk(tail(ps));
     } else {
@@ -805,7 +805,7 @@ function xaeMtpRwType(texpr, mlex, env) {
   } else if ((al_truthy(xaeT12RefineShapeP(texpr)) &&
     al_truthy(xaeT12ModRefineBaseP(head(texpr), xaeModEnvTpset(env), env)))) {
     return cons(xaeMtpRwType(head(texpr), mlex, env), xaeMtpOpaque(tail(texpr), mlex, env));
-  } else if ((pairp(texpr) && al_truthy(xaeProperListP(texpr)))) {
+  } else if ((pairp(texpr) && al_truthy(xaeCaseProperP(texpr)))) {
     const hd = head(texpr);
     const args = tail(texpr);
     if ((symbolp(hd) &&
@@ -818,7 +818,7 @@ function xaeMtpRwType(texpr, mlex, env) {
       pairp(tail(args)) &&
       ((tail(tail(args)) === null) || (tail(tail(tail(args))) === null)))) {
       const ps = head(args);
-      const rps = (al_truthy(xaeMtpHoleP(ps)) ? xaeMtpHole(ps, mlex, env) : ((pairp(ps) && al_truthy(xaeProperListP(ps))) ? xaeMtpRwTypeList(ps, mlex, env, null) : xaeMtpRwType(ps, mlex, env)));
+      const rps = (al_truthy(xaeMtpHoleP(ps)) ? xaeMtpHole(ps, mlex, env) : ((pairp(ps) && al_truthy(xaeCaseProperP(ps))) ? xaeMtpRwTypeList(ps, mlex, env, null) : xaeMtpRwType(ps, mlex, env)));
       const rret = xaeMtpRwType(head(tail(args)), mlex, env);
       if ((tail(tail(args)) === null)) {
         return [hd, rps, rret];
@@ -856,7 +856,7 @@ function xaeMtpHdrOk(hdr) {
         () => (
           pairp(hdr)
             ? (
-              al_truthy(xaeProperListP(hdr))
+              al_truthy(xaeCaseProperP(hdr))
                 ? (
                   pairp(tail(hdr))
                     ? (
@@ -1076,7 +1076,7 @@ function xaeMtpOrTypeP(p0, typs, aliases, modmap) {
   return (
     al_truthy(xaeOrHeadP(p0))
       ? (
-        al_truthy(xaeProperListP(p0))
+        al_truthy(xaeCaseProperP(p0))
           ? (
             (xaeProperListLenLoop(tail(p0), 0n) >= 2n)
               ? xaeMtpOrArgsP(tail(p0), typs, aliases, modmap)
@@ -1323,7 +1323,7 @@ function xaeMtpBndsOk(bnds) {
     if (((symbolp(b) && (!(b === null))) ||
       al_truthy(xaeMtpHoleP(b)) ||
       (pairp(b) &&
-        al_truthy(xaeProperListP(b)) &&
+        al_truthy(xaeCaseProperP(b)) &&
         pairp(tail(b)) &&
         (tail(tail(b)) === null) &&
         (symbolp(head(b)) ||
@@ -1546,7 +1546,7 @@ function xaeMtpSomeForm(f, isIf, sc, mlex, env) {
       return cons(head(f), cons(xaeMtpHole(spec, mlex, env), xaeMtpList(rest, sc, mlex, env)));
     } else if ((pairp(spec) &&
       (symbolp(head(spec)) || al_truthy(xaeMtpHoleP(head(spec)))) &&
-      al_truthy(xaeProperListP(spec)) &&
+      al_truthy(xaeCaseProperP(spec)) &&
       (xaeProperListLenLoop(spec, 0n) === 2n))) {
       const br = xaeMtpBndsLoop([spec], sc, true, sc, mlex, env, null);
       const nspec = head(head(br));
@@ -1617,7 +1617,7 @@ function xaeMtpExpr(f, sc, mlex, env) {
     }
   } else if (al_truthy(xaeMtpHoleP(f))) {
     return xaeMtpHole(f, mlex, env);
-  } else if ((xaeProperListP(f) === null)) {
+  } else if ((xaeCaseProperP(f) === null)) {
     return xaeMtpOpaque(f, mlex, env);
   } else if ((symbolp(head(f)) === null)) {
     return xaeMtpList(f, sc, mlex, env);
@@ -1808,7 +1808,7 @@ function xaeModAllProperPairsP(xs) {
     return true;
   } else if ((!pairp(xs))) {
     return null;
-  } else if ((pairp(head(xs)) && al_truthy(xaeProperListP(head(xs))))) {
+  } else if ((pairp(head(xs)) && al_truthy(xaeCaseProperP(head(xs))))) {
     return xaeModAllProperPairsP(tail(xs));
   } else {
     return null;
@@ -1823,7 +1823,7 @@ function xaeModRwExpr(expr, lex, env) {
     } else {
       return expr;
     }
-  } else if ((!al_truthy(xaeProperListP(tail(expr))))) {
+  } else if ((!al_truthy(xaeCaseProperP(tail(expr))))) {
     return expr;
   } else {
     const hd = head(expr);
@@ -1871,7 +1871,7 @@ function xaeModRwExpr(expr, lex, env) {
       } else if (((al_equal(hn, "mv-let") || al_equal(hn, "bind")) &&
         pairp(args) &&
         pairp(tail(args)) &&
-        al_truthy(xaeProperListP(head(args))))) {
+        al_truthy(xaeCaseProperP(head(args))))) {
         const pr = xaeModRwParams(head(args), lex, env);
         const nbnds = head(pr);
         const nlex = tail(pr);
@@ -1882,7 +1882,7 @@ function xaeModRwExpr(expr, lex, env) {
             cons(xaeModRwExpr(head(tail(args)), lex, env), xaeModRwExprs(tail(tail(args)), nlex, env))
           )
         );
-      } else if ((al_equal(hn, "lambda") && pairp(args) && al_truthy(xaeProperListP(head(args))))) {
+      } else if ((al_equal(hn, "lambda") && pairp(args) && al_truthy(xaeCaseProperP(head(args))))) {
         const pr = xaeModRwParams(head(args), lex, env);
         const nparams = head(pr);
         const nlex = tail(pr);
@@ -2514,7 +2514,7 @@ function xaeModRwTraitCtrs(cs, lex, env, acc) {
     return reverse(acc);
   } else {
     const c = head(cs);
-    if ((pairp(c) && symbolp(head(c)) && al_truthy(xaeProperListP(c)))) {
+    if ((pairp(c) && symbolp(head(c)) && al_truthy(xaeCaseProperP(c)))) {
       const elex = (al_equal(stringDowncase(al_str(head(c))), "ensures") ? mapPut(lex, "result", true) : lex);
       return xaeModRwTraitCtrs(tail(cs), lex, env, cons(cons(head(c), xaeModRwExprs(tail(c), elex, env)), acc));
     } else {
@@ -2560,7 +2560,7 @@ function xaeModRwTraitMethod(m, curmod, tpset, env, tdisp) {
   } else if ((!(pairp(m) &&
     symbolp(head(m)) &&
     (!(head(m) === null)) &&
-    al_truthy(xaeProperListP(m)) &&
+    al_truthy(xaeCaseProperP(m)) &&
     pairp(tail(m))))) {
     return m;
   } else {
@@ -2576,7 +2576,7 @@ function xaeModRwTraitMethod(m, curmod, tpset, env, tdisp) {
 function xaeModRwSuperSpec(spec, env) {
   if ((pairp(spec) && symbolp(head(spec)) && (!(head(spec) === null)))) {
     return cons(xaeModRwSym(head(spec), new Map(), null, env), tail(spec));
-  } else if ((pairp(spec) && al_truthy(xaeProperListP(spec)))) {
+  } else if ((pairp(spec) && al_truthy(xaeCaseProperP(spec)))) {
     return xaeModRwSuperList(spec, env, null);
   } else {
     return spec;
@@ -2617,9 +2617,9 @@ function xaeModRwTraitMethods(ms, curmod, tpset, env, tdisp, acc) {
 function xaeModRwTraitForm(f, env) {
   const curmod = al_at(env, 0n);
   const hdr = (pairp(tail(f)) ? head(tail(f)) : null);
-  if ((!(al_truthy(xaeProperListP(f)) &&
+  if ((!(al_truthy(xaeCaseProperP(f)) &&
     pairp(hdr) &&
-    al_truthy(xaeProperListP(hdr)) &&
+    al_truthy(xaeCaseProperP(hdr)) &&
     symbolp(head(hdr)) &&
     (!(head(hdr) === null))))) {
     return xaeRaise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)");
@@ -2662,7 +2662,7 @@ function xaeModRwImplMethod(d, curmod, env, tdisp) {
     return xaeT15ModRwAssocBind(d, env);
   } else if ((!(pairp(d) &&
     symbolp(head(d)) &&
-    al_truthy(xaeProperListP(d)) &&
+    al_truthy(xaeCaseProperP(d)) &&
     al_truthy(xaeImplDefHeadP(head(d))) &&
     pairp(tail(d)) &&
     symbolp(head(tail(d))) &&
@@ -2753,7 +2753,7 @@ function xaeModRwImplParForm(f, env) {
 function xaeModRwImplPlainForm(f, env) {
   const curmod = al_at(env, 0n);
   const hdr = (pairp(tail(f)) ? head(tail(f)) : null);
-  if ((!(al_truthy(xaeProperListP(f)) &&
+  if ((!(al_truthy(xaeCaseProperP(f)) &&
     pairp(hdr) &&
     (xaeProperListLenLoop(hdr, 0n) >= 2n) &&
     symbolp(head(hdr)) &&
@@ -2792,7 +2792,7 @@ function xaeModRwHdrTnames(ts, env, acc) {
 /** Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched. */
 function xaeModRwHdrTcon(p, env) {
   if ((pairp(p) &&
-    al_truthy(xaeProperListP(p)) &&
+    al_truthy(xaeCaseProperP(p)) &&
     symbolp(head(p)) &&
     (!(head(p) === null)) &&
     pairp(tail(p)))) {
@@ -2819,7 +2819,7 @@ function xaeModRwHdrTcons(ps, env, acc) {
 
 /** Resolves the trait constraints of a definition header before it is qualified. */
 function xaeModRwDefHdrCons(hdr, env) {
-  if ((pairp(hdr) && al_truthy(xaeProperListP(hdr)) && symbolp(head(hdr)) && (!(head(hdr) === null)))) {
+  if ((pairp(hdr) && al_truthy(xaeCaseProperP(hdr)) && symbolp(head(hdr)) && (!(head(hdr) === null)))) {
     return cons(head(hdr), xaeModRwHdrTcons(tail(hdr), env, null));
   } else {
     return hdr;
@@ -2898,7 +2898,7 @@ function xaeModRwTopListU(outerTypes, forms, env, stk, acc) {
             : cons(cp, cons(xaeModRwDefForm(f, env), acc))
         ));
       } else if (al_equal(hn, "defmacro")) {
-        if (((!al_truthy(xaeProperListP(f))) ||
+        if (((!al_truthy(xaeCaseProperP(f))) ||
           (xaeProperListLenLoop(f, 0n) < 4n) ||
           (!symbolp(head(tail(f)))))) {
           return xaeRaise("Malformed defmacro");
@@ -2917,7 +2917,7 @@ function xaeModRwTopListU(outerTypes, forms, env, stk, acc) {
         }
       } else if ((al_equal(hn, "struct") || al_equal(hn, "defstruct"))) {
         const hinfo = xaeParseTypeHdr(head(tail(f)), "Struct error");
-        const _pchk = (al_truthy(xaeProperListP(f)) ? true : xaeRaise("Struct error: malformed struct form"));
+        const _pchk = (al_truthy(xaeCaseProperP(f)) ? true : xaeRaise("Struct error: malformed struct form"));
         const tpset = xaeTparamSet(al_at(hinfo, 2n), new Map());
         const typs = mapMerge(outerTypes, xaeModAllTypesMap(env));
         const fields0 = xaeModRawStructFields(tail(tail(f)), tpset, typs);
@@ -3321,7 +3321,7 @@ function xaeModGenUnits(stk, acc) {
     const hn = xaeModGenHead(f);
     if ((al_equal(hn, "__xa_mod_top") && pairp(tail(tail(f))))) {
       return xaeModGenUnits(cons(cons(head(tail(f)), nth(2n, f)), tail(stk)), acc);
-    } else if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
+    } else if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
       return xaeModGenUnits(xaeModGenOwnAll(head(u), tail(f), tail(stk)), acc);
     } else {
       return xaeModGenUnits(tail(stk), cons(u, acc));
@@ -3463,7 +3463,7 @@ function xaeModGenSureTypeP(x, hdr, decls) {
   if (al_truthy(xaeT21aNtbaseP(x))) {
     return true;
   } else if (pairp(x)) {
-    return (symbolp(head(x)) ? ((!(head(x) === null)) ? xaeProperListP(x) : null) : null);
+    return (symbolp(head(x)) ? ((!(head(x) === null)) ? xaeCaseProperP(x) : null) : null);
   } else if ((symbolp(x) && (!(x === null)))) {
     const s = stringDowncase(al_str(x));
     return (
@@ -3760,7 +3760,7 @@ function xaeModGenPinWalk(stk, acc) {
     } else if (((al_equal(hn, "unquote") || al_equal(hn, "unquote-splicing")) && numberp(d))) {
       return xaeModGenPinWalk(cons(cons(tail(x), ((d > 1n) ? al_wrap((d - 1n)) : null)), rem), acc);
     } else if ((al_equal(hn, "case") && pairp(tail(x)))) {
-      return xaeModGenPinWalk(cons(cons(head(tail(x)), d), xaeModGenPinClauses(tail(tail(x)), d, rem)), acc);
+      return xaeModGenPinWalk(cons(cons(head(tail(x)), d), xaeModGenPinRec(tail(tail(x)), d, rem)), acc);
     } else if ((al_equal(hn, "record") || al_equal(hn, "!record"))) {
       return xaeModGenPinWalk(xaeModGenPinRec(tail(x), d, rem), acc);
     } else if (pairp(x)) {
@@ -3798,18 +3798,6 @@ function xaeModGenPinVec(v, i, n, rem) {
   }
 }
 
-/** Pushes the `case` clauses `cls` onto `rem` for `xae-mod-gen-pin-walk`: each clause's keys as data, its body as `d`. */
-/** @param {readonly unknown[]} rem @returns {readonly unknown[]} */
-function xaeModGenPinClauses(cls, d, rem) {
-  if ((!pairp(cls))) {
-    return cons(cons(cls, d), rem);
-  } else if (pairp(head(cls))) {
-    return xaeModGenPinClauses(tail(cls), d, cons(cons(head(head(cls)), true), cons(cons(tail(head(cls)), d), rem)));
-  } else {
-    return xaeModGenPinClauses(tail(cls), d, cons(cons(head(cls), d), rem));
-  }
-}
-
 /**
  * Enforces module privacy and authorized qualified declarations across top-level forms, unwrapping `__xa_mod_top` markers
  * and splicing every proper `progn` body (wrapped bodies stay with their module), whose declarations the evaluator runs
@@ -3823,14 +3811,14 @@ function xaeModEnforcePrivsLoop(forms, privmap, hasauth, authcounts, acc) {
     const f = head(forms);
     if ((pairp(f) && symbolp(head(f)))) {
       const hn = stringDowncase(al_str(head(f)));
-      if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
+      if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
         return xaeModEnforcePrivsLoop(append(tail(f), tail(forms)), privmap, hasauth, authcounts, acc);
       } else if ((al_equal(hn, "__xa_mod_top") &&
         pairp(tail(f)) &&
         pairp(tail(tail(f))) &&
         (tail(tail(tail(f))) === null) &&
         al_equal(xaeModGenHead(nth(2n, f)), "progn") &&
-        al_truthy(xaeProperListP(nth(2n, f))))) {
+        al_truthy(xaeCaseProperP(nth(2n, f))))) {
         return xaeModEnforcePrivsLoop(append(reverse(xaeMacWrapMtopOnto(head(tail(f)), tail(nth(2n, f)), null)), tail(forms)), privmap, hasauth, authcounts, acc);
       } else if ((al_equal(hn, "__xa_mod_top") &&
         pairp(tail(f)) &&
@@ -4073,8 +4061,8 @@ function xaeMresIndex(stk, mods) {
     );
     const hd = (al_truthy(decl) ? xaeDefHdrName(head(tail(f))) : null);
     const sp = ((symbolp(hd) && (!(hd === null))) ? xaeMresSplit(stringDowncase(al_str(hd))) : null);
-    if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
-      return xaeMresIndex(xaeMacPushAny(tail(f), rem), mods);
+    if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
+      return xaeMresIndex(xaeXatPatPush(tail(f), rem), mods);
     } else if ((sp === null)) {
       return xaeMresIndex(rem, mods);
     } else {
@@ -4651,7 +4639,7 @@ function xaeModImpUnqualOpts(opts, hasonly, onlyset) {
     if (al_equal(ks, ":as")) {
       return null;
     } else if (al_equal(ks, ":only")) {
-      if ((al_truthy(hasonly) || (!pairp(tail(opts))) || (!al_truthy(xaeProperListP(head(tail(opts))))))) {
+      if ((al_truthy(hasonly) || (!pairp(tail(opts))) || (!al_truthy(xaeCaseProperP(head(tail(opts))))))) {
         return null;
       } else {
         const os = xaeModImpOnlySet(head(tail(opts)), new Map());
@@ -4685,7 +4673,7 @@ function xaeModImpAddTypes(ks, expmap, typmap, hasonly, onlyset, acc) {
 
 /** Extends top-level type arities with exported types brought into scope by an unqualified top-level (import ...). */
 function xaeModImpTypesStep(impform, modmap, typs) {
-  if (((!al_truthy(xaeProperListP(impform))) ||
+  if (((!al_truthy(xaeCaseProperP(impform))) ||
     (!pairp(tail(impform))) ||
     (!symbolp(head(tail(impform)))))) {
     return typs;
@@ -4724,10 +4712,10 @@ function xaeModTopDeclDefs(forms, modmap, toptypes, defs) {
         const sname = al_at(hinfo, 0n);
         const d0 = mapPut(mapPut(mapPut(defs, sname, true), ("make-" + sname), true), (sname + "-p"), true);
         const d1 = (
-          al_truthy(xaeProperListP(f))
+          al_truthy(xaeCaseProperP(f))
             ? (() => {
               const fields = xaeModRawStructFields(tail(tail(f)), xaeTparamSet(al_at(hinfo, 2n), new Map()), toptypes);
-              if (al_truthy(xaeProperListP(fields))) {
+              if (al_truthy(xaeCaseProperP(fields))) {
                 return xaeModAddStructDefs(sname, fields, d0);
               } else {
                 return d0;
@@ -4796,7 +4784,7 @@ function xaePrescanCollectLoop(forms, smap, sdSeen, alSeen, alNames) {
     const f = head(forms);
     if ((pairp(f) && symbolp(head(f)) && pairp(tail(f)))) {
       const hn = stringDowncase(al_str(head(f)));
-      if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
+      if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
         return xaePrescanCollectLoop(append(tail(f), tail(forms)), smap, sdSeen, alSeen, alNames);
       } else if ((al_equal(hn, "struct") || al_equal(hn, "defstruct") || al_equal(hn, "data"))) {
         const hdr = head(tail(f));

@@ -761,20 +761,6 @@
                 (xal-aval-wrap-binds-rev (car bres) inner) nf int-vars tenv bvars)))
     (cons (if (null conds) nil (xal-aval-join-pat-conds conds)) arm)))
 
-;; Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
-;; pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
-;; default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
-(def xal-t18a-emit-clause (sr rest nf int-vars tenv bvars is-adt)
-  (if (eq (at sr 1) '__xt18a_end)
-    "(AVal.err \"Match failure\")"
-    (let* ((pr (xal-t18a-prep-clause sr nf int-vars tenv bvars))
-           (cstr (car pr))
-           (arm (cdr pr))
-           (next-str (xal-emit-match-clauses rest nf int-vars tenv bvars is-adt)))
-      (cat "(let __xal_fall := fun (_ : Unit) => " next-str "; "
-           (if (null cstr) arm (xal-match-pat-test-as cstr arm next-str "__xal_fall ()"))
-           ")"))))
-
 ;; Wrap an arm in its defaults, first default outermost: `__xal_t18d<i>` is nil when the key is present (the default
 ;; is never evaluated) and the default's value otherwise; an `AVal.err` default is returned as the arm's result.
 (def- xal-t18a-wrap-dflts (pres ds (inner str) nf int-vars tenv bvars) -> str

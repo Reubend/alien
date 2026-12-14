@@ -422,7 +422,7 @@
 
 ;; Rejects a dotted entry in a proper def parameter list (the head of the forms after the def name) with the compiler's message.
 (def xae-pv-chk-dotted-params (rest)
-  (if (and (pairp rest) (xae-proper-list-p (car rest)))
+  (if (and (pairp rest) (xae-case-proper-p (car rest)))
     (xae-pv-chk-dotted-entries (car rest))
     t))
 
@@ -430,7 +430,7 @@
 (def xae-pv-chk-dotted-entries (ps)
   (cond
     ((not (pairp ps)) t)
-    ((and (pairp (car ps)) (not (xae-proper-list-p (car ps))))
+    ((and (pairp (car ps)) (not (xae-case-proper-p (car ps))))
      (xae-raise "Malformed expression: improper argument list"))
     (t (xae-pv-chk-dotted-entries (cdr ps)))))
 
@@ -875,13 +875,6 @@
 (def xae-pvi-forms (forms)
   (xae-pvi-top-list forms))
 
-;; Evaluates a sequence of top-level forms in order, threading genv and returning the final form's value.
-(def xae-eval-forms-loop (forms genv last) (!io !fs !net !exec !actors !jit !try)
-  (if (null forms)
-    (values last genv)
-    (bind (v ng) (xae-eval (car forms) genv)
-      (xae-eval-forms-loop (cdr forms) ng v))))
-
 ;; Adds one non-&rest parameter or binding symbol into a macro-shadowing lexical map.
 (def xae-mac-bind-one (p lex)
   (let ((s (if (pairp p) (car p) p)))
@@ -1065,7 +1058,7 @@
 (def xae-mac-flat-progns (xs acc)
   (cond
     ((not (pairp xs)) (reverse acc))
-    ((and (equal (xae-top-head (car xs)) "progn") (xae-proper-list-p (car xs)))
+    ((and (equal (xae-top-head (car xs)) "progn") (xae-case-proper-p (car xs)))
      (xae-mac-flat-progns (append (cdr (car xs)) (cdr xs)) acc))
     (t (xae-mac-flat-progns (cdr xs) (cons (car xs) acc)))))
 
@@ -1093,7 +1086,7 @@
     t
     (let ((f (xae-unwrap-mod-top (car forms))))
       (progn
-        (if (and (equal (xae-top-head f) "progn") (xae-proper-list-p f)) (xae-chk-progn-body (cdr f) defs) t)
+        (if (and (equal (xae-top-head f) "progn") (xae-case-proper-p f)) (xae-chk-progn-body (cdr f) defs) t)
         (xae-chk-top-progn-decls (cdr forms) defs)))))
 
 ;; Walks the elements of a non-spliced progn, nested progns included, for a top-level-only declaration head.
@@ -1103,7 +1096,7 @@
     (let* ((x (car xs))
            (hn (xae-top-head x)))
       (cond
-        ((and (equal hn "progn") (xae-proper-list-p x)) (xae-chk-progn-body (append (cdr x) (cdr xs)) defs))
+        ((and (equal hn "progn") (xae-case-proper-p x)) (xae-chk-progn-body (append (cdr x) (cdr xs)) defs))
         ((xae-progn-decl-head-p hn defs) (xae-raise (cat "Unbound variable: " hn)))
         (t (xae-chk-progn-body (cdr xs) defs))))))
 
@@ -1403,7 +1396,7 @@
     acc
     (let ((f (car forms)))
       (if (and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "defmacro"))
-        (if (or (not (xae-proper-list-p f)) (fx< (xae-proper-list-len-loop f 0) 4) (not (symbolp (cadr f))))
+        (if (or (not (xae-case-proper-p f)) (fx< (xae-proper-list-len-loop f 0) 4) (not (symbolp (cadr f))))
           (xae-raise "Malformed defmacro")
           (let* ((mn (string-downcase (str (cadr f))))
                  (body (cdr (cddr f))))
@@ -1531,13 +1524,6 @@
           (xae-mac-exp-case (cdr cls) mmap lex m1 t1 menv (cons (cons (car cl) nb) acc)))
         (xae-mac-exp-case (cdr cls) mmap lex mid tot menv (cons cl acc))))))
 
-;; Pushes all elements (and dotted tail) of a pattern list onto the pattern-binder extraction stack.
-(def xae-mac-push-any (xs stk)
-  (cond
-    ((null xs) stk)
-    ((pairp xs) (xae-mac-push-any (cdr xs) (cons (car xs) stk)))
-    (t (cons xs stk))))
-
 ;; Extracts pattern-bound variable names into the lexical map so macro calls shadowed by match vars are skipped; a
 ;; nested `else` binds like any name (a bare top-level `else` head is handled by `xae-mac-clause-pat-lex`).
 (def xae-mac-pat-lex (stk lex)
@@ -1558,8 +1544,8 @@
             (xae-mac-pat-lex (if (pairp (cdr p)) (cons (cadr p) rem) rem) lex))
            ((xae-t18-rec-pat-p p)
             (let ((it (xae-t18-rec-extract-items (cdr p) nil nil)))
-              (xae-mac-pat-lex (xae-mac-push-any (cdr it) rem) (xae-t18-add-binders-set (car it) lex))))
-           (t (xae-mac-pat-lex (xae-mac-push-any (cdr p) rem) lex))))
+              (xae-mac-pat-lex (xae-xat-pat-push (cdr it) rem) (xae-t18-add-binders-set (car it) lex))))
+           (t (xae-mac-pat-lex (xae-xat-pat-push (cdr p) rem) lex))))
         (t (xae-mac-pat-lex rem lex))))))
 
 ;; Shadowing scope of one clause pattern: a bare top-level `else` catch-all binds nothing, mirroring the compiler.
@@ -1599,7 +1585,7 @@
         ((and (pairp st) (symbolp (car st)))
          (bind (na m1 t1) (xae-mac-exp-list (cdr st) mmap lex mid tot menv nil)
            (xae-mac-exp-tsteps (cdr sts) mmap lex m1 t1 menv (cons (cons (car st) na) acc))))
-        ((and (pairp st) (pairp (car st)) (xae-proper-list-p st))
+        ((and (pairp st) (pairp (car st)) (xae-case-proper-p st))
          (bind (ns m1 t1) (xae-mac-exp-list st mmap lex mid tot menv nil)
            (xae-mac-exp-tsteps (cdr sts) mmap lex m1 t1 menv (cons ns acc))))
         (t (xae-mac-exp-tsteps (cdr sts) mmap lex mid tot menv (cons st acc)))))))
@@ -1609,7 +1595,7 @@
   (cond
     ((not (pairp expr)) (values expr mid tot))
     ((and (fx= step 0) (not (xae-mac-uses-any (list expr) mmap))) (values expr mid tot))
-    ((not (xae-proper-list-p expr))
+    ((not (xae-case-proper-p expr))
      (if (and (symbolp (car expr))
               (let ((hn (string-downcase (str (car expr)))))
                 (and (has mmap hn) (not (has lex hn)))))
@@ -1686,7 +1672,7 @@
   (if (and (pairp f) (symbolp (car f)) (has mmap (string-downcase (str (car f)))))
     (let ((hn (string-downcase (str (car f)))))
       (cond
-        ((not (xae-proper-list-p f)) (xae-raise (cat "Malformed macro call in " hn)))
+        ((not (xae-case-proper-p f)) (xae-raise (cat "Malformed macro call in " hn)))
         ((fx>= step 256) (xae-raise (cat "Macro expansion depth limit exceeded in " hn)))
         ((fx>= (car tot) 200000) (xae-raise "Macro expansion count limit exceeded"))
         (t
@@ -1768,12 +1754,12 @@
                (t (xae-mac-exp-top-loop rem mmap mid tot menv (cons f acc) own cmap))))
             ((has mmap hn)
              (bind (ef m1 t1) (xae-mac-exp-top-mac f mmap 0 mid tot menv (xae-mres-ctx own cmap))
-               (if (and (pairp ef) (symbolp (car ef)) (equal (string-downcase (str (car ef))) "progn") (xae-proper-list-p ef))
+               (if (and (pairp ef) (symbolp (car ef)) (equal (string-downcase (str (car ef))) "progn") (xae-case-proper-p ef))
                  (xae-mac-exp-top-loop (append (xae-mac-flat-progns (cdr ef) nil) rem) mmap m1 t1 menv acc own cmap)
                  (xae-mac-exp-top-loop (cons ef rem) mmap m1 t1 menv acc own cmap))))
-            ((and (equal hn "progn") (xae-proper-list-p f) (xae-mac-uses-any (list f) mmap))
+            ((and (equal hn "progn") (xae-case-proper-p f) (xae-mac-uses-any (list f) mmap))
              (xae-mac-exp-top-loop (append (xae-mac-flat-progns (cdr f) nil) rem) mmap mid tot menv acc own cmap))
-            ((and (or (equal hn "impl") (equal hn "trait")) (xae-proper-list-p f) (pairp (cdr f))
+            ((and (or (equal hn "impl") (equal hn "trait")) (xae-case-proper-p f) (pairp (cdr f))
                   (xae-mac-uses-any (list f) mmap))
              (bind (ms m1 t1) (xae-mac-exp-impl-members (cddr f) mmap mid tot menv nil own cmap)
                (xae-mac-exp-top-loop rem mmap m1 t1 menv (cons (cons (car f) (cons (cadr f) ms)) acc) own cmap)))

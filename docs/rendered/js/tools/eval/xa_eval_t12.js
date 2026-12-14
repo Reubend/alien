@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 271 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 267 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1236,7 +1236,7 @@ function xaeT12CaseKeys(cls, acc, dflt) {
           return (al_equal(s, "else") || al_equal(s, "t"));
         })()))) {
         return xaeT12CaseKeys(tail(cls), acc, true);
-      } else if ((pairp(chd) && al_truthy(xaeProperListP(chd)))) {
+      } else if ((pairp(chd) && al_truthy(xaeCaseProperP(chd)))) {
         return xaeT12CaseKeys(tail(cls), xaeRevAppend(chd, acc), dflt);
       } else if ((chd === null)) {
         return xaeT12CaseKeys(tail(cls), acc, dflt);
@@ -1543,7 +1543,7 @@ function xaeT12CollectFsigs(forms, acc) {
       return xaeT12CollectFsigs(tail(forms), acc);
     } else {
       const hn = stringDowncase(al_str(head(f)));
-      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeProperListP(f)))) {
+      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeCaseProperP(f)))) {
         return xaeT12CollectFsigs(tail(forms), xaeT12CollectFsigs(tail(f), acc));
       } else if ((al_equal(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0n) >= 3n))) {
         return xaeT12CollectFsigs(tail(forms), xaeT12CollectFsigs([nth(2n, f)], acc));
@@ -1867,32 +1867,6 @@ function xaeT12Walk(e, env, noms, smap, fsigs) {
 }
 
 /**
- * True when one field spec declares a refinement invariant, descending through grouped field lists and `data`
- * variant specs.
- */
-function xaeT12FieldRefinedP(sp, smap) {
-  if ((!pairp(sp))) {
-    return null;
-  } else if ((symbolp(head(sp)) && (!(head(sp) === null)) && pairp(tail(sp)) && (tail(tail(sp)) === null))) {
-    return al_bool((!(xaeT12RefineOf(head(tail(sp)), smap, new Map()) === null)));
-  } else {
-    return xaeT12AnyRefinedFieldP(sp, smap);
-  }
-}
-
-/** True when any element of a field or variant list declares a refinement invariant. */
-/** @returns {boolean} */
-function xaeT12AnyRefinedFieldP(xs, smap) {
-  if ((!pairp(xs))) {
-    return null;
-  } else if (al_truthy(xaeT12FieldRefinedP(head(xs), smap))) {
-    return true;
-  } else {
-    return xaeT12AnyRefinedFieldP(tail(xs), smap);
-  }
-}
-
-/**
  * Collects the lowercase names of every declared struct and ADT: the Wave-T12 struct-write seal is
  * unconditional, so a `vec-set` into any value whose static type is a declared `struct` or `data` type is
  * rejected here exactly as the compiler, `alien-verify` and `alien-lean` reject it, whether or not the
@@ -1907,7 +1881,7 @@ function xaeT12CollectNoms(forms, acc, smap) {
       return xaeT12CollectNoms(tail(forms), acc, smap);
     } else {
       const hn = stringDowncase(al_str(head(f)));
-      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeProperListP(f)))) {
+      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeCaseProperP(f)))) {
         return xaeT12CollectNoms(tail(forms), xaeT12CollectNoms(tail(f), acc, smap), smap);
       } else if ((al_equal(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0n) >= 3n))) {
         return xaeT12CollectNoms(tail(forms), xaeT12CollectNoms([nth(2n, f)], acc, smap), smap);
@@ -2319,7 +2293,7 @@ function xaeT12CollectVars(forms, smap) {
   } else {
     const f = head(forms);
     return xaeT12CollectVars(tail(forms), (
-      (pairp(f) && symbolp(head(f)) && (!(head(f) === null)) && al_truthy(xaeProperListP(f)))
+      (pairp(f) && symbolp(head(f)) && (!(head(f) === null)) && al_truthy(xaeCaseProperP(f)))
         ? (() => {
           const hn = stringDowncase(al_str(head(f)));
           if ((al_equal(hn, "progn") || al_equal(hn, "module"))) {
@@ -2364,7 +2338,7 @@ function xaeT12FvPatNames(stk, smap, sc) {
       return xaeT12FvPatNames(tail(stk), smap, sc);
     } else if (al_equal(hs, "record")) {
       return xaeT12FvPatNames(xaeT12ePatRecItems(tail(p), tail(stk)), smap, sc);
-    } else if ((al_equal(hs, ":") && al_truthy(xaeProperListP(p)) && (xaeProperListLenLoop(p, 0n) === 3n))) {
+    } else if ((al_equal(hs, ":") && al_truthy(xaeCaseProperP(p)) && (xaeProperListLenLoop(p, 0n) === 3n))) {
       return xaeT12FvPatNames(cons(nth(1n, p), tail(stk)), smap, sc);
     } else {
       return xaeT12FvPatNames(xaeT12PushElems(tail(p), tail(stk)), smap, sc);
@@ -2465,7 +2439,7 @@ function xaeT12FvPushSpec(texpr, sc, smap, stk) {
  * unit declares a type of that head; nil for any other type. Mirrors the compiler's `xa-ref-ctr-elems`.
  */
 function xaeT12CtrElems(u, smap) {
-  if ((!(pairp(u) && al_truthy(xaeProperListP(u)) && symbolp(head(u)) && (!(head(u) === null))))) {
+  if ((!(pairp(u) && al_truthy(xaeCaseProperP(u)) && symbolp(head(u)) && (!(head(u) === null))))) {
     return null;
   } else {
     const h = stringDowncase(al_str(head(u)));
@@ -2520,7 +2494,7 @@ function xaeT12LenIdxP(x) {
         : (
           pairp(x)
             ? (
-              al_truthy(xaeProperListP(x))
+              al_truthy(xaeCaseProperP(x))
                 ? (
                   symbolp(head(x)) &&
                   (
@@ -2571,7 +2545,7 @@ function xaeT12RecTypes(items, stk) {
   if ((!pairp(items))) {
     return stk;
   } else if ((pairp(head(items)) &&
-    al_truthy(xaeProperListP(head(items))) &&
+    al_truthy(xaeCaseProperP(head(items))) &&
     (xaeProperListLenLoop(head(items), 0n) >= 2n))) {
     return xaeT12RecTypes(tail(items), cons(head(reverse(head(items))), stk));
   } else {
@@ -2689,7 +2663,7 @@ function xaeT12FvPushLamRefs(ps, rest, sc, smap, stk) {
       : null
   );
   const s1 = ((rr === null) ? stk : ((pairp(rr) &&
-    al_truthy(xaeProperListP(rr)) &&
+    al_truthy(xaeCaseProperP(rr)) &&
     (xaeProperListLenLoop(rr, 0n) === 2n) &&
     (pairp(head(rr)) ||
       (symbolp(head(rr)) &&
@@ -2824,7 +2798,7 @@ function xaeT12FvScan(stk, bsym, ctx, hs, smap, n) {
       return xaeRaise(("Type error: refinement predicate in " + (ctx + (" references free variable " + (al_str(e) + ("; only the binder " + (al_str(bsym) + " and function names may appear")))))));
     } else if ((!pairp(e))) {
       return xaeT12FvScan(rem, bsym, ctx, hs, smap, al_wrap((n + 1n)));
-    } else if ((!al_truthy(xaeProperListP(e)))) {
+    } else if ((!al_truthy(xaeCaseProperP(e)))) {
       return xaeT12FvScan(rem, bsym, ctx, hs, smap, al_wrap((n + 1n)));
     } else if ((!symbolp(head(e)))) {
       return xaeT12FvScan(xaeT12FvPushBody(e, sc, rem), bsym, ctx, hs, smap, al_wrap((n + 1n)));
@@ -2876,7 +2850,7 @@ function xaeT12ChkAliasFv(f, smap, bans, mode) {
     const hdr = nth(1n, f);
     const nm = ((symbolp(hdr) && (!(hdr === null))) ? stringDowncase(al_str(hdr)) : ((pairp(hdr) && symbolp(head(hdr)) && (!(head(hdr) === null))) ? stringDowncase(al_str(head(hdr))) : ""));
     const tpset = (
-      (pairp(hdr) && al_truthy(xaeProperListP(hdr)))
+      (pairp(hdr) && al_truthy(xaeCaseProperP(hdr)))
         ? xaeTparamSet(tail(hdr), new Map())
         : new Map()
     );
@@ -2932,7 +2906,7 @@ function xaeT12TypeForms(forms, acc) {
     return acc;
   } else {
     const f = head(forms);
-    if ((!(pairp(f) && symbolp(head(f)) && (!(head(f) === null)) && al_truthy(xaeProperListP(f))))) {
+    if ((!(pairp(f) && symbolp(head(f)) && (!(head(f) === null)) && al_truthy(xaeCaseProperP(f))))) {
       return xaeT12TypeForms(tail(forms), acc);
     } else {
       const hn = stringDowncase(al_str(head(f)));
@@ -3127,7 +3101,7 @@ function xaeT12CollectRefAliases(forms, smap, acc) {
       return xaeT12CollectRefAliases(tail(forms), smap, acc);
     } else {
       const hn = stringDowncase(al_str(head(f)));
-      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeProperListP(f)))) {
+      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeCaseProperP(f)))) {
         return xaeT12CollectRefAliases(tail(forms), smap, xaeT12CollectRefAliases(tail(f), smap, acc));
       } else if ((al_equal(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0n) >= 3n))) {
         return xaeT12CollectRefAliases(tail(forms), smap, xaeT12CollectRefAliases([nth(2n, f)], smap, acc));
@@ -3154,7 +3128,7 @@ function xaeT12ChkAliases(forms, smap, bans, mode) {
     const f = head(forms);
     if ((pairp(f) && symbolp(head(f)) && (!(head(f) === null)))) {
       const hn = stringDowncase(al_str(head(f)));
-      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeProperListP(f)))) {
+      if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeCaseProperP(f)))) {
         xaeT12ChkAliases(tail(f), smap, bans, mode);
       } else if ((al_equal(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0n) >= 3n))) {
         xaeT12ChkAliases([nth(2n, f)], smap, bans, mode);
@@ -3644,7 +3618,7 @@ function xaeT12HyProgram(forms, smap, ctps) {
     return true;
   } else {
     const f = head(forms);
-    if ((pairp(f) && symbolp(head(f)) && (!(head(f) === null)) && al_truthy(xaeProperListP(f)))) {
+    if ((pairp(f) && symbolp(head(f)) && (!(head(f) === null)) && al_truthy(xaeCaseProperP(f)))) {
       const hn = stringDowncase(al_str(head(f)));
       if ((al_equal(hn, "progn") || al_equal(hn, "module"))) {
         xaeT12HyProgram(tail(f), smap, ctps);
@@ -3712,14 +3686,14 @@ function xaeT12TpChkLoop(stk, smap, tps) {
     } else if (((m >= 1n) && al_truthy(xaeT15RecordFormP(x)))) {
       return xaeT12TpChkLoop(xaeT12RecPush(tail(x), rem), smap, tps);
     } else if (((m === 2n) && al_truthy(xaeT12ValuesTypeP(x)))) {
-      return xaeT12TpChkLoop(xaeT12TpPush(tail(x), 1n, rem), smap, tps);
+      return xaeT12TpChkLoop(xaeT12QqPushElems(tail(x), 1n, rem), smap, tps);
     } else if ((((m === 2n) || (m === 3n)) &&
       (xaeProperListLenLoop(x, 0n) === 2n) &&
-      al_truthy(xaeProperListP(x)) &&
+      al_truthy(xaeCaseProperP(x)) &&
       (!(tail(xaeSplitRetRefinementTp(x, smap, tps)) === null)))) {
       return xaeT12TpChkLoop(cons(cons(head(x), 1n), rem), smap, tps);
     } else if (al_truthy(xaeT12FnTypeP(x))) {
-      return xaeT12TpChkLoop(xaeT12TpPush(head(tail(x)), 0n, xaeT12TpPush(tail(tail(x)), 0n, rem)), smap, tps);
+      return xaeT12TpChkLoop(xaeT12QqPushElems(head(tail(x)), 0n, xaeT12QqPushElems(tail(tail(x)), 0n, rem)), smap, tps);
     } else if (((m >= 1n) && pairp(xaeT12CtrRefElems(x, smap)))) {
       return xaeT12TpChkLoop(xaeT12TpPushElems(xaeT12CtrRefElems(x, smap), rem), smap, tps);
     } else if (((m === 0n) && al_truthy(xaeT12RefineP(x, smap, tps)))) {
@@ -3732,7 +3706,7 @@ function xaeT12TpChkLoop(stk, smap, tps) {
         al_equal(stringDowncase(al_str(head(x))), "quote")))) {
       return xaeT12TpChkLoop(rem, smap, tps);
     } else {
-      return xaeT12TpChkLoop(xaeT12TpPush(x, 0n, rem), smap, tps);
+      return xaeT12TpChkLoop(xaeT12QqPushElems(x, 0n, rem), smap, tps);
     }
   }
 }
@@ -3781,18 +3755,6 @@ function xaeT12TpPushElems(es, stk) {
   }
 }
 
-/** Pushes every element of a (possibly dotted) list onto the `(node . mode)` worklist under `mode`. */
-/** @param {bigint} mode */
-function xaeT12TpPush(xs, mode, stk) {
-  if (pairp(xs)) {
-    return xaeT12TpPush(tail(xs), mode, cons(cons(head(xs), mode), stk));
-  } else if ((xs === null)) {
-    return stk;
-  } else {
-    return cons(cons(xs, mode), stk);
-  }
-}
-
 /**
  * Pushes the type of every `(:k T)` / `(:k :opt T)` field of a record's items onto the `(node . mode)` worklist as a
  * mode-1 position; an `&open` row and any malformed item push nothing (the record validator reports those).
@@ -3801,11 +3763,11 @@ function xaeT12RecPush(items, stk) {
   if ((!pairp(items))) {
     return stk;
   } else if ((pairp(head(items)) &&
-    al_truthy(xaeProperListP(head(items))) &&
+    al_truthy(xaeCaseProperP(head(items))) &&
     (xaeProperListLenLoop(head(items), 0n) === 2n))) {
     return xaeT12RecPush(tail(items), cons(cons(head(tail(head(items))), 1n), stk));
   } else if ((pairp(head(items)) &&
-    al_truthy(xaeProperListP(head(items))) &&
+    al_truthy(xaeCaseProperP(head(items))) &&
     (xaeProperListLenLoop(head(items), 0n) === 3n))) {
     return xaeT12RecPush(tail(items), cons(cons(nth(2n, head(items)), 1n), stk));
   } else {
@@ -4108,7 +4070,7 @@ function xaeT12ScPush(x, hs, env, stk, smap) {
   } else if (al_equal(hs, "recv-match")) {
     return xaeT12ScPushCls(tail(x), env, stk, smap);
   } else if (al_equal(hs, "case")) {
-    return cons(cons(xaeT12NthOr(1n, x), env), xaeT12ScPushCase(xaeT12Tail(2n, x), env, stk));
+    return cons(cons(xaeT12NthOr(1n, x), env), xaeT12ScPushInits(xaeT12Tail(2n, x), env, stk));
   } else {
     return xaeT12ScPushList(x, env, stk);
   }
@@ -4395,17 +4357,6 @@ function xaeT12ScPushCls(cls, env, stk, smap) {
       smap,
       xaeT12ScPushList(tail(head(cls)), cons(xaeT12ClauseBinds(head(head(cls)), smap, head(env)), tail(env)), stk)
     ), smap);
-  }
-}
-
-/** Pushes the bodies of `case` clauses under the outer scope, skipping their datum keys. */
-function xaeT12ScPushCase(cls, env, stk) {
-  if ((!pairp(cls))) {
-    return stk;
-  } else if (pairp(head(cls))) {
-    return xaeT12ScPushCase(tail(cls), env, xaeT12ScPushList(tail(head(cls)), env, stk));
-  } else {
-    return xaeT12ScPushCase(tail(cls), env, stk);
   }
 }
 
@@ -4713,7 +4664,7 @@ function xaeT12RecReach(todo, seen, smap, tpset, acc, n) {
 /** @returns {string} */
 function xaeT12RecalName(u, smap, tpset) {
   const h = ((symbolp(u) && (!(u === null))) ? u : ((pairp(u) &&
-    al_truthy(xaeProperListP(u)) &&
+    al_truthy(xaeCaseProperP(u)) &&
     symbolp(head(u)) &&
     (!(head(u) === null)) &&
     (!al_truthy(xaeT15RecordFormP(u)))) ? head(u) : null));
@@ -4832,7 +4783,7 @@ function xaeT12ModCtrP(texpr, tpset, env) {
   return (
     pairp(texpr)
       ? (
-        al_truthy(xaeProperListP(texpr))
+        al_truthy(xaeCaseProperP(texpr))
           ? (
             symbolp(head(texpr))
               ? (
@@ -4948,7 +4899,7 @@ function xaeT12WrapTypeP(texpr) {
   return (
     pairp(texpr)
       ? (
-        al_truthy(xaeProperListP(texpr))
+        al_truthy(xaeCaseProperP(texpr))
           ? (pairp(tail(texpr)) ? al_or(xaeT12OptTypeP(texpr), () => xaeT12ValuesTypeP(texpr)) : null)
           : null
       )
@@ -5001,14 +4952,14 @@ function xaeT12ModRwFieldTail(sp, env) {
  */
 function xaeMtpRwRtype(texpr, mlex, env, sc) {
   if ((pairp(texpr) &&
-    al_truthy(xaeProperListP(texpr)) &&
+    al_truthy(xaeCaseProperP(texpr)) &&
     al_truthy(xaeMtpHoleP(head(texpr))) &&
     al_truthy(xaeT12MtpNoHoleTailP(tail(texpr))))) {
     return cons(xaeMtpHole(head(texpr), mlex, env), xaeMtpRwHoleItems(tail(texpr), mlex, env, sc, null));
   } else if ((al_truthy(xaeT12WrapTypeP(texpr)) && al_truthy(xaeT12MtpNoHoleTailP(tail(texpr))))) {
     return cons(head(texpr), xaeMtpRwWrapTypes(tail(texpr), mlex, env, sc, null));
   } else if ((al_truthy(xaeT15RecordFormP(texpr)) &&
-    al_truthy(xaeProperListP(texpr)) &&
+    al_truthy(xaeCaseProperP(texpr)) &&
     al_truthy(xaeT12MtpNoHoleTailP(tail(texpr))))) {
     return cons(head(texpr), xaeMtpRwRecItems(tail(texpr), mlex, env, sc, null));
   } else if ((al_truthy(xaeT12ModCtrP(texpr, xaeModEnvTpset(env), env)) &&
@@ -5038,7 +4989,7 @@ function xaeMtpRwHoleItems(items, mlex, env, sc, acc) {
     return xaeMtpRwHoleItems(tail(items), mlex, env, sc, cons(
       (
         (pairp(a) &&
-          al_truthy(xaeProperListP(a)) &&
+          al_truthy(xaeCaseProperP(a)) &&
           symbolp(head(a)) &&
           (!(head(a) === null)) &&
           al_truthy(xaeT15KwSymP(al_str(head(a)))))
@@ -5061,7 +5012,7 @@ function xaeMtpRwRecItems(items, mlex, env, sc, acc) {
   } else {
     const a = head(items);
     const n = (
-      (pairp(a) && (!al_truthy(xaeMtpHoleP(a))) && al_truthy(xaeProperListP(a)))
+      (pairp(a) && (!al_truthy(xaeMtpHoleP(a))) && al_truthy(xaeCaseProperP(a)))
         ? xaeProperListLenLoop(a, 0n)
         : 0n
     );

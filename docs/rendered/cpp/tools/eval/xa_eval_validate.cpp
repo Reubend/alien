@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 149 fns, 0 structs | 18 effectful]
+// [Alien pure view (cpp) | 147 fns, 0 structs | 17 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1338,7 +1338,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 
 /// Rejects a dotted entry in a proper def parameter list (the head of the forms after the def name) with the compiler's message.
 [[nodiscard]] AlVal xae_pv_chk_dotted_params(auto rest) {
-  if (al_is_pair(rest) && al_truthy(xae_proper_list_p(al_head(rest)))) {
+  if (al_is_pair(rest) && al_truthy(xae_case_proper_p(al_head(rest)))) {
     return xae_pv_chk_dotted_entries(al_head(rest));
   } else {
     return true;
@@ -1349,7 +1349,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xae_pv_chk_dotted_entries(auto ps) {
   if (!al_is_pair(ps)) {
     return true;
-  } else if (al_is_pair(al_head(ps)) && (!al_truthy(xae_proper_list_p(al_head(ps))))) {
+  } else if (al_is_pair(al_head(ps)) && (!al_truthy(xae_case_proper_p(al_head(ps))))) {
     return xae_raise("Malformed expression: improper argument list");
   } else {
     return xae_pv_chk_dotted_entries(al_tail(ps));
@@ -2056,17 +2056,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return xae_pvi_top_list(forms);
 }
 
-/// Evaluates a sequence of top-level forms in order, threading genv and returning the final form's value.
-// effects: (!io !fs !net !exec !actors !jit !try)
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_eval_forms_loop(auto forms, auto genv, auto last) {
-  if (al_is_null(forms)) {
-    return std::make_tuple(last, genv);
-  } else {
-    const auto [v, ng] = xae_eval(al_head(forms), genv);
-    return xae_eval_forms_loop(al_tail(forms), ng, v);
-  }
-}
-
 /// Adds one non-&rest parameter or binding symbol into a macro-shadowing lexical map.
 [[nodiscard]] AlVal xae_mac_bind_one(auto p, auto lex) {
   const auto s = al_if(al_is_pair(p), [&]() { return al_head(p); }, [&]() { return p; });
@@ -2427,7 +2416,7 @@ template <typename K = AlVal>
 [[nodiscard]] AlVal xae_mac_flat_progns(auto xs, auto acc) {
   if (!al_is_pair(xs)) {
     return al_reverse(acc);
-  } else if (al_equal(xae_top_head(al_head(xs)), "progn") && al_truthy(xae_proper_list_p(al_head(xs)))) {
+  } else if (al_equal(xae_top_head(al_head(xs)), "progn") && al_truthy(xae_case_proper_p(al_head(xs)))) {
     return xae_mac_flat_progns(al_append(al_tail(al_head(xs)), al_tail(xs)), acc);
   } else {
     return xae_mac_flat_progns(al_tail(xs), al_cons(al_head(xs), acc));
@@ -2480,7 +2469,7 @@ template <typename K = AlVal>
     return true;
   } else {
     const auto f = xae_unwrap_mod_top(al_head(forms));
-    if (al_equal(xae_top_head(f), "progn") && al_truthy(xae_proper_list_p(f))) {
+    if (al_equal(xae_top_head(f), "progn") && al_truthy(xae_case_proper_p(f))) {
       (void)(xae_chk_progn_body(al_tail(f), defs));
     } else {
       (void)(true);
@@ -2496,7 +2485,7 @@ template <typename K = AlVal>
   } else {
     const auto x = al_head(xs);
     const auto hn = xae_top_head(x);
-    if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(x))) {
+    if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(x))) {
       return xae_chk_progn_body(al_append(al_tail(x), al_tail(xs)), defs);
     } else if (xae_progn_decl_head_p(hn, defs)) {
       return al_truthy(xae_raise(al_cat("Unbound variable: ", hn)));
@@ -2997,7 +2986,7 @@ template <typename K = AlVal>
     if (al_is_pair(f) &&
       al_is_sym(al_head(f)) &&
       al_equal(al_string_downcase(al_str(al_head(f))), "defmacro")) {
-      if ((!al_truthy(xae_proper_list_p(f))) ||
+      if ((!al_truthy(xae_case_proper_p(f))) ||
         (xae_proper_list_len_loop(f, int64_t{0}) < int64_t{4}) ||
         (!al_is_sym(al_head(al_tail(f))))) {
         return xae_raise("Malformed defmacro");
@@ -3272,17 +3261,6 @@ template <typename K = AlVal>
   }
 }
 
-/// Pushes all elements (and dotted tail) of a pattern list onto the pattern-binder extraction stack.
-[[nodiscard]] AlVal xae_mac_push_any(auto xs, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else if (al_is_pair(xs)) {
-    return xae_mac_push_any(al_tail(xs), al_cons(al_head(xs), stk));
-  } else {
-    return al_cons(xs, stk);
-  }
-}
-
 /// Extracts pattern-bound variable names into the lexical map so macro calls shadowed by match vars are skipped; a
 /// nested `else` binds like any name (a bare top-level `else` head is handled by `xae-mac-clause-pat-lex`).
 [[nodiscard]] AlVal xae_mac_pat_lex(auto stk, auto lex) {
@@ -3312,11 +3290,11 @@ template <typename K = AlVal>
       } else if (al_truthy(xae_t18_rec_pat_p(p))) {
         const auto it = xae_t18_rec_extract_items(al_tail(p), nullptr, nullptr);
         return xae_mac_pat_lex(
-          xae_mac_push_any(al_tail(it), rem),
+          xae_xat_pat_push(al_tail(it), rem),
           xae_t18_add_binders_set(al_head(it), lex)
         );
       } else {
-        return xae_mac_pat_lex(xae_mac_push_any(al_tail(p), rem), lex);
+        return xae_mac_pat_lex(xae_xat_pat_push(al_tail(p), rem), lex);
       }
     } else {
       return xae_mac_pat_lex(rem, lex);
@@ -3417,7 +3395,7 @@ template <typename K = AlVal>
         menv,
         al_cons(al_cons(al_head(st), na), acc)
       );
-    } else if (al_is_pair(st) && al_is_pair(al_head(st)) && al_truthy(xae_proper_list_p(st))) {
+    } else if (al_is_pair(st) && al_is_pair(al_head(st)) && al_truthy(xae_case_proper_p(st))) {
       const auto [ns, m1, t1] = xae_mac_exp_list(st, mmap, lex, mid, tot, menv, nullptr);
       return xae_mac_exp_tsteps(al_tail(sts), mmap, lex, m1, t1, menv, al_cons(ns, acc));
     } else {
@@ -3434,7 +3412,7 @@ template <typename K = AlVal>
   } else if ((step == int64_t{0}) &&
     (!(xae_mac_uses_any(std::vector<AlVal>{expr}, al_narrow<XaeStrSet>(mmap))))) {
     return std::make_tuple(expr, mid, tot);
-  } else if (!al_truthy(xae_proper_list_p(expr))) {
+  } else if (!al_truthy(xae_case_proper_p(expr))) {
     if (al_is_sym(al_head(expr)) &&
       al_truthy([&]() -> AlVal {
         const auto hn = al_string_downcase(al_str(al_head(expr)));
@@ -3557,7 +3535,7 @@ template <typename K = AlVal>
     al_is_sym(al_head(f)) &&
     al_has(mmap, al_string_downcase(al_str(al_head(f))))) {
     const auto hn = al_string_downcase(al_str(al_head(f)));
-    if (!al_truthy(xae_proper_list_p(f))) {
+    if (!al_truthy(xae_case_proper_p(f))) {
       return xae_raise(al_cat("Malformed macro call in ", hn));
     } else if (step >= int64_t{256}) {
       return xae_raise(al_cat("Macro expansion depth limit exceeded in ", hn));
@@ -3723,7 +3701,7 @@ template <typename K = AlVal>
         if (al_is_pair(ef) &&
           al_is_sym(al_head(ef)) &&
           al_equal(al_string_downcase(al_str(al_head(ef))), "progn") &&
-          al_truthy(xae_proper_list_p(ef))) {
+          al_truthy(xae_case_proper_p(ef))) {
           return xae_mac_exp_top_loop(
             al_append(xae_mac_flat_progns(al_tail(ef), nullptr), rem),
             mmap,
@@ -3738,7 +3716,7 @@ template <typename K = AlVal>
           return xae_mac_exp_top_loop(al_cons(ef, rem), mmap, m1, t1, menv, acc, own, cmap);
         }
       } else if (al_equal(hn, "progn") &&
-        al_truthy(xae_proper_list_p(f)) &&
+        al_truthy(xae_case_proper_p(f)) &&
         xae_mac_uses_any(std::vector<AlVal>{f}, al_narrow<XaeStrSet>(mmap))) {
         return xae_mac_exp_top_loop(
           al_append(xae_mac_flat_progns(al_tail(f), nullptr), rem),
@@ -3751,7 +3729,7 @@ template <typename K = AlVal>
           cmap
         );
       } else if ((al_equal(hn, "impl") || al_equal(hn, "trait")) &&
-        al_truthy(xae_proper_list_p(f)) &&
+        al_truthy(xae_case_proper_p(f)) &&
         al_is_pair(al_tail(f)) &&
         xae_mac_uses_any(std::vector<AlVal>{f}, al_narrow<XaeStrSet>(mmap))) {
         const auto [ms, m1, t1] = xae_mac_exp_impl_members(al_tail(al_tail(f)), mmap, mid, tot, menv, nullptr, own, cmap);

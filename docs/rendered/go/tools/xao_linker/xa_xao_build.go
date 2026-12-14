@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 146 fns, 0 structs | 51 effectful]
+// [Alien pure view (go) | 144 fns, 0 structs | 49 effectful]
 // effects: sys-exec=7
 package alien
 
@@ -410,12 +410,6 @@ func xalAnyHasDefmacroLoopWith(fstats any, srcMap any) (any, any) {
 			return xalAnyHasDefmacroLoopWith(alTail(fstats), srcMap)
 		}
 	}
-}
-
-// Check all TOCTOU-verified manifest sources to see if any unit contains a defmacro.
-// !caps: (!fs-ro !try)
-func xalAnyHasDefmacroLoop(fstats any) any {
-	return xalAnyHasDefmacroLoopWith(fstats, nil)
 }
 
 // Read every manifest unit source (reusing in-memory src-map when present, verified against scan-time SHA-256), returning digests and sources in order.
@@ -1463,27 +1457,6 @@ func xalUpreLoadMergeEx(entries any, secret any, tmap any, mseen any, modsRev an
 			}
 		}
 	}
-}
-
-// Load and merge all cached `.xpu` slices; returns `(values status pre-txt err)` where status is `'priv-only`, `'empty`, `'ok`, or `'full`.
-// Falls back to `'full` whenever any unit's exported macro references a symbol publicly defined by any manifest unit.
-// !caps: (!fs-ro !try)
-func xalUpreLoadMerge(entries any, secret any, tmap any, mseen any, modsRev any, macseen any, itemsRev any, pubSet any, extSet any, hasExp any, needFull any) (any, any, any) {
-	st, pt, err, _ := xalUpreLoadMergeEx(
-	entries,
-	secret,
-	tmap,
-	mseen,
-	modsRev,
-	macseen,
-	itemsRev,
-	pubSet,
-	extSet,
-	hasExp,
-	needFull,
-	nil,
-)
-	return st, pt, err
 }
 
 // Insert a lowercased token (plus `@t:` and slash-split components for `mod/sym`) into `tok-set`.

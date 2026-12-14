@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 149 fns, 0 structs | 18 effectful]
+// [Alien pure view (ts) | 147 fns, 0 structs | 17 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -772,7 +772,7 @@ export function xaePvDefForm(args: unknown): unknown {
 
 /** Rejects a dotted entry in a proper def parameter list (the head of the forms after the def name) with the compiler's message. */
 export function xaePvChkDottedParams(rest: unknown): unknown {
-  if ((pairp(rest) && al_truthy(xaeProperListP(head(rest))))) {
+  if ((pairp(rest) && al_truthy(xaeCaseProperP(head(rest))))) {
     return xaePvChkDottedEntries(head(rest));
   } else {
     return true;
@@ -783,7 +783,7 @@ export function xaePvChkDottedParams(rest: unknown): unknown {
 export function xaePvChkDottedEntries(ps: unknown): unknown {
   if ((!pairp(ps))) {
     return true;
-  } else if ((pairp(head(ps)) && (!al_truthy(xaeProperListP(head(ps)))))) {
+  } else if ((pairp(head(ps)) && (!al_truthy(xaeCaseProperP(head(ps)))))) {
     return xaeRaise("Malformed expression: improper argument list");
   } else {
     return xaePvChkDottedEntries(tail(ps));
@@ -1433,17 +1433,6 @@ export function xaePviForms(forms: unknown): unknown {
   return xaePviTopList(forms);
 }
 
-/** Evaluates a sequence of top-level forms in order, threading genv and returning the final form's value. */
-/** @caps (!io !fs !net !exec !actors !jit !try) */
-export function xaeEvalFormsLoop(forms: unknown, genv: unknown, last: unknown): unknown {
-  if ((forms === null)) {
-    return [last, genv];
-  } else {
-    const [v, ng] = xaeEval(head(forms), genv);
-    return xaeEvalFormsLoop(tail(forms), ng, v);
-  }
-}
-
 /** Adds one non-&rest parameter or binding symbol into a macro-shadowing lexical map. */
 export function xaeMacBindOne(p: unknown, lex: unknown): unknown {
   const s = (pairp(p) ? head(p) : p);
@@ -1875,7 +1864,7 @@ export function xaeMacTagForms(xs: unknown, inPg: unknown, stk: unknown): unknow
 export function xaeMacFlatProgns(xs: unknown, acc: unknown): unknown {
   if ((!pairp(xs))) {
     return reverse(acc);
-  } else if ((al_equal(xaeTopHead(head(xs)), "progn") && al_truthy(xaeProperListP(head(xs))))) {
+  } else if ((al_equal(xaeTopHead(head(xs)), "progn") && al_truthy(xaeCaseProperP(head(xs))))) {
     return xaeMacFlatProgns(append(tail(head(xs)), tail(xs)), acc);
   } else {
     return xaeMacFlatProgns(tail(xs), cons(head(xs), acc));
@@ -1942,7 +1931,7 @@ export function xaeChkTopPrognDecls(forms: unknown, defs: XaeStrSet): boolean {
     return true;
   } else {
     const f = xaeUnwrapModTop(head(forms));
-    if ((al_equal(xaeTopHead(f), "progn") && al_truthy(xaeProperListP(f)))) {
+    if ((al_equal(xaeTopHead(f), "progn") && al_truthy(xaeCaseProperP(f)))) {
       xaeChkPrognBody(tail(f), defs);
     } else {
       true;
@@ -1958,7 +1947,7 @@ export function xaeChkPrognBody(xs: unknown, defs: XaeStrSet): boolean {
   } else {
     const x = head(xs);
     const hn = xaeTopHead(x);
-    if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(x)))) {
+    if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(x)))) {
       return xaeChkPrognBody(append(tail(x), tail(xs)), defs);
     } else if (al_truthy(xaePrognDeclHeadP(hn, defs))) {
       return xaeRaise(("Unbound variable: " + hn));
@@ -2410,7 +2399,7 @@ export function xaeMacCollectSet(forms: readonly unknown[], acc: XaeStrSet): Xae
   } else {
     const f = head(forms);
     if ((pairp(f) && symbolp(head(f)) && al_equal(stringDowncase(al_str(head(f))), "defmacro"))) {
-      if (((!al_truthy(xaeProperListP(f))) ||
+      if (((!al_truthy(xaeCaseProperP(f))) ||
         (xaeProperListLenLoop(f, 0n) < 4n) ||
         (!symbolp(head(tail(f)))))) {
         return xaeRaise("Malformed defmacro");
@@ -2582,17 +2571,6 @@ export function xaeMacExpCase(cls: unknown, mmap: unknown, lex: unknown, mid: un
   }
 }
 
-/** Pushes all elements (and dotted tail) of a pattern list onto the pattern-binder extraction stack. */
-export function xaeMacPushAny(xs: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else if (pairp(xs)) {
-    return xaeMacPushAny(tail(xs), cons(head(xs), stk));
-  } else {
-    return cons(xs, stk);
-  }
-}
-
 /**
  * Extracts pattern-bound variable names into the lexical map so macro calls shadowed by match vars are skipped; a
  * nested `else` binds like any name (a bare top-level `else` head is handled by `xae-mac-clause-pat-lex`).
@@ -2619,9 +2597,9 @@ export function xaeMacPatLex(stk: unknown, lex: unknown): unknown {
         return xaeMacPatLex((pairp(tail(p)) ? cons(head(tail(p)), rem) : rem), lex);
       } else if (al_truthy(xaeT18RecPatP(p))) {
         const it = xaeT18RecExtractItems(tail(p), null, null);
-        return xaeMacPatLex(xaeMacPushAny(tail(it), rem), xaeT18AddBindersSet(head(it), lex));
+        return xaeMacPatLex(xaeXatPatPush(tail(it), rem), xaeT18AddBindersSet(head(it), lex));
       } else {
-        return xaeMacPatLex(xaeMacPushAny(tail(p), rem), lex);
+        return xaeMacPatLex(xaeXatPatPush(tail(p), rem), lex);
       }
     } else {
       return xaeMacPatLex(rem, lex);
@@ -2687,7 +2665,7 @@ export function xaeMacExpTsteps(sts: unknown, mmap: unknown, lex: unknown, mid: 
     if ((pairp(st) && symbolp(head(st)))) {
       const [na, m1, t1] = xaeMacExpList(tail(st), mmap, lex, mid, tot, menv, null);
       return xaeMacExpTsteps(tail(sts), mmap, lex, m1, t1, menv, cons(cons(head(st), na), acc));
-    } else if ((pairp(st) && pairp(head(st)) && al_truthy(xaeProperListP(st)))) {
+    } else if ((pairp(st) && pairp(head(st)) && al_truthy(xaeCaseProperP(st)))) {
       const [ns, m1, t1] = xaeMacExpList(st, mmap, lex, mid, tot, menv, null);
       return xaeMacExpTsteps(tail(sts), mmap, lex, m1, t1, menv, cons(ns, acc));
     } else {
@@ -2703,7 +2681,7 @@ export function xaeMacExpExpr(expr: unknown, mmap: unknown, lex: unknown, step: 
     return [expr, mid, tot];
   } else if (((step === 0n) && (!(al_truthy(xaeMacUsesAny([expr], mmap)))))) {
     return [expr, mid, tot];
-  } else if ((!al_truthy(xaeProperListP(expr)))) {
+  } else if ((!al_truthy(xaeCaseProperP(expr)))) {
     if ((symbolp(head(expr)) &&
       al_truthy((() => {
         const hn = stringDowncase(al_str(head(expr)));
@@ -2800,7 +2778,7 @@ export function xaeMacExpExpr(expr: unknown, mmap: unknown, lex: unknown, step: 
 export function xaeMacExpTopMac(f: unknown, mmap: unknown, step: unknown, mid: unknown, tot: unknown, menv: unknown, lex: unknown): unknown {
   if ((pairp(f) && symbolp(head(f)) && mmap.has(stringDowncase(al_str(head(f)))))) {
     const hn = stringDowncase(al_str(head(f)));
-    if ((!al_truthy(xaeProperListP(f)))) {
+    if ((!al_truthy(xaeCaseProperP(f)))) {
       return xaeRaise(("Malformed macro call in " + hn));
     } else if ((step >= 256n)) {
       return xaeRaise(("Macro expansion depth limit exceeded in " + hn));
@@ -2927,15 +2905,15 @@ export function xaeMacExpTopLoop(todo: unknown, mmap: unknown, mid: unknown, tot
         if ((pairp(ef) &&
           symbolp(head(ef)) &&
           al_equal(stringDowncase(al_str(head(ef))), "progn") &&
-          al_truthy(xaeProperListP(ef)))) {
+          al_truthy(xaeCaseProperP(ef)))) {
           return xaeMacExpTopLoop(append(xaeMacFlatProgns(tail(ef), null), rem), mmap, m1, t1, menv, acc, own, cmap);
         } else {
           return xaeMacExpTopLoop(cons(ef, rem), mmap, m1, t1, menv, acc, own, cmap);
         }
-      } else if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)) && al_truthy(xaeMacUsesAny([f], mmap)))) {
+      } else if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)) && al_truthy(xaeMacUsesAny([f], mmap)))) {
         return xaeMacExpTopLoop(append(xaeMacFlatProgns(tail(f), null), rem), mmap, mid, tot, menv, acc, own, cmap);
       } else if (((al_equal(hn, "impl") || al_equal(hn, "trait")) &&
-        al_truthy(xaeProperListP(f)) &&
+        al_truthy(xaeCaseProperP(f)) &&
         pairp(tail(f)) &&
         al_truthy(xaeMacUsesAny([f], mmap)))) {
         const [ms, m1, t1] = xaeMacExpImplMembers(tail(tail(f)), mmap, mid, tot, menv, null, own, cmap);

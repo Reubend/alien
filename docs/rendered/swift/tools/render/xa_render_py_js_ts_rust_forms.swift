@@ -362,7 +362,7 @@ func xarEmitMvlet(_ vars: Any?, _ prod: Any?, _ lvl: Any?, _ env: Any?, _ stbl: 
         return (env, xarEmitRetStr(pstr, "void", lvl, lang))
     } else {
         let (nms, tys, env2) = xarMvletBindLoop(vars, env, stbl, lang, nil, nil)
-        let hasTy = xarAnyNonnullP(tys)
+        let hasTy = xarAnyBoundsP(tys)
         let line = ({
             if lang == "py" {
                 if nms.1 == nil {

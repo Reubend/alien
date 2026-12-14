@@ -476,7 +476,7 @@ xar_emit_mvlet(Vars, Prod, Lvl, Env, Stbl, Lang) ->
         true -> {values, Env, xar_emit_ret_str(Pstr, "void", Lvl, Lang)};
         false ->
             {values, Nms, Tys, Env2} = xar_mvlet_bind_loop(Vars, Env, Stbl, Lang, nil, nil),
-            HasTy = xar_any_nonnull_p(Tys),
+            HasTy = xar_any_bounds_p(Tys),
             Line = case (Lang =:= "py") of
                 true -> case al_null(al_cdr(Nms)) of
                     true ->

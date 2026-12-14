@@ -175,10 +175,6 @@
       j
       (xae-trait-resolve-val tr (nth self arg-vals) smap))))
 
-;; Resolves the concrete impl type name for a trait method call via `xae-lookup-trait` and `xae-trait-disp-key-trec`.
-(def xae-trait-disp-key ((tr str) (m str) (self i64) arg-vals smap)
-  (xae-trait-disp-key-trec (xae-lookup-trait tr smap) tr m self arg-vals smap))
-
 ;; Registry key of a parameterized impl's element constraints #(kind position-names position-traits).
 (def xae-impl-par-key ((tr str) (ty str)) -> sym (sym (cat "__impl_par:" tr ":" ty)))
 
@@ -344,10 +340,6 @@
         t
         (xae-trait-chk-arg-loop (at rec 1) arg-vals (at trec 1) ty tr m 1 smap)))))
 
-;; Checks dispatched trait-method arguments against the trait signature, delegating to `xae-trait-chk-arg-tys-trec`.
-(def xae-trait-chk-arg-tys ((tr str) (m str) (ty str) arg-vals smap) -> bool
-  (xae-trait-chk-arg-tys-trec (xae-lookup-trait tr smap) tr m ty arg-vals smap))
-
 ;; Wraps a trait method in a dispatcher descriptor closure with pre-interned trait registry key and method symbol.
 (def xae-make-trait-disp ((tr str) (m str) (self i64) (ar i64)) -> xae-callable
   (let ((desc (vec 'xae-trait-disp tr m self ar (xae-trait-key tr) (sym m))))
@@ -355,7 +347,7 @@
 
 ;; Validates the `(Name a)` header of a trait declaration, returning (values lowercase-name tparam).
 (def xae-parse-trait-hdr (hdr smap)
-  (if (or (not (pairp hdr)) (not (xae-proper-list-p hdr))
+  (if (or (not (pairp hdr)) (not (xae-case-proper-p hdr))
           (not (symbolp (car hdr))) (null (car hdr)))
     (xae-raise "Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
     (let* ((raw (str (car hdr)))
@@ -416,7 +408,7 @@
 (def xae-trait-chk-contracts (cs (mlow str) (tname str)) -> bool
   (cond
     ((not (pairp cs)) t)
-    ((and (pairp (car cs)) (xae-proper-list-p (car cs)) (symbolp (car (car cs))) (pairp (cdr (car cs)))
+    ((and (pairp (car cs)) (xae-case-proper-p (car cs)) (symbolp (car (car cs))) (pairp (cdr (car cs)))
           (let ((h (string-downcase (str (car (car cs))))))
             (or (equal h "requires") (equal h "ensures") (equal h "decreases"))))
      (xae-trait-chk-contracts (cdr cs) mlow tname))
@@ -585,7 +577,7 @@
 (def xae-super-spec-entries (spec)
   (cond
     ((and (pairp spec) (symbolp (car spec)) (not (null (car spec)))) (list spec))
-    ((and (pairp spec) (xae-proper-list-p spec)) spec)
+    ((and (pairp spec) (xae-case-proper-p spec)) spec)
     (t nil)))
 
 ;; Validates each `(Name a)` supertrait entry (applied to the trait's own type parameter, no repeats) and returns the
@@ -645,7 +637,7 @@
 ;; one dispatcher per method. A trait with supertraits may declare no methods of its own.
 (def xae-eval-trait (args genv)
   (cond
-    ((or (not (pairp args)) (not (xae-proper-list-p args)))
+    ((or (not (pairp args)) (not (xae-case-proper-p args)))
      (xae-raise "Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)"))
     ((xae-t18b-trait-has-eff-p args) (xae-t18b-eval-trait args genv))
     ((xae-t15-trait-needs-mp-p args) (xae-t15-eval-trait args genv))
@@ -765,7 +757,7 @@
 (def xae-ty-flows-p (src dst smap) -> bool
   (cond
     ((and (pairp src) (pairp dst) (symbolp (car src)) (symbolp (car dst)) (not (null (car src)))
-          (not (null (car dst))) (xae-proper-list-p src) (xae-proper-list-p dst)
+          (not (null (car dst))) (xae-case-proper-p src) (xae-case-proper-p dst)
           (equal (string-downcase (str (car src))) (string-downcase (str (car dst)))))
      (let ((h (string-downcase (str (car src)))))
        (if (or (equal h "fn") (equal h "function"))
@@ -811,7 +803,7 @@
   (cond
     ((xae-ty-same-p a b) a)
     ((and (pairp a) (pairp b) (symbolp (car a)) (symbolp (car b)) (not (null (car a))) (not (null (car b)))
-          (xae-proper-list-p a) (xae-proper-list-p b)
+          (xae-case-proper-p a) (xae-case-proper-p b)
           (equal (string-downcase (str (car a))) (string-downcase (str (car b))))
           (not (let ((h (string-downcase (str (car a))))) (or (equal h "fn") (equal h "function")))))
      (let ((js (xae-ty-list-join (cdr a) (cdr b) (get smap (xae-evar-key (string-downcase (str (car a))))) nil)))
@@ -852,7 +844,7 @@
   (cond
     ((xae-sym-bang-p ty) (xae-evar-mark ty pol effps acc))
     ((not (pairp ty)) acc)
-    ((not (xae-proper-list-p ty)) acc)
+    ((not (xae-case-proper-p ty)) acc)
     ((xae-eff-arg-shape-p ty) (xae-evar-walk-l ty pol effps self smap acc))
     ((not (and (symbolp (car ty)) (not (null (car ty))))) (xae-evar-walk-l ty 3 effps self smap acc))
     (t
@@ -930,7 +922,7 @@
   (cond
     ((xae-sym-bang-p texpr) t)
     ((not (pairp texpr)) nil)
-    ((not (xae-proper-list-p texpr)) (or (xae-type-has-unique-p (car texpr)) (xae-type-has-unique-p (cdr texpr))))
+    ((not (xae-case-proper-p texpr)) (or (xae-type-has-unique-p (car texpr)) (xae-type-has-unique-p (cdr texpr))))
     ((xae-sym-bang-p (car texpr)) t)
     ((xae-t18b-dyn-form-p texpr) (xae-t18b-dyn-has-unique-p texpr))
     ((and (symbolp (car texpr)) (not (null (car texpr)))
@@ -1384,7 +1376,7 @@
             (xae-t15-match-epats (cdr epats) (cdr req) tpset smap sub)
             (values nil sub)))
          ((eq k 'ctor)
-          (if (and (pairp a) (xae-proper-list-p a) (symbolp (car a)) (not (null (car a)))
+          (if (and (pairp a) (xae-case-proper-p a) (symbolp (car a)) (not (null (car a)))
                    (equal (string-downcase (str (car a))) (at pat 1))
                    (fx= (xae-proper-list-len-loop (cdr a) 0) (xae-proper-list-len-loop (at pat 2) 0)))
             (xae-t15-match-epats (cdr epats) (cdr req) tpset smap (xae-t15-bind-pat-vars (at pat 2) (cdr a) sub))
@@ -1443,7 +1435,7 @@
          ((and (symbolp ty) (not (null ty)))
           (or (not (null (xae-trait-resolve-name tr (string-downcase (str ty)) smap)))
               (xae-t15-entail-pats-loop (get-or smap (sym (cat "__impl_pats:" tr)) nil) (list ty) tpset cns smap depth)))
-         ((and (pairp ty) (xae-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))))
+         ((and (pairp ty) (xae-case-proper-p ty) (symbolp (car ty)) (not (null (car ty))))
           (let* ((ctor (string-downcase (str (car ty))))
                  (par (get smap (xae-impl-par-key tr ctor))))
             (if (and (not (null par))
@@ -1552,7 +1544,7 @@
      (xae-t15-eval-impl args genv))
     ((and (xae-impl-par-form-p args) (not (xae-impl-plain-hdr-p (car args) (xae-genv-structs genv))))
      (xae-eval-impl-par args genv))
-    ((or (not (pairp args)) (not (xae-proper-list-p args))
+    ((or (not (pairp args)) (not (xae-case-proper-p args))
          (not (pairp (car args))) (not (fx= (xae-proper-list-len-loop (car args) 0) 2))
          (not (symbolp (car (car args)))) (null (car (car args))))
      (xae-raise "Impl error: expected (impl (Trait Type) (def method ((x Type) ...) -> R body ...) ...)"))
@@ -1657,7 +1649,7 @@
          (trec (xae-lookup-trait tname smap)))
     (cond
       ((null trec) (xae-raise (cat "Impl error: unknown trait " tname)))
-      ((or (not (xae-proper-list-p tysym)) (not (symbolp (car tysym))) (null (car tysym)))
+      ((or (not (xae-case-proper-p tysym)) (not (symbolp (car tysym))) (null (car tysym)))
        (xae-raise (cat "Impl error: invalid target type " (xae-format-sexp tysym) " for trait " tname)))
       (t
        (let ((key (string-downcase (str (car tysym)))))
@@ -1984,7 +1976,7 @@
   (cond
     ((fx= (len pmap) 0) t)
     ((not (pairp f)) t)
-    ((not (xae-proper-list-p f)) t)
+    ((not (xae-case-proper-p f)) t)
     ((not (and (symbolp (car f)) (not (null (car f))))) (xae-tcall-walk f pmap smap))
     (t
      (let ((hn (string-downcase (str (car f))))
@@ -2073,11 +2065,6 @@
                       "zz"
                       (cat "z" (xae-xat-hex (fxshr c 4)) (xae-xat-hex (fxand c 15))))))
           (xae-xat-sanitize-chunks s (fx+ i 1) n (fx+ i 1) (cons esc acc1)))))))
-
-;; Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-(def xae-xat-sanitize-loop ((s str) (i i64) (n i64) (acc str)) -> str
-  (let ((body (xae-xat-sanitize-chunks s i n i nil)))
-    (if (fx= (len acc) 0) body (cat acc body))))
 
 ;; Lowercases and z-encodes a trait, type or method component of a generated name.
 (def xae-xat-sanitize ((s str)) -> str
@@ -2222,7 +2209,7 @@
 (def xae-xat-heads (f acc)
   (cond
     ((not (pairp f)) acc)
-    ((not (xae-proper-list-p f)) acc)
+    ((not (xae-case-proper-p f)) acc)
     ((not (and (symbolp (car f)) (not (null (car f))))) (xae-xat-heads-l f acc))
     (t
      (let ((hn (string-downcase (str (car f)))))
@@ -2244,7 +2231,7 @@
 (def xae-xat-ty-known-p (e smap) -> bool
   (cond
     ((not (pairp e)) t)
-    ((not (xae-proper-list-p e)) t)
+    ((not (xae-case-proper-p e)) t)
     ((not (and (symbolp (car e)) (not (null (car e))))) t)
     (t (null (get smap (sym (cat "__xat_noret:" (string-downcase (str (car e))))))))))
 
@@ -2565,7 +2552,7 @@
          (let* ((hn (string-downcase (str s)))
                 (nt (xae-xat-audit-call hn (list cur-expr) (list cur-ty) sh smap chk-impls)))
            (xae-xat-audit-thread (cdr steps) (list s cur-expr) nt sh smap chk-impls)))
-        ((and (pairp s) (xae-proper-list-p s) (symbolp (car s)) (not (null (car s))))
+        ((and (pairp s) (xae-case-proper-p s) (symbolp (car s)) (not (null (car s))))
          (let ((hn (string-downcase (str (car s)))))
            (if (or (equal hn "quote") (equal hn "quasiquote"))
              (xae-xat-audit-thread (cdr steps) s "" sh smap chk-impls)
@@ -2691,7 +2678,7 @@
           (xae-raise (cat "Unbound variable: " (str f))))
          (t ""))))
     ((not (pairp f)) "")
-    ((not (xae-proper-list-p f)) "")
+    ((not (xae-case-proper-p f)) "")
     ((not (and (symbolp (car f)) (not (null (car f)))))
      (progn (xae-xat-audit-seq f sh smap chk-impls) ""))
     (t

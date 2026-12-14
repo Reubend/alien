@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 72 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -997,36 +997,6 @@ def xal_t18_map_key_kind(kty):
             return sym("int")
         else:
             return None
-
-# Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification.
-def xal_t18_chase_plain_alias(ty, forms, amap, depth: int):
-    if (depth <= 0):
-        return ty
-    elif (not (symbolp(ty) and (not (ty is None)))):
-        return ty
-    elif (ty in amap):
-        return ty
-    else:
-        tgt = xal_t18_find_plain_alias(ty, forms)
-        if (tgt is None):
-            return ty
-        else:
-            return xal_t18_chase_plain_alias(tgt, forms, amap, al_wrap((depth - 1)))
-
-# Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil.
-# local
-def xal_t18_find_plain_alias(nm, forms):
-    if (not pairp(forms)):
-        return None
-    elif (pairp(head(forms)) and
-        al_truthy(xal_proper_list_p(head(forms))) and
-        al_num_eq(xal_proper_list_len(head(forms)), 3) and
-        symbolp(head(head(forms))) and
-        al_equal(string_downcase(str(head(head(forms)))), "type") and
-        al_eq(head(tail(head(forms))), nm)):
-        return nth(2, head(forms))
-    else:
-        return xal_t18_find_plain_alias(nm, tail(forms))
 
 # True when `hs` is a built-in container or compound type head where an unmodelled nested refinement must fail closed.
 def xal_t18_compound_ctr_head_p(hs: str) -> bool:

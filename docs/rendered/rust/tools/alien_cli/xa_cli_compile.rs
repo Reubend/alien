@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 148 fns, 0 structs | 60 effectful]
+// [Alien pure view (rust) | 147 fns, 0 structs | 59 effectful]
 // effects: sys-exec=13
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -40,12 +40,6 @@ fn xac_build_summary_sized(opts: XacOpts, bin_path: String, backend: String, t0:
         concat("backend=", backend)
     };
     print(concat("Built ", bin_path, " (", sz.to_string(), " B, ", desc, ") in ", ms, " ms"))
-}
-
-/// Print the human-readable build summary line with output size, backend/target, and elapsed ms.
-// !caps: (!io !fs-ro !try)
-pub fn xac_build_summary(opts: XacOpts, bin_path: String, backend: String, t0: i64) -> Val {
-    xac_build_summary_sized(opts, bin_path, backend, t0, -1)
 }
 
 /// Emit compile-stage success output as single-line JSON or stderr diagnostics plus build summary, reusing known-sz when >= 0.

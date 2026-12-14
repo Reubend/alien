@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1446,21 +1446,6 @@ pub fn xal_t18a_prep_clause(sr: Val, nf: Val, int_vars: Val, tenv: Val, bvars: V
     };
     let arm = xal_t18a_wrap_dflts(xal_t18a_dflt_presence(pat, "__xal_m", vmap, smap, None), ds, xal_aval_wrap_binds_rev(head(bres), inner), nf, int_vars, tenv, bvars);
     cons((if conds.is_none() { None } else { xal_aval_join_pat_conds(conds) }), arm)
-}
-
-/// Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
-/// pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
-/// default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
-pub fn xal_t18a_emit_clause(sr: Val, rest: Val, nf: Val, int_vars: Val, tenv: Val, bvars: Val, is_adt: Val) -> Val {
-    if al_eq(al_at(sr, 1), sym("__xt18a_end")) {
-        "(AVal.err \"Match failure\")"
-    } else {
-        let pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars);
-        let cstr = head(pr);
-        let arm = tail(pr);
-        let next_str = xal_emit_match_clauses(rest, nf, int_vars, tenv, bvars, is_adt);
-        concat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", (if cstr.is_none() { arm } else { xal_match_pat_test_as(cstr, arm, next_str, "__xal_fall ()") }), ")")
-    }
 }
 
 /// Wrap an arm in its defaults, first default outermost: `__xal_t18d<i>` is nil when the key is present (the default

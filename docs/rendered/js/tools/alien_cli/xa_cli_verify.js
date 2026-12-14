@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 184 fns, 0 structs | 25 effectful]
+// [Alien pure view (js) | 181 fns, 0 structs | 24 effectful]
 // effects: sys-exec=9
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -380,49 +380,6 @@ function xacApplyImpTypes(f, curMod, tmap, mexps, mtyps) {
       return xacBindImportedTkeys(keys, tm, null, true, t1);
     } else {
       return t1;
-    }
-  }
-}
-
-/** Collect struct/data/type-alias arities and imported type bindings across top-level and module forms. */
-/** @param {readonly unknown[]} forms @param {unknown} curMod @param {XacStrintmap} tmap @param {XacOpts} mexps @param {XacModtypemap} mtyps @returns {XacStrintmap} */
-function xacCollectTdeclsLoop(forms, curMod, tmap, mexps, mtyps) {
-  if ((forms === null)) {
-    return tmap;
-  } else {
-    const f = head(forms);
-    const rem = tail(forms);
-    if ((!(pairp(f) && symbolp(head(f))))) {
-      return xacCollectTdeclsLoop(rem, curMod, tmap, mexps, mtyps);
-    } else {
-      const hn = stringDowncase(al_str(head(f)));
-      if ((al_equal(hn, "module") && pairp(tail(f)) && symbolp(head(tail(f))))) {
-        const mname = stringDowncase(al_str(head(tail(f))));
-        const inTmap = xacCollectTdeclsLoop(tail(tail(f)), mname, tmap, mexps, mtyps);
-        return xacCollectTdeclsLoop(rem, curMod, inTmap, mexps, mtyps);
-      } else if (((al_equal(hn, "struct") ||
-          al_equal(hn, "defstruct") ||
-          al_equal(hn, "data") ||
-          al_equal(hn, "type")) &&
-        pairp(tail(f)))) {
-        const nm = xacTypeHdrName(head(tail(f)));
-        if ((nm === null)) {
-          return xacCollectTdeclsLoop(rem, curMod, tmap, mexps, mtyps);
-        } else {
-          const ar = xacTparamCnt(head(tail(f)));
-          const t1 = ((curMod === null) ? mapPut(tmap, nm, ar) : mapPut(tmap, (curMod + "/" + nm), ar));
-          const mt1 = (
-            (curMod === null)
-              ? mtyps
-              : mapPut(mtyps, curMod, mapPut(al_map_get_or(mtyps, curMod, new Map()), nm, true))
-          );
-          return xacCollectTdeclsLoop(rem, curMod, t1, mexps, mt1);
-        }
-      } else if (al_equal(hn, "import")) {
-        return xacCollectTdeclsLoop(rem, curMod, xacApplyImpTypes(f, curMod, tmap, mexps, mtyps), mexps, mtyps);
-      } else {
-        return xacCollectTdeclsLoop(rem, curMod, tmap, mexps, mtyps);
-      }
     }
   }
 }
@@ -904,12 +861,6 @@ function xacDefunHasEnsuresWith(f, tmap) {
   } else {
     return null;
   }
-}
-
-/** Check whether a function definition declares an ensures contract using no extra user type map. */
-/** @param {unknown} f @returns {boolean} */
-function xacDefunHasEnsuresP(f) {
-  return xacDefunHasEnsuresWith(f, new Map());
 }
 
 /**
@@ -4258,15 +4209,6 @@ function xacStreamFdWithStat(p) {
       return cons(null, st);
     }
   }
-}
-
-/**
- * Returns the fd number string for fd-style paths, "" for other stream
- * paths (FIFO, char device, socket), nil for ordinary paths.
- */
-/** @param {string} p @caps (!fs-ro !try) @returns {unknown} */
-function xacStreamFd(p) {
-  return head(xacStreamFdWithStat(p));
 }
 
 /**

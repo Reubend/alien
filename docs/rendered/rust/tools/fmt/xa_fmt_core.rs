@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 138 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -149,22 +149,6 @@ pub fn xaf_spaces(n: i64) -> String {
     }
 }
 
-/// Scan backward from a byte offset to the preceding newline to find its column.
-pub fn xaf_line_col_loop(src: String, pos: i64, i: i64) -> i64 {
-    if (i < 0) {
-        pos
-    } else if (al_at(src, i) == 10) {
-        al_wrap((pos - al_wrap((i + 1))))
-    } else {
-        xaf_line_col_loop(src, pos, al_wrap((i - 1)))
-    }
-}
-
-/// Compute the 0-based source column of a token for span-preserving reindentation.
-pub fn xaf_line_col(src: String, pos: i64) -> i64 {
-    xaf_line_col_loop(src, pos, al_wrap((pos - 1)))
-}
-
 /// Check whether a rendered fragment spans multiple lines to decide inline vs. block layout.
 pub fn xaf_has_nl(s: String) -> bool {
     (bytes_find_byte(s, 0, 10) >= 0)
@@ -187,11 +171,6 @@ pub fn xaf_trim_right_loop(s: String, i: i64) -> String {
 /// Normalize captured comment text by removing trailing spaces, tabs, and CR.
 pub fn xaf_trim_right(s: String) -> String {
     xaf_trim_right_loop(s, s.len())
-}
-
-/// Locate the first newline byte in a string, or -1 if single-line.
-pub fn xaf_first_nl_pos(s: String) -> i64 {
-    bytes_find_byte(s, 0, 10)
 }
 
 /// Scanner state shared by every raw-text scanner below; it mirrors the builtin reader's tokenizer (parse-lisp) exactly.
@@ -670,29 +649,6 @@ fn xaf_attach_node(src: String, node: Vec<Val>, end_pos: i64, quotes: Vec<Vec<Va
         let inner = xaf_mk_item(triv, node, "");
         let wrapped = vec![sym("quote"), al_at(q, 0), inner, al_at(q, 1), end_pos, al_at(q, 2)];
         xaf_attach_node(src, wrapped, end_pos, tail(quotes), al_at(q, 3))
-    }
-}
-
-/// Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
-/// dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
-/// `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
-/// the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
-/// Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
-pub fn xaf_bare_dot_item_p(it: Val) -> Val {
-    let nd = xaf_item_node(it);
-    (al_eq(al_at(nd, 0), sym("atom")) && (al_at(nd, 1) == "."))
-}
-
-/// Check whether a reversed list's penultimate item is a bare `.` with at least one head element.
-pub fn xaf_dot_penult_p(ritems: Val) -> Val {
-    if pairp(ritems) {
-        if pairp(tail(ritems)) {
-            (if pairp(tail(tail(ritems))) { xaf_bare_dot_item_p(head(tail(ritems))) } else { None })
-        } else {
-            None
-        }
-    } else {
-        None
     }
 }
 
@@ -1649,18 +1605,6 @@ pub fn xaf_collect_macros_with_mods(items: Val, acc: Val) -> Val {
     let b2e = (if (evars.len() == 0) { b2 } else { map_put(b2, "__xaf_evars__", evars) });
     let b3 = xaf_attach_type_maps(items, mexports, b2e);
     (b3, mmods, mexports)
-}
-
-/// Convenience wrapper returning the collected macro map and per-module macro table.
-pub fn xaf_collect_macros_with_mmods(items: Val, acc: Val) -> Val {
-    let (b2, mmods, mexports) = xaf_collect_macros_with_mods(items, acc);
-    (b2, mmods)
-}
-
-/// Convenience wrapper returning only the collected macro/def visibility map.
-pub fn xaf_collect_macros_loop(items: Val, acc: Val) -> Val {
-    let (b2, mmods, mexports) = xaf_collect_macros_with_mods(items, acc);
-    b2
 }
 
 /// Push the CST nodes of an item list onto an explicit traversal stack.
@@ -2736,16 +2680,6 @@ pub fn xaf_bind_let_bnds_map(bitems: Val, bmap: Val) -> Val {
             let tag = (if al_truthy(&(xaf_lhs_is_uniq_p(lhs_nd, bmap))) { sym("uniq") } else { true });
             xaf_bind_let_bnds_map(tail(bitems), map_put(bmap, nm, tag))
         }
-    }
-}
-
-/// Record let-binding LHS names as shadowed in the lexical scope map.
-pub fn xaf_bind_bnds_map(bitems: Val, bmap: Val) -> Val {
-    if bitems.is_none() {
-        bmap
-    } else {
-        let nm = xaf_bnd_lhs_sym(xaf_item_node(head(bitems)));
-        xaf_bind_bnds_map(tail(bitems), (if nm.is_none() { bmap } else { map_put(bmap, nm, true) }))
     }
 }
 

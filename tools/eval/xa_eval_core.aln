@@ -167,15 +167,6 @@
 (defmacro xae-depth-limit-m (d genv)
   `(and (fx>= ,d 2500) (or (fx>= ,d 12000) (at ,genv 4))))
 
-;; Wraps an arbitrary-precision integer modulo 2^61 into signed 61-bit fixnum range.
-(def xae-to-fix61 (n)
-  (if (xae-fix61p n)
-    n
-    (let ((m (mod n 2305843009213693952)))
-      (if (>= m 1152921504606846976)
-        (- m 2305843009213693952)
-        m))))
-
 ;;; ============================================================================
 ;;; 2. Interpreted Callables & Pure Threaded Lexical/Global Environments
 ;;; ============================================================================
@@ -313,15 +304,11 @@
 (def xae-genv-node ((genv vec)) (at genv 1))
 ;; Reads the map of connected remote actor peer nodes from evaluator state.
 (def xae-genv-peers ((genv vec)) -> map (at genv 2))
-;; Reads the set of child actor pids that reported internal crash tags.
-(def xae-genv-crashed ((genv vec)) -> map (at genv 3))
 ;; Returns whether this evaluator instance runs inside a spawned child actor thread.
 (def xae-genv-is-child ((genv vec)) -> bool (at genv 4))
 ;; Reads the struct/ADT descriptor and type-declaration registry from evaluator state.
 (def xae-genv-structs ((genv vec)) -> xae-sym-map (at genv 5))
 
-;; Reads the selective-receive mailbox stash of unmatched actor messages.
-(def xae-genv-stash ((genv vec)) -> (list any) (at genv 6))
 ;; Reads the unique environment identity used to detect cross-environment closure calls.
 (def xae-genv-id ((genv vec)) (at genv 7))
 ;; Returns t iff genv is a sandboxed pure macro-expansion environment where effectful builtins are forbidden.
@@ -355,12 +342,8 @@
 (def xae-genv-with-node ((genv vec) nn) -> vec (put genv 1 nn))
 ;; Returns updated evaluator state with a replaced remote actor peer table.
 (def xae-genv-with-peers ((genv vec) (np map)) -> vec (put genv 2 np))
-;; Returns updated evaluator state with a replaced crashed-child pid set.
-(def xae-genv-with-crashed ((genv vec) (nc map)) -> vec (put genv 3 nc))
 ;; Returns updated evaluator state with a replaced struct/ADT metadata registry.
 (def xae-genv-with-structs ((genv vec) (ns xae-sym-map)) -> vec (put genv 5 ns))
-;; Returns updated evaluator state with a replaced selective-receive message stash.
-(def xae-genv-with-stash ((genv vec) (nst (list any))) -> vec (put genv 6 nst))
 ;; Returns updated evaluator state with a replaced non-tail recursion depth counter.
 (def xae-genv-with-depth ((genv vec) (nd i64)) -> vec (put genv 8 nd))
 ;; Returns updated evaluator state with contract-checking mode toggled.
@@ -587,14 +570,6 @@
   (if (and (numberp v) (xae-fix61p v))
     v
     (xae-raise "Index out of bounds")))
-
-;; Validates that a value is an integer within signed 64-bit raw i64 range, raising overflow or type error.
-(def xae-expect-i64 (v name)
-  (cond
-    ((xae-fix64p v) v)
-    ((numberp v)
-     (xae-raise "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)"))
-    (t (xae-raise (cat "Type error: expected i64, got " (xae-type-name v))))))
 
 ;; Validates that a builtin argument is a string.
 (def xae-expect-str (v name)
@@ -881,255 +856,6 @@
 ;;; ============================================================================
 ;;; 5. Extended S-Expression Reader (Supports #(...) Immutable Vectors)
 ;;; ============================================================================
-
-;; Finds the terminating newline of a comment without allocating a substring.
-(def- xae-skip-comment ((s str) (idx i64) (n i64)) -> i64
-  (let ((end (bytes-find-byte s idx 10)))
-    (if (fx< end 0) n end)))
-
-;; Translates backslash escape characters inside string and |symbol| literals.
-(def xae-unesc-char ((cc i64) (ch str)) -> str
-  (case cc
-    (110 "\n")
-    (116 "\t")
-    (114 "\r")
-    (34 "\"")
-    (92 "\\")
-    (else ch)))
-
-;; Scans a quoted string or |...| escaped symbol until its matching terminator, raising on EOF.
-(def xae-scan-str ((s str) (idx i64) (n i64) (seg-start i64) (acc xae-str-list) (term i64)) -> (pair i64 str)
-  (if (fx>= idx n)
-    (xae-raise (if (fx= term 34) "Unterminated string literal" "Unterminated |symbol|"))
-    (let ((cc (at s idx)))
-      (cond
-        ((fx= cc term)
-         (let ((acc2 (if (fx> idx seg-start) (cons (sub s seg-start idx) acc) acc)))
-           (cons (fx+ idx 1) (bytes-concat (reverse acc2)))))
-        ((and (fx= cc 92) (fx< (fx+ idx 1) n))
-         (let* ((acc2 (if (fx> idx seg-start) (cons (sub s seg-start idx) acc) acc))
-                (ncc (at s (fx+ idx 1)))
-                (rep (if (or (fx= ncc 110) (fx= ncc 116) (fx= ncc 114) (fx= ncc 34) (fx= ncc 92))
-                       (xae-unesc-char ncc "")
-                       (string-ref s (fx+ idx 1)))))
-           (xae-scan-str s (fx+ idx 2) n (fx+ idx 2) (cons rep acc2) term)))
-        (t (xae-scan-str s (fx+ idx 1) n seg-start acc term))))))
-
-;; Token kinds: 1=LPAREN, 2=RPAREN, 3=QUOTE, 4=STR, 5=ATOM, 6=HASH_LPAREN, 7=QUASIQUOTE, 8=UNQUOTE, 9=UNQUOTE_SPLICING, 10=|SYMBOL|
-;; Lexes complete input in reverse order so lexical errors still take precedence over structural errors.
-(def- xae-tok-loop ((s str) (start i64) (n i64) (acc xae-tagged-list)) -> xae-tagged-list
-  (let ((idx (bytes-skip-ws s start)))
-    (if (fx>= idx n)
-      acc
-      (let ((cc (byte s idx))
-            (next (fx+ idx 1)))
-        (case cc
-          (59 (xae-tok-loop s (xae-skip-comment s next n) n acc))
-          (35
-           (if (and (fx< next n) (fx= (byte s next) 40))
-             (xae-tok-loop s (fx+ next 1) n (cons '(6) acc))
-             (xae-tok-atom s idx next n acc)))
-          (40 (xae-tok-loop s next n (cons '(1) acc)))
-          (41 (xae-tok-loop s next n (cons '(2) acc)))
-          (39 (xae-tok-loop s next n (cons '(3) acc)))
-          (96 (xae-tok-loop s next n (cons '(7) acc)))
-          (44
-           (if (and (fx< next n) (fx= (byte s next) 64))
-             (xae-tok-loop s (fx+ next 1) n (cons '(9) acc))
-             (xae-tok-loop s next n (cons '(8) acc))))
-          (34
-           (let ((res (xae-scan-str s next n next nil 34)))
-             (xae-tok-loop s (car res) n (cons (cons 4 (cdr res)) acc))))
-          (124
-           (let ((res (xae-scan-str s next n next nil 124)))
-             (xae-tok-loop s (car res) n (cons (cons 10 (cdr res)) acc))))
-          (else (xae-tok-atom s idx next n acc)))))))
-
-;; Scans the remaining bytes of a bare atom with the runtime reader's delimiter set.
-(def- xae-tok-atom ((s str) (idx i64) (next i64) (n i64) (acc xae-tagged-list)) -> xae-tagged-list
-  (let ((end (bytes-scan-atom s next)))
-    (xae-tok-loop s end n (cons (cons 5 (sub s idx end)) acc))))
-
-;; Checks whether every byte in a string slice is an ASCII decimal digit.
-(def xae-all-digits ((s str) (idx i64) (n i64)) -> bool
-  (if (fx>= idx n)
-    t
-    (let ((cc (at s idx)))
-      (if (or (fx< cc 48) (fx> cc 57))
-        nil
-        (xae-all-digits s (fx+ idx 1) n)))))
-
-;; Recognizes optional-minus decimal integer literals for exact Fixnum/BigInt parsing.
-(def xae-is-int-str ((s str)) -> bool
-  (let ((n (len s)))
-    (if (fx= n 0)
-      nil
-      (let ((c0 (at s 0)))
-        (if (and (fx= c0 45) (fx> n 1))
-          (xae-all-digits s 1 n)
-          (xae-all-digits s 0 n))))))
-
-;; f64 literal token: [+-]? D+ ( "." D+ )? ( [eE] [+-]? D+ )? with a fraction or an exponent (1.5 -0.5 1e5 1.0e+22);
-;; "1." ".5" "1e" "e5" "1.2.3" "0x1f" "a.b" stay symbols. Same grammar as the runtime reader / xa-std-fl-lit-p.
-;; Advances past a run of ASCII decimal digits while matching the f64 literal grammar.
-(def xae-fl-digits ((s str) (i i64) (n i64)) -> i64
-  (if (>= i n)
-    i
-    (let ((c (at s i)))
-      (if (and (>= c 48) (<= c 57)) (xae-fl-digits s (+ i 1) n) i))))
-
-;; Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits.
-(def xae-fl-exp-end ((s str) (i i64) (n i64)) -> i64
-  (if (and (< i n) (or (equal (at s i) 101) (equal (at s i) 69)))
-    (let* ((j (if (and (< (+ i 1) n) (or (equal (at s (+ i 1)) 45) (equal (at s (+ i 1)) 43))) (+ i 2) (+ i 1)))
-           (k (xae-fl-digits s j n)))
-      (if (equal k j) -1 k))
-    i))
-
-;; Validates the runtime f64 literal grammar so invalid forms like 1. or .5 remain symbols.
-(def xae-fl-lit-p ((s str)) -> bool
-  (let* ((n (len s))
-         (c0 (if (> n 0) (at s 0) 0))
-         (i1 (if (or (equal c0 45) (equal c0 43)) 1 0))
-         (e1 (xae-fl-digits s i1 n)))
-    (if (equal e1 i1)
-      nil
-      (let* ((dot (and (< e1 n) (equal (at s e1) 46)))
-             (e2 (if dot (xae-fl-digits s (+ e1 1) n) e1)))
-        (if (and dot (equal e2 (+ e1 1)))
-          nil
-          (let ((e3 (xae-fl-exp-end s e2 n)))
-            (and (equal e3 n) (or dot (> e3 e2)))))))))
-
-;; Classifies numbers only when the first byte can start one, without lowercasing ordinary symbols.
-(def- xae-parse-atom ((s str))
-  (let* ((n (len s))
-         (cc (if (fx> n 0) (byte s 0) 0)))
-    (cond
-      ((and (fx= n 1) (or (fx= cc 116) (fx= cc 84))) t)
-      ((and (fx= n 3) (or (fx= cc 110) (fx= cc 78)) (equal (string-downcase s) "nil")) nil)
-      ((or (fx= cc 45) (fx= cc 43) (and (fx>= cc 48) (fx<= cc 57)))
-       (cond
-         ((xae-is-int-str s) (int s))
-         ((xae-fl-lit-p s) (f64 s))
-         (t (sym s))))
-      ((and (fx= n 1) (fx= cc 46)) (xae-dot-marker))
-      (t (sym s)))))
-
-;; Applies stacked prefix reader macros (', `, ,, ,@) around a parsed datum from innermost outward.
-(def xae-wrap-quotes (val (qs (list i64)))
-  (if (null qs)
-    val
-    (let ((q (car qs)))
-      (cond
-        ((fx= q 7) (xae-wrap-quotes (list 'quasiquote val) (cdr qs)))
-        ((fx= q 8) (xae-wrap-quotes (list 'unquote val) (cdr qs)))
-        ((fx= q 9) (xae-wrap-quotes (list 'unquote-splicing val) (cdr qs)))
-        (t (xae-wrap-quotes (list 'quote val) (cdr qs)))))))
-
-;; A bare unescaped "." token is the dotted-pair marker (an f64 NaN: no token can produce one); the quoted tokens |.| and
-;; (quote .) are ordinary symbols. A marker that is not the penultimate item of a list turns back into the symbol '.
-(def xae-dot-marker () -> f64 (f64/ (f64 0) (f64 0)))
-
-;; Detects the NaN dotted-pair sentinel produced exclusively by an unescaped bare "." token.
-(def xae-dot-p (x) -> bool (and (f64p x) (not (f64= x x))))
-
-;; Converts a non-structural dotted-pair sentinel back into the ordinary symbol '.
-(def xae-undot (x) (if (xae-dot-p x) '. x))
-
-;; Reverses accumulated frame elements while restoring any non-structural dot sentinels to symbols.
-(def xae-fix-dots ((ritems (list any)) (acc (list any))) -> (list any)
-  (if (null ritems)
-    acc
-    (xae-fix-dots (cdr ritems) (cons (xae-undot (car ritems)) acc))))
-
-;; Reverses elements before a penultimate dot onto the dotted tail cdr.
-(def xae-build-dotted-rev ((ritems (list any)) acc)
-  (if (null ritems)
-    acc
-    (xae-build-dotted-rev (cdr ritems) (cons (xae-undot (car ritems)) acc))))
-
-;; Checks whether a reversed frame ends with the valid dotted-pair pattern (a ... . b).
-(def xae-has-dot-penult ((ritems (list any))) -> bool
-  (and (pairp ritems)
-       (pairp (cdr ritems))
-       (pairp (cddr ritems))
-       (xae-dot-p (cadr ritems))))
-
-;; Finalizes a closed list or #(...) vector frame, rejecting dotted pairs inside vector literals.
-(def xae-close-frame ((fkind i64) (ritems (list any)))
-  (cond
-    ((fx= fkind 2)
-     (if (xae-has-dot-penult ritems)
-       (xae-raise "Dotted pair syntax not allowed inside vector literal")
-       (apply vec (xae-fix-dots ritems nil))))
-    ((xae-has-dot-penult ritems)
-     (xae-build-dotted-rev (cddr ritems) (xae-undot (car ritems))))
-    (t (xae-fix-dots ritems nil))))
-
-;; Wraps a completed datum in any pending prefix quotes and appends it to the active parser frame.
-(def- xae-parse-attach (val (stk (list (list any))) (kstk (list i64)) (qstk (list (list i64))) (toks xae-tagged-list)) -> (list any)
-  (let ((qs (car qstk)))
-    (if (null qs)
-      (xae-parse-loop toks (cons (cons val (car stk)) (cdr stk)) kstk qstk)
-      (let ((w (xae-wrap-quotes (xae-undot val) qs)))
-        (xae-parse-loop toks (cons (cons w (car stk)) (cdr stk)) kstk (cons nil (cdr qstk)))))))
-
-;; kstk kinds: 0=TOP, 1=LIST, 2=VEC
-;; Iterative shift-reduce S-expression parser enforcing balanced frames, quotes, and dotted-pair rules.
-(def- xae-parse-loop ((toks xae-tagged-list) (stk (list (list any))) (kstk (list i64)) (qstk (list (list i64)))) -> (list any)
-  (if (null toks)
-    (if (or (pairp (cdr stk)) (not (null (car qstk))))
-      (xae-raise "Unclosed '(' or '#(' or dangling quote")
-      (xae-fix-dots (car stk) nil))
-    (let* ((tok (car toks))
-           (rem (cdr toks))
-           (kind (car tok))
-           (val (cdr tok)))
-      (case kind
-        (3 (xae-parse-loop rem stk kstk (cons (cons 3 (car qstk)) (cdr qstk))))
-        (7 (xae-parse-loop rem stk kstk (cons (cons 7 (car qstk)) (cdr qstk))))
-        (8 (xae-parse-loop rem stk kstk (cons (cons 8 (car qstk)) (cdr qstk))))
-        (9 (xae-parse-loop rem stk kstk (cons (cons 9 (car qstk)) (cdr qstk))))
-        (1 (xae-parse-loop rem (cons nil stk) (cons 1 kstk) (cons nil qstk)))
-        (6 (xae-parse-loop rem (cons nil stk) (cons 2 kstk) (cons nil qstk)))
-        (2
-          (cond
-            ((null (cdr stk)) (xae-raise "Unexpected ')'"))
-            ((not (null (car qstk))) (xae-raise "Dangling quote before ')'"))
-            (t
-             (let ((closed (xae-close-frame (car kstk) (car stk))))
-               (xae-parse-attach closed (cdr stk) (cdr kstk) (cdr qstk) rem)))))
-        (4 (xae-parse-attach val stk kstk qstk rem))
-        (10 (xae-parse-attach (sym val) stk kstk qstk rem))
-        (else (xae-parse-attach (xae-parse-atom val) stk kstk qstk rem))))))
-
-;; Interns string and BigInt literals for eq parity while restoring the reversed tokens to source order.
-(def- xae-intern-toks ((toks xae-tagged-list) (m map) (acc xae-tagged-list)) -> xae-tagged-list
-  (if (null toks)
-    acc
-    (let* ((tok (car toks))
-           (kind (car tok))
-           (val (cdr tok)))
-      (cond
-        ((fx= kind 4)
-         (let ((hit (get m val)))
-           (if (null hit)
-             (xae-intern-toks (cdr toks) (put m val val) (cons tok acc))
-             (xae-intern-toks (cdr toks) m (cons (cons 4 hit) acc)))))
-        ((and (fx= kind 5) (fx>= (len val) 19) (xae-is-int-str val))
-         (let* ((key (list 'big val))
-                (hit (get m key))
-                (n (if (null hit) (int val) hit)))
-           (xae-intern-toks (cdr toks) (if (null hit) (put m key n) m) (cons (cons 4 n) acc))))
-        (t (xae-intern-toks (cdr toks) m (cons tok acc)))))))
-
-;; Return the byte offset immediately after an optional Unix `#!` shebang line at offset 0 (0 if absent).
-(def xae-skip-shebang ((s str) (n i64)) -> i64
-  (if (and (fx>= n 2) (fx= (at s 0) 35) (fx= (at s 1) 33))
-    (let ((nl (xae-skip-comment s 2 n)))
-      (if (fx< nl n) (fx+ nl 1) n))
-    0))
 
 ;; Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 (def- xae-intern-push-vec-raw ((v vec) (i i64) stk)

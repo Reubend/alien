@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1017,18 +1017,6 @@ template <typename V = AlVal>
   }
 }
 
-/// True when string `s` is an element of the string list `xs`.
-// local
-[[nodiscard]] bool xav_amir_str_in_p(std::string s, std::vector<AlVal> xs) {
-  if (al_list_empty(xs)) {
-    return false;
-  } else if (al_equal(al_head(xs), s)) {
-    return true;
-  } else {
-    return xav_amir_str_in_p(s, al_tail(xs));
-  }
-}
-
 /// O(1) byte-dispatched membership test for the `rt_p*` runtime data globals (split out to stay compact).
 // local
 [[nodiscard]] bool xav_amir_rt_data_global_p_p(std::string lbl) {
@@ -1228,12 +1216,6 @@ template <typename V = AlVal>
       }()) ||
       xav_amir_rt_data_global_p(al_narrow<std::string>(lbl), c3));
   }
-}
-
-/// True when x86-64 MIR opcode `op` is a D4a privileged ISA instruction (`in`/`out` 227..232, `rdmsr`/`wrmsr` 233..234, `hlt` 237).
-// local
-[[nodiscard]] bool xav_amir_d4a_priv_op_p(int64_t op) {
-  return (((op >= int64_t{227}) && (op <= int64_t{234})) || (op == int64_t{237}));
 }
 
 /// Scan one MIR instruction list `insts` for D4a privileged ISA opcodes (`227..234`, `237`) with zero helper calls.
@@ -2882,33 +2864,6 @@ template <typename V = AlVal>
     const auto mv = (al_if((ka > kb), [&]() { return ka; }, [&]() { return kb; }) | ((ma | mb) & int64_t{8}));
     return xav_cd_pack((xav_cd_dead(a) | xav_cd_dead(b)), mv, (a | b));
   }
-}
-
-/// Construct the initial AIR MIR abstract state at function entry: `rsp=0`, `r12` marked alloc-pointer, `rsp`/`rbp`/`r12`/`r13` raw (`2`) and all other GPRs tagged (`1`), and empty raw/saved/fp/ubnd state.
-/// CFI (Section 9d): the parameters are unforged values, rax and r11 (scratch, no parameter) forged, and r10 a guarded
-/// closure (every verified transfer into a function that reads r10 passes one, xav-amir-cfi-env-err).
-[[nodiscard]] XaiAmirSt xav_amir_entry_st() {
-  return xav_amir_st_cfi(
-    xav_amir_mk_st(
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{4096},
-      int64_t{0},
-      int64_t{1515543125},
-      int64_t{0},
-      nullptr,
-      int64_t{0},
-      int64_t{0},
-      AlMap{},
-      AlMap{},
-      int64_t{0},
-      int64_t{0}
-    ),
-    int64_t{2049},
-    int64_t{1024},
-    nullptr
-  );
 }
 
 /// Test whether register `r` is marked as holding a loaded heap-object header word in packed provenance mask `aux`.

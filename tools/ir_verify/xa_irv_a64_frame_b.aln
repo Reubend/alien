@@ -2016,10 +2016,6 @@
 (def- xav-a64-gc-reg-nfx-p ((r i64) (nfx i64)) -> bool
   (and (fx>= r 0) (fx< r 31) (not (fx= (fxand nfx (xav-bit r)) 0))))
 
-;; True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`).
-(def- xav-a64-gc-reg-fxcand-p ((r i64) (rr i64) (nfx i64)) -> bool
-  (and (xav-a64-gc-reg-tag-p r rr) (not (xav-a64-gc-reg-nfx-p r nfx))))
-
 ;; Set or clear bit `r` (0..30) in bitmask `m`.
 (def- xav-a64-gc-bset ((m i64) (r i64) (on bool)) -> i64
   (cond

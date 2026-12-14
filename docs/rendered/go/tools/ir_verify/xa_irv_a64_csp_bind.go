@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 189 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2921,19 +2921,6 @@ func xavA64CspStaleTokP(x any, vt map[any]any, raw map[any]any) bool {
 	}
 }
 
-// Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
-// internal forward and backward branches.
-// local
-func xavA64CspColdLbls(v []any, k int64, ce int64, m map[any]any) map[any]any {
-	if (k >= ce) {
-		return m
-	} else if alEq(alHead(alAt(v, k)), alSym("lbl")) {
-		return xavA64CspColdLbls(v, alWrap((k + 1)), ce, alPut(m, xavI1(alAt(v, k)), k))
-	} else {
-		return xavA64CspColdLbls(v, alWrap((k + 1)), ce, m)
-	}
-}
-
 // Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
 // at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
 // fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -3013,7 +3000,7 @@ func xavA64CspColdWatch(v []any, cmCold map[any]any, bid int64, idx int64, j int
 			return xavA64CspColdExits(
 				v,
 				ce,
-				xavA64CspColdLbls(v, alWrap((j + 1)), ce, map[any]any{}),
+				xavA64CspLblMap(v, alWrap((j + 1)), ce, map[any]any{}),
 				[]any{alWrap((j + 1))},
 				map[any]any{},
 				resLive,
@@ -3148,85 +3135,6 @@ func xavA64CspBadSelClob(o1 []any, r0 []any, v []any, cfg []any, p int64, ch []a
 		return xavA64CspBadSelClobIns(o1, r0, alAt(v, k), ch, gcs)
 	} else {
 		return r0
-	}
-}
-
-// Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
-// exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
-// local
-func xavA64CspConstPhis(af []any, cm map[any]any) map[any]any {
-	pm := xavA64CspInEdgesMap(alAt(af, 7), 0, alAt(af, 6), map[any]any{})
-	return xavA64CspConstPhisSweep(
-		af,
-		pm,
-		xavA64CspConstPhisSweep(af, pm, cm, 0, alAt(af, 6)),
-		0,
-		alAt(af, 6),
-	)
-}
-
-// One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`.
-// local
-func xavA64CspConstPhisSweep(af []any, pm map[any]any, cm map[any]any, bi int64, nb int64) map[any]any {
-	if (bi >= nb) {
-		return cm
-	} else {
-		ps := alAt(alAt(alAt(af, 10), bi), 2)
-		ies := alMapGetOr(pm, bi, nil)
-		return xavA64CspConstPhisSweep(
-			af,
-			pm,
-			func() any { if ((ps == nil) || (ies == nil)) { return cm }; return xavA64CspConstBlkPhis(ies, cm, ps, 0) }(),
-			alWrap((bi + 1)),
-			nb,
-		)
-	}
-}
-
-// Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
-// map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
-// local
-func xavA64CspConstBlkPhis(ies []any, cm map[any]any, ps []any, pi int64) map[any]any {
-	if (ps == nil) {
-		return cm
-	} else {
-		pnm := alHead(alHead(ps))
-		cm1 := func() any {
-			if alHas(cm, pnm) {
-				return cm
-			} else {
-				kw := xavListFold(
-					func(acc any, as any) any {
-						if alEq(acc, alSym("bad")) {
-							return alSym("bad")
-						} else {
-							a := func() any { if (pairp(as) && (pi < xavListLen(as))) { return nth(pi, as) }; return nil }()
-							an := func() any { if symbolp(a) { return alStr(a) }; return "" }()
-							v := func() any { if symbolp(a) { return alMapGetOr(cm, an, nil) }; return nil }()
-							if alEqual(an, pnm) {
-								return acc
-							} else if (!alTruthy(fixnump(v))) {
-								return alSym("bad")
-							} else if alEq(acc, alSym("none")) {
-								return v
-							} else if (acc == v) {
-								return acc
-							} else {
-								return alSym("bad")
-							}
-						}
-					},
-					alSym("none"),
-					ies,
-				)
-				if alTruthy(fixnump(kw)) {
-					return alPut(cm, pnm, kw)
-				} else {
-					return cm
-				}
-			}
-		}()
-		return xavA64CspConstBlkPhis(ies, cm1, alTail(ps), alWrap((pi + 1)))
 	}
 }
 

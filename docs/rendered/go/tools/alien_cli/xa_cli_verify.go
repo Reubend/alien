@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 184 fns, 0 structs | 25 effectful]
+// [Alien pure view (go) | 181 fns, 0 structs | 24 effectful]
 // effects: sys-exec=9
 package alien
 
@@ -453,44 +453,6 @@ func xacApplyImpTypes(f struct{ Head any; Tail any }, curMod any, tmap XacStrint
 	}
 }
 
-// Collect struct/data/type-alias arities and imported type bindings across top-level and module forms.
-func xacCollectTdeclsLoop(forms []any, curMod any, tmap XacStrintmap, mexps XacOpts, mtyps XacModtypemap) XacStrintmap {
-	if (forms == nil) {
-		return tmap
-	} else {
-		f := alHead(forms)
-		rem := alTail(forms)
-		if (!(pairp(f) && symbolp(alHead(f)))) {
-			return xacCollectTdeclsLoop(rem, curMod, tmap, mexps, mtyps)
-		} else {
-			hn := stringDowncase(alStr(alHead(f)))
-			if (alEqual(hn, "module") && pairp(alTail(f)) && symbolp(alHead(alTail(f)))) {
-				mname := stringDowncase(alStr(alHead(alTail(f))))
-				inTmap := xacCollectTdeclsLoop(alTail(alTail(f)), mname, tmap, mexps, mtyps)
-				return xacCollectTdeclsLoop(rem, curMod, inTmap, mexps, mtyps)
-			} else if ((alEqual(hn, "struct") ||
-					alEqual(hn, "defstruct") ||
-					alEqual(hn, "data") ||
-					alEqual(hn, "type")) &&
-				pairp(alTail(f))) {
-				nm := xacTypeHdrName(alHead(alTail(f)))
-				if (nm == nil) {
-					return xacCollectTdeclsLoop(rem, curMod, tmap, mexps, mtyps)
-				} else {
-					ar := xacTparamCnt(alHead(alTail(f)))
-					t1 := func() any { if (curMod == nil) { return alPut(tmap, nm, ar) }; return alPut(tmap, alCat(curMod, "/", nm), ar) }()
-					mt1 := func() any { if (curMod == nil) { return mtyps }; return alPut(mtyps, curMod, alPut(alMapGetOr(mtyps, curMod, map[any]any{}), nm, true)) }()
-					return xacCollectTdeclsLoop(rem, curMod, t1, mexps, mt1)
-				}
-			} else if alEqual(hn, "import") {
-				return xacCollectTdeclsLoop(rem, curMod, xacApplyImpTypes(f, curMod, tmap, mexps, mtyps), mexps, mtyps)
-			} else {
-				return xacCollectTdeclsLoop(rem, curMod, tmap, mexps, mtyps)
-			}
-		}
-	}
-}
-
 // Apply top-level (import ...) type bindings to build the effective type map for a scope.
 func xacResolveImpTmapLoop(forms []any, curMod any, tmap XacStrintmap, mexps XacOpts, mtyps XacModtypemap) XacStrintmap {
 	if (forms == nil) {
@@ -871,11 +833,6 @@ func xacDefunHasEnsuresWith(f any, tmap XacStrintmap) bool {
 	} else {
 		panic("non-exhaustive")
 	}
-}
-
-// Check whether a function definition declares an ensures contract using no extra user type map.
-func xacDefunHasEnsuresP(f any) bool {
-	return xacDefunHasEnsuresWith(f, map[any]any{})
 }
 
 // Test whether a top-level form is a Wave-T9C `(impl (Trait Type) (def m ...) ...)` declaration whose method
@@ -3974,13 +3931,6 @@ func xacStreamFdWithStat(p string) struct{ Head any; Tail any } {
 			return struct{ Head any; Tail any }{Head: nil, Tail: st}
 		}
 	}
-}
-
-// Returns the fd number string for fd-style paths, "" for other stream
-// paths (FIFO, char device, socket), nil for ordinary paths.
-// !caps: (!fs-ro !try)
-func xacStreamFd(p string) any {
-	return alHead(xacStreamFdWithStat(p))
 }
 
 // fd paths are read through /proc/<our pid>/fd/N (the child sees its own fds

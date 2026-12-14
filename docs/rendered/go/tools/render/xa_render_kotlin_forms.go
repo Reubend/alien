@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 100 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 99 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -495,7 +495,7 @@ func xarKtPlainVarPatP(p any, env any, stbl any) bool {
 			nm := alStr(p)
 			return ((!(alEqual(nm, "nil"))) &&
 				(!(alEqual(nm, "t"))) &&
-				(xarKtPrescanLookup("__kt_adts", nm, env, stbl) == nil))
+				(xarSwPrescanLookup("__kt_adts", nm, env, stbl) == nil))
 		}()))
 }
 
@@ -512,7 +512,7 @@ func xarKtWhenSubjPatP(pat any, env any, stbl any) bool {
 		return true
 	} else if (symbolp(alHead(pat)) &&
 		alTruthy(xarProperListP(alTail(pat))) &&
-		(!(xarKtPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl) == nil))) {
+		(!(xarSwPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl) == nil))) {
 		return xarAllP(
 			alTail(pat),
 			func(p any) any {
@@ -547,7 +547,7 @@ func xarKtCollectPatAdt(pat any, env any, stbl any, ownerKey any, seen any) any 
 				return nil
 			}
 		}()
-		vinfo := func() any { if (vraw == nil) { return nil }; return xarKtPrescanLookup("__kt_adts", vraw, env, stbl) }()
+		vinfo := func() any { if (vraw == nil) { return nil }; return xarSwPrescanLookup("__kt_adts", vraw, env, stbl) }()
 		if (vinfo == nil) {
 			return alValues(ownerKey, seen)
 		} else {
@@ -625,7 +625,7 @@ func xarKtPatHeadKey(pat any, env any, stbl any) any {
 			return nil
 		}
 	}()
-	vinfo := func() any { if (vraw == nil) { return nil }; return xarKtPrescanLookup("__kt_adts", vraw, env, stbl) }()
+	vinfo := func() any { if (vraw == nil) { return nil }; return xarSwPrescanLookup("__kt_adts", vraw, env, stbl) }()
 	if (vinfo == nil) {
 		return nil
 	} else {
@@ -706,7 +706,7 @@ func xarKtPatBinds(pat any, access string, env any, stbl any, acc any) any {
 		if (alEqual(nm, "_") ||
 			alEqual(nm, "nil") ||
 			alEqual(nm, "t") ||
-			(!(xarKtPrescanLookup("__kt_adts", nm, env, stbl) == nil))) {
+			(!(xarSwPrescanLookup("__kt_adts", nm, env, stbl) == nil))) {
 			return acc
 		} else {
 			return alCons(alCons(pat, access), acc)
@@ -728,7 +728,7 @@ func xarKtPatBinds(pat any, access string, env any, stbl any, acc any) any {
 	} else if (symbolp(alHead(pat)) && (alEq(alHead(pat), alSym("list")) || alEq(alHead(pat), alSym("vec")))) {
 		return xarKtPatIdxBinds(alTail(pat), 0, access, env, stbl, acc)
 	} else if symbolp(alHead(pat)) {
-		vinfo := xarKtPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl)
+		vinfo := xarSwPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl)
 		if (!(vinfo == nil)) {
 			return xarKtPatFieldBinds(alAt(vinfo, 5), alTail(pat), access, env, stbl, acc)
 		} else if alTruthy(xarStblHasInP(alStr(alHead(pat)), env, stbl)) {
@@ -770,7 +770,7 @@ func xarKtWhenSubjLhs(pat any, env any, stbl any, isAdt bool) string {
 		return xarKtRenderExpr(pat, env, stbl)
 	} else if symbolp(pat) {
 		nm := alStr(pat)
-		vinfo := xarKtPrescanLookup("__kt_adts", nm, env, stbl)
+		vinfo := xarSwPrescanLookup("__kt_adts", nm, env, stbl)
 		if (!(vinfo == nil)) {
 			return alCat("is ", xarKtQualType(alAt(vinfo, 0), alAt(vinfo, 1), env, kw), ".", alAt(vinfo, 2))
 		} else if alEqual(nm, "nil") {
@@ -787,7 +787,7 @@ func xarKtWhenSubjLhs(pat any, env any, stbl any, isAdt bool) string {
 	} else if (pairp(pat) && symbolp(alHead(pat)) && alEq(alHead(pat), alSym("quote"))) {
 		return xarKtRenderQuote(alHead(alTail(pat)))
 	} else if (pairp(pat) && symbolp(alHead(pat))) {
-		vinfo := xarKtPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl)
+		vinfo := xarSwPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl)
 		if (!(vinfo == nil)) {
 			return alCat("is ", xarKtQualType(alAt(vinfo, 0), alAt(vinfo, 1), env, kw), ".", alAt(vinfo, 2))
 		} else {
@@ -901,7 +901,7 @@ func xarKtPatCond(pat any, scrut string, env any, stbl any) string {
 		return alCat(scrut, " == ", xarKtRenderExpr(pat, env, stbl))
 	} else if symbolp(pat) {
 		nm := alStr(pat)
-		vinfo := xarKtPrescanLookup("__kt_adts", nm, env, stbl)
+		vinfo := xarSwPrescanLookup("__kt_adts", nm, env, stbl)
 		if (!(vinfo == nil)) {
 			return alCat(scrut, " is ", xarKtQualType(alAt(vinfo, 0), alAt(vinfo, 1), env, kw), ".", alAt(vinfo, 2))
 		} else if alEqual(nm, "nil") {
@@ -938,7 +938,7 @@ func xarKtPatCond(pat any, scrut string, env any, stbl any) string {
 	} else if (symbolp(alHead(pat)) && (alEq(alHead(pat), alSym("list")) || alEq(alHead(pat), alSym("vec")))) {
 		return xarKtJoinConds(alCons(alCat(scrut, " is List<*> && ", scrut, ".size == ", alStr(xarProperListLen(alTail(pat)))), xarKtPatIdxConds(alTail(pat), 0, scrut, env, stbl, nil)))
 	} else if symbolp(alHead(pat)) {
-		vinfo := xarKtPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl)
+		vinfo := xarSwPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl)
 		if (!(vinfo == nil)) {
 			return xarKtJoinConds(alCons(alCat(scrut, " is ", xarKtQualType(alAt(vinfo, 0), alAt(vinfo, 1), env, kw), ".", alAt(vinfo, 2)), xarKtPatFieldConds(alAt(vinfo, 5), alTail(pat), scrut, env, stbl, nil)))
 		} else if alTruthy(xarStblHasInP(alStr(alHead(pat)), env, stbl)) {
@@ -949,29 +949,6 @@ func xarKtPatCond(pat any, scrut string, env any, stbl any) string {
 		}
 	} else {
 		return "true"
-	}
-}
-
-// Map pattern variable symbols directly to their `scrut.field` expressions inside a Kotlin `:when` guard.
-// local
-func xarKtGuardEnv(bnds any, env any) any {
-	if (bnds == nil) {
-		return env
-	} else {
-		sym := alHead(alHead(bnds))
-		ax := alTail(alHead(bnds))
-		rm := alPut(xarEnvRmap(env), alStr(sym), ax)
-		return xarKtGuardEnv(
-			alTail(bnds),
-			[]any{
-				rm,
-				xarEnvUsed(env),
-				xarEnvKw(env),
-				xarEnvCurmod(env),
-				xarEnvAliases(env),
-				xarEnvUnqual(env),
-			},
-		)
 	}
 }
 
@@ -1000,7 +977,7 @@ func xarKtRenderMatchWhenClauses(scrut string, clauses any, mode string, lvl int
 			cbase := func() any { if alTruthy(isWild) { return "true" }; return xarKtPatCond(pat, scrut, env, stbl) }()
 			bnds := func() any { if alTruthy(isWild) { return nil }; return reverse(xarKtPatBinds(pat, scrut, env, stbl, nil)) }()
 			isElse := ((!alTruthy(hasG)) && alEqual(cbase, "true"))
-			genv := func() any { if alTruthy(hasG) { return xarKtGuardEnv(bnds, env) }; return env }()
+			genv := func() any { if alTruthy(hasG) { return xarSwGuardEnv(bnds, env) }; return env }()
 			gstr := func() any { if alTruthy(hasG) { return xarKtRenderCond(guard, genv, stbl) }; return nil }()
 			lhs := func() any {
 				if alTruthy(isElse) {
@@ -1050,7 +1027,7 @@ func xarKtPatHasBindP(pat any, env any, stbl any) bool {
 		return ((!(alEqual(nm, "_"))) &&
 			(!(alEqual(nm, "nil"))) &&
 			(!(alEqual(nm, "t"))) &&
-			(xarKtPrescanLookup("__kt_adts", nm, env, stbl) == nil))
+			(xarSwPrescanLookup("__kt_adts", nm, env, stbl) == nil))
 	} else if (!pairp(pat)) {
 		return nil
 	} else if (symbolp(alHead(pat)) && alEq(alHead(pat), alSym("quote"))) {

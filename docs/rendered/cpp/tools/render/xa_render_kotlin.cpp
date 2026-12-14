@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 65 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -526,7 +526,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 [[nodiscard]] std::string xar_kt_render_type_tp(auto ty0, auto kw, auto env, auto stbl, auto tpset);
 [[nodiscard]] std::string xar_kt_render_quote(auto q);
 [[nodiscard]] std::string xar_kt_render_cond(auto expr, auto env, auto stbl);
-[[nodiscard]] AlVal xar_kt_prescan_lookup(std::string tbl, std::string hn, auto env, auto stbl);
 [[nodiscard]] std::string xar_kt_render_qq(auto q, auto env, auto stbl, int64_t depth);
 [[nodiscard]] std::string xar_kt_render_expr(auto expr, auto env, auto stbl);
 
@@ -661,19 +660,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   );
 }
 
-/// Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords.
-// local
-[[nodiscard]] std::string xar_kt_fix_head(std::string s, auto kw) {
-  const auto s1 = al_if(((al_len(s) == int64_t{0}) || al_truthy(xar_go_all_under_p(s, int64_t{0}, al_len(s)))), [&]() { return "v_"; }, [&]() { return s; });
-  const auto c0 = al_at_c<0>(s1);
-  const auto s2 = al_if(((c0 >= int64_t{48}) && (c0 <= int64_t{57})), [&]() { return al_cat("_", s1); }, [&]() { return s1; });
-  if (al_has(kw, s2)) {
-    return al_cat("`", s2, "`");
-  } else {
-    return s2;
-  }
-}
-
 /// Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier.
 // local
 [[nodiscard]] std::string xar_kt_mod_pascal_segs(auto segs, auto kw, auto acc) {
@@ -721,7 +707,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       const auto mem = al_sub(raw, al_fx_add(sl, int64_t{1}), n);
       return al_cat(xar_kt_mod_ns(al_string_downcase(pfx), kw), ".", xar_kt_sanitize_ident(mem, kw));
     } else {
-      return xar_kt_fix_head(xar_go_san_loop(raw, int64_t{0}, n, nullptr, nullptr), kw);
+      return xar_sw_fix_head(xar_go_san_loop(raw, int64_t{0}, n, nullptr, nullptr), kw);
     }
   }
 }
@@ -748,28 +734,15 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name.
 [[nodiscard]] std::string xar_kt_pascal_ident(std::string raw, auto kw) {
-  return xar_kt_fix_head(xar_pascal_loop(raw, int64_t{0}, al_len(raw), true, nullptr), kw);
+  return xar_sw_fix_head(xar_pascal_loop(raw, int64_t{0}, al_len(raw), true, nullptr), kw);
 }
 
 /// Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name.
 [[nodiscard]] std::string xar_kt_field_ident(std::string raw, auto kw) {
-  return xar_kt_fix_head(
+  return xar_sw_fix_head(
     xar_go_san_loop(al_string_downcase(raw), int64_t{0}, al_len(raw), nullptr, nullptr),
     kw
   );
-}
-
-/// Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix.
-// local
-[[nodiscard]] std::string xar_kt_unquote_ident(std::string s) {
-  const auto n = al_len(s);
-  if ((n >= int64_t{2}) &&
-    (al_at_c<0>(s) == int64_t{96}) &&
-    (al_at(s, al_fx_sub(n, int64_t{1})) == int64_t{96})) {
-    return al_sub(s, int64_t{1}, al_fx_sub(n, int64_t{1}));
-  } else {
-    return s;
-  }
 }
 
 /// Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment.
@@ -804,7 +777,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
         al_if(al_truthy(cacheable), [&]() { return al_put(scache, raw, b); }, [&]() { return scache; })
       );
     } else {
-      const auto stem = xar_kt_unquote_ident(b);
+      const auto stem = xar_sw_unquote_ident(b);
       const auto cand = xar_mangle_fresh(stem, int64_t{2}, taken, bases);
       return xar_kt_mangle_assign(
         al_tail(names),
@@ -852,7 +825,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   const auto base = xar_kt_sanitize_ident(raw, kw);
   const auto rmap = xar_env_rmap(env);
   const auto used = xar_env_used(env);
-  const auto chosen = al_if(al_has(used, base), [&]() { return xar_env_fresh_loop(xar_kt_unquote_ident(base), int64_t{2}, used, kw); }, [&]() { return base; });
+  const auto chosen = al_if(al_has(used, base), [&]() { return xar_env_fresh_loop(xar_sw_unquote_ident(base), int64_t{2}, used, kw); }, [&]() { return base; });
   const auto nrmap = al_put(rmap, raw, chosen);
   const auto nused = al_put(used, chosen, true);
   return std::make_tuple(chosen, std::vector<AlVal>{
@@ -981,8 +954,8 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   if (!al_is_null(tmod)) {
     const auto qlow = al_cat(tmod, "/", al_string_downcase(mem));
     const auto hit = al_if(al_is_null(stbl), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__pascal_", qlow)); });
-    const auto mbase = xar_kt_fix_head(
-      (al_is_null(hit) ? al_str(xar_pascal_loop(mem, int64_t{0}, al_len(mem), true, nullptr)) : al_str(hit)),
+    const auto mbase = xar_sw_fix_head(
+      al_if(al_is_null(hit), [&]() { return xar_pascal_loop(mem, int64_t{0}, al_len(mem), true, nullptr); }, [&]() { return hit; }),
       kw
     );
     const auto cm = xar_env_curmod(env);
@@ -1001,8 +974,8 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       const auto pfx = al_sub(raw, int64_t{0}, sl);
       const auto mem_2 = al_sub(raw, al_fx_add(sl, int64_t{1}), n);
       const auto hit = al_if(al_is_null(stbl), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__pascal_", al_string_downcase(raw))); });
-      const auto mbase = xar_kt_fix_head(
-        (al_is_null(hit) ? al_str(xar_pascal_loop(mem_2, int64_t{0}, al_len(mem_2), true, nullptr)) : al_str(hit)),
+      const auto mbase = xar_sw_fix_head(
+        al_if(al_is_null(hit), [&]() { return xar_pascal_loop(mem_2, int64_t{0}, al_len(mem_2), true, nullptr); }, [&]() { return hit; }),
         kw
       );
       return al_cat(xar_kt_mod_ns(al_string_downcase(pfx), kw), ".", mbase);
@@ -1010,7 +983,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       const auto low = al_string_downcase(raw);
       const auto hit = al_if(al_is_null(stbl), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__pascal_", low)); });
       const auto base = al_if(al_is_null(hit), [&]() { return xar_pascal_loop(raw, int64_t{0}, al_len(raw), true, nullptr); }, [&]() { return hit; });
-      return xar_kt_fix_head(base, kw);
+      return xar_sw_fix_head(base, kw);
     }
   }
 }
@@ -1423,9 +1396,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return (xar_kt_bool_expr_p(al_head(al_tail(args)), env, stbl) &&
         xar_kt_bool_expr_p(al_head(al_tail(al_tail(args))), env, stbl));
     } else if ((xar_proper_list_len(args) == int64_t{1}) &&
-      (!(al_is_null(xar_kt_prescan_lookup("__kt_preds", hn, env, stbl))))) {
+      (!(al_is_null(xar_sw_prescan_lookup("__kt_preds", hn, env, stbl))))) {
       return true;
-    } else if (!(al_is_null(xar_kt_prescan_lookup("__kt_bfns", hn, env, stbl)))) {
+    } else if (!(al_is_null(xar_sw_prescan_lookup("__kt_bfns", hn, env, stbl)))) {
       return true;
     } else {
       return false;
@@ -1510,9 +1483,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return (xar_kt_str_expr_p(al_head(al_tail(args)), env, stbl) &&
         xar_kt_str_expr_p(al_head(al_tail(al_tail(args))), env, stbl));
     } else if ((xar_proper_list_len(args) == int64_t{1}) &&
-      (!(al_is_null(xar_kt_prescan_lookup("__kt_saccs", hn, env, stbl))))) {
+      (!(al_is_null(xar_sw_prescan_lookup("__kt_saccs", hn, env, stbl))))) {
       return true;
-    } else if (!(al_is_null(xar_kt_prescan_lookup("__kt_sfns", hn, env, stbl)))) {
+    } else if (!(al_is_null(xar_sw_prescan_lookup("__kt_sfns", hn, env, stbl)))) {
       return true;
     } else {
       return false;
@@ -1610,20 +1583,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     al_equal(op, "=="));
 }
 
-/// Expand variadic comparisons into pairwise Kotlin `&&` conjunctions.
-// local
-[[nodiscard]] std::string xar_kt_render_cmp_chain(std::string op, auto vals, auto acc) {
-  if (al_is_null(vals) || al_is_null(al_tail(vals))) {
-    return al_string_join(al_reverse(acc), " && ");
-  } else {
-    return xar_kt_render_cmp_chain(
-      op,
-      al_tail(vals),
-      al_cons(al_cat(al_head(vals), " ", op, " ", al_head(al_tail(vals))), acc)
-    );
-  }
-}
-
 /// Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions.
 // local
 [[nodiscard]] std::string xar_kt_render_infix_arg(auto arg, auto env, auto stbl) {
@@ -1694,7 +1653,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return al_cat(xar_kt_sanitize_ident(hn, xar_env_kw(env)), "(", a0, ")");
     }
   } else if (xar_kt_cmp_op_p(op) && (n >= int64_t{3})) {
-    return xar_kt_render_cmp_chain(op, xar_kt_render_infix_args(args, env, stbl, nullptr), nullptr);
+    return xar_sw_render_cmp_chain(op, xar_kt_render_infix_args(args, env, stbl, nullptr), nullptr);
   } else {
     const auto vals = xar_kt_render_infix_args(args, env, stbl, nullptr);
     return al_string_join(vals, al_cat(" ", op, " "));
@@ -1731,33 +1690,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys.
-[[nodiscard]] AlVal xar_kt_prescan_lookup(std::string tbl, std::string hn, auto env, auto stbl) {
-  if (al_is_null(stbl)) {
-    return nullptr;
-  } else {
-    const auto m = al_get(stbl, tbl);
-    if (al_is_null(m)) {
-      return nullptr;
-    } else {
-      const auto [tmod, mem] = xar_resolve_mod_sym(hn, nullptr, env, stbl);
-      const auto k1 = al_if(al_is_null(tmod), [&]() { return al_string_downcase(hn); }, [&]() { return al_cat(tmod, "/", al_string_downcase(mem)); });
-      const auto h1 = al_get(m, k1);
-      if (!al_is_null(h1)) {
-        return h1;
-      } else {
-        const auto cm = xar_env_curmod(env);
-        const auto h2 = al_if(al_is_null(cm), [&]() { return nullptr; }, [&]() { return al_get(m, al_cat(cm, "/", al_string_downcase(hn))); });
-        if (!al_is_null(h2)) {
-          return h2;
-        } else {
-          return al_get(m, al_string_downcase(hn));
-        }
-      }
-    }
-  }
-}
-
 /// Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module.
 [[nodiscard]] std::string xar_kt_qual_type(AlVal owner_mod, std::string tname, auto env, auto kw) {
   const auto cm = xar_env_curmod(env);
@@ -1772,11 +1704,11 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 // local
 [[nodiscard]] AlVal xar_kt_try_struct_or_adt_call(std::string hn, auto args, int64_t n, auto env, auto stbl) {
   const auto kw = xar_env_kw(env);
-  const auto ctor = xar_kt_prescan_lookup("__kt_ctors", hn, env, stbl);
-  const auto acc = al_if((al_is_null(ctor) && (n == int64_t{1})), [&]() { return xar_kt_prescan_lookup("__kt_accs", hn, env, stbl); }, [&]() { return nullptr; });
-  const auto upd = al_if((al_is_null(ctor) && al_is_null(acc) && (n == int64_t{2})), [&]() { return xar_kt_prescan_lookup("__kt_upds", hn, env, stbl); }, [&]() { return nullptr; });
-  const auto pred = al_if((al_is_null(ctor) && al_is_null(acc) && al_is_null(upd) && (n == int64_t{1})), [&]() { return xar_kt_prescan_lookup("__kt_preds", hn, env, stbl); }, [&]() { return nullptr; });
-  const auto vinfo = al_if((al_is_null(ctor) && al_is_null(acc) && al_is_null(upd) && al_is_null(pred)), [&]() { return xar_kt_prescan_lookup("__kt_adts", hn, env, stbl); }, [&]() { return nullptr; });
+  const auto ctor = xar_sw_prescan_lookup("__kt_ctors", hn, env, stbl);
+  const auto acc = al_if((al_is_null(ctor) && (n == int64_t{1})), [&]() { return xar_sw_prescan_lookup("__kt_accs", hn, env, stbl); }, [&]() { return nullptr; });
+  const auto upd = al_if((al_is_null(ctor) && al_is_null(acc) && (n == int64_t{2})), [&]() { return xar_sw_prescan_lookup("__kt_upds", hn, env, stbl); }, [&]() { return nullptr; });
+  const auto pred = al_if((al_is_null(ctor) && al_is_null(acc) && al_is_null(upd) && (n == int64_t{1})), [&]() { return xar_sw_prescan_lookup("__kt_preds", hn, env, stbl); }, [&]() { return nullptr; });
+  const auto vinfo = al_if((al_is_null(ctor) && al_is_null(acc) && al_is_null(upd) && al_is_null(pred)), [&]() { return xar_sw_prescan_lookup("__kt_adts", hn, env, stbl); }, [&]() { return nullptr; });
   if (!al_is_null(ctor)) {
     const auto sname = xar_kt_qual_type(al_at_c<0>(ctor), al_at_c<1>(ctor), env, kw);
     const auto vals = xar_kt_render_expr_list(args, env, stbl, nullptr);
@@ -2236,7 +2168,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else if (al_is_sym(expr)) {
     const auto raw = al_str(expr);
     if (al_is_null(al_get(xar_env_rmap(env), raw))) {
-      const auto vinfo = xar_kt_prescan_lookup("__kt_adts", raw, env, stbl);
+      const auto vinfo = xar_sw_prescan_lookup("__kt_adts", raw, env, stbl);
       if ((!al_is_null(vinfo)) && al_truthy(al_at_c<3>(vinfo))) {
         const auto owner = xar_kt_qual_type(al_at_c<0>(vinfo), al_at_c<1>(vinfo), env, xar_env_kw(env));
         const auto vcls = al_at_c<2>(vinfo);

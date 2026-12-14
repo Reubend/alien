@@ -134,13 +134,6 @@
     ((equal x (car xs)) t)
     (t (xal-t12-member-p x (cdr xs)))))
 
-;; `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does.
-(def xal-t12-symset-subset-p ((a (list str)) (b (list str))) -> bool
-  (cond
-    ((null a) t)
-    ((xal-t12-member-p (car a) b) (xal-t12-symset-subset-p (cdr a) b))
-    (t nil)))
-
 ;; Keeps a typed call site that passes a symbol literal (or a branch over several) to a
 ;; closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
 ;; model. Every receiving position of a closed union carries its membership as a kernel-checked
@@ -291,18 +284,6 @@
     (cat "Type error: refinement " (format-sexp (car ty)) " exceeds the "
          (str (xal-t12-max-preds)) " predicate cap")))
 
-;; The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
-;; another refinement alias: `alien-verify` does not model that shape, so both tools require a named
-;; `(type ...)` chain instead and reject the inline spelling fail closed.
-(def xal-t12-builtin-base-p ((b any)) -> bool
-  (if (not (and (symbolp b) (not (null b)) (not (eq b t))))
-    nil
-    (let ((s (string-downcase (str b))))
-      (or (equal s "i64") (equal s "int") (equal s "integer") (equal s "fixnum")
-          (equal s "f64") (equal s "float") (equal s "bool") (equal s "boolean")
-          (equal s "str") (equal s "string") (equal s "sym") (equal s "symbol")
-          (equal s "num") (equal s "number")))))
-
 ;; A refinement base must name an ATOMIC type: a builtin scalar, or a declared 0-arity user type or
 ;; refinement alias.  Container and length-indexed heads are excluded, so `(i64-vec N)` and
 ;; `(map a (> a 1))` keep their ordinary readings instead of being parsed as refinements.
@@ -450,14 +431,6 @@
           (if (fx< slot 0)
             nil
             (cons fam (nth slot args))))))))
-
-;; The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable.
-(def xal-t12-vec-elem-type ((ty any)) -> any
-  (if (and (pairp ty) (xal-proper-list-p ty) (symbolp (car ty))
-           (equal (xal-t12-vec-family (car ty)) "vec")
-           (fx= (xal-proper-list-len (cdr ty)) 2))
-    (car (cdr ty))
-    nil))
 
 ;; Length variable carried at the top level of a type, when that symbol is bound by the enclosing
 ;; generic header.  A literal length, an unbound symbol and a non-vector type all yield nil.

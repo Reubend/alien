@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 40 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 39 fns, 0 structs | 8 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -425,13 +425,6 @@ fn xao_mg_import_loop_t(imps: Vec<Val>, forms: Vec<Val>, search_roots: XaoStrLis
             }
         }
     }
-}
-
-/// Resolve (import ...) declarations recursively across entry-dir and --lib-dir roots, returning macros, unresolved flag, exports, leaked top shadows, external strict flag, and visited paths.
-// !caps: (!fs-ro !try)
-pub fn xao_mg_import_loop(imps: Vec<Val>, forms: Vec<Val>, search_roots: XaoStrList, m: XaoSymSet, unres: bool, mod_exps: XaoModExports, ext_top: XaoShadowSet, ext_strict: bool, visited: XaoStrSet) -> (XaoSymSet, bool, XaoModExports, XaoShadowSet, bool, XaoStrSet) {
-    let (m1, u1, me1, et1, es1, vis1, _mt1, _pc1) = xao_mg_import_loop_t(imps, forms, search_roots, m, unres, mod_exps, ext_top, ext_strict, visited, HashMap::new(), HashMap::new());
-    (m1, u1, me1, et1, es1, vis1)
 }
 
 /// Stack-walk an expression to detect any list headed by a known macro name. Quoted data is walked too: `(quote ...)`

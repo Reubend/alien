@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 332 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 331 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xan_t15_kw_p/1, xan_t15_space_sym_p/1, xan_t15_rec_pfx/0, xan_t15_fnv32_hex/1, xan_t15_rec_form_p/1, xan_t15_rec_op/2, xan_t15_subst_sym_list/3, xan_t15_subst_sym/3, xan_t15_str_lt/3, xan_t15_canon_rec/3, xan_t15_refined_rec_p/2, xan_t15_rw_types/2, xan_t15_ty_rec/2, xan_t15_rw_expr/3, xan_t15_pat_syms/2, xan_t15_env_none/2, xan_t15_rec_def/3, xan_t15_taken/2, xan_t15_dropn/2, xan_t15_records/1, xan_t15_rec_impl_err/1, xan_t15_desugar/1, xan_t15_trait_p/1, xan_t15_pimpl_p/1, xan_t15_tsubst/2, xan_t15_match/5, xan_t15_norm/3, xan_t15_find_inst/3, xan_t15_has_impl1/3, xan_t15_subst_def/2, xan_t15_map_annots/2, xan_t15_zip_map/3, xan_t15_impl_name/3, xan_t15_gen_inst_name/2, xan_t15_tw/4, xan_t15_tw_def/2, xan_t15_alias_names/2, xan_t15_trait_names/2, xan_t15_mentions_alias_p/2, xan_t15_alias_targets/3, xan_t15_traits/1]).
 
@@ -5836,18 +5836,6 @@ xan_t15_chk_default_used(Tns, Gt) ->
     al_map_get_or(al_at(Gt, 2), al_car(Tns), nil)
 ) ++ " of trait " ++ al_car(Tns) ++ " has zero checked instances (every instance overrides it)"));
             false -> xan_t15_chk_default_used(al_cdr(Tns), Gt)
-        end
-    end.
-
-%% True when some method carries a default body.
-% local
-% -spec xan_t15_has_default(any()) -> boolean().
-xan_t15_has_default(Ms) ->
-    case (Ms =:= nil orelse Ms =:= []) of
-        true -> nil;
-        false -> case (not al_null(al_at(al_car(Ms), 4))) of
-            true -> true;
-            false -> xan_t15_has_default(al_cdr(Ms))
         end
     end.
 

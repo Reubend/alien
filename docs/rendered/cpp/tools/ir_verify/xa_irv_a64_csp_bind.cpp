@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -562,8 +562,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] bool xav_a64_csp_ptr_src_p(auto x, auto vt, AlMap gcs);
 [[nodiscard]] bool xav_a64_csp_used_in_blk_p(std::vector<AlVal> iv, int64_t p, int64_t ni, AlMap al, std::string rt);
 [[nodiscard]] bool xav_a64_csp_pairs_wrong_sel_p(int64_t sl, auto tok, std::vector<AlVal> pairs, AlMap gcs);
-[[nodiscard]] AlMap xav_a64_csp_const_phis_sweep(std::vector<AlVal> af, AlMap pm, AlMap cm, int64_t bi, int64_t nb);
-[[nodiscard]] AlMap xav_a64_csp_const_blk_phis(std::vector<AlVal> ies, AlMap cm, std::vector<AlVal> ps, int64_t pi);
 [[nodiscard]] AlMap xav_a64_csp_in_edges_map(std::vector<AlVal> succs, int64_t u, int64_t nb, AlMap pm);
 [[nodiscard]] AlMap xav_a64_csp_tag0_prop_loop(std::vector<AlVal> af, AlMap eqv, AlMap pm, AlMap m, int64_t rounds);
 [[nodiscard]] AlMap xav_a64_csp_tag0_phis(std::vector<AlVal> af, AlMap eqv, AlMap pm, AlMap m, int64_t bi, int64_t nb);
@@ -3350,24 +3348,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
-/// internal forward and backward branches.
-// local
-[[nodiscard]] AlMap xav_a64_csp_cold_lbls(std::vector<AlVal> v, int64_t k, int64_t ce, AlMap m) {
-  if (k >= ce) {
-    return m;
-  } else if (al_eq(al_head(al_at(v, k)), al_sym("lbl"))) {
-    return xav_a64_csp_cold_lbls(
-      v,
-      al_fx_add(k, int64_t{1}),
-      ce,
-      al_put(m, xav_i1(al_at(v, k)), k)
-    );
-  } else {
-    return xav_a64_csp_cold_lbls(v, al_fx_add(k, int64_t{1}), ce, m);
-  }
-}
-
 /// Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
 /// at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
 /// fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -3462,7 +3442,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xav_a64_csp_cold_exits(
         v,
         ce,
-        xav_a64_csp_cold_lbls(v, al_fx_add(j, int64_t{1}), ce, {}),
+        xav_a64_csp_lbl_map(v, al_fx_add(j, int64_t{1}), ce, {}),
         std::vector<AlVal>{al_fx_add(j, int64_t{1})},
         {},
         res_live,
@@ -3593,85 +3573,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xav_a64_csp_bad_sel_clob_ins(o1, r0, al_at(v, k), ch, gcs);
   } else {
     return r0;
-  }
-}
-
-/// Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
-/// exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
-// local
-[[nodiscard]] AlMap xav_a64_csp_const_phis(std::vector<AlVal> af, AlMap cm) {
-  const auto pm = xav_a64_csp_in_edges_map(al_at_c<7>(af), int64_t{0}, al_at_c<6>(af), {});
-  return xav_a64_csp_const_phis_sweep(
-    af,
-    pm,
-    xav_a64_csp_const_phis_sweep(af, pm, cm, int64_t{0}, al_at_c<6>(af)),
-    int64_t{0},
-    al_at_c<6>(af)
-  );
-}
-
-/// One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`.
-// local
-[[nodiscard]] AlMap xav_a64_csp_const_phis_sweep(std::vector<AlVal> af, AlMap pm, AlMap cm, int64_t bi, int64_t nb) {
-  if (bi >= nb) {
-    return cm;
-  } else {
-    const auto ps = al_at_c<2>(al_at(al_at_c<10>(af), bi));
-    const auto ies = al_map_get_or(pm, bi, nullptr);
-    return xav_a64_csp_const_phis_sweep(
-      af,
-      pm,
-      al_if((al_is_null(ps) || al_is_null(ies)), [&]() { return cm; }, [&]() { return xav_a64_csp_const_blk_phis(ies, cm, ps, int64_t{0}); }),
-      al_fx_add(bi, int64_t{1}),
-      nb
-    );
-  }
-}
-
-/// Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
-/// map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
-// local
-[[nodiscard]] AlMap xav_a64_csp_const_blk_phis(std::vector<AlVal> ies, AlMap cm, std::vector<AlVal> ps, int64_t pi) {
-  if (al_list_empty(ps)) {
-    return cm;
-  } else {
-    const auto pnm = al_head(al_head(ps));
-    const auto cm1 = [&]() -> AlVal {
-      if (al_has(cm, pnm)) {
-        return cm;
-      } else {
-        const auto kw = xav_list_fold(
-          [=](auto acc, auto as) -> AlVal {
-            if (al_eq(acc, al_sym("bad"))) {
-              return al_sym("bad");
-            } else {
-              const auto a = al_if((al_is_pair(as) && (pi < xav_list_len(as))), [&]() { return al_nth(pi, as); }, [&]() { return nullptr; });
-              const auto an = al_if(al_is_sym(a), [&]() { return al_str(a); }, [&]() { return ""; });
-              const auto v = al_if(al_is_sym(a), [&]() { return al_map_get_or(cm, an, nullptr); }, [&]() { return nullptr; });
-              if (al_equal(an, pnm)) {
-                return acc;
-              } else if (!al_truthy(fixnump(v))) {
-                return al_sym("bad");
-              } else if (al_eq(acc, al_sym("none"))) {
-                return v;
-              } else if (acc == v) {
-                return acc;
-              } else {
-                return al_sym("bad");
-              }
-            }
-          },
-          al_sym("none"),
-          ies
-        );
-        if (al_truthy(fixnump(kw))) {
-          return al_put(cm, pnm, kw);
-        } else {
-          return cm;
-        }
-      }
-    }();
-    return xav_a64_csp_const_blk_phis(ies, cm1, al_tail(ps), al_fx_add(pi, int64_t{1}));
   }
 }
 

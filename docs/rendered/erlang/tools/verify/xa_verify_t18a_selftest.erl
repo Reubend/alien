@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 6 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 4 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xan_st_t18a_patterns/0]).
 
@@ -112,44 +112,11 @@ xan_st_t18a_bad() ->
         al_cons("(def f ((a i64)) -> i64 (let ((__xt18a_g0_0 a)) 1))", "Reserved verifier name")
     ].
 
-%% Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`.
-% local
-% !caps: (!try)
-% -spec xan_st_t18a_all_bad(any(), integer()) -> any().
-xan_st_t18a_all_bad(Cases, N) ->
-    case (Cases =:= nil orelse Cases =:= []) of
-        true -> al_cons(true, N);
-        false ->
-            R = xan_verify_source(al_car(al_car(Cases))),
-            case al_truthy(al_car(R)) of
-                true -> al_cons(nil, ("accepted: " ++ al_car(al_car(Cases))));
-                false -> case (not al_truthy(xan_str_contains_p(al_cdr(R), al_cdr(al_car(Cases))))) of
-                    true -> al_cons(nil, ("wrong reason (" ++ al_cdr(R) ++ ") for: " ++ al_car(al_car(Cases))));
-                    false -> xan_st_t18a_all_bad(al_cdr(Cases), al_wrap((N + 1)))
-                end
-            end
-    end.
-
-%% Every positive verifies; returns `(cons ok count-or-detail)`.
-% local
-% !caps: (!try)
-% -spec xan_st_t18a_all_good(any(), integer()) -> any().
-xan_st_t18a_all_good(Srcs, N) ->
-    case (Srcs =:= nil orelse Srcs =:= []) of
-        true -> al_cons(true, N);
-        false ->
-            R = xan_verify_source(al_car(Srcs)),
-            case al_truthy(al_car(R)) of
-                true -> xan_st_t18a_all_good(al_cdr(Srcs), al_wrap((N + 1)));
-                false -> al_cons(nil, (al_cdr(R) ++ " in: " ++ al_car(Srcs)))
-            end
-    end.
-
 %% Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran.
 % !caps: (!io !try)
 xan_st_t18a_patterns() ->
-    Gr = xan_st_t18a_all_good(xan_st_t18a_good(), 0),
-    Br = xan_st_t18a_all_bad(xan_st_t18a_bad(), 0),
+    Gr = xan_st_t15_all_good(xan_st_t18a_good(), 0),
+    Br = xan_st_t15_all_bad(xan_st_t18a_bad(), 0),
     Cnt = xan_verify_source("(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))"),
     Ok = case al_truthy(al_car(Gr)) of
         true ->
@@ -176,9 +143,6 @@ xan_st_t18a_patterns() ->
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
-
-al_wrap(X) when is_integer(X) ->
-    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
 
 al_at(nil, _) -> nil;
 al_at({al_vec, L}, I) ->

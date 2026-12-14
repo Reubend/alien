@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 141 fns, 0 structs | 36 effectful]
-// effects: sys-exec=10, spawn=2
+// [Alien pure view (rust) | 138 fns, 0 structs | 34 effectful]
+// effects: sys-exec=10, spawn=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1014,50 +1014,6 @@ pub fn xal_cache_dir_access_err(cache_dir: String) -> Val {
         concat("Cannot access XAO cache directory (permission denied): ", cache_dir)
     } else {
         None
-    }
-}
-
-/// Run the independent filesystem preflight while the coordinator hashes compiler bytes.
-// local
-// !caps: (!fs-ro !exec !actors !try)
-fn xal_preflight_worker(parent: Pid, cache_dir: String, out_elf: String) -> Val {
-    let res = xa_try(
-        (|| {
-            let (status, dir, key, secret, stage) = xal_preflight_build(cache_dir, out_elf);
-            vec![status, dir, key, secret, stage]
-        })
-    );
-    send(parent, vec![sym("xal-preflight"), self_(), res])
-}
-
-/// Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
-/// Serial/one-worker builds and small compiler files keep the cheaper sequential path.
-// local
-// !caps: (!fs-ro !exec !actors !try)
-fn xal_preflight_and_key(cache_dir: String, out_elf: String, target: String, tc_mode: String, bytes: String, workers: i64) -> Val {
-    if ((!(workers == 1)) && (bytes.len() >= 4194304)) {
-        let worker = spawn(xal_preflight_worker, vec![self_(), cache_dir, out_elf]);
-        let comp_key = xal_compiler_cache_key_tc(target, tc_mode, bytes);
-        let r = {
-            let __xar_msg = recv(); // recv-match
-            if ((is_vec(__xar_msg) && __xar_msg.len() == 3 && (__xar_msg[0] == sym("xal-preflight"))) &&
-                (|pid, result| (pid == worker))(__xar_msg[1], __xar_msg[2])) {
-                let pid = __xar_msg[1];
-                let result = __xar_msg[2];
-                result
-            } else {
-                None
-            }
-        };
-        if al_eq(al_at(r, 0), sym("ok")) {
-            let p = al_at(r, 1);
-            (al_at(p, 0), al_at(p, 1), al_at(p, 2), al_at(p, 3), al_at(p, 4), comp_key)
-        } else {
-            panic!("{}", al_at(r, 1));
-        }
-    } else {
-        let (pstat, pdir, kp, sec, sinfo) = xal_preflight_build(cache_dir, out_elf);
-        (pstat, pdir, kp, sec, sinfo, None)
     }
 }
 
@@ -3094,28 +3050,14 @@ pub fn xal_dbg_mode_p(tc_mode: String) -> bool {
     (string_find(tc_mode, "+dbg", 0) >= 0)
 }
 
-/// Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid.
-// local
-fn xal_dbg_hex_val(c: i64) -> i64 {
-    if ((c >= 48) && (c <= 57)) {
-        al_wrap((c - 48))
-    } else if ((c >= 97) && (c <= 102)) {
-        al_wrap((c - 87))
-    } else if ((c >= 65) && (c <= 70)) {
-        al_wrap((c - 55))
-    } else {
-        -1
-    }
-}
-
 /// Decode a hex-encoded byte string `s` from `i` to `n`.
 // local
 fn xal_dbg_hex_decode(s: String, i: i64, n: i64, acc: XalStrlist) -> String {
     if (al_wrap((i + 1)) >= n) {
         bytes_concat(reverse(acc))
     } else {
-        let hi = xal_dbg_hex_val(al_at(s, i));
-        let lo = xal_dbg_hex_val(al_at(s, al_wrap((i + 1))));
+        let hi = xal_hex_nib(al_at(s, i));
+        let lo = xal_hex_nib(al_at(s, al_wrap((i + 1))));
         if ((hi < 0) || (lo < 0)) {
             bytes_concat(reverse(acc))
         } else {

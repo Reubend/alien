@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 158 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 143 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -49,25 +49,6 @@ def al_map_get_or(m, k, d):  # preserves nil values when key is present
     if not isinstance(m, dict): raise TypeError("map-get-or: expected map")
     return m[k] if k in m else d
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Drop laws referencing any lexically shadowed symbol before proof verification.
-def xao_filter_unshadowed_laws_loop(laws, shadow, acc):
-    if (laws is None):
-        return reverse(acc)
-    else:
-        law = head(laws)
-        if (al_truthy(xao_pat_uses_shadow_p(xao_law_lhs(law), shadow)) or
-            al_truthy(xao_pat_uses_shadow_p(xao_law_rhs(law), shadow))):
-            return xao_filter_unshadowed_laws_loop(tail(laws), shadow, acc)
-        else:
-            return xao_filter_unshadowed_laws_loop(tail(laws), shadow, cons(law, acc))
-
-# Filter the law list to only unshadowed laws, short-circuiting when the shadow map is empty.
-def xao_filter_unshadowed_laws(laws, shadow):
-    if ((shadow is None) or al_num_eq(al_len(shadow), 0)):
-        return laws
-    else:
-        return xao_filter_unshadowed_laws_loop(laws, shadow, None)
 
 # Iterative pre-scan checking whether an expression calls any unshadowed law-indexed or constant-foldable operator so irrelevant expressions bypass e-graph building.
 def xao_expr_has_relevant_op_loop(stk, rel_ops, shadow):
@@ -223,11 +204,6 @@ def xao_extract_root(root_nid: int, eg: list[Any], impure_fns, shadow: XaoShadow
     else:
         return xao_extract_best(cid, xao_compute_costs(eg), eg, {}, impure_fns, shadow)
 
-# Run proof-carrying e-graph saturation on a single expression (with opaque subforms already optimized)
-# Returns (values opt-expr steps verified-p changed-p)
-def xao_egraph_optimize_single(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars):
-    return xao_egraph_optimize_single_k(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, None)
-
 # E-graph optimization under root class `k` and effect/alias context `tctx`.
 def xao_egraph_optimize_single_k_ctx(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, k, tctx):
     if ((max_iters <= 0) or
@@ -314,10 +290,6 @@ def xao_egraph_optimize_single_k_ctx(expr, laws, max_iters, node_cap, impure_fns
                 return (al_at(ares, 0), al_at(ares, 1), True, True)
             else:
                 return (expr, None, None, None)
-
-# E-graph optimization where k (nil or the declared return class) marks expr as a def body root for the root exception.
-def xao_egraph_optimize_single_k(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, k):
-    return xao_egraph_optimize_single_k_ctx(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, k, None)
 
 # Recursive bottom-up optimizer preserving quote, let/let* bindings, lambda params,
 # mv-let vars, case keys, setq target, etc., while tracking lexical shadowing, types & proof certs.
@@ -1122,10 +1094,6 @@ def xao_extract_struct_fields_with(r2, tpset: XaoStrSet):
     else:
         return r2
 
-# Extract struct field specifications with an empty generic type-parameter set.
-def xao_extract_struct_fields(r2):
-    return xao_extract_struct_fields_with(r2, {})
-
 # Recognize the Traits v2 `:super` header option keyword, whose following element lists supertraits rather than a
 # method spec, so neither contributes a dispatchable method name.
 def xao_trait_super_kw_p(x) -> bool:
@@ -1382,10 +1350,6 @@ def xao_collect_module_taints_al(body: list[Any], mpfx: str, acc: XaoSymAnyMap, 
     sub = xao_collect_taint_decls_al(body, {}, aliases)
     return xao_taints_prefix_all(map_keys(sub), sub, mpfx, xao_taints_merge(map_keys(sub), sub, acc))
 
-# Index a module body's declared result positions with no alias scope.
-def xao_collect_module_taints(body: list[Any], mpfx: str, acc: XaoSymAnyMap) -> XaoSymAnyMap:
-    return xao_collect_module_taints_al(body, mpfx, acc, None)
-
 # Merge one taint map into another, keeping every entry of both.
 def xao_taints_merge(ks: list[Any], src: XaoSymAnyMap, dst: XaoSymAnyMap) -> XaoSymAnyMap:
     if (ks is None):
@@ -1548,10 +1512,6 @@ def xao_defun_certifiable_p_ctx(params, allow_big, orig_body, opt_body, body_cer
                 if (not al_equal(e_orig, e_opt))
                 else None
             )
-
-# Check whether a rewritten defun can emit a complete Lean 4 soundness theorem
-def xao_defun_certifiable_p(params, allow_big, orig_body, opt_body, body_certs, chg, ok, psh, bmap):
-    return xao_defun_certifiable_p_ctx(params, allow_big, orig_body, opt_body, body_certs, chg, ok, psh, None, None, bmap, None)
 
 # Gather explicitly exported symbol names from (export ...) forms inside a module body.
 def xao_collect_mod_body_exps(body: list[Any], exps: XaoShadowSet, has_exp: bool) -> tuple[bool, XaoShadowSet]:
@@ -1964,10 +1924,6 @@ def xao_user_struct_base_with_p(base, _tpset) -> bool:
     else:
         return None
 
-# Check whether an already-split return base type names a user-defined struct, ADT, or type parameter.
-def xao_user_struct_base_p(base) -> bool:
-    return xao_user_struct_base_with_p(base, None)
-
 # Pure per-defun optimizer with `(type ...)` alias map `aliases`, returning (values opt-form dcnt rcnt vcnt crecs-list).
 def xao_opt_one_defun_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap, aliases):
     kw = nth(0, f)
@@ -2085,10 +2041,6 @@ def xao_opt_one_defun_form_a(f, laws, max_iters, node_cap, impure_fns, top_shado
             )
             return (nf, 1, nrcnt, nvcnt, crecs)
 
-# Pure per-defun optimizer without pre-collected aliases.
-def xao_opt_one_defun_form(f, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap):
-    return xao_opt_one_defun_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap, None)
-
 # Optimize the `def` members of an `(impl (Trait Type) ...)` block with the per-defun optimizer, keeping every
 # non-def member verbatim, and accumulate defun/rewrite/verified counts and Lean certificate records in source order.
 def xao_opt_impl_members_loop(ms, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap, aliases, acc, crecs, dcnt, rcnt, vcnt):
@@ -2132,10 +2084,6 @@ def xao_opt_one_top_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow,
     else:
         return (f, 0, 0, 0, None)
 
-# Pure per-form optimizer returning (values opt-form dcnt rcnt vcnt crecs-list)
-def xao_opt_one_top_form(f, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par):
-    return xao_opt_one_top_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, None)
-
 # Packed single-form task wrapper returning (vec opt-form dcnt rcnt vcnt crecs-list)
 def xao_opt_one_form_task(f, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap):
     nf, dd, dr, dv, fcrecs = xao_opt_one_top_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, {}, require_lean_cert, bmap, None, None)
@@ -2153,10 +2101,6 @@ def xao_opt_program_seq_loop_m_a(forms, laws, max_iters, node_cap, impure_fns, t
         else:
             nf, dd, dr, dv, fcrecs = xao_opt_one_top_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, aliases)
             return xao_opt_program_seq_loop_m_a(tail(forms), laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, aliases, cons(nf, acc), (crecs if (fcrecs is None) else xao_rev_append(fcrecs, crecs)), al_wrap((dcnt + dd)), al_wrap((rcnt + dr)), al_wrap((vcnt + dv)))
-
-# Sequential program loop returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs)
-def xao_opt_program_seq_loop_m(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, acc, crecs, dcnt, rcnt, vcnt):
-    return xao_opt_program_seq_loop_m_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, None, acc, crecs, dcnt, rcnt, vcnt)
 
 # Sequential whole-program optimization driver collecting in-file module exports and type declarations first.
 def xao_opt_program_seq_loop(forms, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap, allow_par, acc, crecs, dcnt, rcnt, vcnt):
@@ -2193,10 +2137,6 @@ def xao_opt_pforms_seq_loop_a(pforms, laws, max_iters, node_cap, impure_fns, mod
 def xao_opt_program_chunk_a(pforms, laws, max_iters, node_cap, impure_fns, mod_exps, require_lean_cert, bmap, aliases):
     oforms, cnts, crecs = xao_opt_pforms_seq_loop_a(pforms, laws, max_iters, node_cap, impure_fns, mod_exps, require_lean_cert, bmap, aliases, None, None, 0, 0, 0)
     return [oforms, cnts, crecs]
-
-# Worker entrypoint optimizing one AST-weighted chunk of top-level forms without pre-collected aliases.
-def xao_opt_program_chunk(pforms, laws, max_iters, node_cap, impure_fns, mod_exps, require_lean_cert, bmap):
-    return xao_opt_program_chunk_a(pforms, laws, max_iters, node_cap, impure_fns, mod_exps, require_lean_cert, bmap, None)
 
 # AST-weighted 4-chunk deterministic splitter for balanced 4-core pmap-vec dispatch
 # Estimate optimization work weight for a top-level form using its AST size (defuns, modules and impls weighted, others 1).
@@ -2300,10 +2240,6 @@ def xao_opt_forms_chunk_uniform_a(forms: list[Any], laws, max_iters: int, node_c
     oforms, cnts, crecs = xao_opt_program_seq_loop_m_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, None, aliases, None, None, 0, 0, 0)
     return [oforms, cnts, crecs]
 
-# Optimize one chunk of top-level forms sharing a uniform `top-shadow` map without pre-collected aliases.
-def xao_opt_forms_chunk_uniform(forms: list[Any], laws, max_iters: int, node_cap: int, impure_fns, top_shadow: XaoShadowSet, mod_exps: XaoModExports, require_lean_cert: bool, bmap: XaoSymSet) -> list[Any]:
-    return xao_opt_forms_chunk_uniform_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, None)
-
 # Partition plain top-level forms into 4 weight-balanced chunks for parallel optimization via `pmap-vec`.
 def xao_split_4_chunks_plain(forms: list[Any]) -> list[list[Any]]:
     return xao_split_4_chunks_by(forms, xao_form_opt_weight)
@@ -2323,18 +2259,6 @@ def xao_opt_program_loop_ex_a(forms: list[Any], laws, max_iters: int, node_cap: 
         __th_2 = xao_split_4_chunks_plain(__th_1)
         __th_3 = xao_pmap_chunks((lambda ch: xao_opt_forms_chunk_uniform_a(ch, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, aliases)), __th_2)
         return xao_merge_chunk_results(__th_3)
-
-# Whole-program optimizer without pre-collected aliases, returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs).
-def xao_opt_program_loop_ex(forms: list[Any], laws, max_iters: int, node_cap: int, impure_fns, top_shadow: XaoShadowSet, mod_exps: XaoModExports, require_lean_cert: bool, bmap: XaoSymSet, allow_par: bool):
-    return xao_opt_program_loop_ex_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, None)
-
-# Top-level program optimization loop with module-export and type-declaration resolution and parallel dispatch enabled.
-def xao_opt_program_loop(forms: list[Any], laws, max_iters: int, node_cap: int, impure_fns, top_shadow: XaoShadowSet, require_lean_cert: bool, bmap: XaoSymSet):
-    ar = xao_collect_and_validate_aliases_with(forms, {}, {})
-    if (al_at(ar, 0) is None):
-        return (forms, [xao_count_defuns(forms, 0), 0, 0], None)
-    else:
-        return xao_opt_program_loop_ex_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, xao_collect_mod_exports(forms, {}), require_lean_cert, bmap, True, xao_pack_tdecls(al_at(ar, 1), al_at(ar, 2), xao_collect_taint_decls_al(forms, {}, al_at(ar, 1))))
 
 # Optimize a whole program under an initial `top-shadow`, `mod-exps`, and pre-resolved external `mod-tdecls` table.
 # Wave-T15: `litget` enables the literal-get law (callers pass nil under `--equiv-orig`; it never runs under

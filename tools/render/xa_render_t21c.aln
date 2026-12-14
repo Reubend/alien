@@ -276,16 +276,6 @@
     ((or (equal hn "u8-vec-make") (equal hn "u8-vec-from-list") (equal hn "u8-vec-set")) 'u8-vec)
     (t nil)))
 
-;; Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins).
-(def- xar-t21-bind-params (ps vmap)
-  (cond
-    ((not (pairp ps)) vmap)
-    ((and (symbolp (car ps)) (equal (string-downcase (str (car ps))) "&rest"))
-     (xar-t21-bind-params (cdr ps) vmap))
-    (t
-     (bind (psym ht ty) (xar-split-typed-item (car ps))
-       (xar-t21-bind-params (cdr ps) (put vmap (string-downcase (str psym)) (if ht ty nil)))))))
-
 ;; Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`.
 (def- xar-t21-bind-vars (vs vmap)
   (if (not (pairp vs))
@@ -398,7 +388,7 @@
               (bind (es ts) (xar-t21-walk-exprs (cdr (cddr x)) vm2 idx scope lang nil nil)
                 (values (cons hd (cons (cadr x) (cons rhs es))) (if (null ts) nil (car (reverse ts))))))))
          ((and (equal hn "lambda") (pairp (cdr x)))
-          (let ((vm2 (xar-t21-bind-params (cadr x) vmap)))
+          (let ((vm2 (xar-t18b-bind-params (cadr x) vmap)))
             (bind (es _ts) (xar-t21-walk-exprs (cddr x) vm2 idx scope lang nil nil)
               (values (cons hd (cons (cadr x) es)) nil))))
          ((and (equal hn "if") (fx>= (xar-proper-list-len x) 3))
@@ -466,7 +456,7 @@
 ;; Walk a `def`/`def-`/`defun`/`defun-local` body under its declared parameter types.
 (def- xar-t21-walk-def (f idx (scope str) (lang str))
   (let* ((params (nth 2 f))
-         (vmap (xar-t21-bind-params params (map)))
+         (vmap (xar-t18b-bind-params params (map)))
          (rest (cdr (cddr f))))
     (bind (pre body) (xar-t21-split-def-prefix rest nil)
       (bind (b2 _ts) (xar-t21-walk-exprs body vmap idx scope lang nil nil)

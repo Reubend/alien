@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 189 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2649,19 +2649,6 @@ fn xav_a64_csp_stale_tok_p(x: Val, vt: HashMap<Val, Val>, raw: HashMap<Val, Val>
     }
 }
 
-/// Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
-/// internal forward and backward branches.
-// local
-fn xav_a64_csp_cold_lbls(v: Vec<Val>, k: i64, ce: i64, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
-    if (k >= ce) {
-        m
-    } else if al_eq(head(al_at(v, k)), sym("lbl")) {
-        xav_a64_csp_cold_lbls(v, al_wrap((k + 1)), ce, map_put(m, xav_i1(al_at(v, k)), k))
-    } else {
-        xav_a64_csp_cold_lbls(v, al_wrap((k + 1)), ce, m)
-    }
-}
-
 /// Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
 /// at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
 /// fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -2731,7 +2718,7 @@ fn xav_a64_csp_cold_watch(v: Vec<Val>, cm_cold: HashMap<Val, Val>, bid: i64, idx
         if res_live.is_none() {
             w
         } else {
-            xav_a64_csp_cold_exits(v, ce, xav_a64_csp_cold_lbls(v, al_wrap((j + 1)), ce, HashMap::new()), vec![al_wrap((j + 1))], HashMap::new(), res_live, w)
+            xav_a64_csp_cold_exits(v, ce, xav_a64_csp_lbl_map(v, al_wrap((j + 1)), ce, HashMap::new()), vec![al_wrap((j + 1))], HashMap::new(), res_live, w)
         }
     }
 }
@@ -2873,73 +2860,6 @@ fn xav_a64_csp_bad_sel_clob(o1: Vec<Val>, r0: Vec<Val>, v: Vec<Val>, cfg: Vec<Va
         xav_a64_csp_bad_sel_clob_ins(o1, r0, al_at(v, k), ch, gcs)
     } else {
         r0
-    }
-}
-
-/// Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
-/// exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
-// local
-fn xav_a64_csp_const_phis(af: Vec<Val>, cm: HashMap<Val, Val>) -> HashMap<Val, Val> {
-    let pm = xav_a64_csp_in_edges_map(al_at(af, 7), 0, al_at(af, 6), HashMap::new());
-    xav_a64_csp_const_phis_sweep(af, pm, xav_a64_csp_const_phis_sweep(af, pm, cm, 0, al_at(af, 6)), 0, al_at(af, 6))
-}
-
-/// One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`.
-// local
-fn xav_a64_csp_const_phis_sweep(af: Vec<Val>, pm: HashMap<Val, Val>, cm: HashMap<Val, Val>, bi: i64, nb: i64) -> HashMap<Val, Val> {
-    if (bi >= nb) {
-        cm
-    } else {
-        let ps = al_at(al_at(al_at(af, 10), bi), 2);
-        let ies = al_map_get_or(pm, bi, None);
-        xav_a64_csp_const_phis_sweep(af, pm, (if (ps.is_none() || ies.is_none()) { cm } else { xav_a64_csp_const_blk_phis(ies, cm, ps, 0) }), al_wrap((bi + 1)), nb)
-    }
-}
-
-/// Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
-/// map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
-// local
-fn xav_a64_csp_const_blk_phis(ies: Vec<Val>, cm: HashMap<Val, Val>, ps: Vec<Val>, pi: i64) -> HashMap<Val, Val> {
-    if ps.is_none() {
-        cm
-    } else {
-        let pnm = head(head(ps));
-        let cm1 = if cm.contains_key(pnm) {
-            cm
-        } else {
-            {
-                let kw = xav_list_fold(
-                    (|acc, as_| -> Val {
-                        if al_eq(acc, sym("bad")) {
-                            sym("bad")
-                        } else {
-                            let a = (if (pairp(as_) && (pi < xav_list_len(as_))) { nth(pi, as_) } else { None });
-                            let an = (if symbolp(a) { a.to_string() } else { "" });
-                            let v = (if symbolp(a) { al_map_get_or(cm, an, None) } else { None });
-                            if (an == pnm) {
-                                acc
-                            } else if (!al_truthy(&(fixnump(v)))) {
-                                sym("bad")
-                            } else if al_eq(acc, sym("none")) {
-                                v
-                            } else if (acc == v) {
-                                acc
-                            } else {
-                                sym("bad")
-                            }
-                        }
-                    }),
-                    sym("none"),
-                    ies
-                );
-                if al_truthy(&(fixnump(kw))) {
-                    map_put(cm, pnm, kw)
-                } else {
-                    cm
-                }
-            }
-        };
-        xav_a64_csp_const_blk_phis(ies, cm1, tail(ps), al_wrap((pi + 1)))
     }
 }
 

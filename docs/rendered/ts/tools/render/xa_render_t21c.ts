@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 59 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function _alVecMax(v: any): number {
@@ -582,19 +582,6 @@ function xarT21BuiltinRetTy(hn: string): unknown {
   }
 }
 
-/** Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins). */
-// local
-function xarT21BindParams(ps: unknown, vmap: unknown): unknown {
-  if ((!pairp(ps))) {
-    return vmap;
-  } else if ((symbolp(head(ps)) && al_equal(stringDowncase(al_str(head(ps))), "&rest"))) {
-    return xarT21BindParams(tail(ps), vmap);
-  } else {
-    const [psym, ht, ty] = xarSplitTypedItem(head(ps));
-    return xarT21BindParams(tail(ps), mapPut(vmap, stringDowncase(al_str(psym)), (al_truthy(ht) ? ty : null)));
-  }
-}
-
 /** Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`. */
 // local
 function xarT21BindVars(vs: unknown, vmap: unknown): unknown {
@@ -764,7 +751,7 @@ function xarT21WalkExpr(x: unknown, vmap: unknown, idx: unknown, scope: string, 
       const [es, ts] = xarT21WalkExprs(tail(tail(tail(x))), vm2, idx, scope, lang, null, null);
       return [cons(hd, cons(head(tail(x)), cons(rhs, es))), ((ts === null) ? null : head(reverse(ts)))];
     } else if ((al_equal(hn, "lambda") && pairp(tail(x)))) {
-      const vm2 = xarT21BindParams(head(tail(x)), vmap);
+      const vm2 = xarT18bBindParams(head(tail(x)), vmap);
       const [es, _ts] = xarT21WalkExprs(tail(tail(x)), vm2, idx, scope, lang, null, null);
       return [cons(hd, cons(head(tail(x)), es)), null];
     } else if ((al_equal(hn, "if") && (xarProperListLen(x) >= 3n))) {
@@ -857,7 +844,7 @@ function xarT21SplitDefPrefix(rest: unknown, acc: unknown): unknown {
 // local
 function xarT21WalkDef(f: unknown, idx: unknown, scope: string, lang: string): unknown {
   const params = nth(2n, f);
-  const vmap = xarT21BindParams(params, new Map());
+  const vmap = xarT18bBindParams(params, new Map());
   const rest = tail(tail(tail(f)));
   const [pre, body] = xarT21SplitDefPrefix(rest, null);
   const [b2, _ts] = xarT21WalkExprs(body, vmap, idx, scope, lang, null, null);

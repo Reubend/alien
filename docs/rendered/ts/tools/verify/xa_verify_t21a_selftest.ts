@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 10 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 8 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -25,7 +25,6 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
   if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
   return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
-const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 /** Shared refined Port newtype declaration (raw source form). */
 // local
@@ -210,48 +209,11 @@ function xanStT21aTraitBad(): unknown {
   ];
 }
 
-/** Runs every positive Wave-T21A case, returning `(cons ok count-or-detail)`. */
-// local
-/** @caps (!try) */
-function xanStT21aAllGood(srcs: unknown, n: bigint): unknown {
-  if ((srcs === null)) {
-    return cons(true, n);
-  } else {
-    const r = xanVerifySource(head(srcs));
-    if (al_truthy(head(r))) {
-      return xanStT21aAllGood(tail(srcs), al_wrap((n + 1n)));
-    } else {
-      return cons(null, (tail(r) + " in: " + head(srcs)));
-    }
-  }
-}
-
-/** Runs every negative Wave-T21A case, asserting failure with the expected substring. */
-// local
-/** @caps (!try) */
-function xanStT21aAllBad(cases: unknown, n: bigint): unknown {
-  if ((cases === null)) {
-    return cons(true, n);
-  } else {
-    const r = xanVerifySource(head(head(cases)));
-    if (al_truthy(head(r))) {
-      return cons(null, ("accepted: " + head(head(cases))));
-    } else if ((!(al_truthy(xanStrContainsP(tail(r), tail(head(cases))))))) {
-      return cons(
-        null,
-        ("wrong reason (" + tail(r) + ") expected (" + tail(head(cases)) + ") for: " + head(head(cases)))
-      );
-    } else {
-      return xanStT21aAllBad(tail(cases), al_wrap((n + 1n)));
-    }
-  }
-}
-
 /** Wave-T21 Pillar A self-test suite for alien-verify. */
 /** @caps (!io !try) */
 export function xanStT21aNewtypes(): unknown {
-  const gr = xanStT21aAllGood(xanAppendFast(xanStT21aGood(), xanStT21aTraitGood()), 0n);
-  const br = xanStT21aAllBad(xanAppendFast(xanStT21aBad(), xanStT21aTraitBad()), 0n);
+  const gr = xanStT15AllGood(xanAppendFast(xanStT21aGood(), xanStT21aTraitGood()), 0n);
+  const br = xanStT18bAllBad(xanAppendFast(xanStT21aBad(), xanStT21aTraitBad()), 0n);
   const cnt = xanVerifySource((xanStT21aPort() + " (def ok ((p Port)) -> i64 (ensures (and (>= result 1) (<= result 65535))) (port-val p))" + " (def mk () -> Port (make-port 80))"));
   const ok = (
     al_truthy(head(gr))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 120 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 119 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -148,7 +148,7 @@ def xae_t12s_ety_sty(te, smap, tpset):
             return None
         else:
             return [sym("syms"), [s]]
-    elif (not (pairp(et) and al_truthy(xae_proper_list_p(et)))):
+    elif (not (pairp(et) and al_truthy(xae_case_proper_p(et)))):
         return None
     else:
         return xae_t12s_ety_app(et, xae_t12s_hd(et), smap, tpset)
@@ -226,7 +226,7 @@ def xae_t12s_resolve(te, smap, tpset, depth: int):
                 return xae_t12s_resolve(al_at(arec, 1), smap, tpset, al_wrap((depth - 1)))
     elif (pairp(te) and
         al_truthy(xae_t12s_nm(head(te))) and
-        al_truthy(xae_proper_list_p(te)) and
+        al_truthy(xae_case_proper_p(te)) and
         (not al_truthy(xae_sym_bang_p(head(te))))):
         s = xae_t12s_nm(head(te))
         arec = (None if (s in tpset) else xae_lookup_alias(s, smap))
@@ -286,7 +286,7 @@ def xae_t12s_fmt(t0) -> str:
                 return "()"
             else:
                 return s
-    elif (not (pairp(t0) and al_truthy(xae_proper_list_p(t0)))):
+    elif (not (pairp(t0) and al_truthy(xae_case_proper_p(t0)))):
         return string_downcase(xae_format_sexp(t0))
     elif (al_equal(xae_t12s_hd(t0), "fn") and
         al_num_eq(xae_proper_list_len_loop(t0, 0), 4) and
@@ -579,7 +579,7 @@ def xae_t12s_collect(forms, smap, counts, acc):
     else:
         f = head(forms)
         hn = xae_t12s_hd(f)
-        if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+        if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
             return xae_t12s_collect(tail(forms), smap, counts, xae_t12s_collect(tail(f), smap, counts, acc))
         elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
             return xae_t12s_collect(tail(forms), smap, counts, xae_t12s_collect([nth(2, f)], smap, counts, acc))
@@ -639,12 +639,12 @@ def xae_t12s_lit_list_len(x, env, cx):
         q = head(tail(x))
         if (q is None):
             return 0
-        elif (pairp(q) and al_truthy(xae_proper_list_p(q))):
+        elif (pairp(q) and al_truthy(xae_case_proper_p(q))):
             return xae_proper_list_len_loop(q, 0)
         else:
             return None
     elif (al_equal(xae_t12s_hd(x), "list") and
-        al_truthy(xae_proper_list_p(x)) and
+        al_truthy(xae_case_proper_p(x)) and
         al_truthy(xae_t12s_bi_p("list", env, cx))):
         return xae_proper_list_len_loop(tail(x), 0)
     else:
@@ -1286,7 +1286,7 @@ def xae_t12s_chk_ret_one(e, env, cx, r):
 # Parses a length-indexed vector type `(vec T L)` / `(!vec T L)` / `(f64-vec L)` into #(kind elem len), mirroring
 # the compiler's `xa-vecn-parse` (the length still unvalidated), or nil.
 def xae_t12s_vecn_parse(typ):
-    if (not (pairp(typ) and al_truthy(xae_t12s_nm(head(typ))) and al_truthy(xae_proper_list_p(typ)))):
+    if (not (pairp(typ) and al_truthy(xae_t12s_nm(head(typ))) and al_truthy(xae_case_proper_p(typ)))):
         return None
     else:
         raw = xae_t12s_nm(head(typ))
@@ -1319,7 +1319,7 @@ def xae_t12s_rec_roles_push(items, rem):
         return rem
     elif al_equal(xae_t12s_nm(head(items)), "&open"):
         return rem
-    elif (pairp(head(items)) and al_truthy(xae_proper_list_p(head(items))) and pairp(tail(head(items)))):
+    elif (pairp(head(items)) and al_truthy(xae_case_proper_p(head(items))) and pairp(tail(head(items)))):
         return xae_t12s_rec_roles_push(tail(items), cons(cons(xae_t12s_last(head(items)), None), rem))
     else:
         return xae_t12s_rec_roles_push(tail(items), rem)
@@ -1336,7 +1336,7 @@ def xae_t12s_roles_push(typ, rem):
             return rem1
         else:
             return cons(cons(al_at(pr, 1), None), rem1)
-    elif (not (pairp(typ) and al_truthy(xae_proper_list_p(typ)))):
+    elif (not (pairp(typ) and al_truthy(xae_case_proper_p(typ)))):
         return rem
     elif (al_equal(hn, "record") or al_equal(hn, "!record")):
         return xae_t12s_rec_roles_push(tail(typ), rem)
@@ -1367,7 +1367,7 @@ def xae_t12s_roles_loop(stk, tpset, lens, vals):
                 return xae_t12s_roles_loop(rem, tpset, lens, map_put(vals, s, True))
             else:
                 return xae_t12s_roles_loop(rem, tpset, lens, vals)
-        elif (pairp(typ) and al_truthy(xae_proper_list_p(typ))):
+        elif (pairp(typ) and al_truthy(xae_case_proper_p(typ))):
             return xae_t12s_roles_loop(xae_t12s_roles_push(typ, rem), tpset, lens, vals)
         else:
             return xae_t12s_roles_loop(rem, tpset, lens, vals)
@@ -1377,7 +1377,7 @@ def xae_t12s_sig_types(ps, rest, acc):
     if pairp(ps):
         return xae_t12s_sig_types(tail(ps), rest, (
             cons(cons(head(tail(head(ps))), None), acc)
-            if (pairp(head(ps)) and al_truthy(xae_proper_list_p(head(ps))) and pairp(tail(head(ps))))
+            if (pairp(head(ps)) and al_truthy(xae_case_proper_p(head(ps))) and pairp(tail(head(ps))))
             else acc
         ))
     elif (not pairp(rest)):
@@ -1387,15 +1387,6 @@ def xae_t12s_sig_types(ps, rest, acc):
     else:
         return xae_t12s_sig_types(None, tail(rest), acc)
 
-# First length parameter that is also a value type parameter, or nil.
-def xae_t12s_first_clash(lens, vals):
-    if (not pairp(lens)):
-        return None
-    elif (head(lens) in vals):
-        return head(lens)
-    else:
-        return xae_t12s_first_clash(tail(lens), vals)
-
 # Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
 # compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
 def xae_t12s_chk_roles(fname: str, tpset, ps, rest):
@@ -1403,7 +1394,7 @@ def xae_t12s_chk_roles(fname: str, tpset, ps, rest):
         return True
     else:
         lens, vals = xae_t12s_roles_loop(xae_t12s_sig_types(ps, rest, None), tpset, None, {})
-        bad = xae_t12s_first_clash(lens, vals)
+        bad = xae_t12_hy_first_hit(lens, vals)
         if (bad is None):
             return True
         else:

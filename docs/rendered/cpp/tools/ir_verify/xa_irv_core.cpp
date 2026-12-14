@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 116 fns, 0 structs | 13 effectful]
+// [Alien pure view (cpp) | 115 fns, 0 structs | 13 effectful]
 // effects: sys-exec=4
 
 #include <any>
@@ -1691,25 +1691,6 @@ template <typename K = AlVal>
     return true;
   } else {
     return xav_rslots_ov_eq_loop(al_map_keys(a), a, b);
-  }
-}
-
-/// Merge two overflow HAMT rslots maps keeping `a` pointer-identical when unchanged.
-// local
-[[nodiscard]] XaiRslotsOv xav_rslots_ov_merge(XaiRslotsOv a, XaiRslotsOv b) {
-  if (al_eq(a, b)) {
-    return a;
-  } else if (al_len(a) == int64_t{0}) {
-    return xav_rslots_merge_right(al_map_keys(b), a, a, b);
-  } else if (al_len(b) == int64_t{0}) {
-    return xav_rslots_merge_left(al_map_keys(a), a, b);
-  } else {
-    return xav_rslots_merge_right(
-      al_map_keys(b),
-      a,
-      xav_rslots_merge_left(al_map_keys(a), a, b),
-      b
-    );
   }
 }
 

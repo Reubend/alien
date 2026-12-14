@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 149 fns, 0 structs | 18 effectful]
+// [Alien pure view (go) | 147 fns, 0 structs | 17 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -954,7 +954,7 @@ func xaePvDefForm(args any) any {
 
 // Rejects a dotted entry in a proper def parameter list (the head of the forms after the def name) with the compiler's message.
 func xaePvChkDottedParams(rest any) any {
-	if (pairp(rest) && alTruthy(xaeProperListP(alHead(rest)))) {
+	if (pairp(rest) && alTruthy(xaeCaseProperP(alHead(rest)))) {
 		return xaePvChkDottedEntries(alHead(rest))
 	} else {
 		return true
@@ -965,7 +965,7 @@ func xaePvChkDottedParams(rest any) any {
 func xaePvChkDottedEntries(ps any) any {
 	if (!pairp(ps)) {
 		return true
-	} else if (pairp(alHead(ps)) && (!alTruthy(xaeProperListP(alHead(ps))))) {
+	} else if (pairp(alHead(ps)) && (!alTruthy(xaeCaseProperP(alHead(ps))))) {
 		return xaeRaise("Malformed expression: improper argument list")
 	} else {
 		return xaePvChkDottedEntries(alTail(ps))
@@ -1643,17 +1643,6 @@ func xaePviForms(forms any) any {
 	return xaePviTopList(forms)
 }
 
-// Evaluates a sequence of top-level forms in order, threading genv and returning the final form's value.
-// !caps: (!io !fs !net !exec !actors !jit !try)
-func xaeEvalFormsLoop(forms any, genv any, last any) (any, any) {
-	if (forms == nil) {
-		return last, genv
-	} else {
-		v, ng := xaeEval(alHead(forms), genv)
-		return xaeEvalFormsLoop(alTail(forms), ng, v)
-	}
-}
-
 // Adds one non-&rest parameter or binding symbol into a macro-shadowing lexical map.
 func xaeMacBindOne(p any, lex any) any {
 	s := func() any { if pairp(p) { return alHead(p) }; return p }()
@@ -1985,7 +1974,7 @@ func xaeMacTagForms(xs any, inPg any, stk any) any {
 func xaeMacFlatProgns(xs any, acc any) any {
 	if (!pairp(xs)) {
 		return reverse(acc)
-	} else if (alEqual(xaeTopHead(alHead(xs)), "progn") && alTruthy(xaeProperListP(alHead(xs)))) {
+	} else if (alEqual(xaeTopHead(alHead(xs)), "progn") && alTruthy(xaeCaseProperP(alHead(xs)))) {
 		return xaeMacFlatProgns(append(alTail(alHead(xs)), alTail(xs)), acc)
 	} else {
 		return xaeMacFlatProgns(alTail(xs), alCons(alHead(xs), acc))
@@ -2038,7 +2027,7 @@ func xaeChkTopPrognDecls(forms any, defs XaeStrSet) bool {
 		return true
 	} else {
 		f := xaeUnwrapModTop(alHead(forms))
-		if (alEqual(xaeTopHead(f), "progn") && alTruthy(xaeProperListP(f))) {
+		if (alEqual(xaeTopHead(f), "progn") && alTruthy(xaeCaseProperP(f))) {
 			xaeChkPrognBody(alTail(f), defs)
 		} else {
 			_ = true
@@ -2054,7 +2043,7 @@ func xaeChkPrognBody(xs any, defs XaeStrSet) bool {
 	} else {
 		x := alHead(xs)
 		hn := xaeTopHead(x)
-		if (alEqual(hn, "progn") && alTruthy(xaeProperListP(x))) {
+		if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(x))) {
 			return xaeChkPrognBody(append(alTail(x), alTail(xs)), defs)
 		} else if alTruthy(xaePrognDeclHeadP(hn, defs)) {
 			return xaeRaise(alCat("Unbound variable: ", hn))
@@ -2537,7 +2526,7 @@ func xaeMacCollectSet(forms []any, acc XaeStrSet) XaeStrSet {
 	} else {
 		f := alHead(forms)
 		if (pairp(f) && symbolp(alHead(f)) && alEqual(stringDowncase(alStr(alHead(f))), "defmacro")) {
-			if ((!alTruthy(xaeProperListP(f))) ||
+			if ((!alTruthy(xaeCaseProperP(f))) ||
 				(xaeProperListLenLoop(f, 0) < 4) ||
 				(!symbolp(alHead(alTail(f))))) {
 				return xaeRaise("Malformed defmacro")
@@ -2772,17 +2761,6 @@ func xaeMacExpCase(cls any, mmap any, lex any, mid any, tot any, menv any, acc a
 	}
 }
 
-// Pushes all elements (and dotted tail) of a pattern list onto the pattern-binder extraction stack.
-func xaeMacPushAny(xs any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if pairp(xs) {
-		return xaeMacPushAny(alTail(xs), alCons(alHead(xs), stk))
-	} else {
-		return alCons(xs, stk)
-	}
-}
-
 // Extracts pattern-bound variable names into the lexical map so macro calls shadowed by match vars are skipped; a
 // nested `else` binds like any name (a bare top-level `else` head is handled by `xae-mac-clause-pat-lex`).
 func xaeMacPatLex(stk any, lex any) any {
@@ -2811,9 +2789,9 @@ func xaeMacPatLex(stk any, lex any) any {
 				)
 			} else if alTruthy(xaeT18RecPatP(p)) {
 				it := xaeT18RecExtractItems(alTail(p), nil, nil)
-				return xaeMacPatLex(xaeMacPushAny(alTail(it), rem), xaeT18AddBindersSet(alHead(it), lex))
+				return xaeMacPatLex(xaeXatPatPush(alTail(it), rem), xaeT18AddBindersSet(alHead(it), lex))
 			} else {
-				return xaeMacPatLex(xaeMacPushAny(alTail(p), rem), lex)
+				return xaeMacPatLex(xaeXatPatPush(alTail(p), rem), lex)
 			}
 		} else {
 			return xaeMacPatLex(rem, lex)
@@ -2897,7 +2875,7 @@ func xaeMacExpTsteps(sts any, mmap any, lex any, mid any, tot any, menv any, acc
 		if (pairp(st) && symbolp(alHead(st))) {
 			na, m1, t1 := xaeMacExpList(alTail(st), mmap, lex, mid, tot, menv, nil)
 			return xaeMacExpTsteps(alTail(sts), mmap, lex, m1, t1, menv, alCons(alCons(alHead(st), na), acc))
-		} else if (pairp(st) && pairp(alHead(st)) && alTruthy(xaeProperListP(st))) {
+		} else if (pairp(st) && pairp(alHead(st)) && alTruthy(xaeCaseProperP(st))) {
 			ns, m1, t1 := xaeMacExpList(st, mmap, lex, mid, tot, menv, nil)
 			return xaeMacExpTsteps(alTail(sts), mmap, lex, m1, t1, menv, alCons(ns, acc))
 		} else {
@@ -2913,7 +2891,7 @@ func xaeMacExpExpr(expr any, mmap any, lex any, step any, mid any, tot any, menv
 		return alValues(expr, mid, tot)
 	} else if ((step == 0) && (!(alTruthy(xaeMacUsesAny([]any{expr}, mmap))))) {
 		return alValues(expr, mid, tot)
-	} else if (!alTruthy(xaeProperListP(expr))) {
+	} else if (!alTruthy(xaeCaseProperP(expr))) {
 		if (symbolp(alHead(expr)) &&
 			alTruthy(func() any {
 				hn := stringDowncase(alStr(alHead(expr)))
@@ -3013,7 +2991,7 @@ func xaeMacExpExpr(expr any, mmap any, lex any, step any, mid any, tot any, menv
 func xaeMacExpTopMac(f any, mmap any, step any, mid any, tot any, menv any, lex any) (any, any, any) {
 	if (pairp(f) && symbolp(alHead(f)) && alHas(mmap, stringDowncase(alStr(alHead(f))))) {
 		hn := stringDowncase(alStr(alHead(f)))
-		if (!alTruthy(xaeProperListP(f))) {
+		if (!alTruthy(xaeCaseProperP(f))) {
 			return xaeRaise(alCat("Malformed macro call in ", hn))
 		} else if (step >= 256) {
 			return xaeRaise(alCat("Macro expansion depth limit exceeded in ", hn))
@@ -3163,7 +3141,7 @@ func xaeMacExpTopLoop(todo any, mmap any, mid any, tot any, menv any, acc any, o
 				if (pairp(ef) &&
 					symbolp(alHead(ef)) &&
 					alEqual(stringDowncase(alStr(alHead(ef))), "progn") &&
-					alTruthy(xaeProperListP(ef))) {
+					alTruthy(xaeCaseProperP(ef))) {
 					return xaeMacExpTopLoop(
 						append(xaeMacFlatProgns(alTail(ef), nil), rem),
 						mmap,
@@ -3177,7 +3155,7 @@ func xaeMacExpTopLoop(todo any, mmap any, mid any, tot any, menv any, acc any, o
 				} else {
 					return xaeMacExpTopLoop(alCons(ef, rem), mmap, m1, t1, menv, acc, own, cmap)
 				}
-			} else if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f)) && alTruthy(xaeMacUsesAny([]any{f}, mmap))) {
+			} else if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f)) && alTruthy(xaeMacUsesAny([]any{f}, mmap))) {
 				return xaeMacExpTopLoop(
 					append(xaeMacFlatProgns(alTail(f), nil), rem),
 					mmap,
@@ -3189,7 +3167,7 @@ func xaeMacExpTopLoop(todo any, mmap any, mid any, tot any, menv any, acc any, o
 					cmap,
 				)
 			} else if ((alEqual(hn, "impl") || alEqual(hn, "trait")) &&
-				alTruthy(xaeProperListP(f)) &&
+				alTruthy(xaeCaseProperP(f)) &&
 				pairp(alTail(f)) &&
 				alTruthy(xaeMacUsesAny([]any{f}, mmap))) {
 				ms, m1, t1 := xaeMacExpImplMembers(alTail(alTail(f)), mmap, mid, tot, menv, nil, own, cmap)

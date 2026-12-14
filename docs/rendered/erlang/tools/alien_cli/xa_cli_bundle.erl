@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 223 fns, 0 structs | 96 effectful]
+% [Alien pure view (erlang) | 214 fns, 0 structs | 89 effectful]
 % effects: sys-exec=5, io=2
 -module(alien_mod).
--export([xac_ascii_tolower/1, xac_match_defmacro_at_p/3, xac_bar_unesc_char/1, xac_defmacro_byte/1, xac_scan_bar_defmacro/5, xac_may_have_defmacro_loop/4, xac_skip_shebang/2, xac_may_have_defmacro_p/1, xac_macro_digest/1, xac_cleanup_source_stage/1, xac_stage_source/1, xac_cleanup_mac/1, xac_maybe_expand_macros/4, xac_find_bad_opt_key/3, xac_expand_macros_allowed_key_p/1, xac_expand_macros_bad_key/2, xac_expand_macros_conflict_err/1, xac_validate_expand_out/3, xac_do_expand_macros/3, xac_emit_air_allowed_key_p/1, xac_emit_air_bad_key/2, xac_emit_air_conflict_err/1, xac_emit_air_args_str/1, xac_do_emit_air/3, xac_find_import_case/4, xac_skip_str_body/3, xac_src_may_have_import_code_p/1, xac_may_have_import_p/1, xac_mod_seg_start_p/1, xac_mod_seg_char_p/1, xac_valid_mod_name_loop/5, xac_valid_mod_name_p/1, xac_split_mod_segs_loop/5, xac_split_mod_segs/1, xac_symlink_p/1, xac_dir_p/1, xac_proc_env_find_loop/5, xac_getenv/1, xac_has_dot_seg_p/1, xac_logical_cwd/0, xac_walk_abs_symlink_stack/2, xac_walk_rel_symlink_stack/2, xac_check_abs_symlink_hit/1, xac_check_rel_symlink_hit/1, xac_mod_path_symlink_hit/1, xac_path_symlink_hit_ex/2, xac_path_symlink_hit/1, xac_validate_lib_dir/1, xac_probe_mod_segs_loop/2, xac_probe_mod_in_root/2, xac_find_mod_file/3, xac_format_bad_mod_arg/1, xac_check_import_form/4, xac_scan_mod_children/4, xac_scan_ast_mods_loop/4, xac_scan_ast_mods_imports/1, xac_filter_ext_imports_loop/3, xac_format_cycle_loop/3, xac_push_visit_frames/3, xac_mc_resolve_dir_checked/1, xac_mc_dual_fps/2, xac_mc_comp_fp/2, xac_mc_self_fp/1, xac_mc_prune_dir/2, xac_scan_file_imports/2, xac_resolve_dfs_loop/9, xac_module_output_alias_loop/3, xac_module_output_alias_p/2, xac_resolve_entry_deps/2, xac_concat_pair_contents_loop/2, xac_prepare_bundled_file/3, xac_cleanup_bundle/1]).
+-export([xac_ascii_tolower/1, xac_match_defmacro_at_p/3, xac_bar_unesc_char/1, xac_defmacro_byte/1, xac_scan_bar_defmacro/5, xac_may_have_defmacro_loop/4, xac_skip_shebang/2, xac_may_have_defmacro_p/1, xac_macro_digest/1, xac_cleanup_source_stage/1, xac_stage_source/1, xac_cleanup_mac/1, xac_maybe_expand_macros/4, xac_find_bad_opt_key/3, xac_expand_macros_allowed_key_p/1, xac_expand_macros_bad_key/2, xac_expand_macros_conflict_err/1, xac_validate_expand_out/3, xac_do_expand_macros/3, xac_emit_air_allowed_key_p/1, xac_emit_air_bad_key/2, xac_emit_air_conflict_err/1, xac_emit_air_args_str/1, xac_do_emit_air/3, xac_skip_str_body/3, xac_src_may_have_import_code_p/1, xac_may_have_import_p/1, xac_mod_seg_start_p/1, xac_mod_seg_char_p/1, xac_valid_mod_name_loop/5, xac_valid_mod_name_p/1, xac_split_mod_segs/1, xac_symlink_p/1, xac_dir_p/1, xac_proc_env_find_loop/5, xac_getenv/1, xac_has_dot_seg_p/1, xac_logical_cwd/0, xac_walk_abs_symlink_stack/2, xac_walk_rel_symlink_stack/2, xac_check_abs_symlink_hit/1, xac_check_rel_symlink_hit/1, xac_mod_path_symlink_hit/1, xac_path_symlink_hit_ex/2, xac_path_symlink_hit/1, xac_validate_lib_dir/1, xac_probe_mod_segs_loop/2, xac_format_bad_mod_arg/1, xac_check_import_form/4, xac_scan_mod_children/4, xac_scan_ast_mods_loop/4, xac_scan_ast_mods_imports/1, xac_filter_ext_imports_loop/3, xac_format_cycle_loop/3, xac_push_visit_frames/3, xac_mc_resolve_dir_checked/1, xac_mc_dual_fps/2, xac_mc_comp_fp/2, xac_mc_self_fp/1, xac_mc_prune_dir/2, xac_scan_file_imports/2, xac_module_output_alias_loop/3, xac_module_output_alias_p/2, xac_concat_pair_contents_loop/2, xac_prepare_bundled_file/3, xac_cleanup_bundle/1]).
 
 %% Fold an ASCII uppercase byte (A-Z) to lowercase (a-z).
 % -spec xac_ascii_tolower(integer()) -> integer().
@@ -1358,13 +1358,6 @@ xac_macro_source_input_src(Opts, Runner, SrcPath, Bundle, Required, PreSrc) ->
             end
     end.
 
-%% Skip expansion when the source has no macro token. Report required reads as tagged errors so callers can clean up.
-% local
-% !caps: (!fs !exec !try)
-% -spec xac_macro_source_input(xac_opts(), any(), string(), any(), boolean()) -> xac_tagged(any()).
-xac_macro_source_input(Opts, Runner, SrcPath, Bundle, Required) ->
-    xac_macro_source_input_src(Opts, Runner, SrcPath, Bundle, Required, nil).
-
 %% Opportunistically expand for compile/JIT using pre-read `pre-src` when available, avoiding env/file I/O on macro-free files.
 % local
 % !caps: (!fs !exec !try)
@@ -1819,25 +1812,6 @@ xac_find_import_pos(S, Start, N) ->
         false -> xac_find_import_ci_from(S, al_wrap((Start + 2)), al_wrap((N - 4)), -2, -2)
     end.
 
-%% Search only at a candidate i/I. Folding bit 5 matches ASCII case pairs without copying the source.
-% -spec xac_find_import_case(string(), integer(), integer(), integer()) -> boolean().
-xac_find_import_case(S, I, Last, Lead) ->
-    P = bytes_find_byte(S, I, Lead),
-    case (P >= 0) of
-        true ->
-            case (P =< Last) of
-                true ->
-                    case (((bytes_u32_at(S, P) band 3755991007) =:= 1330662729) andalso
-                        ((bytes_u32_at(S, al_wrap((P + 2))) band 3755991007) =:= 1414680400)) of
-                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                        _ ->
-                            xac_find_import_case(S, al_wrap((P + 1)), Last, Lead)
-                    end;
-                false -> nil
-            end;
-        false -> nil
-    end.
-
 %% Strictly O(n) string-body skipper retaining the next '"' position across non-quote escapes (\n, \\, etc.).
 % local
 % -spec xac_skip_str_body_q(string(), integer(), integer(), integer()) -> integer().
@@ -1981,21 +1955,10 @@ xac_valid_mod_name_p(Name) ->
             end
     end.
 
-%% Tail-recursively split a validated dotted module name on '.' into path segments.
-% -spec xac_split_mod_segs_loop(string(), integer(), integer(), integer(), xac_strlist()) -> xac_strlist().
-xac_split_mod_segs_loop(S, I, N, Start, Acc) ->
-    case (I >= N) of
-        true -> lists:reverse(al_cons(al_sub(S, Start, N), Acc));
-        false -> case (al_at(S, I) =:= 46) of
-            true -> xac_split_mod_segs_loop(S, al_wrap((I + 1)), N, al_wrap((I + 1)), al_cons(al_sub(S, Start, I), Acc));
-            false -> xac_split_mod_segs_loop(S, al_wrap((I + 1)), N, Start, Acc)
-        end
-    end.
-
 %% Split a module name like 'a.b.c' into relative directory/file segments.
 % -spec xac_split_mod_segs(string()) -> xac_strlist().
 xac_split_mod_segs(Name) ->
-    xac_split_mod_segs_loop(Name, 0, al_len(Name), 0, nil).
+    xac_split_dots_loop(Name, 0, al_len(Name), 0, nil).
 
 %% Test via sys-lstat whether a path (with trailing slashes stripped) is itself a symbolic link.
 % !caps: (!fs-ro !try)
@@ -2371,24 +2334,6 @@ xac_find_mod_file_prepped(ModName, EntryR, LibR, EntryDir, LibDir) ->
             end
     end.
 
-%% Safely resolve a module under a trusted root via native sys-lstat, refusing symlinks at any ancestor or leaf and requiring a regular file.
-% !caps: (!fs-ro !try)
-% -spec xac_probe_mod_in_root(string(), xac_strlist()) -> xac_tagged(any()).
-xac_probe_mod_in_root(Root, Segs) ->
-    xac_probe_prepped_root(xac_prep_mod_root(Root), Segs).
-
-%% Locate an imported module file by probing the entry directory first and optional --lib-dir second.
-% !caps: (!fs-ro !try)
-% -spec xac_find_mod_file(string(), string(), any()) -> xac_tagged(string()).
-xac_find_mod_file(ModName, EntryDir, LibDir) ->
-    xac_find_mod_file_prepped(
-        ModName,
-        xac_prep_mod_root(EntryDir),
-        xac_prep_mod_root(LibDir),
-        EntryDir,
-        LibDir
-    ).
-
 %% Format a non-symbol (import ...) argument for security error reporting.
 % -spec xac_format_bad_mod_arg(any()) -> string().
 xac_format_bad_mod_arg(Arg) ->
@@ -2530,13 +2475,6 @@ xac_mc_enabled_buf_p(Eb) ->
         (not (xac_env_in_buf(Eb, "ALIEN_NO_MOD_CACHE") =:= "1")) andalso
         (not (xac_env_in_buf(Eb, "ALIEN_NO_DERIVED_CACHE") =:= "1")) andalso
         (not (xac_env_in_buf(Eb, "ALIEN_SCRIPT_NO_CACHE") =:= "1"))).
-
-%% Return true when `--mod-cache` is not disabled by global or script cache bypass env vars.
-% local
-% !caps: (!fs-ro !exec !try)
-% -spec xac_mc_enabled_p() -> boolean().
-xac_mc_enabled_p() ->
-    xac_mc_enabled_buf_p(xac_read_proc_env()).
 
 %% Build private user-owned candidate roots for bare `--mod-cache` (never falling back to world-shared `/tmp`).
 % local
@@ -2867,25 +2805,6 @@ xac_mc_prune_files(Names, Acc) ->
             )
     end.
 
-%% Unlink excess `--mod-cache` files beyond the per-directory cap, never removing `keep`.
-% local
-% !caps: !fs
-% -spec xac_mc_prune_loop(string(), xac_strlist(), string(), integer()) -> any().
-xac_mc_prune_loop(Dir, Files, Keep, Excess) ->
-    case ((Files =:= nil orelse Files =:= []) orelse (Excess =< 0)) of
-        true -> nil;
-        false ->
-            P = xac_path_join(Dir, al_car(Files)),
-            Rm = case (P =:= Keep) of
-                true -> 0;
-                false -> case al_truthy(sys_unlink(P)) of
-                    true -> 1;
-                    false -> 0
-                end
-            end,
-            xac_mc_prune_loop(Dir, al_cdr(Files), Keep, al_wrap((Excess - Rm)))
-    end.
-
 %% Best-effort bounded pruning of `--mod-cache` entries (cap 1024 entries) after publication.
 % !caps: (!fs !try)
 % -spec xac_mc_prune_dir(string(), string()) -> any().
@@ -2894,7 +2813,7 @@ xac_mc_prune_dir(Dir, Keep) ->
     Files = xac_mc_prune_files(Names, nil),
     N = al_len(Files),
     case (N > 1024) of
-        true -> xac_mc_prune_loop(Dir, Files, Keep, al_wrap((N - 1024)));
+        true -> xac_macro_prune_comp_loop(Dir, Files, Keep, al_wrap((N - 1024)));
         false -> nil
     end end),
     nil.
@@ -3146,24 +3065,6 @@ xac_resolve_dfs_prepped(Stack, Visiting, Active, Visited, Cnt, OrderedRev, Entry
             end
     end.
 
-%% Resolve dependencies in topological order, retaining each file's name, imports and single-module flag for Tier 1.
-% !caps: (!fs !exec !try)
-% -spec xac_resolve_dfs_loop(list(any()), xac_strset(), xac_strlist(), xac_strset(), integer(), list(any()), string(), any(), any()) -> xac_result(any()).
-xac_resolve_dfs_loop(Stack, Visiting, Active, Visited, Cnt, OrderedRev, EntryDir, LibDir, McCtx) ->
-    xac_resolve_dfs_prepped(
-        Stack,
-        Visiting,
-        Active,
-        Visited,
-        Cnt,
-        OrderedRev,
-        EntryDir,
-        LibDir,
-        xac_prep_mod_root(EntryDir),
-        xac_prep_mod_root(LibDir),
-        McCtx
-    ).
-
 %% Tail-recursively check whether output (with precomputed sys-stat tuple out-st) aliases any resolved module path.
 % !caps: (!fs-ro !exec !try)
 xac_module_output_alias_loop(Output, OutSt, Modules) ->
@@ -3292,12 +3193,6 @@ xac_resolve_entry_deps_ex(Opts, EntryPath, LibOk) ->
         true -> al_cons(mods, xac_dep_source_pairs(al_cdr(R), nil));
         false -> R
     end.
-
-%% Resolve transitive external imports for an entry file, guarding --lib-dir and output aliasing.
-% !caps: (!fs !exec !try)
-% -spec xac_resolve_entry_deps(xac_opts(), string()) -> xac_tagged(any()).
-xac_resolve_entry_deps(Opts, EntryPath) ->
-    xac_resolve_entry_deps_ex(Opts, EntryPath, nil).
 
 %% Concatenate ordered (path . source) module pairs with trailing newlines into a single bundle string,
 %% stripping any byte-0 `#!` shebang from each file (replacing with LF so line 2 cannot become a shebang).

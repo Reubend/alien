@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 113 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1759,11 +1759,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Verify cached purity of all concretized pattern variables required pure by a rewrite rule.
-[[nodiscard]] bool xao_check_cenv_pure(XaoSymList pvars, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoShadowSet shadow, auto impure_fns) {
-  return xao_check_cenv_pure_ctx(pvars, cenv, rawtbl, shadow, impure_fns, nullptr);
-}
-
 /// Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`.
 [[nodiscard]] bool xao_check_cenv_reqs_ctx(XaoReqList reqs, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoShadowSet shadow, XaoSymAnyMap int_vars, auto tctx) {
   if (al_is_null(reqs)) {
@@ -1786,11 +1781,6 @@ template <typename K = AlVal, typename V = AlVal>
       }
     }
   }
-}
-
-/// Verify type and totality guards on the concrete expressions chosen for a matched rewrite.
-[[nodiscard]] bool xao_check_cenv_reqs(XaoReqList reqs, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoShadowSet shadow, XaoSymAnyMap int_vars) {
-  return xao_check_cenv_reqs_ctx(reqs, cenv, rawtbl, shadow, int_vars, nullptr);
 }
 
 /// Concrete expression of every bound law variable of a concretized e-match.
@@ -1823,11 +1813,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-[[nodiscard]] bool xao_cenv_has_non_int_p(auto ks, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoShadowSet shadow, XaoSymAnyMap int_vars) {
-  return xao_cenv_has_non_int_ctx_p(ks, cenv, rawtbl, shadow, int_vars, nullptr);
-}
-
 /// Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`.
 [[nodiscard]] bool xao_cenv_has_nonfix_typed_ctx_p(auto ks, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoShadowSet shadow, XaoSymAnyMap int_vars, auto tctx) {
   if (al_is_null(ks)) {
@@ -1841,11 +1826,6 @@ template <typename K = AlVal, typename V = AlVal>
       return xao_cenv_has_nonfix_typed_ctx_p(al_tail(ks), cenv, rawtbl, shadow, int_vars, tctx);
     }
   }
-}
-
-/// Return true if any concretized e-match variable mentions an `int`- or `num`-typed value.
-[[nodiscard]] bool xao_cenv_has_nonfix_typed_p(auto ks, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoSymAnyMap int_vars) {
-  return xao_cenv_has_nonfix_typed_ctx_p(ks, cenv, rawtbl, AlMap{}, int_vars, nullptr);
 }
 
 /// E-graph form of xao-law-type-ok-k-ctx-p on the match's concrete expressions under `tctx`, with the same
@@ -1869,11 +1849,6 @@ template <typename K = AlVal, typename V = AlVal>
   } else {
     return true;
   }
-}
-
-/// E-graph form of xao-law-type-ok-k-p without extra effect/alias context.
-[[nodiscard]] bool xao_match_type_ok_p(auto rname, auto repl, XaoSymIntMap cenv, XaoRawTable rawtbl, XaoShadowSet shadow, XaoSymAnyMap int_vars, auto k) {
-  return xao_match_type_ok_ctx_p(rname, repl, cenv, rawtbl, shadow, int_vars, k, nullptr);
 }
 
 /// Recursively intern substituted argument patterns into the e-graph.
@@ -2007,11 +1982,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// Guard-check, concretize, intern, and union one e-match without extra effect/alias context.
-[[nodiscard]] AlVal xao_apply_one_match(auto m, auto node_cap, auto eg, auto impure_fns, auto shadow, auto int_vars, auto rctx) {
-  return xao_apply_one_match_ctx(m, node_cap, eg, impure_fns, shadow, int_vars, rctx, nullptr);
-}
-
 /// Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred.
 [[nodiscard]] std::tuple<AlVal, AlVal> xao_apply_matches_loop_ctx(auto matches, auto node_cap, auto eg, auto impure_fns, auto shadow, auto int_vars, auto rctx, auto tctx, auto chg) {
   if (al_is_null(matches)) {
@@ -2039,21 +2009,6 @@ template <typename K = AlVal, typename V = AlVal>
       al_or(chg, [&]() -> AlVal { return schg; })
     );
   }
-}
-
-/// Apply a batch of tiered e-matches to the e-graph and report whether any union occurred.
-[[nodiscard]] AlVal xao_apply_matches_loop(auto matches, auto node_cap, auto eg, auto impure_fns, auto shadow, auto int_vars, auto rctx, auto chg) {
-  return xao_apply_matches_loop_ctx(
-    matches,
-    node_cap,
-    eg,
-    impure_fns,
-    shadow,
-    int_vars,
-    rctx,
-    nullptr,
-    chg
-  );
 }
 
 /// Safe constant folding pass inside e-graph saturation
@@ -2329,23 +2284,6 @@ template <typename K = AlVal, typename V = AlVal>
       );
     }
   }
-}
-
-/// Drive equality saturation without extra effect/alias context.
-[[nodiscard]] AlVal xao_sat_loop(auto eg, auto root_nid, auto law_idx, auto iter, auto max_iters, auto node_cap, auto impure_fns, auto shadow, auto int_vars, auto rctx) {
-  return xao_sat_loop_ctx(
-    eg,
-    root_nid,
-    law_idx,
-    iter,
-    max_iters,
-    node_cap,
-    impure_fns,
-    shadow,
-    int_vars,
-    rctx,
-    nullptr
-  );
 }
 
 /// Cost model (scaled x10 so directional reduced tie-break +1 never alters real costs):
@@ -2717,12 +2655,12 @@ template <typename K = AlVal, typename V = AlVal>
   ));
 }
 
-[[maybe_unused]] static const int xar_init_102 = []() -> int {
+[[maybe_unused]] static const int xar_init_94 = []() -> int {
   (void)(xao_define_cost_relax(xao_cost_relax_all, _bangi64_vec, true));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_103 = []() -> int {
+[[maybe_unused]] static const int xar_init_95 = []() -> int {
   (void)(xao_define_cost_relax(xao_cost_relax_sparse, xao_uniq_sparse_costs, nullptr));
   return 0;
 }();
@@ -2856,12 +2794,6 @@ template <typename K = AlVal, typename V = AlVal>
   } else {
     return al_sym("fwd");
   }
-}
-
-/// Add a directed edge entry to the proof-graph adjacency map.
-[[nodiscard]] XaoAdjMap xao_add_adj(int64_t u, int64_t v, bool fwd_p, std::vector<AlVal> edge, XaoAdjMap adj) {
-  const auto old = al_map_get_or(adj, u, nullptr);
-  return al_put(adj, u, al_cons(std::vector<AlVal>{v, fwd_p, edge}, old));
 }
 
 /// Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table.

@@ -388,19 +388,6 @@
     (let ((sl (xaf-find-last-slash hn (fx- (len hn) 1))))
       (if (fx< sl 0) hn (sub hn (fx+ sl 1) (len hn))))))
 
-;; Try rendering call arguments onto one line; return nil if any argument has comments or newlines.
-(def xaf-emit-inline-args (src items col acc)
-  (if (null items)
-    (bytes-concat (reverse acc))
-    (let* ((it (car items))
-           (tr (xaf-item-triv it))
-           (eol (xaf-item-eol it))
-           (s (xaf-emit-node src (xaf-item-node it) col)))
-      (if (or (not (null tr)) (fx> (len eol) 0) (xaf-has-nl s))
-        nil
-        (xaf-emit-inline-args src (cdr items) (+ col 1 (len s))
-          (cons (cat " " s) acc))))))
-
 ;; Compute the ending column of the final line of a rendered string that starts at `start-col`.
 (def- xaf-last-line-col ((s str) (start-col i64)) -> i64
   (let ((nl (xaf-find-last-nl s (fx- (len s) 1))))
@@ -1112,13 +1099,6 @@
           (if (not chg)
             (values t nil src)
             (xaf-emit-checked src sb-pfx items2 trail)))))))
-
-;; Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string.
-(def xaf-format-checked ((src str) (flags vec))
-  (bind (ok items trail) (xaf-parse-cst src)
-    (if (null ok)
-      (values nil (cat "internal reader disagreement (parse-lisp accepts this source): " items) nil)
-      (xaf-format-parsed src flags items trail))))
 
 ;; Re-run formatting up to `rem` times on rewritten output so any Wave-T12 type shifted past 88 cols
 ;; by an outer rewrite (such as `let` -> `let*`) wraps in the same call and guarantees fixed-point idempotence.

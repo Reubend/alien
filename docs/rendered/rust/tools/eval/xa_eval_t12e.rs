@@ -71,7 +71,7 @@ pub fn xae_t12e_eff_of(x: Val) -> Val {
         None
     } else if al_truthy(&(xae_t12e_cap_name_p(nm))) {
         vec![nm]
-    } else if (pairp(x) && al_truthy(&(xae_proper_list_p(x))) && al_truthy(&(xae_t12e_all_caps_p(x)))) {
+    } else if (pairp(x) && al_truthy(&(xae_case_proper_p(x))) && al_truthy(&(xae_t12e_all_caps_p(x)))) {
         xae_t12e_cap_names(x, None)
     } else {
         sym("unk")
@@ -129,7 +129,7 @@ pub fn xae_t12e_field_tys(fs: Val, acc: Val) -> Val {
         pairp(head(fs)) &&
         al_truthy(&(xae_t12s_nm(head(head(fs))))) &&
         pairp(tail(head(fs))) &&
-        al_truthy(&(xae_proper_list_p(head(fs))))) {
+        al_truthy(&(xae_case_proper_p(head(fs))))) {
         xae_t12e_field_tys(tail(fs), cons(head(tail(head(fs))), acc))
     } else {
         sym("bad")
@@ -154,7 +154,7 @@ pub fn xae_t12e_add_struct(f: Val, acc: Val) -> Val {
     let fs = xae_t12e_field_tys(tail(tail(f)), None);
     if nm.is_none() {
         acc
-    } else if (acc.contains_key(nm) || al_eq(fs, sym("bad")) || (!al_truthy(&(xae_proper_list_p(f))))) {
+    } else if (acc.contains_key(nm) || al_eq(fs, sym("bad")) || (!al_truthy(&(xae_case_proper_p(f))))) {
         map_put(acc, nm, sym("bad"))
     } else {
         map_put(acc, nm, vec![ps, fs])
@@ -168,7 +168,7 @@ pub fn xae_t12e_collect_structs(forms: Val, acc: Val) -> Val {
     } else {
         let f = head(forms);
         let hn = xae_t12s_hd(f);
-        if (((hn == "progn") || (hn == "module")) && al_truthy(&(xae_proper_list_p(f)))) {
+        if (((hn == "progn") || (hn == "module")) && al_truthy(&(xae_case_proper_p(f)))) {
             xae_t12e_collect_structs(tail(forms), xae_t12e_collect_structs(tail(f), acc))
         } else if ((hn == "__xa_mod_top") && (xae_proper_list_len_loop(f, 0) >= 3)) {
             xae_t12e_collect_structs(tail(forms), xae_t12e_collect_structs(vec![nth(2, f)], acc))
@@ -257,7 +257,7 @@ pub fn xae_t12e_lambda_sty(args: Val, env: Val, cx: Val) -> Val {
 /// Effects one constructor argument lends the struct's effect parameter `ep` through field type `fty`: a `fn`
 /// field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 pub fn xae_t12e_field_effs(fty: Val, ep: String, s: Val) -> Val {
-    if (!(pairp(fty) && al_truthy(&(xae_proper_list_p(fty))))) {
+    if (!(pairp(fty) && al_truthy(&(xae_case_proper_p(fty))))) {
         None
     } else if (((xae_t12s_hd(fty) == "fn") || (xae_t12s_hd(fty) == "function")) &&
         (xae_proper_list_len_loop(fty, 0) == 4) &&
@@ -490,7 +490,7 @@ pub fn xae_t12e_top_defs(forms: Val, acc: Val) -> Val {
     } else {
         let f = head(forms);
         let hn = xae_t12s_hd(f);
-        if (((hn == "progn") || (hn == "module")) && al_truthy(&(xae_proper_list_p(f)))) {
+        if (((hn == "progn") || (hn == "module")) && al_truthy(&(xae_case_proper_p(f)))) {
             xae_t12e_top_defs(tail(forms), xae_t12e_top_defs(tail(f), acc))
         } else if ((hn == "__xa_mod_top") && (xae_proper_list_len_loop(f, 0) >= 3)) {
             xae_t12e_top_defs(tail(forms), xae_t12e_top_defs(vec![nth(2, f)], acc))
@@ -574,7 +574,7 @@ pub fn xae_t12e_claim_p(te: Val, tps: Val, cx: Val, depth: i64) -> bool {
         } else {
             xae_t12e_struct_claim_p(xae_t12s_nm(et), cx, depth)
         }
-    } else if (!(pairp(et) && al_truthy(&(xae_proper_list_p(et))) && al_truthy(&(xae_t12s_nm(head(et)))))) {
+    } else if (!(pairp(et) && al_truthy(&(xae_case_proper_p(et))) && al_truthy(&(xae_t12s_nm(head(et)))))) {
         None
     } else if tps.contains_key(xae_t12s_hd(et)) {
         None
@@ -676,7 +676,7 @@ pub fn xae_t12e_occ(stk: Val, target: Val, smap: Val, depth: i64, acc: Val) -> V
             } else {
                 acc
             })
-        } else if (!(pairp(ty) && al_truthy(&(xae_proper_list_p(ty))))) {
+        } else if (!(pairp(ty) && al_truthy(&(xae_case_proper_p(ty))))) {
             xae_t12e_occ(rem, target, smap, depth, acc)
         } else if hd.is_none() {
             xae_t12e_occ(xae_t12e_push_pol(ty, pol, rem), target, smap, depth, acc)
@@ -734,7 +734,7 @@ pub fn xae_t12e_nom_pure_bad_p(te: Val, tps: Val, s: Val, cx: Val) -> bool {
     if al_eq(xae_t12s_tag(s), sym("nom")) {
         if (!((al_at(s, 2)).is_none())) {
             if pairp(et) {
-                if al_truthy(&(xae_proper_list_p(et))) {
+                if al_truthy(&(xae_case_proper_p(et))) {
                     if (xae_proper_list_len_loop(et, 0) == 2) {
                         if (xae_t12s_hd(et) == al_at(s, 1)) {
                             if (!(tps.contains_key(al_at(s, 1)))) {
@@ -774,7 +774,7 @@ pub fn xae_t12e_nom_pure_bad_p(te: Val, tps: Val, s: Val, cx: Val) -> bool {
 pub fn xae_t12e_elem_of(te: Val, tps: Val, cx: Val, hd: String) -> Val {
     let et = xae_t12s_resolve(te, xae_t12s_cx_smap(cx), tps, 32);
     if (pairp(et) &&
-        al_truthy(&(xae_proper_list_p(et))) &&
+        al_truthy(&(xae_case_proper_p(et))) &&
         (xae_t12s_hd(et) == hd) &&
         pairp(tail(et)) &&
         ((hd == "vec") || tail(tail(et)).is_none())) {
@@ -888,7 +888,7 @@ pub fn xae_t12e_flow_bad(te: Val, tps: Val, s: Val, cx: Val, call: bool) -> Val 
 pub fn xae_t12e_fn_eff(te: Val, tps: Val, cx: Val) -> Val {
     let et = xae_t12s_resolve(te, xae_t12s_cx_smap(cx), tps, 32);
     if (pairp(et) &&
-        al_truthy(&(xae_proper_list_p(et))) &&
+        al_truthy(&(xae_case_proper_p(et))) &&
         ((xae_t12s_hd(et) == "fn") || (xae_t12s_hd(et) == "function")) &&
         (xae_proper_list_len_loop(et, 0) == 4)) {
         xae_t12e_eff_of(nth(3, et))
@@ -1002,7 +1002,7 @@ pub fn xae_t12e_chk_apply(f: Val, rest: Val, env: Val, cx: Val) -> Val {
     let lst = xae_t12s_last(rest);
     if ((xae_t12s_hd(lst) == "list") &&
         (!env.contains_key("list")) &&
-        al_truthy(&(xae_proper_list_p(lst)))) {
+        al_truthy(&(xae_case_proper_p(lst)))) {
         xae_t12e_chk_funcall("apply", f, append(xae_t12e_butlast(rest, None), tail(lst)), env, cx)
     } else {
         true
@@ -1042,7 +1042,7 @@ pub fn xae_t12e_split_lam_ret(rawret: Val, smap: Val, tpset: Val) -> Val {
             xae_t12_conj(ps)
         )
     } else if (pairp(rawret) &&
-        al_truthy(&(xae_proper_list_p(rawret))) &&
+        al_truthy(&(xae_case_proper_p(rawret))) &&
         (xae_proper_list_len_loop(rawret, 0) == 2) &&
         (!head(rawret).is_none()) &&
         al_truthy(&(xae_t12_ret_pred_form_p(head(tail(rawret)), smap, tpset)))) {
@@ -1133,7 +1133,7 @@ pub fn xae_t12e_wrap_lam_body(ps: Val, ret_pred: Val, body: Val, smap: Val, tpse
 
 /// Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 pub fn xae_t12e_ctr_parts(u: Val, smap: Val) -> Val {
-    if (!(pairp(u) && al_truthy(&(xae_proper_list_p(u))) && symbolp(head(u)) && (!head(u).is_none()))) {
+    if (!(pairp(u) && al_truthy(&(xae_case_proper_p(u))) && symbolp(head(u)) && (!head(u).is_none()))) {
         None
     } else {
         let h = string_downcase(head(u).to_string());
@@ -1425,7 +1425,7 @@ fn xae_t12e_wr_recv(c: Val) -> Val {
         (!head(c).is_none()) &&
         (string_downcase(head(c).to_string()) == "progn") &&
         pairp(tail(c)) &&
-        al_truthy(&(xae_proper_list_p(c)))) {
+        al_truthy(&(xae_case_proper_p(c)))) {
         xae_t12e_wr_recv(head(reverse(c)))
     } else {
         c
@@ -1603,7 +1603,7 @@ pub fn xae_t12e_pat_rec_items(its: Val, stk: Val) -> Val {
         stk
     } else {
         let it = head(its);
-        if (!(pairp(it) && al_truthy(&(xae_proper_list_p(it))))) {
+        if (!(pairp(it) && al_truthy(&(xae_case_proper_p(it))))) {
             xae_t12e_pat_rec_items(tail(its), stk)
         } else {
             let n = xae_proper_list_len_loop(it, 0);
@@ -1632,7 +1632,7 @@ fn xae_t12e_pat_slots_l(stk: Val, acc: Val) -> Val {
     } else {
         let p = head(stk);
         let rem = tail(stk);
-        if (!(pairp(p) && symbolp(head(p)) && (!head(p).is_none()) && al_truthy(&(xae_proper_list_p(p))))) {
+        if (!(pairp(p) && symbolp(head(p)) && (!head(p).is_none()) && al_truthy(&(xae_case_proper_p(p))))) {
             xae_t12e_pat_slots_l(rem, acc)
         } else {
             let hs = string_downcase(head(p).to_string());
@@ -1656,7 +1656,7 @@ fn xae_t12e_pat_slots_rec(its: Val, rem: Val, acc: Val) -> Val {
         xae_t12e_pat_slots_l(rem, acc)
     } else {
         let it = head(its);
-        if (!(pairp(it) && al_truthy(&(xae_proper_list_p(it))))) {
+        if (!(pairp(it) && al_truthy(&(xae_case_proper_p(it))))) {
             xae_t12e_pat_slots_rec(tail(its), rem, acc)
         } else {
             let n = xae_proper_list_len_loop(it, 0);
@@ -1727,7 +1727,7 @@ fn xae_t12e_wr_shadow_stk(stk: Val, env: Val) -> Val {
             xae_t12e_wr_shadow_stk(tail(stk), env)
         } else if (hs == "record") {
             xae_t12e_wr_shadow_stk(xae_t12e_pat_rec_items(tail(p), tail(stk)), env)
-        } else if ((hs == ":") && al_truthy(&(xae_proper_list_p(p))) && (xae_proper_list_len_loop(p, 0) == 3)) {
+        } else if ((hs == ":") && al_truthy(&(xae_case_proper_p(p))) && (xae_proper_list_len_loop(p, 0) == 3)) {
             xae_t12e_wr_shadow_stk(cons(nth(1, p), tail(stk)), env)
         } else {
             xae_t12e_wr_shadow_stk(cons(head(p), cons(tail(p), tail(stk))), env)
@@ -1745,7 +1745,7 @@ fn xae_t12e_wr_pat(pat: Val, env: Val, smap: Val, tpset: Val) -> Val {
     if (!(pairp(pat) &&
         symbolp(head(pat)) &&
         (!head(pat).is_none()) &&
-        al_truthy(&(xae_proper_list_p(pat))))) {
+        al_truthy(&(xae_case_proper_p(pat))))) {
         pat
     } else {
         let hs = string_downcase(head(pat).to_string());
@@ -1778,7 +1778,7 @@ fn xae_t12e_wr_pat_rec(its: Val, env: Val, smap: Val, tpset: Val, acc: Val) -> V
         xae_rev_onto(acc, its)
     } else {
         let it = head(its);
-        if (!(pairp(it) && al_truthy(&(xae_proper_list_p(it))))) {
+        if (!(pairp(it) && al_truthy(&(xae_case_proper_p(it))))) {
             xae_t12e_wr_pat_rec(tail(its), env, smap, tpset, cons(it, acc))
         } else {
             let n = xae_proper_list_len_loop(it, 0);
@@ -1861,7 +1861,7 @@ fn xae_t12e_wr_cls(cls: Val, env: Val, pat_p: bool, smap: Val, tpset: Val, acc: 
 /// Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 // local
 fn xae_t12e_wr_expr(e: Val, env: Val, smap: Val, tpset: Val) -> Val {
-    if (!(pairp(e) && al_truthy(&(xae_proper_list_p(e))))) {
+    if (!(pairp(e) && al_truthy(&(xae_case_proper_p(e))))) {
         e
     } else {
         let hd = head(e);

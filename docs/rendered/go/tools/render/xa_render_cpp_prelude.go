@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 30 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1263,14 +1263,9 @@ func xarCppPreludeCode(used any) any {
 	return alCat(xarCppPreludeBaseTypes(used), xarCppPreludeDynamicValue(used), xarCppPreludeValueHelpers(used), xarCppPreludeArithmetic(used), xarCppPreludeListAndScalar(used), xarCppPreludeSequences(used), xarCppPreludeMaps(used), xarCppPreludeControl(used), xarCppPreludeTextAndBytes(used), xarCppPreludeRuntime(used), xarCppPreludeVariants(used))
 }
 
-// Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`).
-func xarCppIdentByteP(c any) any {
-	return (((c >= 97) && (c <= 122)) || ((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57)) || (c == 95))
-}
-
 // Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 func xarCppScanIdentEnd(s any, i any, n any) any {
-	if ((i < n) && alTruthy(xarCppIdentByteP(alAt(s, i)))) {
+	if ((i < n) && alTruthy(xarIsAlnumOrUnder(alAt(s, i)))) {
 		return xarCppScanIdentEnd(s, alWrap((i + 1)), n)
 	} else {
 		return i
@@ -1283,7 +1278,7 @@ func xarCppScanAlLoop(body any, pos any, n any, hset any, acc any) any {
 	if (hit < 0) {
 		return acc
 	} else {
-		prevOk := ((hit == 0) || (!(alTruthy(xarCppIdentByteP(alAt(body, alWrap((hit - 1))))))))
+		prevOk := ((hit == 0) || (!(alTruthy(xarIsAlnumOrUnder(alAt(body, alWrap((hit - 1))))))))
 		end := xarCppScanIdentEnd(body, alWrap((hit + 3)), n)
 		nextOk := alAnd(
 			(end < n),
@@ -1316,7 +1311,7 @@ func xarCppScanAltypesLoop(body any, pos any, n any, tset any, acc any) any {
 	if (hit < 0) {
 		return acc
 	} else {
-		prevOk := ((hit == 0) || (!(alTruthy(xarCppIdentByteP(alAt(body, alWrap((hit - 1))))))))
+		prevOk := ((hit == 0) || (!(alTruthy(xarIsAlnumOrUnder(alAt(body, alWrap((hit - 1))))))))
 		end := xarCppScanIdentEnd(body, alWrap((hit + 2)), n)
 		acc2 := func() any {
 			if alTruthy(prevOk) {
@@ -1921,15 +1916,5 @@ func xarRenderCppProgramFull(forms0 any, annotate any, cases any, docs any) (any
 		return []any{out, alAt(stats, 0), alAt(stats, 1), alAt(stats, 2), xarCountLines(out)}
 	}()
 	return alAt(r, 0), alAt(r, 1), alAt(r, 2), alAt(r, 3), alAt(r, 4)
-}
-
-// Render parsed Alien forms to C++20 without raw-source docblocks.
-func xarRenderCppProgram(forms any, annotate any, cases any) any {
-	return xarRenderCppProgramFull(forms, annotate, cases, map[any]any{})
-}
-
-// Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks.
-func xarRenderCppProgramSrc(src any, forms any, annotate any) any {
-	return xarRenderCppProgramFull(forms, annotate, xarScanDeclCases(src), xarScanDocblocks(src))
 }
 

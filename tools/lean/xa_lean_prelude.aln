@@ -1,4 +1,3 @@
-
 ;; Expands type aliases in one type expression with a shared step/node budget, rejecting cycles, arity errors, and DoS blowups.
 (def xal-ta-expand-type-budget (ty taenv subst active depth budget)
   (let ((amap (if (pairp taenv) (car taenv) taenv))
@@ -482,13 +481,6 @@
         (xal-let-ok ((_ok (xal-ta-validate-all aorder amap base-tmap all-tmap)))
           (xal-ta-rw-forms-loop forms amap all-tmap wave1-tmap nil))))))
 
-;; Checks whether a lowercased parameter name already occurs among a function's fixed parameter symbols.
-(def xal-param-dup-ci-p (ps target-low)
-  (cond
-    ((null ps) nil)
-    ((equal (string-downcase (str (car ps))) target-low) t)
-    (t (xal-param-dup-ci-p (cdr ps) target-low))))
-
 ;; Enforce Lean-extraction purity and type-annotation validity across pre-parsed `defun`, `struct`, `data`, laws, and top-level forms.
 (def xal-verify-purity-with-parsed (parsed tmap fn-tmap allowed effects vmap)
   (if (null parsed)
@@ -511,7 +503,7 @@
              ((not (and (xal-check-opt-types-valid-eff-p (at drec 3) local-fn-tmap epset t nil)
                         (or (null (at drec 4)) (xal-type-expr-p-with-eff (at drec 4) local-fn-tmap epset t nil))))
               (cons nil (cat "invalid type annotation in defun " (str (at drec 0)))))
-             ((and has-rest (xal-param-dup-ci-p (at drec 1) (string-downcase (str rest-name))))
+             ((and has-rest (xal-tparams-has-name-p (at drec 1) (string-downcase (str rest-name))))
               (cons nil (cat "Type error: duplicate &rest parameter " (str rest-name) " in defun " (str (at drec 0)))))
              ((and has-rest (not (null rest-ty)) (not (xal-rest-list-type-p rest-ty local-fn-tmap epset)))
               (cons nil (cat "Type error: invalid &rest parameter type in defun " (str (at drec 0)))))

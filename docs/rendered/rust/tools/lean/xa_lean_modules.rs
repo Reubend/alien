@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 178 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 174 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -300,58 +300,6 @@ pub fn xal_check_i64vec_parsed(defuns: Val, laws: Val, top_other: Val, tenv: Val
         } else {
             xal_check_i64vec_top_other(top_other, vmap)
         }
-    )
-}
-
-/// Runs the typed-vector soundness audit across law sides and top-level pure expressions.
-pub fn xal_check_i64vec_top_nondefuns(forms: Val, tmap: Val, vmap: Val) -> Val {
-    if forms.is_none() {
-        cons(true, None)
-    } else {
-        let f = head(forms);
-        if ((!((xal_parse_defun_form_with(f, tmap)).is_none())) ||
-            (!((xal_parse_defstruct_form_with(f, tmap)).is_none())) ||
-            (!xal_parse_data_form(f).is_none()) ||
-            (pairp(f) &&
-                (al_truthy(&(xaln_tag_p(f, sym("export")))) ||
-                    al_truthy(&(xaln_tag_p(f, sym("type")))) ||
-                    al_truthy(&(xaln_tag_p(f, sym("extern-c")))) ||
-                    al_truthy(&(xaln_tag_p(f, sym("export-c"))))))) {
-            xal_check_i64vec_top_nondefuns(tail(forms), tmap, vmap)
-        } else if (pairp(f) &&
-            (al_truthy(&(xaln_tag_p(f, sym("law")))) ||
-                al_truthy(&(xaln_tag_p(f, sym("bidi-law")))) ||
-                al_truthy(&(xaln_tag_p(f, sym("verify-theorem"))))) &&
-            (xal_proper_list_len(f) >= 5) &&
-            symbolp(head(tail(f)))) {
-            xal_let_ok(
-                (r(
-                    xal_check_i64vec_list(
-                        vec![nth(3, f), nth(4, f)],
-                        HashMap::new(),
-                        concat("law ", head(tail(f)).to_string()),
-                        vmap
-                    )
-                ))(),
-                xal_check_i64vec_top_nondefuns(tail(forms), tmap, vmap)
-            )
-        } else {
-            xal_let_ok(
-                (r(xal_check_i64vec_expr(f, HashMap::new(), "top-level", vmap)))(),
-                xal_check_i64vec_top_nondefuns(tail(forms), tmap, vmap)
-            )
-        }
-    }
-}
-
-/// Top-level soundness gate ensuring no typed-vector operation can trap due to unprovable bounds or length mismatch.
-pub fn xal_check_i64vec_forms(defuns: Val, forms: Val, tmap: Val, tenv: Val) -> Val {
-    let smap = xal_tenv_smap(tenv);
-    let dmap = xal_tenv_dmap(tenv);
-    let vmap = xal_tenv_vmap(tenv);
-    xal_let_ok(
-        (rd(xal_check_i64vec_defuns(defuns, smap, dmap, vmap)))(),
-        xal_check_i64vec_top_nondefuns(forms, tmap, vmap)
     )
 }
 
@@ -2435,16 +2383,6 @@ pub fn xal_mod_type_expr_p_with(expr: Val, env: Val, allow_bang: Val, in_arg: Va
     } else {
         None
     }
-}
-
-/// Recognizes top-level built-in and module-visible user type expressions so return refinements split accurately.
-pub fn xal_mod_type_expr_p(expr: Val, env: Val) -> Val {
-    xal_mod_type_expr_p_with(expr, env, true, None)
-}
-
-/// Alias delegating module-aware type-expression recognition to `xal-mod-type-expr-p`.
-pub fn xal_mod_looks_like_type_p(expr: Val, env: Val) -> Val {
-    xal_mod_type_expr_p(expr, env)
 }
 
 /// Tail-recursive type rewriter: returns (cons t new-type) or (cons nil err)

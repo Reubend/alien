@@ -1,13 +1,10 @@
-// [Alien pure view (js) | 20 fns, 0 structs | 12 effectful]
-// effects: sys-exec=7
+// [Alien pure view (js) | 14 fns, 0 structs | 8 effectful]
+// effects: sys-exec=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
-const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
-const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
-const al_eq = (a, b) => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 function al_equal(a, b) { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
   if (b === null || typeof b !== "object") return null;
@@ -26,70 +23,9 @@ function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DC
   }
   return Uint8Array.from(out);
 }
-function al_idx(i) { // integer index (BigInt) -> JS Number for array/string access; a float index is an error as in Alien
-  if (typeof i !== "bigint") throw new TypeError("index must be an integer");
-  return Number(i);
-}
-function al_at(v, i) { // at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-  if (v === null) return null;
-  const b = typeof v === "string" ? al_bytes(v) : v; // strings are byte strings (UTF-8)
-  const k = i < 0 ? b.length + al_idx(i) : al_idx(i);
-  if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
-  return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
-}
 function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
-}
-function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
-  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
-  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
-}
-const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Render Alien source to one target, returning the rendered text or empty string on parse error. */
-// local
-/** @param {string} src @param {string} lang @returns {string} */
-function xarT18bTestRender(src, lang) {
-  const pres = xarParseLisp(src);
-  if ((head(pres) === null)) {
-    return "";
-  } else {
-    const forms = tail(pres);
-    if (al_equal(lang, "compact-src")) {
-      return xarStMRcmpSrc(src, forms, new Map());
-    } else if (al_equal(lang, "compact-ast")) {
-      return xarStMRcmp(forms, "", new Map());
-    } else {
-      return xarStMRs(src, forms, lang, null);
-    }
-  }
-}
-
-/** Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors. */
-// local
-/** @param {string} src @param {string} lang @caps !try */
-function xarT18bTestTryRender(src, lang) {
-  const pres = xarParseLisp(src);
-  if ((head(pres) === null)) {
-    return [null, tail(pres)];
-  } else {
-    const forms = tail(pres);
-    const tr = xaTry(
-      (() => {
-        if (al_equal(lang, "compact")) {
-          return xarStMRcmpSrc(src, forms, new Map());
-        } else {
-          return xarStMRs(src, forms, lang, null);
-        }
-      })
-    );
-    if ((vecp(tr) && al_eq(al_at(tr, 0n), sym("ok")))) {
-      return [true, al_str(al_at(tr, 1n))];
-    } else {
-      return [null, al_str((vecp(tr) ? al_at(tr, 1n) : tr))];
-    }
-  }
 }
 
 /** Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code. */
@@ -109,19 +45,6 @@ function xarT18bTestCleanP(out) {
       )
       : null
   );
-}
-
-/** Check that every substring in `needles` appears in `hay`. */
-// local
-/** @param {string} hay @returns {boolean} */
-function xarT18bTestHasAll(hay, needles) {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xarStrContainsP(hay, head(needles)))) {
-    return xarT18bTestHasAll(hay, tail(needles));
-  } else {
-    return null;
-  }
 }
 
 /** Compile and run a rendered Rust view with a custom `main` tail via `rustc` (`[SKIP]` when absent). */
@@ -154,40 +77,6 @@ function xarT18bTestRunRust(td, stem, rs, tail_2, want) {
   }
 }
 
-/** Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent). */
-// local
-/** @param {string} tag @param {string} goSrc @param {string} driverBody @param {string} want @caps (!io !fs !exec) @returns {boolean} */
-function xarT18bTestRunGo(td, tag, goSrc, driverBody, want) {
-  const gob = xarWhichCached("go", (td + "/x"));
-  if (al_equal(gob, "")) {
-    xarSkip("go", (tag + " go build+run"), (td + "/x"));
-    return true;
-  } else {
-    const dir = xarPathJoin(td, (tag + "_go"));
-    const _mk = sysMkdir(dir);
-    const pkgLine = "package alien\n";
-    const pos = stringFind(goSrc, pkgLine, 0n);
-    const view = (
-      (pos >= 0n)
-        ? (al_sub(goSrc, 0n, pos) + "package main\n" + al_sub(goSrc, al_wrap((pos + al_len(pkgLine))), al_len(goSrc)))
-        : goSrc
-    );
-    const drv = ("package main\nimport \"fmt\"\nfunc main() {\n" + driverBody + "\n}\n");
-    const _m = writeFile(xarPathJoin(dir, "go.mod"), ("module " + tag + "\n\ngo 1.21\n"));
-    const _v = writeFile(xarPathJoin(dir, "view.go"), view);
-    const _d = writeFile(xarPathJoin(dir, "driver_main.go"), drv);
-    const sh = "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin";
-    const r = sysExec(["/bin/sh", "-c", sh, "_", gob, dir], "");
-    sysExec(["/bin/rm", "-rf", "--", dir], "");
-    if (((head(r) === 0n) && al_equal(xarTrim(head(tail(r))), want))) {
-      return true;
-    } else {
-      print(("  " + tag + " go run: rc=" + al_str(head(r)) + " out=" + xarTrim(head(tail(r))) + " err=" + xarTrim(nth(2n, r))));
-      return null;
-    }
-  }
-}
-
 /** Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent. */
 // local
 /** @param {string} stem @param {string} ts @caps (!io !fs !exec) @returns {boolean} */
@@ -205,56 +94,20 @@ function xarT18bTestCheckTsc(td, stem, ts) {
   }
 }
 
-/** Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent. */
-// local
-/** @param {string} stem @param {string} code @caps (!io !fs !exec) @returns {boolean} */
-function xarT18bTestSwiftTool(td, stem, code) {
-  const swb = xarWhichCached("swiftc", td);
-  if (al_equal(swb, "")) {
-    xarSkip("swiftc", (stem + " swift syntax check"), (td + "/x"));
-    return true;
-  } else {
-    const p = xarPathJoin(td, (stem + ".swift"));
-    const _w = writeFile(p, code);
-    const r = sysExec([swb, "-parse", p], "");
-    xarSafeUnlink(p);
-    return al_bool((head(r) === 0n));
-  }
-}
-
-/** Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent. */
-// local
-/** @param {string} stem @param {string} code @caps (!io !fs !exec) @returns {boolean} */
-function xarT18bTestKotlinTool(td, stem, code) {
-  const ktb = xarWhichCached("kotlinc", td);
-  if (al_equal(ktb, "")) {
-    xarSkip("kotlinc", (stem + " kotlin syntax check"), (td + "/x"));
-    return true;
-  } else {
-    const p = xarPathJoin(td, (stem + ".kt"));
-    const jar = xarPathJoin(td, (stem + ".jar"));
-    const _w = writeFile(p, code);
-    const r = sysExec([ktb, p, "-d", jar], "");
-    xarSafeUnlink(p);
-    xarSafeUnlink(jar);
-    return al_bool((head(r) === 0n));
-  }
-}
-
 /** Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent). */
 // local
 /** @param {string} stem @param {string} src @param {string} sw @param {string} kt @caps (!io !fs !exec) @returns {boolean} */
 function xarT18bTestCheckSk(td, stem, src, sw, kt) {
-  const sw2 = xarT18bTestRender(src, "swift");
-  const kt2 = xarT18bTestRender(src, "kotlin");
+  const sw2 = xarT15TestRender(src, "swift");
+  const kt2 = xarT15TestRender(src, "kotlin");
   const swOk = (
     al_equal(sw, sw2)
-      ? (al_truthy(xarStSkBalancedP(sw)) ? xarT18bTestSwiftTool(td, stem, sw) : null)
+      ? (al_truthy(xarStSkBalancedP(sw)) ? xarT15TestSwiftTool(td, stem, sw) : null)
       : null
   );
   const ktOk = (
     al_equal(kt, kt2)
-      ? (al_truthy(xarStSkBalancedP(kt)) ? xarT18bTestKotlinTool(td, stem, kt) : null)
+      ? (al_truthy(xarStSkBalancedP(kt)) ? xarT15TestKotlinTool(td, stem, kt) : null)
       : null
   );
   return (al_truthy(swOk) ? ktOk : null);
@@ -264,15 +117,15 @@ function xarT18bTestCheckSk(td, stem, src, sw, kt) {
 // local
 /** @param {string} src @returns {boolean} */
 function xarT18bTestCheckCompact(src, srcNeedles, astNeedles) {
-  const csrc = xarT18bTestRender(src, "compact-src");
-  const cast = xarT18bTestRender(src, "compact-ast");
+  const csrc = xarT15TestRender(src, "compact-src");
+  const cast = xarT15TestRender(src, "compact-ast");
   const p1 = xarParseLisp(csrc);
   const p2 = xarParseLisp(cast);
   return (
     (!(head(p1) === null))
       ? (
         (!(head(p2) === null))
-          ? (al_truthy(xarT18bTestHasAll(csrc, srcNeedles)) ? xarT18bTestHasAll(cast, astNeedles) : null)
+          ? (al_truthy(xarT15TestHasList(csrc, srcNeedles)) ? xarT15TestHasList(cast, astNeedles) : null)
           : null
       )
       : null
@@ -381,15 +234,15 @@ function xarT18bTestEffTextOk(py, js, ts, rs, go, erl, cpp, sw, kt) {
 /** @caps (!io !fs !exec) @returns {boolean} */
 function xarT18bTestEffRun(td) {
   const src = xarT18bTestEffSrc();
-  const py = xarT18bTestRender(src, "py");
-  const js = xarT18bTestRender(src, "js");
-  const ts = xarT18bTestRender(src, "ts");
-  const rs = xarT18bTestRender(src, "rust");
-  const go = xarT18bTestRender(src, "go");
-  const erl = xarT18bTestRender(src, "erl");
-  const cpp = xarT18bTestRender(src, "cpp");
-  const sw = xarT18bTestRender(src, "swift");
-  const kt = xarT18bTestRender(src, "kotlin");
+  const py = xarT15TestRender(src, "py");
+  const js = xarT15TestRender(src, "js");
+  const ts = xarT15TestRender(src, "ts");
+  const rs = xarT15TestRender(src, "rust");
+  const go = xarT15TestRender(src, "go");
+  const erl = xarT15TestRender(src, "erl");
+  const cpp = xarT15TestRender(src, "cpp");
+  const sw = xarT15TestRender(src, "swift");
+  const kt = xarT15TestRender(src, "kotlin");
   const want = "57";
   const pyShim = ("make_fixed = Fixed; fixed_val = lambda x: x.val\n" + "make_adder = Adder; adder_bias = lambda x: x.bias\n" + "make_mult = Mult; mult_fac = lambda x: x.fac\n" + "make_wrap = Wrap; wrap_inner = lambda x: x.inner\n" + "print(run_eff())");
   const jsShim = ("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n" + "const makeAdder=(bias)=>new Adder(bias), adderBias=x=>x.bias;\n" + "const makeMult=(fac)=>new Mult(fac), multFac=x=>x.fac;\n" + "const makeWrap=(inner)=>new Wrap(inner), wrapInner=x=>x.inner;\n" + "console.log(String(runEff()));");
@@ -402,7 +255,7 @@ function xarT18bTestEffRun(td) {
   const okTs = xarStRunTs(td, "t18b-eff-ts", ts, tsShim, want);
   const okErl = xarStRunErl(td, "t18b-eff-erl", erl, "alien_mod:run_eff()", want);
   const okRs = xarT18bTestRunRust(td, "t18b_eff_rs", rs, rsTail, want);
-  const okGo = xarT18bTestRunGo(td, "t18beff", goWithAcc, "fmt.Println(runEff())", want);
+  const okGo = xarT15TestRunGo(td, "t18beff", goWithAcc, "fmt.Println(runEff())", want);
   const okCpp = xarStRunCppOne(td, "t18b_eff_cpp", cpp, cppTail, want);
   const okTsc = xarT18bTestCheckTsc(td, "t18b_eff", ts);
   const okSk = xarT18bTestCheckSk(td, "t18b_eff", src, sw, kt);
@@ -604,15 +457,15 @@ function xarT18bTestDynTextOk(py, js, ts, rs, go, erl, cpp, sw, kt) {
 /** @caps (!io !fs !exec) @returns {boolean} */
 function xarT18bTestDynRun(td) {
   const src = xarT18bTestDynSrc();
-  const py = xarT18bTestRender(src, "py");
-  const js = xarT18bTestRender(src, "js");
-  const ts = xarT18bTestRender(src, "ts");
-  const rs = xarT18bTestRender(src, "rust");
-  const go = xarT18bTestRender(src, "go");
-  const erl = xarT18bTestRender(src, "erl");
-  const cpp = xarT18bTestRender(src, "cpp");
-  const sw = xarT18bTestRender(src, "swift");
-  const kt = xarT18bTestRender(src, "kotlin");
+  const py = xarT15TestRender(src, "py");
+  const js = xarT15TestRender(src, "js");
+  const ts = xarT15TestRender(src, "ts");
+  const rs = xarT15TestRender(src, "rust");
+  const go = xarT15TestRender(src, "go");
+  const erl = xarT15TestRender(src, "erl");
+  const cpp = xarT15TestRender(src, "cpp");
+  const sw = xarT15TestRender(src, "swift");
+  const kt = xarT15TestRender(src, "kotlin");
   const wantAll = "380|18";
   const pyShim = ("make_fixed = Fixed; fixed_val = lambda x: x.val\n" + "make_bias = Bias; bias_bias = lambda x: x.bias\n" + "make_boxed = Boxed; boxed_n = lambda x: x.n\n" + "print(f\"{run_dyn()}|{run_vec()}\")");
   const jsShim = ("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n" + "const makeBias=(bias)=>new Bias(bias), biasBias=x=>x.bias;\n" + "const makeBoxed=(n)=>new Boxed(n), boxedN=x=>x.n;\n" + "console.log(String(runDyn()) + '|' + String(runVec()));");
@@ -625,7 +478,7 @@ function xarT18bTestDynRun(td) {
   const okTs = xarStRunTs(td, "t18b-dyn-ts", ts, tsShim, wantAll);
   const okErl = xarStRunErl(td, "t18b-dyn-erl", erl, "{alien_mod:run_dyn(), alien_mod:run_vec()}", "{380,18}");
   const okRs = xarT18bTestRunRust(td, "t18b_dyn_rs", rs, rsTail, wantAll);
-  const okGo = xarT18bTestRunGo(td, "t18bdyn", goWithAcc, "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())", wantAll);
+  const okGo = xarT15TestRunGo(td, "t18bdyn", goWithAcc, "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())", wantAll);
   const okCpp = xarStRunCppOne(td, "t18b_dyn_cpp", cpp, cppTail, wantAll);
   const okTsc = xarT18bTestCheckTsc(td, "t18b_dyn", ts);
   const okSk = xarT18bTestCheckSk(td, "t18b_dyn", src, sw, kt);
@@ -700,7 +553,7 @@ function xarT18bTestRaisesAll(src, langs, needle) {
   if ((langs === null)) {
     return true;
   } else {
-    const [ok, msg] = xarT18bTestTryRender(src, head(langs));
+    const [ok, msg] = xarT15TestTryRender(src, head(langs));
     if (((!al_truthy(ok)) && al_truthy(xarStrContainsP(msg, needle)))) {
       return xarT18bTestRaisesAll(src, tail(langs), needle);
     } else {
@@ -727,7 +580,7 @@ function xarT18bTestDiagRun() {
   const okO2 = xarT18bTestRaisesAll(o2Src, all9, "not object safe");
   const okO3 = xarT18bTestRaisesAll(o3Src, all9, "not object safe");
   const okO3Cmp = (() => {
-    const [ok, _o] = xarT18bTestTryRender(o3Src, "compact");
+    const [ok, _o] = xarT15TestTryRender(o3Src, "compact");
     return ok;
   })();
   const okAssoc = xarT18bTestRaisesAll(assocSrc, all9, "must bind associated type");

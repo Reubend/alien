@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 168 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2137,11 +2137,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Wrapper preserving the 2-argument signature for callers without `tp-set`.
-[[nodiscard]] AlVal xan_t12_opt_type_refine(auto ty, auto norm_amap) {
-  return xan_t12_opt_type_refine_in(ty, norm_amap, nullptr);
-}
-
 /// Wrap instantiated refinement predicates in a null guard `(or (null subj) ...)` for nullable `(? Alias)`.
 [[nodiscard]] AlVal xan_t12_opt_wrap_facts(auto fs, auto subj) {
   if (al_is_null(fs)) {
@@ -2184,11 +2179,6 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return al_cons(nullptr, al_cat("Refinement type alias in ", ctx, " where nothing discharges its predicate: ", al_str(ty)));
   }
-}
-
-/// Wrapper preserving the 4-argument signature for callers without `tmap` or `tp-set`.
-[[nodiscard]] AlVal xan_t12_check_refine_pos(auto ty, auto norm_amap, auto ctx, auto allow_top) {
-  return xan_t12_check_refine_pos_in(ty, nullptr, norm_amap, nullptr, ctx, allow_top);
 }
 
 /// Expand one direct argument of a top-level generic `data` type, preserving a bare refined alias as an internal
@@ -2277,11 +2267,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Wrapper preserving the 4-argument signature for callers without `tp-set`.
-[[nodiscard]] AlVal xan_t12_refine_param_facts(auto ps, auto norm_amap, auto ctx, auto acc) {
-  return xan_t12_refine_param_facts_in(ps, norm_amap, nullptr, ctx, acc);
-}
-
 /// The implicit ensures a refined def return type (or nullable `(? Alias)`) contributes, skipping bound type
 /// parameters in `tp-set`, so the result is PROVEN to satisfy the predicate instead of being assumed to.
 [[nodiscard]] AlVal xan_t12_refine_ret_ens_in(auto ty, auto norm_amap, auto tp_set, auto ctx) {
@@ -2297,11 +2282,6 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return al_cons(true, nullptr);
   }
-}
-
-/// Wrapper preserving the 3-argument signature for callers without `tp-set`.
-[[nodiscard]] AlVal xan_t12_refine_ret_ens(auto ty, auto norm_amap, auto ctx) {
-  return xan_t12_refine_ret_ens_in(ty, norm_amap, nullptr, ctx);
 }
 
 /// A raw positional write to a declared struct or ADT value could install a field violating a refinement
@@ -3244,11 +3224,6 @@ inline std::string al_string_downcase(std::string s) {
     xan_t12_collect_inv_adts(defuns, smap, dmap, inv_set),
     xan_t12_collect_inv_fns(tsigs, inv_set)
   );
-}
-
-/// Wrapper preserving the 3-argument signature for callers without `smap`, `dmap`, or `tsigs`.
-[[nodiscard]] AlVal xan_t12_check_eff_ctors(auto defuns, auto sopmap, auto vmap) {
-  return xan_t12_check_eff_ctors_loop(defuns, sopmap, vmap, AlMap{}, AlMap{});
 }
 
 /// Does a raw alias target mention any refinement alias name anywhere inside it?

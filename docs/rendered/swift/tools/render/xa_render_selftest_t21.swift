@@ -367,7 +367,7 @@ private func xarT21bCheckToolchains(_ td: Any?, _ py: String, _ js: String, _ ts
     }())
     let _uj = xarSafeUnlink(fJs)
     let tsOk = ({
-        let (ok, _e) = xarT18StCheckTsc(td, "t21b_bor", ts)
+        let (ok, _e) = xarT15TestCheckTsc(td, "t21b_bor", ts)
         return ok
     }())
     let rsTail = "fn main() { println!(\"{}\", run_bor()); }\n"

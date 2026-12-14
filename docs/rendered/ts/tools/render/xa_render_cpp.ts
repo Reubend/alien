@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 149 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -726,35 +726,6 @@ export function xarCppDeclPascal(raw: unknown, curmod: unknown, stbl: unknown, k
   return xarCppFixHead(base, kw);
 }
 
-/** Collect user-defined function, macro, and `defvar` names across top-level and module forms to guard C++ prelude names. */
-export function xarCppUserDefsLoop(stk: unknown, acc: unknown): unknown {
-  if ((stk === null)) {
-    return acc;
-  } else {
-    const f = head(stk);
-    const rest = tail(stk);
-    if ((!(pairp(f) && symbolp(head(f))))) {
-      return xarCppUserDefsLoop(rest, acc);
-    } else if (((al_eq(head(f), sym("def")) ||
-        al_eq(head(f), sym("defun")) ||
-        al_eq(head(f), sym("def-")) ||
-        al_eq(head(f), sym("defun-local"))) &&
-      pairp(tail(f)) &&
-      al_truthy(xarFnHdrP(head(tail(f)))))) {
-      const [_fsym, fraw, _tps] = xarSplitFnHdr(head(tail(f)));
-      return xarCppUserDefsLoop(rest, mapPut(acc, fraw, true));
-    } else if (((al_eq(head(f), sym("defmacro")) || al_eq(head(f), sym("defvar"))) &&
-      pairp(tail(f)) &&
-      symbolp(head(tail(f))))) {
-      return xarCppUserDefsLoop(rest, mapPut(acc, al_str(head(tail(f))), true));
-    } else if ((al_eq(head(f), sym("module")) && pairp(tail(f)))) {
-      return xarCppUserDefsLoop(xarAppendFast(tail(tail(f)), rest), acc);
-    } else {
-      return xarCppUserDefsLoop(rest, acc);
-    }
-  }
-}
-
 /** Mark slash-bearing top-level `def`/`defmacro`/`defvar` declarations with `tl:` so they never split as `mod::member`. */
 export function xarCppTopSlashDefsLoop(forms: unknown, stbl: unknown, kw: unknown): unknown {
   if ((forms === null)) {
@@ -787,7 +758,7 @@ export function xarCppBuildMangle(forms: unknown, stbl: unknown): unknown {
   const kw0 = xarCppTopSlashDefsLoop(forms, stbl, kw01);
   const names0 = xarCollectSyms(forms, null, new Map(), null);
   const names = xarAppendFast(names0, xarSynthCtorNames(forms, xarNameSet(names0, new Map()), null));
-  const udefs = xarCppUserDefsLoop(forms, new Map());
+  const udefs = xarErlCollectAllUdefs(forms, new Map());
   const inames = xarCppInternalNames();
   const res0 = mapPut(xarListToSet(xarCppHelperNames()), "_", true);
   const taken0 = xarMarkInternal(mapKeys(inames), res0);
@@ -1604,15 +1575,6 @@ export function xarCppTraitImplProtos(recs: unknown, tkey: string, wantMod: unkn
   }
 }
 
-/** Prototypes of one impl's members. */
-export function xarCppImplProtos(ds: unknown, env: unknown, stbl: unknown, acc: XarStrlist): string {
-  if ((ds === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    return xarCppImplProtos(tail(ds), env, stbl, cons(xarCppRenderDefunProto(head(ds), "pub", env, stbl), acc));
-  }
-}
-
 /**
  * Render a Wave-T9C trait as a C++20 concept conjoined with its `:super` concepts: the impls provide
  * plain overloads, so the concept states exactly the call expressions a conforming type must support.
@@ -2075,19 +2037,6 @@ export function xarCppStaticBoolP(expr: unknown, env: unknown, stbl: unknown): u
     } else {
       return null;
     }
-  }
-}
-
-/** Check whether every expression in a list statically yields C++20 `bool`. */
-export function xarCppAllStaticBoolP(xs: unknown, env: unknown, stbl: unknown): unknown {
-  if ((xs === null)) {
-    return true;
-  } else if ((!pairp(xs))) {
-    return null;
-  } else if (al_truthy(xarCppStaticBoolP(head(xs), env, stbl))) {
-    return xarCppAllStaticBoolP(tail(xs), env, stbl);
-  } else {
-    return null;
   }
 }
 

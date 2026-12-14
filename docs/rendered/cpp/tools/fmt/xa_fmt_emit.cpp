@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 77 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 75 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1177,28 +1177,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Try rendering call arguments onto one line; return nil if any argument has comments or newlines.
-[[nodiscard]] AlVal xaf_emit_inline_args(auto src, auto items, auto col, auto acc) {
-  if (al_is_null(items)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    const auto it = al_head(items);
-    const auto tr = xaf_item_triv(it);
-    const auto eol = xaf_item_eol(it);
-    const auto s = xaf_emit_node(src, xaf_item_node(it), col);
-    if ((!al_is_null(tr)) || (al_len(eol) > int64_t{0}) || al_truthy(xaf_has_nl(s))) {
-      return nullptr;
-    } else {
-      return xaf_emit_inline_args(
-        src,
-        al_tail(items),
-        (col + int64_t{1} + al_len(s)),
-        al_cons(al_cat(" ", s), acc)
-      );
-    }
-  }
-}
-
 /// Compute the ending column of the final line of a rendered string that starts at `start-col`.
 // local
 [[nodiscard]] int64_t xaf_last_line_col(std::string s, int64_t start_col) {
@@ -2363,16 +2341,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     } else {
       return xaf_emit_checked(src, sb_pfx, items2, trail);
     }
-  }
-}
-
-/// Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xaf_format_checked(std::string src, std::vector<AlVal> flags) {
-  const auto [ok, items, trail] = xaf_parse_cst(src);
-  if (al_is_null(ok)) {
-    return std::make_tuple(nullptr, al_cat("internal reader disagreement (parse-lisp accepts this source): ", items), nullptr);
-  } else {
-    return xaf_format_parsed(src, flags, items, trail);
   }
 }
 

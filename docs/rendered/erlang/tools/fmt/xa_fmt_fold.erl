@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 154 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 153 fns, 0 structs | 0 effectful]
 % effects: pmap=2
 -module(alien_mod).
 -export([xaf_valid_macro_binder_p/1, xaf_has_trailing_hash_p/1, xaf_has_trailing_hash_node_p/1, xaf_is_gs_sym_p/1, xaf_is_gs_node_p/1, xaf_param_lhs_sym/1, xaf_qq_inner/1, xaf_unq_inner/1, xaf_is_unq_splice_p/1, xaf_is_any_qq_p/1, xaf_ast_node_count_items/2, xaf_ast_node_count/1, xaf_cst_cmts_append_triv/2, xaf_cst_item_cmts/2, xaf_cst_items_cmts/2, xaf_cst_node_cmts_acc/2, xaf_triv_has_cmt_p/1, xaf_cst_item_has_cmts_p/1, xaf_cst_items_has_cmts_p/1, xaf_cst_has_cmts_p/1, xaf_cst_node_cmts/1, xaf_core_unshadowed_p/3, xaf_pure_op_p/1, xaf_is_core_sym_p/1, xaf_tmpl_sym_mod_unsafe_p/2, xaf_binder_mod_unsafe_p/2, xaf_pat_binders_mod_ok_p/2, xaf_expr_pure_items_p/3, xaf_expr_pure_p/3, xaf_bind_pat_vars_items/2, xaf_bind_pat_vars/2, xaf_type_hdr_name/1, xaf_bind_tparams_map/2, xaf_type_hdr_tparams/1, xaf_is_builtin_type_node_p/2, xaf_add_struct_field/3, xaf_add_struct_topdefs/3, xaf_add_struct_form_defs/4, xaf_add_data_var_fields/3, xaf_add_data_topdefs/2, xaf_collect_scope_defs/3, xaf_put_str_list/2, xaf_macros_exports_list/0, xaf_valid_alias_sym_p/1, xaf_parse_only_syms/3, xaf_parse_macros_imp_opts/5, xaf_find_imp_alias/1, xaf_collect_alias_conflicts/3, xaf_t1_put_if_allowed/7, xaf_apply_import_to_fctx/5, xaf_t1_uses_name_p/2, xaf_is_t1_active_head_p/2, xaf_t1_target/3, xaf_list_mem_str/2, xaf_t2_reserved_name_p/1, xaf_t2_parse_params/3, xaf_t2_quote_literal_ok_items/1, xaf_t2_quote_literal_ok_p/1, xaf_t2_validate_let_bnds/8, xaf_t2_static_type_items_ok_p/2, xaf_t2_static_type_ok_p/2, xaf_t2_validate_sym_binders/8, xaf_t2_validate_case_cls/5, xaf_t2_validate_match_cls/6, xaf_t2_validate_items/5, xaf_t2_validate_tmpl/5, xaf_t2_all_params_used_p/2, xaf_t2_bad_tmpl_head_p/1, xaf_collect_t2_macros/5, xaf_build_fold_ctx_init/3, xaf_progn_unwrap_ok_p/4, xaf_try_fold_if_t1/2, xaf_try_fold_let_t1/3, xaf_gs_scope_collides_sym_p/3, xaf_gs_scope_captured_by_arg_p/3, xaf_match_gs_binder/5, xaf_match_literal_binder_node/4, xaf_match_let_bnds/8, xaf_match_sym_binders/8, xaf_match_case_cls/4, xaf_match_match_cls/5, xaf_match_tmpl_items/4, xaf_match_tmpl/5, xaf_inst_tmpl_items/4, xaf_inst_tmpl/3, xaf_build_t2_args/3, xaf_try_one_t2_core/8, xaf_try_one_t2/4, xaf_try_fold_t2_loop/7, xaf_try_fold_t2/3, xaf_finish_list_node/6, xaf_xform_thread_steps/5, xaf_defun_head_p/1, xaf_xform_type_decl_node/3, xaf_xform_decl_items/5, xaf_xform_scope_items/8, xaf_xform_let_bnds/7, xaf_bind_pat_specials/2, xaf_xform_match_cls/5, xaf_xform_let_form/4, xaf_xform_if_form/3, xaf_skip_defun_header/1, xaf_skip_lambda_header/1, xaf_skip_defun_contracts/2, xaf_xform_node/3, xaf_xform_node_inner/3, xaf_flatten_andor_items/6]).
@@ -3535,22 +3535,6 @@ xaf_xform_ret_hdr(Hdr, Bound, Flags) ->
         false -> {values, nil, Hdr}
     end.
 
-%% Transform field type annotations inside a `struct` or `data` variant field list.
-% local
-xaf_xform_struct_fields(Fields, Bound, Flags, Acc, AnyChg) ->
-    case (Fields =:= nil orelse Fields =:= []) of
-        true -> {values, AnyChg, lists:reverse(Acc)};
-        false ->
-            {values, Chg, It2} = xaf_xform_typed_binder_item(al_car(Fields), Bound, Flags),
-            xaf_xform_struct_fields(
-                al_cdr(Fields),
-                Bound,
-                Flags,
-                al_cons(It2, Acc),
-                case AnyChg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Chg end
-            )
-    end.
-
 %% Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names.
 % local
 xaf_xform_struct_form(Nd, Items, Bound, Flags) ->
@@ -3575,7 +3559,7 @@ xaf_xform_struct_form(Nd, Items, Bound, Flags) ->
                 true ->
                     F0It = al_car(Fields),
                     F0Nd = xaf_item_node(al_car(Fields)),
-                    {values, Chg, Fs2} = xaf_xform_struct_fields(al_at(F0Nd, 1), B1, Flags, nil, nil),
+                    {values, Chg, Fs2} = xaf_xform_typed_binders_loop(al_at(F0Nd, 1), B1, Flags, nil, nil),
                     xaf_ret_list_if(
                         Chg,
                         [
@@ -3587,7 +3571,7 @@ xaf_xform_struct_form(Nd, Items, Bound, Flags) ->
                         Nd
                     );
                 false ->
-                    {values, Chg_1, Fs2_1} = xaf_xform_struct_fields(Fields, B1, Flags, nil, nil),
+                    {values, Chg_1, Fs2_1} = xaf_xform_typed_binders_loop(Fields, B1, Flags, nil, nil),
                     xaf_ret_list_if(Chg_1, [al_car(Items) | al_cons(al_car(al_cdr(Items)), Fs2_1)], al_at(Nd, 2), Nd)
             end
     end.
@@ -3605,7 +3589,7 @@ xaf_xform_data_variants(Vars, Bound, Flags, Acc, AnyChg) ->
                 al_pairp(al_cdr(al_at(Vnd, 1)))) of
                 true ->
                     Xs = al_at(Vnd, 1),
-                    {values, Chg, Fs2} = xaf_xform_struct_fields(al_cdr(Xs), Bound, Flags, nil, nil),
+                    {values, Chg, Fs2} = xaf_xform_typed_binders_loop(al_cdr(Xs), Bound, Flags, nil, nil),
                     It2 = case al_truthy(Chg) of
                         true -> xaf_item_with_node(It, xaf_mk_list_node(al_cons(al_car(Xs), Fs2), al_at(Vnd, 2)));
                         false -> It

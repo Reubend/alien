@@ -259,7 +259,7 @@
          (_wj (write-file f-js js))
          (js-ok (bind (ok _e) (xar-validate-js f-js) ok))
          (_uj (xar-safe-unlink f-js))
-         (ts-ok (bind (ok _e) (xar-t18-st-check-tsc td "t21b_bor" ts) ok))
+         (ts-ok (bind (ok _e) (xar-t15-test-check-tsc td "t21b_bor" ts) ok))
          (rs-tail "fn main() { println!(\"{}\", run_bor()); }\n")
          (rs-ok (xar-t18-st-run-rust td "t21b_bor" "" rs rs-tail "48"))
          (rsx-src (xar-t21b-rust-extra-src))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 216 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 187 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -16,7 +16,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
-fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// List of strings (escaped chunks, formatted lines, exports, CLI argv, suite names).
@@ -217,20 +216,6 @@ pub fn xae_single_m(v: Val) -> Val {
 // macro
 pub fn xae_depth_limit_m(d: Val, genv: Val) -> Val {
     vec![sym("and"), vec![sym("fx>="), d, 2500], vec![sym("or"), vec![sym("fx>="), d, 12000], vec![sym("at"), genv, 4]]]
-}
-
-/// Wraps an arbitrary-precision integer modulo 2^61 into signed 61-bit fixnum range.
-pub fn xae_to_fix61(n: Val) -> Val {
-    if al_truthy(&(xae_fix61p(n))) {
-        n
-    } else {
-        let m = al_mod(n, 2305843009213693952);
-        if (m >= 1152921504606846976) {
-            (m - 2305843009213693952)
-        } else {
-            m
-        }
-    }
 }
 
 /// Interpreted closures and builtins are represented as native 0-arg pure closures
@@ -498,11 +483,6 @@ pub fn xae_genv_peers(genv: Vec<Val>) -> HashMap<Val, Val> {
     al_at(genv, 2)
 }
 
-/// Reads the set of child actor pids that reported internal crash tags.
-pub fn xae_genv_crashed(genv: Vec<Val>) -> HashMap<Val, Val> {
-    al_at(genv, 3)
-}
-
 /// Returns whether this evaluator instance runs inside a spawned child actor thread.
 pub fn xae_genv_is_child(genv: Vec<Val>) -> bool {
     al_at(genv, 4)
@@ -511,11 +491,6 @@ pub fn xae_genv_is_child(genv: Vec<Val>) -> bool {
 /// Reads the struct/ADT descriptor and type-declaration registry from evaluator state.
 pub fn xae_genv_structs(genv: Vec<Val>) -> XaeSymMap {
     al_at(genv, 5)
-}
-
-/// Reads the selective-receive mailbox stash of unmatched actor messages.
-pub fn xae_genv_stash(genv: Vec<Val>) -> Vec<Val> {
-    al_at(genv, 6)
 }
 
 /// Reads the unique environment identity used to detect cross-environment closure calls.
@@ -597,19 +572,9 @@ pub fn xae_genv_with_peers(genv: Vec<Val>, np: HashMap<Val, Val>) -> Vec<Val> {
     map_put(genv, 2, np)
 }
 
-/// Returns updated evaluator state with a replaced crashed-child pid set.
-pub fn xae_genv_with_crashed(genv: Vec<Val>, nc: HashMap<Val, Val>) -> Vec<Val> {
-    map_put(genv, 3, nc)
-}
-
 /// Returns updated evaluator state with a replaced struct/ADT metadata registry.
 pub fn xae_genv_with_structs(genv: Vec<Val>, ns: XaeSymMap) -> Vec<Val> {
     map_put(genv, 5, ns)
-}
-
-/// Returns updated evaluator state with a replaced selective-receive message stash.
-pub fn xae_genv_with_stash(genv: Vec<Val>, nst: Vec<Val>) -> Vec<Val> {
-    map_put(genv, 6, nst)
 }
 
 /// Returns updated evaluator state with a replaced non-tail recursion depth counter.
@@ -972,17 +937,6 @@ pub fn xae_expect_cidx(v: Val, name: Val) -> Val {
         v
     } else {
         xae_raise("Index out of bounds")
-    }
-}
-
-/// Validates that a value is an integer within signed 64-bit raw i64 range, raising overflow or type error.
-pub fn xae_expect_i64(v: Val, name: Val) -> Val {
-    if al_truthy(&(xae_fix64p(v))) {
-        v
-    } else if numberp(v) {
-        xae_raise("i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)")
-    } else {
-        xae_raise(concat("Type error: expected i64, got ", xae_type_name(v)))
     }
 }
 
@@ -1374,437 +1328,6 @@ pub fn xae_format_program(forms: Val) -> String {
         ""
     } else {
         xae_format_program_loop(forms, None)
-    }
-}
-
-/// Finds the terminating newline of a comment without allocating a substring.
-// local
-fn xae_skip_comment(s: String, idx: i64, n: i64) -> i64 {
-    let end = bytes_find_byte(s, idx, 10);
-    if (end < 0) {
-        n
-    } else {
-        end
-    }
-}
-
-/// Translates backslash escape characters inside string and |symbol| literals.
-pub fn xae_unesc_char(cc: i64, ch: String) -> String {
-    match cc {
-        110 => {
-            "\n"
-        }
-        116 => {
-            "\t"
-        }
-        114 => {
-            "\r"
-        }
-        34 => {
-            "\""
-        }
-        92 => {
-            "\\"
-        }
-        _ => {
-            ch
-        }
-    }
-}
-
-/// Scans a quoted string or |...| escaped symbol until its matching terminator, raising on EOF.
-pub fn xae_scan_str(s: String, idx: i64, n: i64, seg_start: i64, acc: XaeStrList, term: i64) -> (i64, String) {
-    if (idx >= n) {
-        xae_raise((if (term == 34) { "Unterminated string literal" } else { "Unterminated |symbol|" }))
-    } else {
-        let cc = al_at(s, idx);
-        if (cc == term) {
-            let acc2 = if (idx > seg_start) {
-                cons((&s[seg_start..idx] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
-            } else {
-                acc
-            };
-            cons(al_wrap((idx + 1)), bytes_concat(reverse(acc2)))
-        } else if ((cc == 92) && (al_wrap((idx + 1)) < n)) {
-            let acc2 = if (idx > seg_start) {
-                cons((&s[seg_start..idx] /* approximate: byte-string sub, panics off a UTF-8 boundary */), acc)
-            } else {
-                acc
-            };
-            let ncc = al_at(s, al_wrap((idx + 1)));
-            let rep = if ((ncc == 110) || (ncc == 116) || (ncc == 114) || (ncc == 34) || (ncc == 92)) {
-                xae_unesc_char(ncc, "")
-            } else {
-                string_ref(s, al_wrap((idx + 1)))
-            };
-            xae_scan_str(s, al_wrap((idx + 2)), n, al_wrap((idx + 2)), cons(rep, acc2), term)
-        } else {
-            xae_scan_str(s, al_wrap((idx + 1)), n, seg_start, acc, term)
-        }
-    }
-}
-
-/// Token kinds: 1=LPAREN, 2=RPAREN, 3=QUOTE, 4=STR, 5=ATOM, 6=HASH_LPAREN, 7=QUASIQUOTE, 8=UNQUOTE, 9=UNQUOTE_SPLICING, 10=|SYMBOL|
-/// Lexes complete input in reverse order so lexical errors still take precedence over structural errors.
-// local
-fn xae_tok_loop(s: String, start: i64, n: i64, acc: XaeTaggedList) -> XaeTaggedList {
-    let idx = bytes_skip_ws(s, start);
-    if (idx >= n) {
-        acc
-    } else {
-        let cc = al_at(s, idx);
-        let next = al_wrap((idx + 1));
-        match cc {
-            59 => {
-                xae_tok_loop(s, xae_skip_comment(s, next, n), n, acc)
-            }
-            35 => {
-                if ((next < n) && (al_at(s, next) == 40)) {
-                    xae_tok_loop(s, al_wrap((next + 1)), n, cons(vec![6], acc))
-                } else {
-                    xae_tok_atom(s, idx, next, n, acc)
-                }
-            }
-            40 => {
-                xae_tok_loop(s, next, n, cons(vec![1], acc))
-            }
-            41 => {
-                xae_tok_loop(s, next, n, cons(vec![2], acc))
-            }
-            39 => {
-                xae_tok_loop(s, next, n, cons(vec![3], acc))
-            }
-            96 => {
-                xae_tok_loop(s, next, n, cons(vec![7], acc))
-            }
-            44 => {
-                if ((next < n) && (al_at(s, next) == 64)) {
-                    xae_tok_loop(s, al_wrap((next + 1)), n, cons(vec![9], acc))
-                } else {
-                    xae_tok_loop(s, next, n, cons(vec![8], acc))
-                }
-            }
-            34 => {
-                let res = xae_scan_str(s, next, n, next, None, 34);
-                xae_tok_loop(s, head(res), n, cons(cons(4, tail(res)), acc))
-            }
-            124 => {
-                let res = xae_scan_str(s, next, n, next, None, 124);
-                xae_tok_loop(s, head(res), n, cons(cons(10, tail(res)), acc))
-            }
-            _ => {
-                xae_tok_atom(s, idx, next, n, acc)
-            }
-        }
-    }
-}
-
-/// Scans the remaining bytes of a bare atom with the runtime reader's delimiter set.
-// local
-fn xae_tok_atom(s: String, idx: i64, next: i64, n: i64, acc: XaeTaggedList) -> XaeTaggedList {
-    let end = bytes_scan_atom(s, next);
-    xae_tok_loop(s, end, n, cons(cons(5, (&s[idx..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)), acc))
-}
-
-/// Checks whether every byte in a string slice is an ASCII decimal digit.
-pub fn xae_all_digits(s: String, idx: i64, n: i64) -> bool {
-    if (idx >= n) {
-        true
-    } else {
-        let cc = al_at(s, idx);
-        if ((cc < 48) || (cc > 57)) {
-            None
-        } else {
-            xae_all_digits(s, al_wrap((idx + 1)), n)
-        }
-    }
-}
-
-/// Recognizes optional-minus decimal integer literals for exact Fixnum/BigInt parsing.
-pub fn xae_is_int_str(s: String) -> bool {
-    let n = s.len();
-    if (n == 0) {
-        None
-    } else {
-        let c0 = al_at(s, 0);
-        if ((c0 == 45) && (n > 1)) {
-            xae_all_digits(s, 1, n)
-        } else {
-            xae_all_digits(s, 0, n)
-        }
-    }
-}
-
-/// f64 literal token: [+-]? D+ ( "." D+ )? ( [eE] [+-]? D+ )? with a fraction or an exponent (1.5 -0.5 1e5 1.0e+22);
-/// "1." ".5" "1e" "e5" "1.2.3" "0x1f" "a.b" stay symbols. Same grammar as the runtime reader / xa-std-fl-lit-p.
-/// Advances past a run of ASCII decimal digits while matching the f64 literal grammar.
-pub fn xae_fl_digits(s: String, i: i64, n: i64) -> i64 {
-    if (i >= n) {
-        i
-    } else {
-        let c = al_at(s, i);
-        if ((c >= 48) && (c <= 57)) {
-            xae_fl_digits(s, (i + 1), n)
-        } else {
-            i
-        }
-    }
-}
-
-/// Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits.
-pub fn xae_fl_exp_end(s: String, i: i64, n: i64) -> i64 {
-    if ((i < n) && ((al_at(s, i) == 101) || (al_at(s, i) == 69))) {
-        let j = if (((i + 1) < n) && ((al_at(s, (i + 1)) == 45) || (al_at(s, (i + 1)) == 43))) {
-            (i + 2)
-        } else {
-            (i + 1)
-        };
-        let k = xae_fl_digits(s, j, n);
-        if (k == j) {
-            -1
-        } else {
-            k
-        }
-    } else {
-        i
-    }
-}
-
-/// Validates the runtime f64 literal grammar so invalid forms like 1. or .5 remain symbols.
-pub fn xae_fl_lit_p(s: String) -> bool {
-    let n = s.len();
-    let c0 = (if (n > 0) { al_at(s, 0) } else { 0 });
-    let i1 = (if ((c0 == 45) || (c0 == 43)) { 1 } else { 0 });
-    let e1 = xae_fl_digits(s, i1, n);
-    if (e1 == i1) {
-        None
-    } else {
-        let dot = ((e1 < n) && (al_at(s, e1) == 46));
-        let e2 = (if al_truthy(&(dot)) { xae_fl_digits(s, (e1 + 1), n) } else { e1 });
-        if (al_truthy(&(dot)) && (e2 == (e1 + 1))) {
-            None
-        } else {
-            let e3 = xae_fl_exp_end(s, e2, n);
-            (if (e3 == n) { (if al_truthy(&(dot)) { dot } else { (e3 > e2) }) } else { None })
-        }
-    }
-}
-
-/// Classifies numbers only when the first byte can start one, without lowercasing ordinary symbols.
-// local
-fn xae_parse_atom(s: String) -> Val {
-    let n = s.len();
-    let cc = (if (n > 0) { al_at(s, 0) } else { 0 });
-    if ((n == 1) && ((cc == 116) || (cc == 84))) {
-        true
-    } else if ((n == 3) && ((cc == 110) || (cc == 78)) && (string_downcase(s) == "nil")) {
-        None
-    } else if ((cc == 45) || (cc == 43) || ((cc >= 48) && (cc <= 57))) {
-        if al_truthy(&(xae_is_int_str(s))) {
-            (s as i64)
-        } else if al_truthy(&(xae_fl_lit_p(s))) {
-            f64(s)
-        } else {
-            string_to_symbol(s)
-        }
-    } else if ((n == 1) && (cc == 46)) {
-        xae_dot_marker()
-    } else {
-        string_to_symbol(s)
-    }
-}
-
-/// Applies stacked prefix reader macros (', `, ,, ,@) around a parsed datum from innermost outward.
-pub fn xae_wrap_quotes(val: Val, qs: Vec<i64>) -> Val {
-    if qs.is_none() {
-        val
-    } else {
-        let q = head(qs);
-        if (q == 7) {
-            xae_wrap_quotes(vec![sym("quasiquote"), val], tail(qs))
-        } else if (q == 8) {
-            xae_wrap_quotes(vec![sym("unquote"), val], tail(qs))
-        } else if (q == 9) {
-            xae_wrap_quotes(vec![sym("unquote-splicing"), val], tail(qs))
-        } else {
-            xae_wrap_quotes(vec![sym("quote"), val], tail(qs))
-        }
-    }
-}
-
-/// A bare unescaped "." token is the dotted-pair marker (an f64 NaN: no token can produce one); the quoted tokens |.| and
-/// (quote .) are ordinary symbols. A marker that is not the penultimate item of a list turns back into the symbol '.
-pub fn xae_dot_marker() -> f64 {
-    (f64(0) / f64(0))
-}
-
-/// Detects the NaN dotted-pair sentinel produced exclusively by an unescaped bare "." token.
-pub fn xae_dot_p(x: Val) -> bool {
-    (f64p(x) && (!(x == x)))
-}
-
-/// Converts a non-structural dotted-pair sentinel back into the ordinary symbol '.
-pub fn xae_undot(x: Val) -> Val {
-    if al_truthy(&(xae_dot_p(x))) {
-        sym(".")
-    } else {
-        x
-    }
-}
-
-/// Reverses accumulated frame elements while restoring any non-structural dot sentinels to symbols.
-pub fn xae_fix_dots(ritems: Vec<Val>, acc: Vec<Val>) -> Vec<Val> {
-    if ritems.is_none() {
-        acc
-    } else {
-        xae_fix_dots(tail(ritems), cons(xae_undot(head(ritems)), acc))
-    }
-}
-
-/// Reverses elements before a penultimate dot onto the dotted tail cdr.
-pub fn xae_build_dotted_rev(ritems: Vec<Val>, acc: Val) -> Val {
-    if ritems.is_none() {
-        acc
-    } else {
-        xae_build_dotted_rev(tail(ritems), cons(xae_undot(head(ritems)), acc))
-    }
-}
-
-/// Checks whether a reversed frame ends with the valid dotted-pair pattern (a ... . b).
-pub fn xae_has_dot_penult(ritems: Vec<Val>) -> bool {
-    if pairp(ritems) {
-        if pairp(tail(ritems)) {
-            (if pairp(tail(tail(ritems))) { xae_dot_p(head(tail(ritems))) } else { None })
-        } else {
-            None
-        }
-    } else {
-        None
-    }
-}
-
-/// Finalizes a closed list or #(...) vector frame, rejecting dotted pairs inside vector literals.
-pub fn xae_close_frame(fkind: i64, ritems: Vec<Val>) -> Val {
-    if (fkind == 2) {
-        if al_truthy(&(xae_has_dot_penult(ritems))) {
-            xae_raise("Dotted pair syntax not allowed inside vector literal")
-        } else {
-            apply(vec, xae_fix_dots(ritems, None))
-        }
-    } else if al_truthy(&(xae_has_dot_penult(ritems))) {
-        xae_build_dotted_rev(tail(tail(ritems)), xae_undot(head(ritems)))
-    } else {
-        xae_fix_dots(ritems, None)
-    }
-}
-
-/// Wraps a completed datum in any pending prefix quotes and appends it to the active parser frame.
-// local
-fn xae_parse_attach(val: Val, stk: Vec<Vec<Val>>, kstk: Vec<i64>, qstk: Vec<Vec<i64>>, toks: XaeTaggedList) -> Vec<Val> {
-    let qs = head(qstk);
-    if qs.is_none() {
-        xae_parse_loop(toks, cons(cons(val, head(stk)), tail(stk)), kstk, qstk)
-    } else {
-        let w = xae_wrap_quotes(xae_undot(val), qs);
-        xae_parse_loop(toks, cons(cons(w, head(stk)), tail(stk)), kstk, cons(None, tail(qstk)))
-    }
-}
-
-/// kstk kinds: 0=TOP, 1=LIST, 2=VEC
-/// Iterative shift-reduce S-expression parser enforcing balanced frames, quotes, and dotted-pair rules.
-// local
-fn xae_parse_loop(toks: XaeTaggedList, stk: Vec<Vec<Val>>, kstk: Vec<i64>, qstk: Vec<Vec<i64>>) -> Vec<Val> {
-    if toks.is_none() {
-        if (pairp(tail(stk)) || (!head(qstk).is_none())) {
-            xae_raise("Unclosed '(' or '#(' or dangling quote")
-        } else {
-            xae_fix_dots(head(stk), None)
-        }
-    } else {
-        let tok = head(toks);
-        let rem = tail(toks);
-        let kind = head(tok);
-        let val = tail(tok);
-        match kind {
-            3 => {
-                xae_parse_loop(rem, stk, kstk, cons(cons(3, head(qstk)), tail(qstk)))
-            }
-            7 => {
-                xae_parse_loop(rem, stk, kstk, cons(cons(7, head(qstk)), tail(qstk)))
-            }
-            8 => {
-                xae_parse_loop(rem, stk, kstk, cons(cons(8, head(qstk)), tail(qstk)))
-            }
-            9 => {
-                xae_parse_loop(rem, stk, kstk, cons(cons(9, head(qstk)), tail(qstk)))
-            }
-            1 => {
-                xae_parse_loop(rem, cons(None, stk), cons(1, kstk), cons(None, qstk))
-            }
-            6 => {
-                xae_parse_loop(rem, cons(None, stk), cons(2, kstk), cons(None, qstk))
-            }
-            2 => {
-                if tail(stk).is_none() {
-                    xae_raise("Unexpected ')'")
-                } else if (!head(qstk).is_none()) {
-                    xae_raise("Dangling quote before ')'")
-                } else {
-                    let closed = xae_close_frame(head(kstk), head(stk));
-                    xae_parse_attach(closed, tail(stk), tail(kstk), tail(qstk), rem)
-                }
-            }
-            4 => {
-                xae_parse_attach(val, stk, kstk, qstk, rem)
-            }
-            10 => {
-                xae_parse_attach(string_to_symbol(val), stk, kstk, qstk, rem)
-            }
-            _ => {
-                xae_parse_attach(xae_parse_atom(val), stk, kstk, qstk, rem)
-            }
-        }
-    }
-}
-
-/// Interns string and BigInt literals for eq parity while restoring the reversed tokens to source order.
-// local
-fn xae_intern_toks(toks: XaeTaggedList, m: HashMap<Val, Val>, acc: XaeTaggedList) -> XaeTaggedList {
-    if toks.is_none() {
-        acc
-    } else {
-        let tok = head(toks);
-        let kind = head(tok);
-        let val = tail(tok);
-        if (kind == 4) {
-            let hit = m.get(val);
-            if hit.is_none() {
-                xae_intern_toks(tail(toks), map_put(m, val, val), cons(tok, acc))
-            } else {
-                xae_intern_toks(tail(toks), m, cons(cons(4, hit), acc))
-            }
-        } else if ((kind == 5) && (val.len() >= 19) && al_truthy(&(xae_is_int_str(val)))) {
-            let key = vec![sym("big"), val];
-            let hit = m.get(key);
-            let n = (if hit.is_none() { (val as i64) } else { hit });
-            xae_intern_toks(tail(toks), (if hit.is_none() { map_put(m, key, n) } else { m }), cons(cons(4, n), acc))
-        } else {
-            xae_intern_toks(tail(toks), m, cons(tok, acc))
-        }
-    }
-}
-
-/// Return the byte offset immediately after an optional Unix `#!` shebang line at offset 0 (0 if absent).
-pub fn xae_skip_shebang(s: String, n: i64) -> i64 {
-    if ((n >= 2) && (al_at(s, 0) == 35) && (al_at(s, 1) == 33)) {
-        let nl = xae_skip_comment(s, 2, n);
-        if (nl < n) {
-            al_wrap((nl + 1))
-        } else {
-            n
-        }
-    } else {
-        0
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 114 fns, 0 structs | 10 effectful]
+// [Alien pure view (cpp) | 113 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -681,7 +681,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Validates and parses `(record fpat ... [&open])` into `#(closed fields)`.
 [[nodiscard]] AlVal xae_t18_parse_rec_pat(auto pat, bool in_or, bool allow_adt, auto dvar_p) {
-  if (!al_truthy(xae_proper_list_p(al_tail(pat)))) {
+  if (!al_truthy(xae_case_proper_p(al_tail(pat)))) {
     return xae_raise("match: invalid pattern list");
   } else {
     return xae_t18_parse_rec_loop(al_tail(pat), AlMap{}, nullptr, in_or, allow_adt, dvar_p);
@@ -691,7 +691,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed.
 [[nodiscard]] AlVal xae_t18_parse_ty_pat(auto pat) {
   if (al_is_pair(pat) &&
-    al_truthy(xae_proper_list_p(al_tail(pat))) &&
+    al_truthy(xae_case_proper_p(al_tail(pat))) &&
     (xae_proper_list_len_loop(al_tail(pat), int64_t{0}) == int64_t{2})) {
     return al_cons(al_head(al_tail(pat)), al_nth(int64_t{2}, pat));
   } else {
@@ -1349,7 +1349,7 @@ inline std::string al_string_downcase(std::string s) {
         return true;
       } else if (al_equal(hn, "or")) {
         return xae_t18_scan_top_pats(
-          al_append(al_if(al_truthy(xae_proper_list_p(al_tail(p))), [&]() { return al_tail(p); }, [&]() { return nullptr; }), rem),
+          al_append(al_if(al_truthy(xae_case_proper_p(al_tail(p))), [&]() { return al_tail(p); }, [&]() { return nullptr; }), rem),
           dt_fn,
           has_nil,
           first_dt
@@ -1603,7 +1603,7 @@ inline std::string al_string_downcase(std::string s) {
     return true;
   } else {
     const auto el = al_head(args);
-    if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+    if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
       if ((n == int64_t{2}) && (!xae_t18_opt_kw_p(al_head(al_tail(el))))) {
         (void)(xae_t18_chk_no_dflt_in_or(al_head(al_tail(el)), in_or));
@@ -1727,7 +1727,7 @@ inline std::string al_string_downcase(std::string s) {
     return al_cons(al_reverse(binders_acc), al_reverse(subpats_acc));
   } else {
     const auto el = al_head(args);
-    if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+    if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
       const auto k = al_head(el);
       if ((n == int64_t{1}) &&
@@ -1830,7 +1830,7 @@ inline std::string al_string_downcase(std::string s) {
     return true;
   } else {
     const auto el = al_head(args);
-    if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+    if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
       if (n == int64_t{2}) {
         (void)(xae_t18_walk_pat_dflts(al_head(al_tail(el)), walk_fn));
@@ -1918,7 +1918,7 @@ inline std::string al_string_downcase(std::string s) {
     return xae_raise("if-some: expected at most 1 else expression");
   } else {
     const auto bnds = al_head(args);
-    if ((!al_is_pair(bnds)) || (!al_truthy(xae_proper_list_p(bnds)))) {
+    if ((!al_is_pair(bnds)) || (!al_truthy(xae_case_proper_p(bnds)))) {
       return xae_raise(al_cat(hn, ": expected (var expr) or ((var expr) ...) with valid variable symbols"));
     } else {
       const auto pb = [&]() -> AlVal {
@@ -2291,7 +2291,7 @@ inline std::string al_string_downcase(std::string s) {
     return al_cons(al_reverse(acc), pvars);
   } else {
     const auto el = al_head(args);
-    if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+    if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
       const auto k = al_head(el);
       if ((n == int64_t{1}) &&
@@ -2360,7 +2360,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xae_t18_mod_rw_some(auto hd, std::string hn, auto args, auto lex, auto env) {
   const auto bnds = al_head(args);
   const auto is_if = al_equal(hn, "if-some");
-  if (!(al_is_pair(bnds) && al_truthy(xae_proper_list_p(bnds)))) {
+  if (!(al_is_pair(bnds) && al_truthy(xae_case_proper_p(bnds)))) {
     return al_cons(hd, xae_mod_rw_exprs(args, lex, env));
   } else if (al_is_sym(al_head(bnds))) {
     if (xae_proper_list_len_loop(bnds, int64_t{0}) == int64_t{2}) {
@@ -2447,7 +2447,7 @@ inline std::string al_string_downcase(std::string s) {
     return std::make_tuple(al_reverse(acc), mid, tot);
   } else {
     const auto el = al_head(args);
-    if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+    if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
       if ((n == int64_t{2}) && (!xae_t18_opt_kw_p(al_head(al_tail(el))))) {
         const auto [np, m1, t1] = xae_t18_mac_exp_pat(al_head(al_tail(el)), mmap, lex, mid, tot, menv);
@@ -2508,7 +2508,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t18_mac_exp_some(auto hd, std::string hn, auto args, auto mmap, auto lex, auto mid, auto tot, auto menv) {
   const auto bnds = al_head(args);
   const auto is_if = al_equal(hn, "if-some");
-  if (!(al_is_pair(bnds) && al_truthy(xae_proper_list_p(bnds)))) {
+  if (!(al_is_pair(bnds) && al_truthy(xae_case_proper_p(bnds)))) {
     const auto [na, m1, t1] = xae_mac_exp_list(args, mmap, lex, mid, tot, menv, nullptr);
     return std::make_tuple(al_cons(hd, na), m1, t1);
   } else if (al_is_sym(al_head(bnds)) && (xae_proper_list_len_loop(bnds, int64_t{0}) == int64_t{2})) {
@@ -2592,7 +2592,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto el = al_head(args);
     const auto s1 = [&]() -> AlVal {
-      if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+      if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
         const auto n = xae_proper_list_len_loop(el, int64_t{0});
         if ((n == int64_t{2}) && (!xae_t18_opt_kw_p(al_head(al_tail(el))))) {
           return xae_t18_mac_uses_pat_dflts(al_head(al_tail(el)), lex, stk);
@@ -2629,7 +2629,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xae_t18_mac_uses_some(std::string hn, auto tl, auto lex, auto rem) {
   const auto bnds = al_head(tl);
   const auto is_if = al_equal(hn, "if-some");
-  if (!(al_is_pair(bnds) && al_truthy(xae_proper_list_p(bnds)))) {
+  if (!(al_is_pair(bnds) && al_truthy(xae_case_proper_p(bnds)))) {
     return xae_mac_push_lex(tl, lex, rem);
   } else if (al_is_sym(al_head(bnds)) && (xae_proper_list_len_loop(bnds, int64_t{0}) == int64_t{2})) {
     const auto nlex = al_put(lex, al_string_downcase(al_str(al_head(bnds))), true);
@@ -2734,7 +2734,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto el = al_head(xs);
     const auto rest = al_tail(xs);
-    if (al_is_pair(el) && al_truthy(xae_proper_list_p(el))) {
+    if (al_is_pair(el) && al_truthy(xae_case_proper_p(el))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
       if ((n == int64_t{2}) && (!xae_t18_opt_kw_p(al_head(al_tail(el))))) {
         const auto alts = xae_smv_find_or(al_head(al_tail(el)), nullptr);
@@ -3145,28 +3145,17 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Checks every sub-pattern in `ps` against one uniform element type `ety`.
-// local
-[[nodiscard]] bool xae_t18b_chk_all_pats(auto ps, auto ety, int64_t arm_idx, auto smap, auto tpset, auto ctx) {
-  if (!al_is_pair(ps)) {
-    return true;
-  } else {
-    (void)(xae_t18b_chk_pat_opaque(al_head(ps), ety, arm_idx, smap, tpset, ctx));
-    return xae_t18b_chk_all_pats(al_tail(ps), ety, arm_idx, smap, tpset, ctx);
-  }
-}
-
 /// Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`.
 // local
 [[nodiscard]] bool xae_t18b_chk_vec_subpats(auto ps, auto sty, int64_t arm_idx, auto smap, auto tpset, auto ctx) {
   const auto u = al_if(al_is_null(sty), [&]() { return nullptr; }, [&]() { return xae_expand_type(xae_t12_unwrap_opt(sty), smap, tpset, AlMap{}, AlMap{}); });
   const auto ch = al_if((al_is_pair(u) && al_is_sym(al_head(u)) && (!al_is_null(al_head(u)))), [&]() { return xae_unbang_type_str(al_head(u)); }, [&]() { return ""; });
   if ((al_equal(ch, "vec") || al_equal(ch, "vector")) && al_is_pair(al_tail(u))) {
-    return xae_t18b_chk_all_pats(ps, al_head(al_tail(u)), arm_idx, smap, tpset, ctx);
+    return xae_t18b_chk_pats_opaque(ps, al_head(al_tail(u)), arm_idx, smap, tpset, ctx);
   } else if (al_equal(ch, "tuple")) {
     return xae_t18b_chk_zip_pats(ps, al_tail(u), arm_idx, smap, tpset, ctx);
   } else {
-    return xae_t18b_chk_all_pats(ps, nullptr, arm_idx, smap, tpset, ctx);
+    return xae_t18b_chk_pats_opaque(ps, nullptr, arm_idx, smap, tpset, ctx);
   }
 }
 
@@ -3192,7 +3181,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto el = al_head(fargs);
     if (al_is_pair(el) &&
-      al_truthy(xae_proper_list_p(el)) &&
+      al_truthy(xae_case_proper_p(el)) &&
       al_is_sym(al_head(el)) &&
       (!al_is_null(al_head(el)))) {
       const auto n = xae_proper_list_len_loop(el, int64_t{0});
@@ -3239,10 +3228,10 @@ inline std::string al_string_downcase(std::string s) {
         ctx
       );
     } else {
-      return xae_t18b_chk_all_pats(args, nullptr, arm_idx, smap, tpset, ctx);
+      return xae_t18b_chk_pats_opaque(args, nullptr, arm_idx, smap, tpset, ctx);
     }
   } else if (al_equal(hn, "list")) {
-    return xae_t18b_chk_all_pats(
+    return xae_t18b_chk_pats_opaque(
       args,
       al_if((al_equal(ch, "list") && al_is_pair(al_tail(u))), [&]() { return al_head(al_tail(u)); }, [&]() { return nullptr; }),
       arm_idx,

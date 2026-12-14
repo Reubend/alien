@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 231 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 227 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -206,7 +206,7 @@ func alValues(xs ...any) []any { return xs }
 // True when `texpr` is a `(dyn ...)` proper list form.
 func xaeT18bDynFormP(texpr any) bool {
 	return (pairp(texpr) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		symbolp(alHead(texpr)) &&
 		(!(alHead(texpr) == nil)) &&
 		alEqual(stringDowncase(alStr(alHead(texpr))), "dyn"))
@@ -466,16 +466,6 @@ func xaeT18bTraitVars(tname string, smap any) any {
 	}
 }
 
-// Returns the `((super-name . super-eff-args) ...)` list of trait `tname` (or nil).
-func xaeT18bTraitSupEffs(tname string, smap any) any {
-	r := xaeT18bTraitEffRec(tname, smap)
-	if (r == nil) {
-		return nil
-	} else {
-		return alAt(r, 2)
-	}
-}
-
 // True when any element in normalized effect list `nf` is an effect variable (not a builtin capability).
 // local
 func xaeT18bNfHasVarP(nf any) bool {
@@ -542,7 +532,7 @@ func xaeT18bRepeatPure(n int64, acc any) any {
 func xaeT18bTraitHasEffP(args any) bool {
 	return (pairp(args) &&
 		pairp(alHead(args)) &&
-		alTruthy(xaeProperListP(alHead(args))) &&
+		alTruthy(xaeCaseProperP(alHead(args))) &&
 		alTruthy(xaeT18bListHasEffParamP(alTail(alHead(args)))))
 }
 
@@ -598,7 +588,7 @@ func xaeT18bChkMethodEff(eff any, effset any, mlow string, tname string) bool {
 		return true
 	} else if symbolp(eff) {
 		return xaeT18bChkMethodEffAtom(eff, effset, mlow, tname)
-	} else if (pairp(eff) && alTruthy(xaeProperListP(eff))) {
+	} else if (pairp(eff) && alTruthy(xaeCaseProperP(eff))) {
 		return xaeT18bChkMethodEffList(eff, effset, mlow, tname)
 	} else {
 		return xaeRaise(alCat("Trait error: method ", mlow, " of trait ", tname, " has a malformed effect clause"))
@@ -654,7 +644,7 @@ func xaeT18bParseTraitParams(ps any, tname string, seen any, tpacc any, epacc an
 // local
 func xaeT18bParseTraitHdr(hdr any, smap any) any {
 	if ((!pairp(hdr)) ||
-		(!alTruthy(xaeProperListP(hdr))) ||
+		(!alTruthy(xaeCaseProperP(hdr))) ||
 		(!symbolp(alHead(hdr))) ||
 		(alHead(hdr) == nil) ||
 		(!pairp(alTail(hdr)))) {
@@ -698,7 +688,7 @@ func xaeT18bChkEffArg(e any, effset any, ctx string) bool {
 				return xaeRaise(alCat("Type error: unknown effect ", low))
 			}
 		}
-	} else if (pairp(e) && alTruthy(xaeProperListP(e))) {
+	} else if (pairp(e) && alTruthy(xaeCaseProperP(e))) {
 		return xaeT18bChkEffArgList(e, effset, ctx)
 	} else {
 		return xaeRaise(alCat("Type error: invalid effect argument ", xaeFormatSexp(e), " in ", ctx))
@@ -716,23 +706,6 @@ func xaeT18bChkEffArgList(es any, effset any, ctx string) bool {
 	}
 }
 
-// Maps each supertrait type-argument symbol to its 0-based index in `tps`.
-// local
-func xaeT18bSuperIdxs(args any, tps any, sn string, tname string, acc any) any {
-	if (!pairp(args)) {
-		return reverse(acc)
-	} else {
-		a := alHead(args)
-		alow := func() any { if (symbolp(a) && (!(a == nil))) { return stringDowncase(alStr(a)) }; return "" }()
-		idx := xaeStrIndex(alow, tps, 0)
-		if (idx < 0) {
-			return xaeRaise(alCat("Trait error: supertrait ", sn, " of trait ", tname, " must be applied to type parameters of ", tname))
-		} else {
-			return xaeT18bSuperIdxs(alTail(args), tps, sn, tname, alCons(idx, acc))
-		}
-	}
-}
-
 // Parses `:super` entries that may carry trailing effect arguments into `(values sups smaps seffs)`.
 // local
 func xaeT18bParseSupers(es any, tname string, tps any, effset any, smap any, seen any, nacc any, macc any, eacc any) (any, any, any) {
@@ -741,7 +714,7 @@ func xaeT18bParseSupers(es any, tname string, tps any, effset any, smap any, see
 	} else {
 		e := alHead(es)
 		if (!(pairp(e) &&
-			alTruthy(xaeProperListP(e)) &&
+			alTruthy(xaeCaseProperP(e)) &&
 			symbolp(alHead(e)) &&
 			(!(alHead(e) == nil)) &&
 			pairp(alTail(e)))) {
@@ -767,7 +740,7 @@ func xaeT18bParseSupers(es any, tname string, tps any, effset any, smap any, see
 					return xaeRaise(alCat("Trait error: supertrait ", sn, " of trait ", tname, " expects at most ", alStr(wantE), " effect arguments, got ", alStr(gotE)))
 				} else {
 					_ec := xaeT18bChkEffArgList(eargs, effset, alCat("supertrait ", sn))
-					idxs := xaeT18bSuperIdxs(targs, tps, sn, tname, nil)
+					idxs := xaeT15SuperArgIdxs(targs, tps, sn, tname, nil)
 					skey := alCat(sn, ":", xaeFormatSexp(idxs))
 					padded := xaeT18bPadEffs(eargs, wantE)
 					if alHas(seen, skey) {
@@ -912,18 +885,6 @@ func xaeT18bParseTraitMethods(ms any, tname string, tps any, tpset any, effset a
 	}
 }
 
-// True when S-expression `x` contains a symbol whose lowercase spelling equals `ep`.
-// local
-func xaeT18bSexpHasEpP(x any, ep string) bool {
-	if (symbolp(x) && (!(x == nil))) {
-		return alEqual(stringDowncase(alStr(x)), ep)
-	} else if pairp(x) {
-		return (alTruthy(xaeT18bSexpHasEpP(alHead(x), ep)) || alTruthy(xaeT18bSexpHasEpP(alTail(x), ep)))
-	} else {
-		return nil
-	}
-}
-
 // True when any method in `ms` mentions effect parameter `ep` in its params, return type, or effect clause.
 // local
 func xaeT18bMsUseEpP(ms any, ep string) bool {
@@ -932,9 +893,9 @@ func xaeT18bMsUseEpP(ms any, ep string) bool {
 	} else if alTruthy(func() any {
 		m := alHead(ms)
 		return alOr(
-			xaeT18bSexpHasEpP(alAt(m, 3), ep),
+			xaeT12MentionsP(alAt(m, 3), ep),
 			func() any {
-				return alOr(xaeT18bSexpHasEpP(alAt(m, 2), ep), func() any { return xaeT18bSexpHasEpP(alAt(m, 1), ep) })
+				return alOr(xaeT12MentionsP(alAt(m, 2), ep), func() any { return xaeT12MentionsP(alAt(m, 1), ep) })
 			},
 		)
 	}()) {
@@ -949,7 +910,7 @@ func xaeT18bMsUseEpP(ms any, ep string) bool {
 func xaeT18bSeffsUseEpP(seffs any, ep string) bool {
 	if (!pairp(seffs)) {
 		return nil
-	} else if alTruthy(xaeT18bSexpHasEpP(alTail(alHead(seffs)), ep)) {
+	} else if alTruthy(xaeT12MentionsP(alTail(alHead(seffs)), ep)) {
 		return true
 	} else {
 		return xaeT18bSeffsUseEpP(alTail(seffs), ep)
@@ -975,7 +936,7 @@ func xaeT18bEvarWalk(ty any, pol int64, effps any, smap any, acc any) any {
 		return xaeEvarMark(ty, pol, effps, acc)
 	} else if (!pairp(ty)) {
 		return acc
-	} else if (!alTruthy(xaeProperListP(ty))) {
+	} else if (!alTruthy(xaeCaseProperP(ty))) {
 		return acc
 	} else if alTruthy(xaeT18bEffArgP(ty)) {
 		return xaeT18bEvarWalkList(ty, pol, effps, smap, acc)
@@ -1330,7 +1291,7 @@ func xaeT18bValidateWhereCons(wcons any, ctx string, tpset any, effset any, smap
 
 // True when an `(impl ...)` form involves Wave-T18B effect traits, impl effect args, impl effect params, or `:where`.
 func xaeT18bImplNeedsP(args any, smap any) bool {
-	if (!(pairp(args) && alTruthy(xaeProperListP(args)))) {
+	if (!(pairp(args) && alTruthy(xaeCaseProperP(args)))) {
 		return nil
 	} else {
 		isp := alAnd(
@@ -1413,7 +1374,7 @@ func xaeT18bSubstEffType(texpr any, esub any) any {
 		}
 	} else if (!pairp(texpr)) {
 		return texpr
-	} else if (!alTruthy(xaeProperListP(texpr))) {
+	} else if (!alTruthy(xaeCaseProperP(texpr))) {
 		return texpr
 	} else if alTruthy(xaeT18bEffArgP(texpr)) {
 		return xaeT18bNfToSexp(xaeT18bNormEff(texpr, esub))
@@ -1474,7 +1435,7 @@ func xaeT18bWconsDetEpP(wcons any, ep string) bool {
 		c := alHead(wcons)
 		if alEq(alAt(c, 0), alSym("trait")) {
 			_, ea, _ := xaeT18bSplitEffArgs(alAt(c, 2))
-			if alTruthy(xaeT18bSexpHasEpP(ea, ep)) {
+			if alTruthy(xaeT12MentionsP(ea, ep)) {
 				return true
 			} else {
 				return xaeT18bWconsDetEpP(alTail(wcons), ep)
@@ -1493,7 +1454,7 @@ func xaeT18bInstallImplDefs(dfs any, trec any, tname string, key string, tpset a
 	} else {
 		d := alHead(dfs)
 		if (!(pairp(d) &&
-			alTruthy(xaeProperListP(d)) &&
+			alTruthy(xaeCaseProperP(d)) &&
 			alTruthy(xaeImplDefHeadP(alHead(d))) &&
 			pairp(alTail(d)) &&
 			symbolp(alHead(alTail(d))) &&
@@ -1639,7 +1600,7 @@ func xaeT18bEvalImpl(args any, genv any) any {
 	)
 	hdr := func() any { if alTruthy(isp) { return alHead(alTail(args)) }; return alHead(args) }()
 	items := func() any { if alTruthy(isp) { return alTail(alTail(args)) }; return alTail(args) }()
-	if (!(pairp(hdr) && alTruthy(xaeProperListP(hdr)) && symbolp(alHead(hdr)) && (!(alHead(hdr) == nil)))) {
+	if (!(pairp(hdr) && alTruthy(xaeCaseProperP(hdr)) && symbolp(alHead(hdr)) && (!(alHead(hdr) == nil)))) {
 		return xaeRaise("Impl error: expected (impl (Trait Type ...) ...)")
 	} else {
 		tname := stringDowncase(alStr(alHead(hdr)))
@@ -1705,7 +1666,7 @@ func xaeT18bEvalImplConc(targets any, eargs any, items any, trec any, tname stri
 	_dp := func() any { if (xaeLookupImpl(tname, key, smap) == nil) { return true }; return xaeRaise(alCat("Impl error: duplicate impl of trait ", tname, " for ", key)) }()
 	esub := xaeT18bBuildEsub(eps, eargs, map[any]any{})
 	neffs := xaeT18bNormEffList(eargs, nil)
-	abs, dfs := xaeT15SplitImplItems(items, nil, nil)
+	abs, dfs := xaeT15SplitTraitItems(items, nil, nil)
 	abinds := xaeT15ParseImplAssocs(abs, trec, tname, key, map[any]any{}, smap, map[any]any{})
 	submap := xaeT15BuildSubmap(xaeT15TrecTps(trec), targets, abinds, map[any]any{})
 	tbl1, g1 := xaeT18bInstallImplDefs(
@@ -1760,7 +1721,7 @@ func xaeT18bEvalImplPar(tpdecls any, targets any, eargs any, items any, trec any
 		_dp := func() any { if (xaeLookupImpl(tname, key, smap) == nil) { return true }; return xaeRaise(alCat("Impl error: duplicate impl of trait ", tname, " for ", key)) }()
 		_cv := xaeImplParChkCons(cns2, tname, key, smap)
 		esub := xaeT18bBuildEsub(traitEps, eargs, map[any]any{})
-		abs, dfs := xaeT15SplitImplItems(items, nil, nil)
+		abs, dfs := xaeT15SplitTraitItems(items, nil, nil)
 		abinds := xaeT15ParseImplAssocs(abs, trec, tname, key, tpset, smap, map[any]any{})
 		submap := xaeT15BuildSubmap(xaeT15TrecTps(trec), targets, abinds, map[any]any{})
 		tbl1, g1 := xaeT18bInstallImplDefs(dfs, trec, tname, key, tpset, effset, esub, abinds, genv, map[any]any{})
@@ -1798,13 +1759,13 @@ func xaeT18bChkNoDynEff(e any, tname string) bool {
 // local
 func xaeT18bParseDynAssoc(x any, tname string) any {
 	if (pairp(x) &&
-		alTruthy(xaeProperListP(x)) &&
+		alTruthy(xaeCaseProperP(x)) &&
 		(xaeProperListLenLoop(x, 0) == 3) &&
 		symbolp(alHead(x)) &&
 		(!(alHead(x) == nil)) &&
 		alEqual(stringDowncase(alStr(alHead(x))), "=") &&
 		pairp(alHead(alTail(x))) &&
-		alTruthy(xaeProperListP(alHead(alTail(x)))) &&
+		alTruthy(xaeCaseProperP(alHead(alTail(x)))) &&
 		(xaeProperListLenLoop(alHead(alTail(x)), 0) == 1) &&
 		symbolp(alHead(alHead(alTail(x)))) &&
 		(!(alHead(alHead(alTail(x))) == nil))) {
@@ -1852,7 +1813,7 @@ func xaeT18bParseDynSpec(spec any) any {
 	if (symbolp(spec) && (!(spec == nil))) {
 		return []any{stringDowncase(alStr(spec)), nil, nil}
 	} else if (pairp(spec) &&
-		alTruthy(xaeProperListP(spec)) &&
+		alTruthy(xaeCaseProperP(spec)) &&
 		symbolp(alHead(spec)) &&
 		(!(alHead(spec) == nil))) {
 		tname := stringDowncase(alStr(alHead(spec)))
@@ -1868,7 +1829,7 @@ func xaeT18bTryParseDynSpec(spec any) any {
 	if (symbolp(spec) && (!(spec == nil))) {
 		return []any{stringDowncase(alStr(spec)), nil, nil}
 	} else if (pairp(spec) &&
-		alTruthy(xaeProperListP(spec)) &&
+		alTruthy(xaeCaseProperP(spec)) &&
 		symbolp(alHead(spec)) &&
 		(!(alHead(spec) == nil))) {
 		return xaeT18bTryDynItems(alTail(spec), stringDowncase(alStr(alHead(spec))), nil, nil, nil)
@@ -1887,13 +1848,13 @@ func xaeT18bTryDynItems(xs any, tname string, eacc any, aacc any, inAssoc bool) 
 		if ((!alTruthy(inAssoc)) && alTruthy(xaeT18bEffArgP(x))) {
 			return xaeT18bTryDynItems(alTail(xs), tname, alCons(x, eacc), aacc, nil)
 		} else if (pairp(x) &&
-			alTruthy(xaeProperListP(x)) &&
+			alTruthy(xaeCaseProperP(x)) &&
 			(xaeProperListLenLoop(x, 0) == 3) &&
 			symbolp(alHead(x)) &&
 			(!(alHead(x) == nil)) &&
 			alEqual(stringDowncase(alStr(alHead(x))), "=") &&
 			pairp(alHead(alTail(x))) &&
-			alTruthy(xaeProperListP(alHead(alTail(x)))) &&
+			alTruthy(xaeCaseProperP(alHead(alTail(x)))) &&
 			(xaeProperListLenLoop(alHead(alTail(x)), 0) == 1) &&
 			symbolp(alHead(alHead(alTail(x)))) &&
 			(!(alHead(alHead(alTail(x))) == nil))) {
@@ -2017,7 +1978,7 @@ func xaeT18bExpandDynIn(texpr any, smap any, tpset any, submap any, visiting any
 		spec := alHead(args)
 		if symbolp(spec) {
 			return texpr, 1, budget
-		} else if (!(pairp(spec) && alTruthy(xaeProperListP(spec)) && symbolp(alHead(spec)))) {
+		} else if (!(pairp(spec) && alTruthy(xaeCaseProperP(spec)) && symbolp(alHead(spec)))) {
 			return texpr, 1, budget
 		} else {
 			nitems, sz, b1 := xaeT18bExpandDynItems(alTail(spec), smap, tpset, submap, visiting, budget, nil, 1)
@@ -2081,7 +2042,7 @@ func xaeT18bModRwDynSpec(spec any, tpset any, env any) any {
 	if (symbolp(spec) && (!(spec == nil))) {
 		return xaeModRwSym(spec, map[any]any{}, nil, env)
 	} else if (pairp(spec) &&
-		alTruthy(xaeProperListP(spec)) &&
+		alTruthy(xaeCaseProperP(spec)) &&
 		symbolp(alHead(spec)) &&
 		(!(alHead(spec) == nil))) {
 		return alCons(xaeModRwSym(alHead(spec), map[any]any{}, nil, env), xaeT18bModRwDynItems(alTail(spec), tpset, env, nil))
@@ -2433,28 +2394,6 @@ func xaeT18bAbindMap(abinds any, acc any) any {
 		return acc
 	} else {
 		return xaeT18bAbindMap(alTail(abinds), alPut(acc, alHead(alHead(abinds)), alTail(alHead(abinds))))
-	}
-}
-
-// Finds the first associated type in `amap` referenced inside type expression `texpr`, or nil.
-// local
-func xaeT18bFirstUsedAssoc(texpr any, amap any) any {
-	if (symbolp(texpr) && (!(texpr == nil))) {
-		low := stringDowncase(alStr(texpr))
-		if alHas(amap, low) {
-			return low
-		} else {
-			return nil
-		}
-	} else if pairp(texpr) {
-		h := xaeT18bFirstUsedAssoc(alHead(texpr), amap)
-		if (!(h == nil)) {
-			return h
-		} else {
-			return xaeT18bFirstUsedAssoc(alTail(texpr), amap)
-		}
-	} else {
-		return nil
 	}
 }
 
@@ -3369,7 +3308,7 @@ func xaeT18bInferTy(e any, env any, tpset any, ctx any) any {
 		}
 	} else if symbolp(e) {
 		return alMapGetOr(env, stringDowncase(alStr(e)), nil)
-	} else if (pairp(e) && alTruthy(xaeProperListP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) {
+	} else if (pairp(e) && alTruthy(xaeCaseProperP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) {
 		return xaeT18bInferCall(stringDowncase(alStr(alHead(e))), alTail(e), env, tpset, ctx)
 	} else {
 		return nil
@@ -3404,7 +3343,7 @@ func xaeT18bInferCond(cls any, env any, tpset any, ctx any, first any) any {
 	} else {
 		cl := alHead(cls)
 		rem := alTail(cls)
-		if (!(pairp(cl) && alTruthy(xaeProperListP(cl)) && pairp(alTail(cl)))) {
+		if (!(pairp(cl) && alTruthy(xaeCaseProperP(cl)) && pairp(alTail(cl)))) {
 			return nil
 		} else {
 			ty := xaeT18bInferSeq(alTail(cl), env, tpset, ctx)
@@ -3438,7 +3377,7 @@ func xaeT18bInferMatch(cls any, env any, tpset any, ctx any, first any) any {
 		return first
 	} else {
 		cl := alHead(cls)
-		if (!(pairp(cl) && alTruthy(xaeProperListP(cl)) && pairp(alTail(cl)))) {
+		if (!(pairp(cl) && alTruthy(xaeCaseProperP(cl)) && pairp(alTail(cl)))) {
 			return nil
 		} else {
 			env2 := xaeT18bShadowPat(alHead(cl), env)
@@ -3472,7 +3411,7 @@ func xaeT18bInferCase(cls any, env any, tpset any, ctx any, first any) any {
 		return first
 	} else {
 		cl := alHead(cls)
-		if (!(pairp(cl) && alTruthy(xaeProperListP(cl)) && pairp(alTail(cl)))) {
+		if (!(pairp(cl) && alTruthy(xaeCaseProperP(cl)) && pairp(alTail(cl)))) {
 			return nil
 		} else {
 			ty := xaeT18bInferSeq(alTail(cl), env, tpset, ctx)
@@ -3806,7 +3745,7 @@ func xaeT18bInferCtor(crec any, args any, env any, tpset any, ctx any) any {
 		ctpset := xaeTparamSet(tps, map[any]any{})
 		atys := xaeT18bInferList(args, env, tpset, ctx, nil)
 		ok, b := xaeT15MatchTyList(ftys, atys, ctpset, alAt(ctx, 0), map[any]any{})
-		if (alTruthy(ok) && alTruthy(xaeT15AllTpsBoundP(tps, b))) {
+		if (alTruthy(ok) && alTruthy(xaeT12sSubsetMapP(tps, b))) {
 			return alCons(alSym(sn), xaeT18bLookupTps(tps, b, nil))
 		} else {
 			return nil
@@ -3852,7 +3791,7 @@ func xaeT18bInferFnCall(sig any, args any, env any, tpset any, ctx any) any {
 		ftpset := xaeTparamSet(tps, map[any]any{})
 		atys := xaeT18bInferList(args, env, tpset, ctx, nil)
 		ok, b := xaeT15MatchTyList(alAt(sig, 3), atys, ftpset, alAt(ctx, 0), map[any]any{})
-		if (alTruthy(ok) && alTruthy(xaeT15AllTpsBoundP(tps, b))) {
+		if (alTruthy(ok) && alTruthy(xaeT12sSubsetMapP(tps, b))) {
 			return xaeT15SubstMany(rty, b)
 		} else {
 			return nil
@@ -4341,7 +4280,7 @@ func xaeT18bAuditExpr(e any, env any, tpset any, effset any, cns any, wcons any,
 		} else {
 			return true
 		}
-	} else if (!(pairp(e) && alTruthy(xaeProperListP(e)))) {
+	} else if (!(pairp(e) && alTruthy(xaeCaseProperP(e)))) {
 		return true
 	} else {
 		hd := alHead(e)
@@ -4760,7 +4699,7 @@ func xaeT18bInferT15Gctor(grec any, args any, env any, ctx any) any {
 	ctpset := xaeTparamSet(tps, map[any]any{})
 	atys := xaeT15InferArgTys(args, env, ctx, nil)
 	ok, b := xaeT15MatchTyList(ftys, atys, ctpset, alAt(ctx, 0), map[any]any{})
-	if (alTruthy(ok) && alTruthy(xaeT15AllTpsBoundP(tps, b))) {
+	if (alTruthy(ok) && alTruthy(xaeT12sSubsetMapP(tps, b))) {
 		return alCons(alSym(sn), xaeT18bLookupTps(tps, b, nil))
 	} else {
 		return nil

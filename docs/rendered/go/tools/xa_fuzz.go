@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 167 fns, 0 structs | 51 effectful]
+// [Alien pure view (go) | 162 fns, 0 structs | 46 effectful]
 // effects: sys-exec=13, spawn=1
 package alien
 
@@ -413,18 +413,6 @@ func xafPathJoin(dir string, name string) string {
 	} else {
 		return alCat(dir, "/", name)
 	}
-}
-
-// Check whether a path exists as a regular file via guarded sys-stat (failing closed on EACCES/ELOOP).
-// !caps: (!fs-ro !try)
-func xafFileExistsP(path string) bool {
-	sr := xaTry(
-		func() any {
-			return sysStat(path)
-		},
-	)
-	st := func() any { if (vecp(sr) && alEq(alAt(sr, 0), alSym("ok"))) { return alAt(sr, 1) }; return nil }()
-	return ((!(st == nil)) && ((nth(2, st) & 61440) == 32768))
 }
 
 // Check that a path is a regular file (S_IFREG) with at least one execute mode bit set, failing closed on stat errors.
@@ -2075,13 +2063,6 @@ func xafVerifyIrCaseEx(cfg XafzCfg, caseId string, lp string) (*string, int64) {
 	}
 }
 
-// Run the live alien-ir-verify CFG verifier on a fuzz program and return nil on pass or a diagnostic string.
-// !caps: !exec
-func xafVerifyIrCase(cfg XafzCfg, caseId string, lp string) *string {
-	err, _ := xafVerifyIrCaseEx(cfg, caseId, lp)
-	return err
-}
-
 // Emit AIR-H via the compiler and cross-check fuzz-main execution under alien-air-eval --check-facts.
 // !caps: (!fs !exec !try)
 func xafVerifyAirEvalCase(cfg XafzCfg, td string, caseId string, lp string, expected string) *string {
@@ -2318,13 +2299,6 @@ func xafVerifyAdvCaseEx(cfg XafzCfg, td string, caseId string, lp string, src st
 	}
 }
 
-// Compile and execute an adversarial !try case across -O1, -O2, GC64K, alien-opt + -O2, alien-eval, and IR verify against exact expected (t ... t).
-// !caps: (!fs !exec !try)
-func xafVerifyAdvCase(cfg XafzCfg, td string, caseId string, lp string, src string) *string {
-	err, _ := xafVerifyAdvCaseEx(cfg, td, caseId, lp, src)
-	return err
-}
-
 // Run the full differential pipeline on a pure case, returning (values err-or-nil deferred-lean-out ir-skips).
 // When defer-lean is set in cfg, runs alien-lean extraction now and returns s1 so live Lean 4 runs in Wave 2 against FuzzPrelude.olean.
 // local
@@ -2389,13 +2363,6 @@ func xafRunCaseEx(cfg XafzCfg, td string, caseId string, mode int64, src string)
 	} else {
 		return xafVerifyPureCaseEx(cfg, td, caseId, mode, lp)
 	}
-}
-
-// Materialize a fuzz case source file in the temp workspace and dispatch to either adversarial or pure verification.
-// !caps: (!fs !exec !try)
-func xafRunCase(cfg XafzCfg, td string, caseId string, mode int64, src string) *string {
-	err, _, _ := xafRunCaseEx(cfg, td, caseId, mode, src)
-	return err
 }
 
 // Advance the (lean ir air) oracle tallies for one case: AIR-eval (and Lean when wanted) cover only the
@@ -2883,21 +2850,6 @@ func xafVerifyJitEvalBatchedPfx(evalBin string, td string, pfx string, evalCases
 			}
 		}
 	}
-}
-
-// Cross-check 100% of JIT-batch cases against standalone alien-eval in module-isolated chunks of 50, tracking seen IDs across all chunks.
-// !caps: (!fs !exec)
-func xafVerifyJitEvalBatched(evalBin string, td string, evalCases XafzEvalCaseList, resMap XafzStrMap, seen XafzStrMap, chunkIdx int64, checked int64) (*string, int64) {
-	return xafVerifyJitEvalBatchedPfx(
-		evalBin,
-		td,
-		"jit_ev_chunk_",
-		evalCases,
-		resMap,
-		seen,
-		chunkIdx,
-		checked,
-	)
 }
 
 // Execute one sharded slice [start-i .. end-i) of the JIT batch across Tier-1/Tier-2, GC64K Tier-1, GC64K Tier-2 seccomp-bpf, and alien-eval.

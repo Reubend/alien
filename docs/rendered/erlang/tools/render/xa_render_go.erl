@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 86 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 84 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_go_tabs_loop/2, xar_go_indent/1, xar_go_hex_byte/1, xar_go_escape_str_loop/5, xar_go_escape_str/1, xar_go_fix_utf8_loop/5, xar_go_fix_utf8/1, xar_go_kw_map/0, xar_go_helper_names/0, xar_go_internal_names/0, xar_go_san_special/1, xar_go_san_loop/5, xar_go_fix_head/2, xar_go_sanitize_ident_base/2, xar_go_ucfirst/1, xar_go_field_name/2, xar_go_user_defs_loop/2, xar_go_build_mangle/2, xar_go_detect_sole_mod/1, xar_go_last_dot_seg/1, xar_go_pkg_clean_loop/4, xar_go_pkg_name/2, xar_go_sole_mod_p/2, xar_go_mod_flat_segs/3, xar_go_mod_flat_pfx/2, xar_go_mod_pascal_segs/3, xar_go_mod_pascal_pfx/2, xar_go_lookup_pascal/4, xar_go_env_lookup/3, xar_go_collect_mod_flat_defs/5, xar_go_collect_top_defs/5, xar_go_seed_def_names/5, xar_go_env_seed_top_defs/3, xar_go_render_type_tp/5, xar_go_render_ret_type_tp/5, xar_go_any_tuple/2, xar_go_expr_values_arity/1, xar_go_int_lit/1, xar_go_num_lit/1, xar_go_render_quote_list/2, xar_go_render_qq_list/5, xar_go_wrap_recv/1, xar_go_render_cond/3, xar_go_render_andor/4, xar_go_infix_op/1, xar_go_cmp_op_p/1, xar_go_render_infix_raw/4, xar_go_render_infix/4, xar_go_render_map_pairs/2, xar_go_render_map_expr/3, xar_go_struct_lit_fields/4, xar_go_render_adt_lit_ty/5, xar_go_render_call_args/5, xar_go_render_iife/3, xar_go_render_lambda_expr/4, xar_go_render_ret_expr/3, xar_go_render_user_call/4, xar_go_render_builtin_expr/3, xar_go_render_expr/3, xar_go_pat_list/4, xar_go_pat_vec/7, xar_go_pat_struct_fields/9, xar_go_pat_struct/6, xar_go_pat_quote_eq/2, xar_go_pat_cond/4, xar_go_pat_collect_vec_binds/6, xar_go_pat_collect_struct_binds/9, xar_go_pat_collect_binds/5, xar_go_pat_struct_fields_direct/6, xar_go_pat_collect_struct_binds_direct/6, xar_go_match_struct_pat_info/4, xar_go_emit_pat_binds/4, xar_go_guard_bind_stmts/3, xar_go_render_guard_with_binds/4, xar_go_emit_nil_fallback/3, xar_go_render_ret_match_or_guarded/14, xar_go_render_ret_match_clauses/9, xar_go_render_match_or_guarded/14, xar_go_render_match_clauses/10, xar_go_call_stmt_p/1, al_toplevel/0]).
+-export([xar_go_tabs_loop/2, xar_go_indent/1, xar_go_hex_byte/1, xar_go_escape_str_loop/5, xar_go_escape_str/1, xar_go_fix_utf8_loop/5, xar_go_fix_utf8/1, xar_go_kw_map/0, xar_go_helper_names/0, xar_go_internal_names/0, xar_go_san_special/1, xar_go_san_loop/5, xar_go_fix_head/2, xar_go_sanitize_ident_base/2, xar_go_ucfirst/1, xar_go_field_name/2, xar_go_build_mangle/2, xar_go_detect_sole_mod/1, xar_go_last_dot_seg/1, xar_go_pkg_clean_loop/4, xar_go_pkg_name/2, xar_go_sole_mod_p/2, xar_go_mod_flat_segs/3, xar_go_mod_flat_pfx/2, xar_go_mod_pascal_segs/3, xar_go_mod_pascal_pfx/2, xar_go_lookup_pascal/4, xar_go_env_lookup/3, xar_go_collect_mod_flat_defs/5, xar_go_collect_top_defs/5, xar_go_seed_def_names/5, xar_go_env_seed_top_defs/3, xar_go_render_type_tp/5, xar_go_render_ret_type_tp/5, xar_go_any_tuple/2, xar_go_expr_values_arity/1, xar_go_int_lit/1, xar_go_render_quote_list/2, xar_go_render_qq_list/5, xar_go_wrap_recv/1, xar_go_render_cond/3, xar_go_render_andor/4, xar_go_infix_op/1, xar_go_cmp_op_p/1, xar_go_render_infix_raw/4, xar_go_render_infix/4, xar_go_render_map_pairs/2, xar_go_render_map_expr/3, xar_go_struct_lit_fields/4, xar_go_render_adt_lit_ty/5, xar_go_render_call_args/5, xar_go_render_iife/3, xar_go_render_lambda_expr/4, xar_go_render_ret_expr/3, xar_go_render_user_call/4, xar_go_render_builtin_expr/3, xar_go_render_expr/3, xar_go_pat_list/4, xar_go_pat_vec/7, xar_go_pat_struct_fields/9, xar_go_pat_struct/6, xar_go_pat_quote_eq/2, xar_go_pat_cond/4, xar_go_pat_collect_vec_binds/6, xar_go_pat_collect_struct_binds/9, xar_go_pat_collect_binds/5, xar_go_pat_struct_fields_direct/6, xar_go_pat_collect_struct_binds_direct/6, xar_go_match_struct_pat_info/4, xar_go_emit_pat_binds/4, xar_go_guard_bind_stmts/3, xar_go_render_guard_with_binds/4, xar_go_emit_nil_fallback/3, xar_go_render_ret_match_or_guarded/14, xar_go_render_ret_match_clauses/9, xar_go_render_match_or_guarded/14, xar_go_render_match_clauses/10, xar_go_call_stmt_p/1, al_toplevel/0]).
 
 %% Builtin dispatch `cond` shared by the Go, Erlang and C++20 shards: a row `(helper arity name...)` becomes
 %% `((and <hn names> <n arity>) (call-fn pre suf call-args...))`, any other clause passes through unchanged.
@@ -488,40 +488,12 @@ xar_go_field_name(Raw, Kw) ->
         false -> xar_go_fix_head(xar_go_ucfirst(Base), Kw)
     end.
 
-%% Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names.
-xar_go_user_defs_loop(Stk, Acc) ->
-    case (Stk =:= nil orelse Stk =:= []) of
-        true -> Acc;
-        false ->
-            F = al_car(Stk),
-            Rest = al_cdr(Stk),
-            case (not ((is_list(F) andalso F =/= []) andalso is_atom(al_car(F)))) of
-                true -> xar_go_user_defs_loop(Rest, Acc);
-                false -> case (((al_car(F) =:= def) orelse
-                        (al_car(F) =:= defun) orelse
-                        (al_car(F) =:= 'def-') orelse
-                        (al_car(F) =:= 'defun-local')) andalso
-                    al_pairp(al_cdr(F)) andalso
-                    al_truthy(xar_fn_hdr_p(al_car(al_cdr(F))))) of
-                    true -> {values, _Fsym, Fraw, _Tps} = xar_split_fn_hdr(al_car(al_cdr(F))),
-                    xar_go_user_defs_loop(Rest, al_put(Acc, Fraw, true));
-                    false -> case ((al_car(F) =:= defmacro) andalso al_pairp(al_cdr(F)) andalso is_atom(al_car(al_cdr(F)))) of
-                        true -> xar_go_user_defs_loop(Rest, al_put(Acc, al_str(al_car(al_cdr(F))), true));
-                        false -> case ((al_car(F) =:= module) andalso al_pairp(al_cdr(F))) of
-                            true -> xar_go_user_defs_loop(xar_append_fast(al_cdr(al_cdr(F)), Rest), Acc);
-                            false -> xar_go_user_defs_loop(Rest, Acc)
-                        end
-                    end
-                end
-            end
-    end.
-
 %% Build the per-program Go keyword, `scache`, and injective mangling map preventing symbol, builtin, and helper collisions.
 xar_go_build_mangle(Forms, Stbl) ->
     Kw00 = al_put(xar_go_kw_map(), "qm-on", true),
     Kw0 = xar_top_slash_marks(Stbl, xar_merge_map(Kw00, xar_qual_mods_loop(Forms, #{}))),
     Names = xar_collect_syms(Forms, nil, #{}, nil),
-    Udefs = xar_go_user_defs_loop(Forms, #{}),
+    Udefs = xar_user_defs_loop(Forms, #{}),
     Inames = xar_go_internal_names(),
     Res0 = al_put(xar_list_to_set(xar_go_helper_names()), "_", true),
     Taken0 = xar_mark_internal(maps:keys(Inames), Res0),
@@ -1101,13 +1073,6 @@ xar_go_int_lit(Q) ->
     case ((Q > 9223372036854775807) orelse (Q < -9223372036854775808)) of
         true -> ("alBigInt(\"" ++ al_str(Q) ++ "\")");
         false -> al_str(Q)
-    end.
-
-%% Dispatch numeric literals to the Go integer or floating-point literal renderer.
-xar_go_num_lit(X) ->
-    case is_float(X) of
-        true -> xar_go_f64_lit(X);
-        false -> xar_go_int_lit(X)
     end.
 
 %% Render a quoted list as a Go `[]any{...}` slice literal, falling back to `alCons` chains for dotted tails.

@@ -994,7 +994,7 @@ inline int64_t al_f16_narrow(double x) {
     return std::make_tuple(env, xar_emit_ret_str(pstr, "void", lvl, lang));
   } else {
     const auto [nms, tys, env2] = xar_mvlet_bind_loop(vars, env, stbl, lang, nullptr, nullptr);
-    const auto has_ty = xar_any_nonnull_p(tys);
+    const auto has_ty = xar_any_bounds_p(tys);
     const auto line = [&]() -> AlVal {
       if (al_equal(lang, "py")) {
         if (al_is_null(al_tail(nms))) {

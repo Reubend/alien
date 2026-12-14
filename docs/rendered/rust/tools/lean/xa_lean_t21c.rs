@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 66 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -54,58 +54,6 @@ pub fn xal_t21c_lin_shape_p(x: Val) -> bool {
     }
 }
 
-/// True when a compound form is headed by a boolean predicate rather than a linear length operator.
-pub fn xal_t21c_pred_head_p(p0: Val) -> bool {
-    if (!(pairp(p0) && symbolp(head(p0)) && (!head(p0).is_none()))) {
-        None
-    } else {
-        let s = string_downcase(head(p0).to_string());
-        (
-            (s == "=") ||
-            (
-                (s == "<") ||
-                (
-                    (s == ">") ||
-                    (
-                        (s == "<=") ||
-                        (
-                            (s == ">=") ||
-                            (
-                                (s == "fx=") ||
-                                (
-                                    (s == "fx<") ||
-                                    (
-                                        (s == "fx>") ||
-                                        (
-                                            (s == "fx<=") ||
-                                            (
-                                                (s == "fx>=") ||
-                                                (
-                                                    (s == "and") ||
-                                                    (
-                                                        (s == "or") ||
-                                                        (
-                                                            (s == "not") ||
-                                                            (
-                                                                (s == "eq") ||
-                                                                ((s == "equal") || ((s == "null") || ((s == "pairp") || ((s == "vecp") || (s == "mapp")))))
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    }
-}
-
 /// Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation.
 pub fn xal_t21c_c10(ctx: String, reason: String) -> (bool, Val) {
     cons(None, concat("Unmodelled length obligation in ", ctx, ": ", reason))
@@ -117,32 +65,12 @@ fn xal_t21c_in_bound_p(v: Val, lim: i64) -> bool {
     ((v >= (0 - lim)) && (v <= lim))
 }
 
-/// Byte-wise < comparison for canonical variable ordering in linear length terms.
-// local
-fn xal_t21c_str_lt_loop(a: String, b: String, i: i64, na: i64, nb: i64) -> bool {
-    if (i >= na) {
-        (nb > na)
-    } else if (i >= nb) {
-        None
-    } else {
-        let ca = al_at(a, i);
-        let cb = al_at(b, i);
-        if (ca < cb) {
-            true
-        } else if (ca > cb) {
-            None
-        } else {
-            xal_t21c_str_lt_loop(a, b, al_wrap((i + 1)), na, nb)
-        }
-    }
-}
-
 /// Compare two symbols by lowercased string name.
 // local
 fn xal_t21c_sym_lt_p(a: Symbol, b: Symbol) -> bool {
     let sa = string_downcase(a.to_string());
     let sb = string_downcase(b.to_string());
-    xal_t21c_str_lt_loop(sa, sb, 0, sa.len(), sb.len())
+    xal_t12_str_lt_loop(sa, sb, 0, sa.len(), sb.len())
 }
 
 /// Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds.
@@ -669,22 +597,10 @@ fn xal_t21c_add_term_vars(ts: Val, acc: Vec<Val>) -> Vec<Val> {
 fn xal_t21c_check_lv_clashes(lvs: Val, types: Val, rawret: Val) -> Option<String> {
     if lvs.is_none() {
         None
-    } else if al_truthy(&(xal_t21c_lv_elem_clash_p(types, head(lvs), rawret))) {
+    } else if al_truthy(&(xal_t12_lenvar_elem_clash(types, head(lvs), rawret))) {
         concat("Type error: header parameter ", head(lvs).to_string(), " is used as both a length variable and an element type variable")
     } else {
         xal_t21c_check_lv_clashes(tail(lvs), types, rawret)
-    }
-}
-
-/// Check whether lv occurs outside top-level length slots in types or rawret.
-// local
-fn xal_t21c_lv_elem_clash_p(types: Val, lv: Val, rawret: Val) -> bool {
-    if (!pairp(types)) {
-        xal_t12_ty_nonlen_mentions_p(rawret, lv)
-    } else if al_truthy(&(xal_t12_ty_nonlen_mentions_p(head(types), lv))) {
-        true
-    } else {
-        xal_t21c_lv_elem_clash_p(tail(types), lv, rawret)
     }
 }
 

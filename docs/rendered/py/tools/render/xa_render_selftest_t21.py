@@ -482,7 +482,7 @@ def xar_t21b_check_toolchains(td, py: str, js: str, ts: str, rs: str, cpp: str, 
     _wj = write_file(f_js, js)
     js_ok = (lambda ok, _e: ok)(*(xar_validate_js(f_js)))
     _uj = xar_safe_unlink(f_js)
-    ts_ok = (lambda ok, _e: ok)(*(xar_t18_st_check_tsc(td, "t21b_bor", ts)))
+    ts_ok = (lambda ok, _e: ok)(*(xar_t15_test_check_tsc(td, "t21b_bor", ts)))
     rs_tail = "fn main() { println!(\"{}\", run_bor()); }\n"
     rs_ok = xar_t18_st_run_rust(td, "t21b_bor", "", rs, rs_tail, "48")
     rsx_src = xar_t21b_rust_extra_src()

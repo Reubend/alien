@@ -2785,10 +2785,6 @@
                     " of trait " (car tns) " has zero checked instances (every instance overrides it)")))
     (t (xan-t15-chk-default-used (cdr tns) gt))))
 
-;; True when some method carries a default body.
-(def- xan-t15-has-default (ms) -> bool
-  (cond ((null ms) nil) ((not (null (at (car ms) 4))) t) (t (xan-t15-has-default (cdr ms)))))
-
 ;; First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 (def- xan-t15-unused-default (ms is)
   (cond

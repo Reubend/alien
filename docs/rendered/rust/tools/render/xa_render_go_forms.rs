@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 69 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -672,15 +672,6 @@ pub fn xar_go_render_defun_env(form: Val, kind_tag: Val, env0: Val, stbl: Val) -
     }
 }
 
-/// Convert generic type parameter names to PascalCase Go type parameter identifiers.
-pub fn xar_go_pascal_tparams(tparams: Val, kw: Val, acc: Val) -> Val {
-    if tparams.is_none() {
-        reverse(acc)
-    } else {
-        xar_go_pascal_tparams(tail(tparams), kw, cons(xar_go_pascal_ident(head(tparams), kw), acc))
-    }
-}
-
 /// Format Go generic type parameter declarations as `[T any, U any]` when non-empty.
 pub fn xar_go_fmt_tparams_decl(tvars: Val, acc: Val) -> Val {
     if tvars.is_none() {
@@ -706,11 +697,6 @@ pub fn xar_go_trait_name_in(traw: String, env: Val, stbl: Val, kw: Val) -> Strin
     } else {
         pbase
     }
-}
-
-/// Exported Go name of a trait without module scope.
-pub fn xar_go_trait_name(traw: String, stbl: Val, kw: Val) -> String {
-    xar_go_trait_name_in(traw, None, stbl, kw)
 }
 
 /// Format the `name Type` parameters of a Go trait method or generated forwarder.
@@ -1247,11 +1233,6 @@ pub fn xar_go_impl_recv_in(impl_: Val, env: Val, stbl: Val, kw: Val) -> String {
     )
 }
 
-/// Collision-free Go name of an impl's dictionary struct without module scope.
-pub fn xar_go_impl_recv(impl_: Val, stbl: Val, kw: Val) -> String {
-    xar_go_impl_recv_in(impl_, None, stbl, kw)
-}
-
 /// Render the per-impl member functions of an impl with the ordinary Go function renderer.
 pub fn xar_go_render_impl_bodies(ds: Val, env: Val, stbl: Val, acc: XarStrlist) -> String {
     if ds.is_none() {
@@ -1305,15 +1286,6 @@ pub fn xar_go_struct_field_lines(fnames: Val, ftypes: Val, acc: Val) -> Val {
     }
 }
 
-/// Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors.
-pub fn xar_go_ctor_inits(fnames: Val, pnames: Val, acc: Val) -> Val {
-    if fnames.is_none() {
-        string_join(reverse(acc), ", ")
-    } else {
-        xar_go_ctor_inits(tail(fnames), tail(pnames), cons(concat(head(fnames), ": ", head(pnames)), acc))
-    }
-}
-
 /// Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined.
 pub fn xar_go_render_defstruct_env(form: Val, env: Val, stbl: Val) -> Val {
     let (_ssym, sname_raw, tparams) = xar_split_type_hdr(head(tail(form)));
@@ -1348,7 +1320,7 @@ pub fn xar_go_render_defstruct_env(form: Val, env: Val, stbl: Val) -> Val {
     let ctor = if al_truthy(&(user_has_make)) {
         ""
     } else {
-        concat("func ", make_fn, tdecl, "(", xar_go_ctor_params(pnames, ftypes, None), ") ", cname, tuse, " {\n", "\treturn ", cname, tuse, "{", xar_go_ctor_inits(fnames, pnames, None), "}\n", "}\n\n")
+        concat("func ", make_fn, tdecl, "(", xar_go_ctor_params(pnames, ftypes, None), ") ", cname, tuse, " {\n", "\treturn ", cname, tuse, "{", xar_fmt_rust_closure_params(fnames, pnames, None), "}\n", "}\n\n")
     };
     concat(tdef, ctor)
 }
@@ -2179,11 +2151,6 @@ pub fn xar_render_go_program_full(forms0: Val, annotate: Val, cases: Val, docs: 
         vec![out, al_at(stats, 0), al_at(stats, 1), al_at(stats, 2), xar_count_lines(out)]
     };
     (al_at(r, 0), al_at(r, 1), al_at(r, 2), al_at(r, 3), al_at(r, 4))
-}
-
-/// Render parsed Alien forms to Go without raw-source docblocks.
-pub fn xar_render_go_program(forms: Val, annotate: Val, cases: Val) -> Val {
-    xar_render_go_program_full(forms, annotate, cases, HashMap::new())
 }
 
 /// Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks.

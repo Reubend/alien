@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 40 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 39 fns, 0 structs | 8 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -665,25 +665,6 @@ func xaoMgImportLoopT(imps []any, forms []any, searchRoots XaoStrList, m XaoSymS
 			}
 		}
 	}
-}
-
-// Resolve (import ...) declarations recursively across entry-dir and --lib-dir roots, returning macros, unresolved flag, exports, leaked top shadows, external strict flag, and visited paths.
-// !caps: (!fs-ro !try)
-func xaoMgImportLoop(imps []any, forms []any, searchRoots XaoStrList, m XaoSymSet, unres bool, modExps XaoModExports, extTop XaoShadowSet, extStrict bool, visited XaoStrSet) (XaoSymSet, bool, XaoModExports, XaoShadowSet, bool, XaoStrSet) {
-	m1, u1, me1, et1, es1, vis1, _, _ := xaoMgImportLoopT(
-	imps,
-	forms,
-	searchRoots,
-	m,
-	unres,
-	modExps,
-	extTop,
-	extStrict,
-	visited,
-	map[any]any{},
-	map[any]any{},
-)
-	return m1, u1, me1, et1, es1, vis1
 }
 
 // Stack-walk an expression to detect any list headed by a known macro name. Quoted data is walked too: `(quote ...)`

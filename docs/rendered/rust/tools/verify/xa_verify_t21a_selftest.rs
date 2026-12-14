@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 10 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 8 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -13,7 +13,6 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
-fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Shared refined Port newtype declaration (raw source form).
 // local
@@ -200,48 +199,11 @@ fn xan_st_t21a_trait_bad() -> Val {
     ]
 }
 
-/// Runs every positive Wave-T21A case, returning `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-fn xan_st_t21a_all_good(srcs: Val, n: i64) -> Val {
-    if srcs.is_none() {
-        cons(true, n)
-    } else {
-        let r = xan_verify_source(head(srcs));
-        if al_truthy(&(head(r))) {
-            xan_st_t21a_all_good(tail(srcs), al_wrap((n + 1)))
-        } else {
-            cons(None, concat(tail(r), " in: ", head(srcs)))
-        }
-    }
-}
-
-/// Runs every negative Wave-T21A case, asserting failure with the expected substring.
-// local
-// !caps: (!try)
-fn xan_st_t21a_all_bad(cases: Val, n: i64) -> Val {
-    if cases.is_none() {
-        cons(true, n)
-    } else {
-        let r = xan_verify_source(head(head(cases)));
-        if al_truthy(&(head(r))) {
-            cons(None, concat("accepted: ", head(head(cases))))
-        } else if (!(al_truthy(&(xan_str_contains_p(tail(r), tail(head(cases))))))) {
-            cons(
-                None,
-                concat("wrong reason (", tail(r), ") expected (", tail(head(cases)), ") for: ", head(head(cases)))
-            )
-        } else {
-            xan_st_t21a_all_bad(tail(cases), al_wrap((n + 1)))
-        }
-    }
-}
-
 /// Wave-T21 Pillar A self-test suite for alien-verify.
 // !caps: (!io !try)
 pub fn xan_st_t21a_newtypes() -> Val {
-    let gr = xan_st_t21a_all_good(xan_append_fast(xan_st_t21a_good(), xan_st_t21a_trait_good()), 0);
-    let br = xan_st_t21a_all_bad(xan_append_fast(xan_st_t21a_bad(), xan_st_t21a_trait_bad()), 0);
+    let gr = xan_st_t15_all_good(xan_append_fast(xan_st_t21a_good(), xan_st_t21a_trait_good()), 0);
+    let br = xan_st_t18b_all_bad(xan_append_fast(xan_st_t21a_bad(), xan_st_t21a_trait_bad()), 0);
     let cnt = xan_verify_source(concat(xan_st_t21a_port(), " (def ok ((p Port)) -> i64 (ensures (and (>= result 1) (<= result 65535))) (port-val p))", " (def mk () -> Port (make-port 80))"));
     let ok = if al_truthy(&(head(gr))) {
         if al_truthy(&(head(br))) {

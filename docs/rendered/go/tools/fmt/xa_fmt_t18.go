@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 36 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 34 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -144,20 +144,6 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 func alValues(xs ...any) []any { return xs }
-
-// True when CST node `nd` is a `(record ...)` pattern list.
-func xafT18RecPatP(nd any) bool {
-	return (alEq(alAt(nd, 0), alSym("list")) &&
-		pairp(alAt(nd, 1)) &&
-		alEqual(xafSymLow(xafItemNode(alHead(alAt(nd, 1)))), "record"))
-}
-
-// True when CST node `nd` is a `(: ...)` type pattern list.
-func xafT18TyPatP(nd any) bool {
-	return (alEq(alAt(nd, 0), alSym("list")) &&
-		pairp(alAt(nd, 1)) &&
-		alEqual(xafSymLow(xafItemNode(alHead(alAt(nd, 1)))), ":"))
-}
 
 // True when CST node `nd` is the keyword symbol `:opt`.
 // local

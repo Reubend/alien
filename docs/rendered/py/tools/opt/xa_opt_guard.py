@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 40 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 39 fns, 0 structs | 8 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -372,12 +372,6 @@ def xao_mg_import_loop_t(imps: list[Any], forms: list[Any], search_roots: XaoStr
                         et_local = xao_apply_imports_in_body(ext_forms, me3, xao_collect_top_shadow(ext_forms, {}))
                         et3 = xao_shadow_merge_op_only(et2, et_local)
                         return xao_mg_import_loop_t(tail(imps), forms, search_roots, m3, unres2, me3, et3, es3, vis2, tail(mtr), pc2)
-
-# Resolve (import ...) declarations recursively across entry-dir and --lib-dir roots, returning macros, unresolved flag, exports, leaked top shadows, external strict flag, and visited paths.
-# !caps: (!fs-ro !try)
-def xao_mg_import_loop(imps: list[Any], forms: list[Any], search_roots: XaoStrList, m: XaoSymSet, unres: bool, mod_exps: XaoModExports, ext_top: XaoShadowSet, ext_strict: bool, visited: XaoStrSet) -> tuple[XaoSymSet, bool, XaoModExports, XaoShadowSet, bool, XaoStrSet]:
-    m1, u1, me1, et1, es1, vis1, _mt1, _pc1 = xao_mg_import_loop_t(imps, forms, search_roots, m, unres, mod_exps, ext_top, ext_strict, visited, {}, {})
-    return (m1, u1, me1, et1, es1, vis1)
 
 # Stack-walk an expression to detect any list headed by a known macro name. Quoted data is walked too: `(quote ...)`
 # is also a case/cond/match clause or a binding named quote, and over-approximating only keeps more defs verbatim.

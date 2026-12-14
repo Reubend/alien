@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 102 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -278,17 +278,6 @@ export function xalT12MemberP(x: string, xs: readonly string[]): boolean {
   }
 }
 
-/** `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does. */
-export function xalT12SymsetSubsetP(a: readonly string[], b: readonly string[]): boolean {
-  if ((a === null)) {
-    return true;
-  } else if (al_truthy(xalT12MemberP(head(a), b))) {
-    return xalT12SymsetSubsetP(tail(a), b);
-  } else {
-    return null;
-  }
-}
-
 /**
  * Keeps a typed call site that passes a symbol literal (or a branch over several) to a
  * closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
@@ -506,50 +495,6 @@ export function xalT12PredCapError(ty: unknown): string | null {
     return null;
   } else {
     return ("Type error: refinement " + formatSexp(head(ty)) + " exceeds the " + al_str(xalT12MaxPreds()) + " predicate cap");
-  }
-}
-
-/**
- * The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
- * another refinement alias: `alien-verify` does not model that shape, so both tools require a named
- * `(type ...)` chain instead and reject the inline spelling fail closed.
- */
-export function xalT12BuiltinBaseP(b: unknown): boolean {
-  if ((!(symbolp(b) && (!(b === null)) && (!(al_eq(b, true)))))) {
-    return null;
-  } else {
-    const s = stringDowncase(al_str(b));
-    return (
-      al_equal(s, "i64") ||
-      (
-        al_equal(s, "int") ||
-        (
-          al_equal(s, "integer") ||
-          (
-            al_equal(s, "fixnum") ||
-            (
-              al_equal(s, "f64") ||
-              (
-                al_equal(s, "float") ||
-                (
-                  al_equal(s, "bool") ||
-                  (
-                    al_equal(s, "boolean") ||
-                    (
-                      al_equal(s, "str") ||
-                      (
-                        al_equal(s, "string") ||
-                        (al_equal(s, "sym") || (al_equal(s, "symbol") || (al_equal(s, "num") || al_equal(s, "number"))))
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    );
   }
 }
 
@@ -858,19 +803,6 @@ export function xalT12VecTypeParts(ty: unknown): unknown {
         return cons(fam, nth(slot, args));
       }
     }
-  }
-}
-
-/** The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable. */
-export function xalT12VecElemType(ty: unknown): unknown {
-  if ((pairp(ty) &&
-    al_truthy(xalProperListP(ty)) &&
-    symbolp(head(ty)) &&
-    al_equal(xalT12VecFamily(head(ty)), "vec") &&
-    (xalProperListLen(tail(ty)) === 2n))) {
-    return head(tail(ty));
-  } else {
-    return null;
   }
 }
 

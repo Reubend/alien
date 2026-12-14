@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 206 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1892,16 +1892,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Convenience wrapper validating a type expression with local type parameters and no module context.
-[[nodiscard]] AlVal xar_is_type_expr_in_p(auto ty, auto stbl, auto tpset) {
-  return xar_is_type_expr_ctx_p(ty, stbl, tpset, nullptr);
-}
-
-/// Convenience wrapper validating a type expression against the top-level symbol table.
-[[nodiscard]] AlVal xar_is_type_expr_p(auto ty, auto stbl) {
-  return xar_is_type_expr_ctx_p(ty, stbl, nullptr, nullptr);
-}
-
 /// Destructure a parameter or field item into `(values sym has-ty ty has-pred pred)` supporting `(x
 /// T)` and `(x T pred)` refinements.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xar_split_typed_param(auto item) {
@@ -2229,11 +2219,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Render a list of Alien type expressions without a lexical/module scope environment.
-[[nodiscard]] AlVal xar_render_type_list(auto tys, auto lang, auto kw, auto stbl, auto acc) {
-  return xar_render_type_list_in(tys, lang, kw, nullptr, stbl, acc);
-}
-
 /// Synthesize positional TypeScript function-type parameter lists (`a0: T0, a1: T1`).
 [[nodiscard]] AlVal xar_ts_fn_args_loop(auto tys, auto idx, auto acc) {
   if (al_is_null(tys)) {
@@ -2528,11 +2513,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Translate an Alien type expression into target syntax without an active module scope.
-[[nodiscard]] AlVal xar_render_type(auto ty, auto lang, auto kw, auto stbl) {
-  return xar_render_type_in(ty, lang, kw, nullptr, stbl);
-}
-
 /// Insert a list of generic type-parameter names into a lookup set.
 [[nodiscard]] XarStrset xar_tparam_strs_to_set(XarStrlist tps, XarStrset m) {
   if (al_is_null(tps)) {
@@ -2768,11 +2748,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   );
 }
 
-/// Validate that every element of a capability list `(!io !fs ...)` is a valid static capability symbol.
-[[nodiscard]] bool xar_cap_list_valid_p(auto xs) {
-  return (al_truthy(xar_proper_list_p(xs)) && al_truthy(xar_all_p(xs, xar_cap_sym_valid_p)));
-}
-
 /// Validate that every element of a capability/effect list is a static capability or declared effect variable.
 [[nodiscard]] bool xar_cap_list_valid_ev_p(auto xs, auto evset) {
   return (al_truthy(xar_proper_list_p(xs)) &&
@@ -2782,21 +2757,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
         return xar_cap_sym_valid_ev_p(x, evset);
       }
     )));
-}
-
-/// Check whether a form is a valid static capability spec (`!cap` or non-empty proper list `(!cap ...)`).
-[[nodiscard]] AlVal xar_cap_spec_valid_p(auto c0) {
-  return al_or(
-    xar_cap_sym_valid_p(c0),
-    [&]() -> AlVal {
-      return al_and(
-        al_is_pair(c0),
-        [&]() -> AlVal {
-          return al_and(xar_proper_list_p(c0), [&]() -> AlVal { return xar_cap_list_valid_p(c0); });
-        }
-      );
-    }
-  );
 }
 
 /// Check whether a form is a valid `def` capability/effect spec under the function's declared effect-variable set.
@@ -2877,12 +2837,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Peel an optional static capability annotation (`!io` or `(!io !fs)`) from a function's header when
-/// followed by a body.
-[[nodiscard]] AlVal xar_split_defun_cap(auto rest) {
-  return xar_split_defun_cap_ev(rest, nullptr);
-}
-
 /// Format a multi-capability spec list back into `(!a !b)` text for rendered doc comments.
 [[nodiscard]] AlVal xar_fmt_cap_spec_list(auto xs, auto acc) {
   if (al_is_null(xs)) {
@@ -2923,17 +2877,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Split a refined return type `(T pred)` from a compound type expression (such as `(list i64)`) in
-/// function signatures.
-[[nodiscard]] AlVal xar_split_ret_refinement_ctx(auto rawret, auto stbl, auto mod_ctx) {
-  return xar_split_ret_refinement_tp(rawret, stbl, nullptr, mod_ctx);
-}
-
-/// Top-level wrapper splitting a refined return type `(T pred)` without a module context.
-[[nodiscard]] AlVal xar_split_ret_refinement(auto rawret, auto stbl) {
-  return xar_split_ret_refinement_ctx(rawret, stbl, nullptr);
-}
-
 /// Peel an optional `-> RetType` annotation off the start of a function's body forms.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_split_defun_body(auto rest) {
   if (al_is_pair(rest) &&
@@ -2953,18 +2896,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   const auto [has_cap, cap_spec, rem] = xar_split_defun_cap_ev(after_ret, evset);
   const auto [reqs, ens, decs, body] = xar_split_contracts_loop(rem, nullptr, nullptr, nullptr);
   return std::make_tuple(has_ret, ret_ty, has_cap, cap_spec, reqs, ens, decs, body);
-}
-
-/// Parse a function header's optional return type, static capability spec, contract clauses
-/// (`requires`/`ensures`/`decreases`), and body.
-[[nodiscard]] AlVal xar_split_defun_parts_ex(auto rest) {
-  return xar_split_defun_parts_ev(rest, nullptr);
-}
-
-/// Parse a function's return type, contracts, and body while ignoring its capability annotation.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal, AlVal> xar_split_defun_parts(auto rest) {
-  const auto [has_ret, ret_ty, _hc, _cs, reqs, ens, decs, body] = xar_split_defun_parts_ex(rest);
-  return std::make_tuple(has_ret, ret_ty, reqs, ens, decs, body);
 }
 
 /// Push elements of a (possibly dotted) S-expression onto an explicit worklist stack for
@@ -4544,16 +4475,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else {
     return pbase;
   }
-}
-
-/// Rendered trait name without module scope (falls back to raw spelling for external traits).
-[[nodiscard]] std::string xar_trait_pascal(auto traw, auto stbl, auto kw) {
-  const auto tlow = al_string_downcase(traw);
-  const auto hit = al_if(al_is_null(stbl), [&]() { return nullptr; }, [&]() { return al_get(stbl, al_cat("__trait_pascal_", tlow)); });
-  return xar_fix_ident_head(
-    al_if(al_is_null(hit), [&]() { return xar_pascal_loop(traw, int64_t{0}, al_len(traw), true, nullptr); }, [&]() { return hit; }),
-    kw
-  );
 }
 
 /// First pre-scan pass registering inline modules, exports, defs, `struct`/`data` headers, type

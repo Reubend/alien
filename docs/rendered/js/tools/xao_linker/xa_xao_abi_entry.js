@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 55 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 52 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -795,28 +795,6 @@ function xaXaoAeProviderDiagCached(sym_2, owner, ctx, lcache) {
   }
 }
 
-/**
- * Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
- * `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
- * the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
- */
-/** @param {string} sym_2 @param {bigint} oi @param {readonly unknown[]} obj @param {readonly unknown[]} ctx @returns {unknown} */
-function xaXaoAeRelDiag(sym_2, oi, obj, ctx) {
-  const [err, _lc] = xaXaoAeRelDiagCached(sym_2, oi, obj, ctx, new Map());
-  return err;
-}
-
-/**
- * Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
- * its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
- * it must carry the emitter descriptor of the alias.
- */
-/** @param {string} sym_2 @param {bigint} owner @param {readonly unknown[]} ctx @returns {unknown} */
-function xaXaoAeProviderDiag(sym_2, owner, ctx) {
-  const [err, _lc] = xaXaoAeProviderDiagCached(sym_2, owner, ctx, new Map());
-  return err;
-}
-
 /** Linked object with index `oi` among `iobjs`, else nil. */
 /** @param {readonly XalIdxobjpair[]} iobjs @param {bigint} oi @returns {unknown} */
 function xaXaoAeObjAt(iobjs, oi) {
@@ -1204,16 +1182,6 @@ function xaXaoAbiEntryFormOkP(f) {
 /** @param {string} text @returns {boolean} */
 function xaXaoAbiEntryCheck(text) {
   return xaXaoAbiEntryCheckAt(text, 0n);
-}
-
-/**
- * True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
- * or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
- * alias owners `owners` (alias -> defining object index).
- */
-/** @param {string} sym_2 @param {bigint} oi @param {readonly unknown[]} obj @param {readonly XalIdxobjpair[]} iobjs @param {boolean} isA64 @param {XalIntmap} owners @returns {boolean} */
-function xaXaoAbiEntryRelOkP(sym_2, oi, obj, iobjs, isA64, owners) {
-  return al_bool((xaXaoAeRelDiag(sym_2, oi, obj, [iobjs, isA64, owners]) === null));
 }
 
 /**

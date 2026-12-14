@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 143 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -327,18 +327,6 @@ def xar_hash_hex8(s):
     h = xar_fnv1a_loop(s, 0, al_len(s), 2166136261)
     return (xar_hex_nibble(((h >> 28) & 15)) + xar_hex_nibble(((h >> 24) & 15)) + xar_hex_nibble(((h >> 20) & 15)) + xar_hex_nibble(((h >> 16) & 15)) + xar_hex_nibble(((h >> 12) & 15)) + xar_hex_nibble(((h >> 8) & 15)) + xar_hex_nibble(((h >> 4) & 15)) + xar_hex_nibble((h & 15)))
 
-# Step back from `lim` past UTF-8 continuation bytes so slicing `s` at the returned offset never splits
-# a valid multi-byte UTF-8 sequence.
-def xar_utf8_safe_cut(s, lim):
-    if (lim <= 0):
-        return 0
-    else:
-        b = al_at(s, lim)
-        if ((b >= 128) and (b <= 191)):
-            return xar_utf8_safe_cut(s, al_wrap((lim - 1)))
-        else:
-            return lim
-
 # Measure the BEAM UTF-8 byte length of an escaped Erlang atom (valid UTF-8 sequences keep their
 # byte length; ill-formed bytes `>= 128` escape to `\x{XX}` which occupies 2 UTF-8 bytes in BEAM).
 def xar_erl_atom_utf8_len(s, i, n, acc):
@@ -614,14 +602,6 @@ def xar_erl_env_with_used(e, used):
 def xar_erl_env_with_mod(e, curmod, aliases, unqual):
     return xar_erl_env_make(xar_erl_env_rmap(e), xar_erl_env_used(e), xar_erl_env_kw(e), curmod, aliases, unqual, xar_erl_env_funs(e), xar_erl_env_vars(e))
 
-# Probe `Base_1`, `Base_2`, ... until finding an unused Erlang variable name to preserve single-assignment semantics.
-def xar_erl_fresh_var_loop(base, k, used):
-    cand = (base + "_" + str(k))
-    if (cand in used):
-        return xar_erl_fresh_var_loop(base, al_wrap((k + 1)), used)
-    else:
-        return cand
-
 # Allocate a fresh single-assignment Erlang variable for a binding (keeping `_` blank) and record it in the scope.
 def xar_erl_alloc_var(raw_sym, env):
     raw = (str(raw_sym) if symbolp(raw_sym) else "_v")
@@ -630,7 +610,7 @@ def xar_erl_alloc_var(raw_sym, env):
     else:
         base = xar_erl_var_base(raw)
         used = xar_erl_env_used(env)
-        chosen = (xar_erl_fresh_var_loop(base, 1, used) if (base in used) else base)
+        chosen = (xar_ts_fresh_imp_id(base, 1, used) if (base in used) else base)
         nrmap = map_put(xar_erl_env_rmap(env), raw, chosen)
         nused = map_put(used, chosen, True)
         return (chosen, xar_erl_env_make(nrmap, nused, xar_erl_env_kw(env), xar_erl_env_curmod(env), xar_erl_env_aliases(env), xar_erl_env_unqual(env), xar_erl_env_funs(env), xar_erl_env_vars(env)))
@@ -638,7 +618,7 @@ def xar_erl_alloc_var(raw_sym, env):
 # Allocate a fresh synthetic Erlang temporary variable (e.g. `AlCond_1`, `Result_1`) and mark it used.
 def xar_erl_fresh_tmp(pfx, env):
     used = xar_erl_env_used(env)
-    chosen = xar_erl_fresh_var_loop(pfx, 1, used)
+    chosen = xar_ts_fresh_imp_id(pfx, 1, used)
     return (chosen, xar_erl_env_with_used(env, map_put(used, chosen, True)))
 
 # Float literal normalizer (Erlang requires digits on both sides of '.', no NaN/Inf literals)
@@ -683,13 +663,6 @@ def xar_erl_f64_lit(x):
         return "al_neg_inf"
     else:
         return xar_erl_fix_float_str(t0)
-
-# Dispatch numeric literals to Erlang's float normalizer or exact arbitrary-precision integer printing.
-def xar_erl_num_lit(x):
-    if f64p(x):
-        return xar_erl_f64_lit(x)
-    else:
-        return str(x)
 
 # Render a compacted single-line `% Alien: (...)` source annotation comment for `--annotate` mode.
 def xar_erl_annotate_line(form):

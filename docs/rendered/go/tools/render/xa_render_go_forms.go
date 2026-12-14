@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 69 fns, 0 structs | 0 effectful]
 package alien
 
 import alMath "math"
@@ -1131,15 +1131,6 @@ func xarGoRenderDefunEnv(form any, kindTag any, env0 any, stbl any) any {
 	}
 }
 
-// Convert generic type parameter names to PascalCase Go type parameter identifiers.
-func xarGoPascalTparams(tparams any, kw any, acc any) any {
-	if (tparams == nil) {
-		return reverse(acc)
-	} else {
-		return xarGoPascalTparams(alTail(tparams), kw, alCons(xarGoPascalIdent(alHead(tparams), kw), acc))
-	}
-}
-
 // Format Go generic type parameter declarations as `[T any, U any]` when non-empty.
 func xarGoFmtTparamsDecl(tvars any, acc any) any {
 	if (tvars == nil) {
@@ -1165,11 +1156,6 @@ func xarGoTraitNameIn(traw string, env any, stbl any, kw any) string {
 	} else {
 		return pbase
 	}
-}
-
-// Exported Go name of a trait without module scope.
-func xarGoTraitName(traw string, stbl any, kw any) string {
-	return xarGoTraitNameIn(traw, nil, stbl, kw)
 }
 
 // Format the `name Type` parameters of a Go trait method or generated forwarder.
@@ -1764,11 +1750,6 @@ func xarGoImplRecvIn(impl any, env any, stbl any, kw any) string {
 	)
 }
 
-// Collision-free Go name of an impl's dictionary struct without module scope.
-func xarGoImplRecv(impl any, stbl any, kw any) string {
-	return xarGoImplRecvIn(impl, nil, stbl, kw)
-}
-
 // Render the per-impl member functions of an impl with the ordinary Go function renderer.
 func xarGoRenderImplBodies(ds any, env any, stbl any, acc XarStrlist) string {
 	if (ds == nil) {
@@ -1859,19 +1840,6 @@ func init() {
 	)
 }
 
-// Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors.
-func xarGoCtorInits(fnames any, pnames any, acc any) any {
-	if (fnames == nil) {
-		return stringJoin(reverse(acc), ", ")
-	} else {
-		return xarGoCtorInits(
-			alTail(fnames),
-			alTail(pnames),
-			alCons(alCat(alHead(fnames), ": ", alHead(pnames)), acc),
-		)
-	}
-}
-
 // Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined.
 func xarGoRenderDefstructEnv(form any, env any, stbl any) any {
 	_, snameRaw, tparams := xarSplitTypeHdr(alHead(alTail(form)))
@@ -1895,7 +1863,7 @@ func xarGoRenderDefstructEnv(form any, env any, stbl any) any {
 	userHasMake := (!(alGet(xarEnvRmap(env), makeRaw) == nil))
 	makeBase := xarGoSanitizeIdent(makeRaw, kw)
 	makeFn := func() any { if ((!(cm == nil)) && (!(alTruthy(xarGoSoleModP(cm, stbl))))) { return xarGoFixHead(alCat(xarGoModFlatPfx(cm, kw), "__", makeBase), kw) }; return makeBase }()
-	ctor := func() any { if alTruthy(userHasMake) { return "" }; return alCat("func ", makeFn, tdecl, "(", xarGoCtorParams(pnames, ftypes, nil), ") ", cname, tuse, " {\n", "\treturn ", cname, tuse, "{", xarGoCtorInits(fnames, pnames, nil), "}\n", "}\n\n") }()
+	ctor := func() any { if alTruthy(userHasMake) { return "" }; return alCat("func ", makeFn, tdecl, "(", xarGoCtorParams(pnames, ftypes, nil), ") ", cname, tuse, " {\n", "\treturn ", cname, tuse, "{", xarFmtRustClosureParams(fnames, pnames, nil), "}\n", "}\n\n") }()
 	return alCat(tdef, ctor)
 }
 
@@ -2729,11 +2697,6 @@ func xarRenderGoProgramFull(forms0 any, annotate any, cases any, docs any) (any,
 		return []any{out, alAt(stats, 0), alAt(stats, 1), alAt(stats, 2), xarCountLines(out)}
 	}()
 	return alAt(r, 0), alAt(r, 1), alAt(r, 2), alAt(r, 3), alAt(r, 4)
-}
-
-// Render parsed Alien forms to Go without raw-source docblocks.
-func xarRenderGoProgram(forms any, annotate any, cases any) any {
-	return xarRenderGoProgramFull(forms, annotate, cases, map[any]any{})
 }
 
 // Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks.

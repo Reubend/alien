@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 201 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 198 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -578,7 +578,6 @@ using XanPred = std::function<bool(A)>;
 [[nodiscard]] AlVal xan_mod_or_type_p(auto expr, auto cur_mod, auto ltyps, auto impenv, auto mods, auto tparams);
 [[nodiscard]] AlVal xan_mod_rw_supers_list(auto svs, auto cur_mod, auto ltyps, auto impenv, auto mods, auto acc);
 [[nodiscard]] AlVal xan_mod_rw_assoc_decl(auto e, auto cur_mod, auto ltyps, auto impenv, auto mods);
-[[nodiscard]] AlVal xan_mod_split_impl_where(auto ps, auto acc);
 [[nodiscard]] AlVal xan_mod_impl_tyvars(auto ps, auto acc);
 [[nodiscard]] AlVal xan_mod_rw_where_cons(auto cs, auto cur_mod, auto ltyps, auto impenv, auto mods, auto tps, auto acc);
 [[nodiscard]] AlVal xan_mod_rw_def_tail(auto f, auto hd, auto nhdr, auto ps1, auto bnd, auto cur_mod, auto ldefs, auto ltyps, auto impenv, auto mods, auto tp_set);
@@ -777,19 +776,6 @@ template <typename A = AlVal, typename B = AlVal>
     return a;
   } else {
     return xan_gcd_loop(b, al_mod(a, b));
-  }
-}
-
-/// Compute the non-negative exact BigInt greatest common divisor of two integers.
-[[nodiscard]] AlVal xan_gcd(auto a, auto b) {
-  const auto aa = xan_abs(a);
-  const auto bb = xan_abs(b);
-  if (aa == int64_t{0}) {
-    return bb;
-  } else if (bb == int64_t{0}) {
-    return aa;
-  } else {
-    return xan_gcd_loop(aa, bb);
   }
 }
 
@@ -3577,17 +3563,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly.
-[[nodiscard]] AlVal xan_find_last_dunder_loop(auto s, auto i, auto n, auto last) {
-  if (al_fx_add(i, int64_t{1}) >= n) {
-    return last;
-  } else if ((al_at(s, i) == int64_t{95}) && (al_at(s, al_fx_add(i, int64_t{1})) == int64_t{95})) {
-    return xan_find_last_dunder_loop(s, al_fx_add(i, int64_t{2}), n, i);
-  } else {
-    return xan_find_last_dunder_loop(s, al_fx_add(i, int64_t{1}), n, last);
-  }
-}
-
 /// Rewrite a list of nested match sub-patterns while threading newly bound pattern variables.
 [[nodiscard]] AlVal xan_mod_rw_pat_list(auto ps, auto cur_mod, auto ldefs, auto ltyps, auto impenv, auto mods, auto bnd, auto acc) {
   if (al_is_null(ps)) {
@@ -4986,7 +4961,7 @@ template <typename A = AlVal>
     ((!al_truthy(parm)) || xan_proper_list_p(cons_ps)))) {
     return al_cons(nullptr, "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)");
   } else {
-    const auto sw = xan_mod_split_impl_where(cons_ps, nullptr);
+    const auto sw = xan_mod_where_split(cons_ps, nullptr);
     const auto pre_ps = al_head(sw);
     const auto wtail = al_tail(sw);
     const auto tps = xan_mod_bind_syms(xan_mod_impl_tyvars(pre_ps, nullptr), AlMap{});
@@ -5009,18 +4984,6 @@ template <typename A = AlVal>
         return al_cons(true, al_list(al_cons(al_sym("impl"), al_if(al_truthy(parm), [&]() { return al_cons(cps, al_cons(al_cons(trn, tyr), dr)); }, [&]() { return al_cons(al_cons(trn, tyr), dr); }))));
       }()
     );
-  }
-}
-
-/// Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`.
-// local
-[[nodiscard]] AlVal xan_mod_split_impl_where(auto ps, auto acc) {
-  if (!al_is_pair(ps)) {
-    return al_cons(al_reverse(acc), nullptr);
-  } else if (al_eq(al_head(ps), al_sym(":where"))) {
-    return al_cons(al_reverse(acc), ps);
-  } else {
-    return xan_mod_split_impl_where(al_tail(ps), al_cons(al_head(ps), acc));
   }
 }
 
@@ -5506,8 +5469,8 @@ template <typename A = AlVal>
       al_tail(ms),
       exps,
       [&]() -> AlVal {
-        if (al_truthy(xan_t9c_str_mem_p(al_head(ms), exps)) ||
-          al_truthy(xan_t9c_str_mem_p(al_head(ms), acc))) {
+        if (al_truthy(xan_type_member_p(al_head(ms), exps)) ||
+          al_truthy(xan_type_member_p(al_head(ms), acc))) {
           return acc;
         } else {
           return al_cons(al_head(ms), acc);

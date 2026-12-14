@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 122 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 113 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_eg_empty/0, xao_eg_next/1, xao_eg_uf/1, xao_eg_raw/1, xao_eg_hcons/1, xao_eg_classes/1, xao_eg_pedges/1, xao_eg_reduced/1, xao_eg_opnids/1, xao_nd_enode/1, xao_nd_expr/1, xao_nd_size/1, xao_nd_pure/1, xao_find/2, xao_list_len_eq_fast/2, xao_canon_args_same_p/2, xao_canon_args_loop/3, xao_canon_enode/2, xao_build_expr_args/5, xao_enode_to_ndata/4, xao_add_opnid/3, xao_add_opnid_lin/3, xao_intern_fresh/5, xao_intern_existing/5, xao_intern_raw/4, xao_special_opaque_head_p/1, xao_add_expr_list/5, xao_add_expr/4, xao_union_roots/4, xao_union/4, xao_flatten_uf_loop/3, xao_maybe_queue_merge/4, xao_rebuild_scan_loop/6, xao_apply_cong_merges/2, xao_build_classes_loop/5, xao_rebuild/1, xao_ematch_pvar/3, xao_ematch_plit/4, xao_ematch_arg_envs/5, xao_ematch_args/4, xao_ematch_app_nids/7, xao_ematch_pat/4, xao_rhs_resolve_args/4, xao_rhs_resolve/3, xao_queue_envs/11, xao_ematch_root_nids/13, xao_ematch_rule_dir/4, xao_comm_swap_p/2, xao_rule_tier/3, xao_dir_literal_keys/2, xao_all_match_literals_p/2, xao_make_dir_rule/9, xao_index_add_dr/4, xao_reverse_map_lists/3, xao_add_cf_ops/1, xao_build_law_index_loop/6, xao_build_law_index/1, xao_ensure_law_index/1, xao_merge_two_dr/3, xao_merge_dr_lists/2, xao_collect_active_dr_lists/4, xao_match_active_drs/7, xao_collect_matches_indexed/3, xao_nd_size_eval/1, xao_scan_min_nid/4, xao_pick_min_nid/2, xao_concretize_env_loop/4, xao_check_cenv_pure_ctx/6, xao_check_cenv_pure/5, xao_check_cenv_reqs_ctx/6, xao_check_cenv_reqs/5, xao_cenv_exprs/4, xao_cenv_has_non_int_ctx_p/6, xao_cenv_has_non_int_p/5, xao_cenv_has_nonfix_typed_ctx_p/6, xao_cenv_has_nonfix_typed_p/4, xao_match_type_ok_ctx_p/8, xao_match_type_ok_p/7, xao_intern_subst_list/6, xao_intern_subst/5, xao_mark_reduced/2, xao_apply_one_match_ctx/8, xao_apply_one_match/7, xao_apply_matches_loop_ctx/9, xao_apply_matches_loop/8, xao_find_num_nid/2, xao_try_fold_nid/6, xao_try_fold_nid_g/7, xao_fold_op_nids/7, xao_const_fold_ops_loop/6, xao_const_fold_pass/4, xao_root_fold_pass/5, xao_root_fold_ops/7, xao_root_fold_nids/8, xao_root_const_opt_loop/3, xao_root_optimal_p/2, xao_sat_loop_ctx/11, xao_sat_loop/10, xao_op_cost/1, xao_compute_costs/1, xao_cost_best_nid/2, xao_extract_args_loop/7, xao_extract_best/6, xao_flip_dir/1, xao_add_adj/5, xao_add_adj_lin/5, xao_build_adj_loop/2, xao_trace_bfs/3, xao_bfs_step/8, xao_bfs_path/3, xao_exprs_of_nids/3, xao_lift_arg_steps/5, xao_expand_cong_args/8, xao_expand_one_edge/5, xao_expand_path/5, xao_explain_nodes/5, xao_prune_steps/2, xao_explain/3, al_toplevel/0]).
+-export([xao_eg_empty/0, xao_eg_next/1, xao_eg_uf/1, xao_eg_raw/1, xao_eg_hcons/1, xao_eg_classes/1, xao_eg_pedges/1, xao_eg_reduced/1, xao_eg_opnids/1, xao_nd_enode/1, xao_nd_expr/1, xao_nd_size/1, xao_nd_pure/1, xao_find/2, xao_list_len_eq_fast/2, xao_canon_args_same_p/2, xao_canon_args_loop/3, xao_canon_enode/2, xao_build_expr_args/5, xao_enode_to_ndata/4, xao_add_opnid/3, xao_add_opnid_lin/3, xao_intern_fresh/5, xao_intern_existing/5, xao_intern_raw/4, xao_special_opaque_head_p/1, xao_add_expr_list/5, xao_add_expr/4, xao_union_roots/4, xao_union/4, xao_flatten_uf_loop/3, xao_maybe_queue_merge/4, xao_rebuild_scan_loop/6, xao_apply_cong_merges/2, xao_build_classes_loop/5, xao_rebuild/1, xao_ematch_pvar/3, xao_ematch_plit/4, xao_ematch_arg_envs/5, xao_ematch_args/4, xao_ematch_app_nids/7, xao_ematch_pat/4, xao_rhs_resolve_args/4, xao_rhs_resolve/3, xao_queue_envs/11, xao_ematch_root_nids/13, xao_ematch_rule_dir/4, xao_comm_swap_p/2, xao_rule_tier/3, xao_dir_literal_keys/2, xao_all_match_literals_p/2, xao_make_dir_rule/9, xao_index_add_dr/4, xao_reverse_map_lists/3, xao_add_cf_ops/1, xao_build_law_index_loop/6, xao_build_law_index/1, xao_ensure_law_index/1, xao_merge_two_dr/3, xao_merge_dr_lists/2, xao_collect_active_dr_lists/4, xao_match_active_drs/7, xao_collect_matches_indexed/3, xao_nd_size_eval/1, xao_scan_min_nid/4, xao_pick_min_nid/2, xao_concretize_env_loop/4, xao_check_cenv_pure_ctx/6, xao_check_cenv_reqs_ctx/6, xao_cenv_exprs/4, xao_cenv_has_non_int_ctx_p/6, xao_cenv_has_nonfix_typed_ctx_p/6, xao_match_type_ok_ctx_p/8, xao_intern_subst_list/6, xao_intern_subst/5, xao_mark_reduced/2, xao_apply_one_match_ctx/8, xao_apply_matches_loop_ctx/9, xao_find_num_nid/2, xao_try_fold_nid/6, xao_try_fold_nid_g/7, xao_fold_op_nids/7, xao_const_fold_ops_loop/6, xao_const_fold_pass/4, xao_root_fold_pass/5, xao_root_fold_ops/7, xao_root_fold_nids/8, xao_root_const_opt_loop/3, xao_root_optimal_p/2, xao_sat_loop_ctx/11, xao_op_cost/1, xao_compute_costs/1, xao_cost_best_nid/2, xao_extract_args_loop/7, xao_extract_best/6, xao_flip_dir/1, xao_add_adj_lin/5, xao_build_adj_loop/2, xao_trace_bfs/3, xao_bfs_step/8, xao_bfs_path/3, xao_exprs_of_nids/3, xao_lift_arg_steps/5, xao_expand_cong_args/8, xao_expand_one_edge/5, xao_expand_path/5, xao_explain_nodes/5, xao_prune_steps/2, xao_explain/3, al_toplevel/0]).
 
 %% Construct an empty 8-slot HAMT-backed e-graph state vector.
 xao_eg_empty() ->
@@ -1181,11 +1181,6 @@ xao_check_cenv_pure_ctx(Pvars, Cenv, Rawtbl, Shadow, ImpureFns, Tctx) ->
             end
     end.
 
-%% Verify cached purity of all concretized pattern variables required pure by a rewrite rule.
-% -spec xao_check_cenv_pure(xao_sym_list(), xao_sym_int_map(), xao_raw_table(), xao_shadow_set(), any()) -> boolean().
-xao_check_cenv_pure(Pvars, Cenv, Rawtbl, Shadow, ImpureFns) ->
-    xao_check_cenv_pure_ctx(Pvars, Cenv, Rawtbl, Shadow, ImpureFns, nil).
-
 %% Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`.
 % -spec xao_check_cenv_reqs_ctx(xao_req_list(), xao_sym_int_map(), xao_raw_table(), xao_shadow_set(), xao_sym_any_map(), any()) -> boolean().
 xao_check_cenv_reqs_ctx(Reqs, Cenv, Rawtbl, Shadow, IntVars, Tctx) ->
@@ -1209,11 +1204,6 @@ xao_check_cenv_reqs_ctx(Reqs, Cenv, Rawtbl, Shadow, IntVars, Tctx) ->
                     end
             end
     end.
-
-%% Verify type and totality guards on the concrete expressions chosen for a matched rewrite.
-% -spec xao_check_cenv_reqs(xao_req_list(), xao_sym_int_map(), xao_raw_table(), xao_shadow_set(), xao_sym_any_map()) -> boolean().
-xao_check_cenv_reqs(Reqs, Cenv, Rawtbl, Shadow, IntVars) ->
-    xao_check_cenv_reqs_ctx(Reqs, Cenv, Rawtbl, Shadow, IntVars, nil).
 
 %% Concrete expression of every bound law variable of a concretized e-match.
 % -spec xao_cenv_exprs(any(), xao_sym_int_map(), xao_raw_table(), any()) -> any().
@@ -1247,11 +1237,6 @@ xao_cenv_has_non_int_ctx_p(Ks, Cenv, Rawtbl, Shadow, IntVars, Tctx) ->
             end
     end.
 
-%% Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-% -spec xao_cenv_has_non_int_p(any(), xao_sym_int_map(), xao_raw_table(), xao_shadow_set(), xao_sym_any_map()) -> boolean().
-xao_cenv_has_non_int_p(Ks, Cenv, Rawtbl, Shadow, IntVars) ->
-    xao_cenv_has_non_int_ctx_p(Ks, Cenv, Rawtbl, Shadow, IntVars, nil).
-
 %% Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`.
 % -spec xao_cenv_has_nonfix_typed_ctx_p(any(), xao_sym_int_map(), xao_raw_table(), xao_shadow_set(), xao_sym_any_map(), any()) -> boolean().
 xao_cenv_has_nonfix_typed_ctx_p(Ks, Cenv, Rawtbl, Shadow, IntVars, Tctx) ->
@@ -1265,11 +1250,6 @@ xao_cenv_has_nonfix_typed_ctx_p(Ks, Cenv, Rawtbl, Shadow, IntVars, Tctx) ->
                 false -> xao_cenv_has_nonfix_typed_ctx_p(al_cdr(Ks), Cenv, Rawtbl, Shadow, IntVars, Tctx)
             end
     end.
-
-%% Return true if any concretized e-match variable mentions an `int`- or `num`-typed value.
-% -spec xao_cenv_has_nonfix_typed_p(any(), xao_sym_int_map(), xao_raw_table(), xao_sym_any_map()) -> boolean().
-xao_cenv_has_nonfix_typed_p(Ks, Cenv, Rawtbl, IntVars) ->
-    xao_cenv_has_nonfix_typed_ctx_p(Ks, Cenv, Rawtbl, #{}, IntVars, nil).
 
 %% E-graph form of xao-law-type-ok-k-ctx-p on the match's concrete expressions under `tctx`, with the same
 %% fail-closed T11 exact-int gate in front of the i64 guard.
@@ -1298,11 +1278,6 @@ xao_match_type_ok_ctx_p(Rname, Repl, Cenv, Rawtbl, Shadow, IntVars, K, Tctx) ->
             end
         end
     end.
-
-%% E-graph form of xao-law-type-ok-k-p without extra effect/alias context.
-% -spec xao_match_type_ok_p(any(), any(), xao_sym_int_map(), xao_raw_table(), xao_shadow_set(), xao_sym_any_map(), any()) -> boolean().
-xao_match_type_ok_p(Rname, Repl, Cenv, Rawtbl, Shadow, IntVars, K) ->
-    xao_match_type_ok_ctx_p(Rname, Repl, Cenv, Rawtbl, Shadow, IntVars, K, nil).
 
 %% Recursively intern substituted argument patterns into the e-graph.
 % -spec xao_intern_subst_list(list(any()), xao_sym_int_map(), list(), any(), xao_shadow_set(), xao_int_list()) -> {xao_int_list(), list()}.
@@ -1405,10 +1380,6 @@ xao_apply_one_match_ctx(M, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rctx, Tctx) 
             end
     end.
 
-%% Guard-check, concretize, intern, and union one e-match without extra effect/alias context.
-xao_apply_one_match(M, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rctx) ->
-    xao_apply_one_match_ctx(M, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rctx, nil).
-
 %% Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred.
 xao_apply_matches_loop_ctx(Matches, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rctx, Tctx, Chg) ->
     case (Matches =:= nil orelse Matches =:= []) of
@@ -1427,10 +1398,6 @@ xao_apply_matches_loop_ctx(Matches, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rct
                 case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Schg end
             )
     end.
-
-%% Apply a batch of tiered e-matches to the e-graph and report whether any union occurred.
-xao_apply_matches_loop(Matches, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rctx, Chg) ->
-    xao_apply_matches_loop_ctx(Matches, NodeCap, Eg, ImpureFns, Shadow, IntVars, Rctx, nil, Chg).
 
 %% Safe constant folding pass inside e-graph saturation
 %% Find an exact integer literal leaf node inside an e-class for constant folding.
@@ -1661,22 +1628,6 @@ xao_sat_loop_ctx(Eg, RootNid, LawIdx, Iter, MaxIters, NodeCap, ImpureFns, Shadow
         end
     end.
 
-%% Drive equality saturation without extra effect/alias context.
-xao_sat_loop(Eg, RootNid, LawIdx, Iter, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, Rctx) ->
-    xao_sat_loop_ctx(
-        Eg,
-        RootNid,
-        LawIdx,
-        Iter,
-        MaxIters,
-        NodeCap,
-        ImpureFns,
-        Shadow,
-        IntVars,
-        Rctx,
-        nil
-    ).
-
 %% Cost model (scaled x10 so directional reduced tie-break +1 never alters real costs):
 %%   leaf/constants: 10 (1)
 %%   fxshl/fxshr:    10 (1)
@@ -1804,12 +1755,6 @@ xao_flip_dir(Dir) ->
         true -> bwd;
         false -> fwd
     end.
-
-%% Add a directed edge entry to the proof-graph adjacency map.
-% -spec xao_add_adj(integer(), integer(), boolean(), list(), xao_adj_map()) -> xao_adj_map().
-xao_add_adj(U, V, FwdP, Edge, Adj) ->
-    Old = al_map_get_or(Adj, U, nil),
-    al_put(Adj, U, al_cons(al_vec([V, FwdP, Edge]), Old)).
 
 %% Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table.
 % -spec xao_add_adj_lin(integer(), integer(), boolean(), list(), xao_uniq_adj_map()) -> xao_uniq_adj_map().

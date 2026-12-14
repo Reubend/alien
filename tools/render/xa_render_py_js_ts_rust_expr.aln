@@ -1014,13 +1014,6 @@
                (t nm))))
       (xar-fmt-untyped-params (cdr ps) has-rest lang (cons entry acc)))))
 
-;; Return true if a list contains at least one non-nil rendered type string.
-(def xar-any-nonnull-p (xs) -> bool
-  (cond
-    ((null xs) nil)
-    ((not (null (car xs))) t)
-    (t (xar-any-nonnull-p (cdr xs)))))
-
 ;; Format TypeScript typed lambda parameters, defaulting untyped parameters to `any` and handling trailing `&rest`.
 (def xar-fmt-ts-lambda-params (pnames ptypes has-rest acc)
   (if (null pnames)
@@ -1074,7 +1067,7 @@
                     (bstr (xar-render-stmts b1 "ret" 1 env2 stbl lang nil)))
                (cat "((" pstr ") => {\n" bstr "})")))
             ((equal lang "ts")
-             (let* ((typed (or has-ret (xar-any-nonnull-p ptys)))
+             (let* ((typed (or has-ret (xar-any-bounds-p ptys)))
                     (pstr (if typed
                             (xar-fmt-ts-lambda-params ps ptys has-rest nil)
                             (xar-fmt-untyped-params ps has-rest lang nil)))
@@ -1085,7 +1078,7 @@
                     (bstr (xar-render-stmts b1 "ret" 1 env2 (xar-t15-pjtr-lambda-tys stbl params "ts") lang nil)))
                (cat "((" pstr ")" rstr " => {\n" bstr "})")))
             (t
-             (let* ((typed (or has-ret (xar-any-nonnull-p ptys)))
+             (let* ((typed (or has-ret (xar-any-bounds-p ptys)))
                     (pstr (if typed
                             (xar-fmt-rust-lambda-params ps ptys has-rest nil)
                             (xar-fmt-untyped-params ps has-rest lang nil)))
@@ -2265,25 +2258,6 @@
               (not (equal nm "nil"))
               (not (equal nm "t"))
               (not (xar-adt-zero-field-in-p pat env stbl))))))
-
-;; Check whether a pattern binds any variables (used to disallow binding inside Python `or`
-;; sub-patterns).
-(def xar-py-pat-has-binds-in-p (pat env stbl)
-  (cond
-    ((or (null pat) (eq pat t) (numberp pat) (f64p pat) (stringp pat)) nil)
-    ((symbolp pat) (xar-py-pat-is-var-in-p pat env stbl))
-    ((not (pairp pat)) nil)
-    ((and (symbolp (car pat)) (or (eq (car pat) 'quote) (eq (car pat) '__xa_vec_lit)))
-     nil)
-    ((symbolp (car pat)) (xar-py-pats-any-bind-in-p (cdr pat) env stbl))
-    (t nil)))
-
-;; Return true if any pattern in a list binds a variable.
-(def xar-py-pats-any-bind-in-p (ps env stbl)
-  (cond
-    ((null ps) nil)
-    ((xar-py-pat-has-binds-in-p (car ps) env stbl) t)
-    (t (xar-py-pats-any-bind-in-p (cdr ps) env stbl))))
 
 ;; Flatten nested (cons p1 (cons p2 ... tail)) for Python PEP 634 sequence patterns.
 ;; Returns (values heads-list tail-pat ok-p). Valid PEP 634 tails: nil, 'nil, (list ...), _, else, or bare var.

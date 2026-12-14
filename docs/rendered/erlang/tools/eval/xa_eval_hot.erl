@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 91 fns, 0 structs | 43 effectful]
+% [Alien pure view (erlang) | 89 fns, 0 structs | 43 effectful]
 -module(alien_mod).
--export([xae_xat_depth_cap/0, xae_xat_expand_one/4, xae_xat_expand/4, xae_xat_bfs/4, xae_xat_roots/4, xae_xat_put/3, xae_xat_decl_head_p/1, xae_xat_param_preds/2, xae_xat_hdr_tpset_loop/2, xae_xat_prescan_def/2, xae_xat_prescan_defs/2, xae_xat_register_def/11, xae_xat_audit_top_def/2, xae_xat_audit_top_impl/2, xae_xat_audit_top_form/2, xae_xat_audit_program/2, xae_tcon_wrap_body/2, xae_parse_recv_clauses_loop/4, xae_recv_match_adt_p/2, xae_recv_check_pcls/3, xae_recv_reconcile_prefix/4, xae_recv_reconcile/5, xae_recv_match_first_arm_d/10, xae_recv_match_loop_d/11, xae_eval_recv_match_d/4, xae_mtp_shielded_bi_p/1, xae_shielded_bi_alias_name/1, xae_ffi_param_types/2, xae_eval_and_d/4, xae_eval_or_d/4, xae_eval_cond_clauses_d/4, xae_vec_to_list/4, xae_eval_case_clauses_d/5, xae_eval_qq_vec_loop/7, xae_eval_qq_veclit_loop/5, xae_eval_qq/4, xae_proper_list_p/1, xae_thread_bad_head_p/1, xae_thread_validate_step/1, xae_thread_validate_steps/1, xae_thread_build_step/2, xae_eval_thread_steps_d/5, xae_eval_raw/3, xae_eval_top_progn/3, xae_top_decl_head_p/1, xae_eval/2, xae_t18c_bor_head_p/1, xae_t18c_erase_type/1, xae_t18c_erase_params/2, xae_rev_append_tail/2, xae_t18c_erase_form/1, xae_t18c_erase_forms/2, xae_test_t18c/0]).
+-export([xae_xat_depth_cap/0, xae_xat_expand_one/4, xae_xat_expand/4, xae_xat_bfs/4, xae_xat_roots/4, xae_xat_put/3, xae_xat_decl_head_p/1, xae_xat_param_preds/2, xae_xat_hdr_tpset_loop/2, xae_xat_prescan_def/2, xae_xat_prescan_defs/2, xae_xat_register_def/11, xae_xat_audit_top_def/2, xae_xat_audit_top_form/2, xae_xat_audit_program/2, xae_tcon_wrap_body/2, xae_parse_recv_clauses_loop/4, xae_recv_match_adt_p/2, xae_recv_check_pcls/3, xae_recv_reconcile_prefix/4, xae_recv_reconcile/5, xae_recv_match_first_arm_d/10, xae_recv_match_loop_d/11, xae_eval_recv_match_d/4, xae_mtp_shielded_bi_p/1, xae_shielded_bi_alias_name/1, xae_ffi_param_types/2, xae_eval_and_d/4, xae_eval_or_d/4, xae_eval_cond_clauses_d/4, xae_vec_to_list/4, xae_eval_case_clauses_d/5, xae_eval_qq_vec_loop/7, xae_eval_qq_veclit_loop/5, xae_eval_qq/4, xae_thread_bad_head_p/1, xae_thread_validate_step/1, xae_thread_validate_steps/1, xae_thread_build_step/2, xae_eval_thread_steps_d/5, xae_eval_raw/3, xae_eval_top_progn/3, xae_top_decl_head_p/1, xae_eval/2, xae_t18c_bor_head_p/1, xae_t18c_erase_type/1, xae_t18c_erase_params/2, xae_rev_append_tail/2, xae_t18c_erase_form/1, xae_t18c_erase_forms/2, xae_test_t18c/0]).
 
 %% The monomorphization chain cap, shared with xa-tr-depth-cap in src/xa_comp_traits.aln.
 xae_xat_depth_cap() ->
@@ -166,7 +166,7 @@ xae_xat_prescan_def(F, Smap) ->
                         al_pairp(al_cdr(After)) andalso
                         al_pairp(al_cdr(al_cdr(After)))),
                     Rty = case (al_truthy(HasRet) andalso
-                        (is_atom(al_car(al_cdr(After))) orelse al_truthy(xae_proper_list_p(al_car(al_cdr(After)))))) of
+                        (is_atom(al_car(al_cdr(After))) orelse al_truthy(xae_case_proper_p(al_car(al_cdr(After)))))) of
                         true ->
                             Rpair = xae_split_ret_refinement(al_car(al_cdr(After)), Smap, Tpset),
                             xae_xat_decl_tyname(al_car(Rpair), Tpset, Smap);
@@ -201,7 +201,7 @@ xae_xat_prescan_defs(Forms, Smap) ->
                                 al_cdr(Forms),
                                 xae_xat_put(Smap, ("__xat_fn:" ++ string:lowercase(al_str(al_car(al_cdr(F))))), "")
                             );
-                            false -> case ((Hn =:= "progn") andalso al_truthy(xae_proper_list_p(F))) of
+                            false -> case ((Hn =:= "progn") andalso al_truthy(xae_case_proper_p(F))) of
                                 true -> xae_xat_prescan_defs(al_cdr(Forms), xae_xat_prescan_defs(al_cdr(F), Smap));
                                 false -> case ((Hn =:= "__xa_mod_top") andalso al_pairp(al_cdr(F)) andalso al_pairp(al_cdr(al_cdr(F)))) of
                                     true -> xae_xat_prescan_defs(al_cdr(Forms), xae_xat_prescan_defs([al_nth(2, F)], Smap));
@@ -326,21 +326,6 @@ xae_xat_audit_top_def(F, Smap) ->
                 true -> xae_xat_roots(xae_xat_heads_all(Body), #{}, Smap, nil);
                 false -> true
             end
-    end.
-
-%% Audits the method bodies of one top-level `impl` form during the post-load whole-program pass.
-xae_xat_audit_top_impl(Dfs, Smap) ->
-    case (not (is_list(Dfs) andalso Dfs =/= [])) of
-        true -> true;
-        false ->
-            begin
-                D = al_car(Dfs),
-                case ((is_list(D) andalso D =/= []) andalso al_truthy(xae_impl_def_head_p(al_car(D)))) of
-                    true -> xae_xat_audit_top_def(D, Smap);
-                    false -> true
-                end
-            end,
-            xae_xat_audit_top_impl(al_cdr(Dfs), Smap)
     end.
 
 %% Audits one top-level expanded form after all traits, impls, and constrained generics are registered.
@@ -1325,7 +1310,7 @@ xae_eval_quasiquote_d(Args, Lenv, Genv, D) ->
 % !caps: (!io !fs !net !exec !actors !jit !try)
 % -spec xae_eval_thread_d(any(), any(), any(), integer()) -> any().
 xae_eval_thread_d(Args, Lenv, Genv, D) ->
-    case ((not (is_list(Args) andalso Args =/= [])) orelse (not al_truthy(xae_proper_list_p(Args)))) of
+    case ((not (is_list(Args) andalso Args =/= [])) orelse (not al_truthy(xae_case_proper_p(Args)))) of
         true -> xae_raise("Syntax error: ->> requires at least 1 argument");
         false -> case al_null(al_cdr(Args)) of
             true -> xae_eval_raw_d(al_car(Args), Lenv, Genv, D);
@@ -1852,16 +1837,6 @@ xae_eval_qq(Form, Depth, Lenv, Genv) ->
         end
     end.
 
-%% Returns true iff a value is nil or a nil-terminated pair chain.
-xae_proper_list_p(Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> true;
-        false -> case (is_list(Xs) andalso Xs =/= []) of
-            true -> xae_proper_list_p(al_cdr(Xs));
-            false -> nil
-        end
-    end.
-
 %% Rejects special forms and reserved keywords as ->> thread-last step heads for compiler parity.
 xae_thread_bad_head_p(Hn) ->
     ((Hn =:= "quote") orelse
@@ -1921,7 +1896,7 @@ xae_thread_validate_step(Step) ->
             true -> xae_raise(("Invalid ->> step: " ++ xae_format_sexp(Step)));
             false -> true
         end;
-        false -> case ((is_list(Step) andalso Step =/= []) andalso al_truthy(xae_proper_list_p(Step))) of
+        false -> case ((is_list(Step) andalso Step =/= []) andalso al_truthy(xae_case_proper_p(Step))) of
             true -> Shd = al_car(Step),
             case ((is_list(Shd) andalso Shd =/= []) orelse
                 (is_atom(Shd) andalso
@@ -2054,7 +2029,7 @@ xae_eval(Expr, Genv) ->
         false -> case ((is_list(Expr) andalso Expr =/= []) andalso
             is_atom(al_car(Expr)) andalso
             (al_car(Expr) =:= progn) andalso
-            al_truthy(xae_proper_list_p(Expr))) of
+            al_truthy(xae_case_proper_p(Expr))) of
             true -> xae_eval_top_progn(al_cdr(Expr), Genv, nil);
             false -> case ((is_list(Expr) andalso Expr =/= []) andalso
                 is_atom(al_car(Expr)) andalso

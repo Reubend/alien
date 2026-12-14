@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 119 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -308,7 +308,7 @@ func xaeT12sEtySty(te any, smap any, tpset any) any {
 		} else {
 			return []any{alSym("syms"), []any{s}}
 		}
-	} else if (!(pairp(et) && alTruthy(xaeProperListP(et)))) {
+	} else if (!(pairp(et) && alTruthy(xaeCaseProperP(et)))) {
 		return nil
 	} else {
 		return xaeT12sEtyApp(et, xaeT12sHd(et), smap, tpset)
@@ -404,7 +404,7 @@ func xaeT12sResolve(te any, smap any, tpset any, depth int64) any {
 		}
 	} else if (pairp(te) &&
 		alTruthy(xaeT12sNm(alHead(te))) &&
-		alTruthy(xaeProperListP(te)) &&
+		alTruthy(xaeCaseProperP(te)) &&
 		(!alTruthy(xaeSymBangP(alHead(te))))) {
 		s := xaeT12sNm(alHead(te))
 		arec := func() any { if alHas(tpset, s) { return nil }; return xaeLookupAlias(s, smap) }()
@@ -487,7 +487,7 @@ func xaeT12sFmt(t0 any) string {
 				return s
 			}
 		}
-	} else if (!(pairp(t0) && alTruthy(xaeProperListP(t0)))) {
+	} else if (!(pairp(t0) && alTruthy(xaeCaseProperP(t0)))) {
 		return stringDowncase(xaeFormatSexp(t0))
 	} else if (alEqual(xaeT12sHd(t0), "fn") &&
 		(xaeProperListLenLoop(t0, 0) == 4) &&
@@ -822,7 +822,7 @@ func xaeT12sCollect(forms any, smap any, counts any, acc any) any {
 	} else {
 		f := alHead(forms)
 		hn := xaeT12sHd(f)
-		if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+		if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 			return xaeT12sCollect(alTail(forms), smap, counts, xaeT12sCollect(alTail(f), smap, counts, acc))
 		} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 			return xaeT12sCollect(alTail(forms), smap, counts, xaeT12sCollect([]any{nth(2, f)}, smap, counts, acc))
@@ -900,13 +900,13 @@ func xaeT12sLitListLen(x any, env any, cx any) any {
 		q := alHead(alTail(x))
 		if (q == nil) {
 			return 0
-		} else if (pairp(q) && alTruthy(xaeProperListP(q))) {
+		} else if (pairp(q) && alTruthy(xaeCaseProperP(q))) {
 			return xaeProperListLenLoop(q, 0)
 		} else {
 			return nil
 		}
 	} else if (alEqual(xaeT12sHd(x), "list") &&
-		alTruthy(xaeProperListP(x)) &&
+		alTruthy(xaeCaseProperP(x)) &&
 		alTruthy(xaeT12sBiP("list", env, cx))) {
 		return xaeProperListLenLoop(alTail(x), 0)
 	} else {
@@ -1700,7 +1700,7 @@ func xaeT12sChkRetOne(e any, env any, cx any, r any) any {
 // Parses a length-indexed vector type `(vec T L)` / `(!vec T L)` / `(f64-vec L)` into #(kind elem len), mirroring
 // the compiler's `xa-vecn-parse` (the length still unvalidated), or nil.
 func xaeT12sVecnParse(typ any) any {
-	if (!(pairp(typ) && alTruthy(xaeT12sNm(alHead(typ))) && alTruthy(xaeProperListP(typ)))) {
+	if (!(pairp(typ) && alTruthy(xaeT12sNm(alHead(typ))) && alTruthy(xaeCaseProperP(typ)))) {
 		return nil
 	} else {
 		raw := xaeT12sNm(alHead(typ))
@@ -1738,7 +1738,7 @@ func xaeT12sRecRolesPush(items any, rem any) any {
 	} else if alEqual(xaeT12sNm(alHead(items)), "&open") {
 		return rem
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaeProperListP(alHead(items))) &&
+		alTruthy(xaeCaseProperP(alHead(items))) &&
 		pairp(alTail(alHead(items)))) {
 		return xaeT12sRecRolesPush(alTail(items), alCons(alCons(xaeT12sLast(alHead(items)), nil), rem))
 	} else {
@@ -1759,7 +1759,7 @@ func xaeT12sRolesPush(typ any, rem any) any {
 		} else {
 			return alCons(alCons(alAt(pr, 1), nil), rem1)
 		}
-	} else if (!(pairp(typ) && alTruthy(xaeProperListP(typ)))) {
+	} else if (!(pairp(typ) && alTruthy(xaeCaseProperP(typ)))) {
 		return rem
 	} else if (alEqual(hn, "record") || alEqual(hn, "!record")) {
 		return xaeT12sRecRolesPush(alTail(typ), rem)
@@ -1794,7 +1794,7 @@ func xaeT12sRolesLoop(stk any, tpset any, lens any, vals any) (any, any) {
 			} else {
 				return xaeT12sRolesLoop(rem, tpset, lens, vals)
 			}
-		} else if (pairp(typ) && alTruthy(xaeProperListP(typ))) {
+		} else if (pairp(typ) && alTruthy(xaeCaseProperP(typ))) {
 			return xaeT12sRolesLoop(xaeT12sRolesPush(typ, rem), tpset, lens, vals)
 		} else {
 			return xaeT12sRolesLoop(rem, tpset, lens, vals)
@@ -1808,7 +1808,7 @@ func xaeT12sSigTypes(ps any, rest any, acc any) any {
 		return xaeT12sSigTypes(
 			alTail(ps),
 			rest,
-			func() any { if (pairp(alHead(ps)) && alTruthy(xaeProperListP(alHead(ps))) && pairp(alTail(alHead(ps)))) { return alCons(alCons(alHead(alTail(alHead(ps))), nil), acc) }; return acc }(),
+			func() any { if (pairp(alHead(ps)) && alTruthy(xaeCaseProperP(alHead(ps))) && pairp(alTail(alHead(ps)))) { return alCons(alCons(alHead(alTail(alHead(ps))), nil), acc) }; return acc }(),
 		)
 	} else if (!pairp(rest)) {
 		return acc
@@ -1819,17 +1819,6 @@ func xaeT12sSigTypes(ps any, rest any, acc any) any {
 	}
 }
 
-// First length parameter that is also a value type parameter, or nil.
-func xaeT12sFirstClash(lens any, vals any) any {
-	if (!pairp(lens)) {
-		return nil
-	} else if alHas(vals, alHead(lens)) {
-		return alHead(lens)
-	} else {
-		return xaeT12sFirstClash(alTail(lens), vals)
-	}
-}
-
 // Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
 // compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
 func xaeT12sChkRoles(fname string, tpset any, ps any, rest any) any {
@@ -1837,7 +1826,7 @@ func xaeT12sChkRoles(fname string, tpset any, ps any, rest any) any {
 		return true
 	} else {
 		lens, vals := xaeT12sRolesLoop(xaeT12sSigTypes(ps, rest, nil), tpset, nil, map[any]any{})
-		bad := xaeT12sFirstClash(lens, vals)
+		bad := xaeT12HyFirstHit(lens, vals)
 		if (bad == nil) {
 			return true
 		} else {

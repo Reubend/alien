@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 67 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1087,11 +1087,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Verify that every step in a proof chain uses only built-in/const-fold rules and certificateable terms.
-[[nodiscard]] AlVal xao_cert_steps_ok_p(auto steps, auto vmap, auto shadow, auto bmap) {
-  return xao_cert_steps_ok_p_ctx(steps, vmap, shadow, nullptr, nullptr, bmap, nullptr);
-}
-
 /// Verify per-argument proof certificates for a bottom-up optimized operator application under `tctx`.
 // local
 [[nodiscard]] AlVal xao_cert_arg_pcerts_ok_p_ctx(auto origs, auto opts, auto pcs, auto vmap, auto shadow, auto int_vars, auto law_map, auto bmap, auto tctx) {
@@ -1126,21 +1121,6 @@ template <typename A = AlVal>
       return nullptr;
     }
   }
-}
-
-/// Verify per-argument proof certificates for a bottom-up optimized operator application.
-[[nodiscard]] AlVal xao_cert_arg_pcerts_ok_p(auto origs, auto opts, auto pcs, auto vmap, auto shadow, auto bmap) {
-  return xao_cert_arg_pcerts_ok_p_ctx(
-    origs,
-    opts,
-    pcs,
-    vmap,
-    shadow,
-    nullptr,
-    nullptr,
-    bmap,
-    nullptr
-  );
 }
 
 /// Verify binding RHS proof certificates for a let or let* form under `tctx`, tracking `int-vars` for step replay.
@@ -1206,24 +1186,6 @@ template <typename A = AlVal>
       }
     }
   }
-}
-
-/// Verify binding RHS proof certificates for a let or let* form before Lean 4 emission.
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xao_cert_bcerts_ok_p(auto bcerts, auto vmap, auto shadow, auto seq_p, auto vmap_out, auto shadow_out, auto bmap) {
-  const auto [ok, vm2, sh2, _iv2] = xao_cert_bcerts_ok_p_ctx(
-    bcerts,
-    vmap,
-    shadow,
-    nullptr,
-    seq_p,
-    vmap_out,
-    shadow_out,
-    nullptr,
-    nullptr,
-    bmap,
-    nullptr
-  );
-  return std::make_tuple(ok, vm2, sh2);
 }
 
 /// Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof under `tctx`.
@@ -1333,11 +1295,6 @@ template <typename A = AlVal>
       return nullptr;
     }
   }
-}
-
-/// Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof.
-[[nodiscard]] AlVal xao_cert_pcert_ok_p(auto orig, auto opt, auto pcert, auto vmap, auto shadow, auto bmap) {
-  return xao_cert_pcert_ok_p_ctx(orig, opt, pcert, vmap, shadow, nullptr, nullptr, bmap, nullptr);
 }
 
 /// Return true if an inferred Lean 4 semantic predicate guarantees trap-free totality.
@@ -1820,22 +1777,6 @@ template <typename A>
   }
 }
 
-/// Emit a Lean 4 tactic proof for one equational rewrite step, wrapping nested edits in congrArg.
-[[nodiscard]] AlVal xao_emit_cert_one_step(auto sfrom, auto sto, auto srule, auto sdir, auto vmap, auto shadow, auto int_vars, auto law_map, auto ctr) {
-  return xao_emit_cert_one_step_ctx(
-    sfrom,
-    sto,
-    srule,
-    sdir,
-    vmap,
-    shadow,
-    int_vars,
-    law_map,
-    nullptr,
-    ctr
-  );
-}
-
 /// Accumulate Eq.trans prefixes in order under `tctx`, sharing one closing parenthesis per preceding step.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xao_emit_cert_step_chain_loop_ctx(auto steps, auto vmap, auto shadow, auto int_vars, auto law_map, auto tctx, auto ctr, XaoStrList prefix, XaoStrList suffix) {
@@ -1904,11 +1845,6 @@ template <typename A>
       nullptr
     );
   }
-}
-
-/// Chain Lean rewrite steps in one pass without repeatedly copying the remaining proof string.
-[[nodiscard]] AlVal xao_emit_cert_step_chain(auto steps, auto vmap, auto shadow, auto int_vars, auto law_map, auto ctr) {
-  return xao_emit_cert_step_chain_ctx(steps, vmap, shadow, int_vars, law_map, nullptr, ctr);
 }
 
 /// Replace the nth element of a list (used to step arguments one by one during app congruence proof emission).
@@ -1995,25 +1931,6 @@ template <typename A = AlVal>
       }
     }
   }
-}
-
-/// Emit sequential congrArg + Eq.trans proofs for optimized call arguments followed by outer e-graph steps.
-[[nodiscard]] AlVal xao_emit_cert_app_args(auto op, auto cur_args, auto arg_opts, auto arg_pcs, auto idx, auto vmap, auto pmap, auto shadow, auto int_vars, auto law_map, auto outer_steps, auto ctr) {
-  return xao_emit_cert_app_args_ctx(
-    op,
-    cur_args,
-    arg_opts,
-    arg_pcs,
-    idx,
-    vmap,
-    pmap,
-    shadow,
-    int_vars,
-    law_map,
-    outer_steps,
-    nullptr,
-    ctr
-  );
 }
 
 /// Unconditional AlienOptRules closure lemma for a partial fix (fx ops) or int (generic + - *) predicate, or nil.
@@ -2159,23 +2076,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a sequential let* expression.
-[[nodiscard]] AlVal xao_emit_cert_letstar_proof(auto bcerts, auto orig_body, auto opt_body, auto body_pc, auto vmap, auto pmap, auto shadow, auto int_vars, auto law_map, auto ctr) {
-  return xao_emit_cert_letstar_proof_ctx(
-    bcerts,
-    orig_body,
-    opt_body,
-    body_pc,
-    vmap,
-    pmap,
-    shadow,
-    int_vars,
-    law_map,
-    nullptr,
-    ctr
-  );
-}
-
 /// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression under `tctx`.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xao_emit_cert_let_proof_ctx(auto bcerts, auto orig_body, auto opt_body, auto body_pc, auto eval_vm, auto eval_pm, auto eval_sh, auto eval_iv, auto body_vm, auto body_pm, auto body_sh, auto body_iv, auto law_map, auto tctx, auto ctr) {
@@ -2248,27 +2148,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression.
-[[nodiscard]] AlVal xao_emit_cert_let_proof(auto bcerts, auto orig_body, auto opt_body, auto body_pc, auto eval_vm, auto eval_pm, auto eval_sh, auto eval_iv, auto body_vm, auto body_pm, auto body_sh, auto body_iv, auto law_map, auto ctr) {
-  return xao_emit_cert_let_proof_ctx(
-    bcerts,
-    orig_body,
-    opt_body,
-    body_pc,
-    eval_vm,
-    eval_pm,
-    eval_sh,
-    eval_iv,
-    body_vm,
-    body_pm,
-    body_sh,
-    body_iv,
-    law_map,
-    nullptr,
-    ctr
-  );
-}
-
 /// Dispatch Lean 4 tactic proof generation over structured proof certificates under `tctx`.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xao_emit_cert_proof_ctx(auto orig, auto opt, auto pcert, auto vmap, auto pmap, auto shadow, auto int_vars, auto law_map, auto tctx, auto ctr) {
@@ -2338,22 +2217,6 @@ template <typename A = AlVal>
       return std::make_tuple("rfl", ctr);
     }
   }
-}
-
-/// Dispatch Lean 4 tactic proof generation over structured proof certificates (steps, let*, let, app).
-[[nodiscard]] AlVal xao_emit_cert_proof(auto orig, auto opt, auto pcert, auto vmap, auto pmap, auto shadow, auto int_vars, auto law_map, auto ctr) {
-  return xao_emit_cert_proof_ctx(
-    orig,
-    opt,
-    pcert,
-    vmap,
-    pmap,
-    shadow,
-    int_vars,
-    law_map,
-    nullptr,
-    ctr
-  );
 }
 
 /// Build Lean 4 theorem parameter binders, value mappings, and initial semantic predicates for a defun (skipping valid `&rest`).
@@ -2454,23 +2317,6 @@ template <typename A = AlVal>
     int64_t{0}
   );
   return al_cat("theorem ", tname, bstr, " :\n", "    ", s_orig, " =\n", "    ", s_opt, " := by\n", "  ", s_proof, "\n", "#print axioms ", tname, "\n\n");
-}
-
-/// Emit one Lean 4 equivalence theorem and `#print axioms` check inside a scratch arena so temporary string/proof allocations stay bounded.
-[[nodiscard]] std::string xao_emit_defun_cert_body(std::string tname, std::string bstr, auto e_orig, auto e_opt, auto pc, XaoSymStrMap vmap, XaoSymAnyMap pmap, XaoShadowSet psh, XaoSymAnyMap piv, XaoLawMap law_map) {
-  return xao_emit_defun_cert_body_ctx(
-    tname,
-    bstr,
-    e_orig,
-    e_opt,
-    pc,
-    vmap,
-    pmap,
-    psh,
-    piv,
-    law_map,
-    nullptr
-  );
 }
 
 /// Emit one complete Lean 4 soundness theorem and #print axioms check for a rewritten defun.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2271,11 +2271,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Verify that every matched variable requiring purity bound a pure expression.
-[[nodiscard]] AlVal xao_check_env_pure(auto pvars, auto env, auto impure_fns, auto shadow) {
-  return xao_check_env_pure_ctx(pvars, env, impure_fns, shadow, nullptr);
-}
-
 /// Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`.
 [[nodiscard]] AlVal xao_check_env_reqs_ctx(auto reqs, auto env, auto shadow, auto int_vars, auto tctx) {
   if (al_is_null(reqs)) {
@@ -2292,11 +2287,6 @@ template <typename A = AlVal>
       return nullptr;
     }
   }
-}
-
-/// Verify that every matched variable satisfies its law's type and totality guard requirements.
-[[nodiscard]] AlVal xao_check_env_reqs(auto reqs, auto env, auto shadow, auto int_vars) {
-  return xao_check_env_reqs_ctx(reqs, env, shadow, int_vars, nullptr);
 }
 
 /// Built-in laws whose result is statically narrower than the redex: the compiler types and/or forms, car/cdr of a
@@ -3381,11 +3371,6 @@ template <typename A = AlVal>
   return xao_expr_has_nonfix_typed_ctx_p(e, AlMap{}, int_vars, nullptr);
 }
 
-/// Return true if an expression mentions any value of declared static type `num`/`number`.
-[[nodiscard]] bool xao_expr_has_num_typed_p(auto e, XaoSymAnyMap int_vars) {
-  return xao_expr_has_num_typed_ctx_p(e, AlMap{}, int_vars, nullptr);
-}
-
 /// Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions.
 [[nodiscard]] AlVal xao_expr_taint_kind_ctx(auto e, auto shadow, XaoSymAnyMap int_vars, auto tctx) {
   if (!(xao_expr_has_nonfix_typed_ctx_p(e, shadow, int_vars, tctx))) {
@@ -3461,21 +3446,10 @@ template <typename A = AlVal>
   }
 }
 
-/// Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value.
-[[nodiscard]] bool xao_env_has_nonfix_typed_p(auto ks, auto env, XaoSymAnyMap int_vars) {
-  return xao_env_has_nonfix_typed_ctx_p(ks, env, AlMap{}, int_vars, nullptr);
-}
-
 /// Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value.
 [[nodiscard]] bool xao_law_exact_int_blocked_ctx_p(auto rname, auto ks, auto env, auto shadow, XaoSymAnyMap int_vars, auto tctx) {
   return ((!xao_exact_int_safe_law_p(rname)) &&
     xao_env_has_nonfix_typed_ctx_p(ks, env, shadow, int_vars, tctx));
-}
-
-/// Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
-/// operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
-[[nodiscard]] bool xao_law_exact_int_blocked_p(auto rname, auto ks, auto env, XaoSymAnyMap int_vars) {
-  return xao_law_exact_int_blocked_ctx_p(rname, ks, env, AlMap{}, int_vars, nullptr);
 }
 
 /// Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist.
@@ -3851,11 +3825,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-[[nodiscard]] bool xao_env_has_non_int_p(auto ks, auto env, auto shadow, XaoSymAnyMap int_vars) {
-  return xao_env_has_non_int_ctx_p(ks, env, shadow, int_vars, nullptr);
-}
-
 /// Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
 /// `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
 [[nodiscard]] bool xao_law_type_ok_k_ctx_p(auto rname, auto env, auto res, auto shadow, XaoSymAnyMap int_vars, auto k, auto tctx) {
@@ -3879,11 +3848,6 @@ template <typename A = AlVal>
   } else {
     return true;
   }
-}
-
-/// Static-type guard for one law instance (default empty type context).
-[[nodiscard]] bool xao_law_type_ok_k_p(auto rname, auto env, auto res, auto shadow, XaoSymAnyMap int_vars, auto k) {
-  return xao_law_type_ok_k_ctx_p(rname, env, res, shadow, int_vars, k, nullptr);
 }
 
 /// Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards.
@@ -3994,22 +3958,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context.
-[[nodiscard]] AlVal xao_verify_root_step_k(auto sub_from, auto sub_to, auto rule_name, auto dir, auto law_map, auto impure_fns, auto shadow, auto int_vars, auto k) {
-  return xao_verify_root_step_k_ctx(
-    sub_from,
-    sub_to,
-    rule_name,
-    dir,
-    law_map,
-    impure_fns,
-    shadow,
-    int_vars,
-    k,
-    nullptr
-  );
-}
-
 /// Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
 /// or (cons t (cons a b)) if exactly 1 diff.
 [[nodiscard]] AlVal xao_find_single_diff_loop(auto xs, auto ys, auto found) {
@@ -4027,39 +3975,6 @@ template <typename A = AlVal>
     return nullptr;
   } else {
     return xao_find_single_diff_loop(al_tail(xs), al_tail(ys), al_cons(al_head(xs), al_head(ys)));
-  }
-}
-
-/// Find the unique differing binding RHS between two structurally identical let binding lists.
-[[nodiscard]] AlVal xao_find_single_bind_diff(auto b1, auto b2, auto found) {
-  if (al_is_null(b1) && al_is_null(b2)) {
-    if (al_is_null(found)) {
-      return nullptr;
-    } else {
-      return al_cons(true, found);
-    }
-  } else if ((!al_is_pair(b1)) || (!al_is_pair(b2))) {
-    return nullptr;
-  } else {
-    const auto p1 = al_head(b1);
-    const auto p2 = al_head(b2);
-    if (!(al_is_pair(p1) &&
-      al_is_pair(p2) &&
-      al_truthy(xao_list_len_eq(p1, int64_t{2})) &&
-      al_truthy(xao_list_len_eq(p2, int64_t{2})) &&
-      al_equal(al_head(p1), al_head(p2)))) {
-      return nullptr;
-    } else if (al_equal(al_head(al_tail(p1)), al_head(al_tail(p2)))) {
-      return xao_find_single_bind_diff(al_tail(b1), al_tail(b2), found);
-    } else if (!al_is_null(found)) {
-      return nullptr;
-    } else {
-      return xao_find_single_bind_diff(
-        al_tail(b1),
-        al_tail(b2),
-        al_cons(al_head(al_tail(p1)), al_head(al_tail(p2)))
-      );
-    }
   }
 }
 
@@ -4128,19 +4043,9 @@ template <typename A = AlVal>
   }
 }
 
-/// Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context.
-[[nodiscard]] AlVal xao_bind_update_intvars_into(auto b, auto shadow, auto eval_iv, auto target_iv) {
-  return xao_bind_update_intvars_into_ctx(b, shadow, eval_iv, target_iv, nullptr);
-}
-
 /// Update an integer/list type environment in place from one let* binding under `tctx`.
 [[nodiscard]] AlVal xao_bind_update_intvars_ctx(auto b, auto shadow, auto iv, auto tctx) {
   return xao_bind_update_intvars_into_ctx(b, shadow, iv, iv, tctx);
-}
-
-/// Update an integer/list type environment in place from one let* binding.
-[[nodiscard]] AlVal xao_bind_update_intvars(auto b, auto shadow, auto iv) {
-  return xao_bind_update_intvars_into_ctx(b, shadow, iv, iv, nullptr);
 }
 
 /// Extend shadow and type environments for a parallel let/par-let body under `tctx`.
@@ -4161,28 +4066,6 @@ template <typename A = AlVal>
         xao_bind_update_intvars_into_ctx(b, shadow, iv, biv, tctx),
         tctx
       );
-    }
-  }
-}
-
-/// Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope.
-[[nodiscard]] AlVal xao_let_update_envs(auto binds, auto shadow, auto iv, auto bsh, auto biv) {
-  return xao_let_update_envs_ctx(binds, shadow, iv, bsh, biv, nullptr);
-}
-
-/// Advance shadow and type environments through sequential let* bindings up to a target binding.
-[[nodiscard]] std::tuple<AlVal, AlVal> xao_letstar_step_envs(auto binds, auto target_b, auto shadow, auto iv) {
-  if (al_is_null(binds)) {
-    return std::make_tuple(shadow, iv);
-  } else {
-    const auto b = al_head(binds);
-    const auto vs = xao_bind_var_sym(b);
-    if (al_equal(b, target_b)) {
-      return std::make_tuple(shadow, iv);
-    } else {
-      const auto sh1 = al_if(al_is_null(vs), [&]() { return shadow; }, [&]() { return al_put(shadow, vs, true); });
-      const auto iv1 = xao_bind_update_intvars(b, shadow, iv);
-      return xao_letstar_step_envs(al_tail(binds), target_b, sh1, iv1);
     }
   }
 }
@@ -4281,11 +4164,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Find the single differing let* binding RHS without extra effect/alias context.
-[[nodiscard]] AlVal xao_find_letstar_bind_diff(auto b1, auto b2, auto shadow, auto iv, auto muts, auto found) {
-  return xao_find_letstar_bind_diff_ctx(b1, b2, shadow, iv, muts, found, nullptr);
-}
-
 /// Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`.
 [[nodiscard]] std::tuple<AlVal, AlVal> xao_letstar_final_envs_ctx(auto binds, auto shadow, auto iv, auto muts, auto tctx) {
   if (al_is_null(binds)) {
@@ -4298,11 +4176,6 @@ template <typename A = AlVal>
     const auto iv1 = xao_intvars_del_mut_syms(muts, xao_bind_update_intvars_ctx(b, shadow, iv0, tctx));
     return xao_letstar_final_envs_ctx(al_tail(binds), sh1, iv1, muts, tctx);
   }
-}
-
-/// Compute the shadow and type environments active in a let* body after all sequential bindings.
-[[nodiscard]] AlVal xao_letstar_final_envs(auto binds, auto shadow, auto iv, auto muts) {
-  return xao_letstar_final_envs_ctx(binds, shadow, iv, muts, nullptr);
 }
 
 /// Collect all variables mutated by setq inside the RHS expressions of a binding list.
@@ -5005,21 +4878,6 @@ template <typename A = AlVal>
   );
 }
 
-/// Verify a single equational rewrite step under empty lexical shadow and type environments.
-[[nodiscard]] AlVal xao_verify_one_step(auto from, auto to, auto rule_name, auto dir, auto law_map, auto impure_fns) {
-  return xao_verify_one_step_ctx_eff(
-    from,
-    to,
-    rule_name,
-    dir,
-    law_map,
-    impure_fns,
-    AlMap{},
-    AlMap{},
-    nullptr
-  );
-}
-
 /// Replay and verify a sequential chain of proof steps from source expression to target expression.
 [[nodiscard]] AlVal xao_verify_chain_loop(auto cur, auto target, auto steps, auto law_map, auto impure_fns, auto shadow, auto int_vars) {
   return xao_verify_chain_loop_k_ctx(
@@ -5119,19 +4977,6 @@ template <typename A = AlVal>
       int_vars
     );
   }
-}
-
-/// Independently verify an equational proof certificate with an interprocedural impure-function map.
-[[nodiscard]] AlVal xao_verify_rewrite_with(auto orig_expr, auto opt_expr, auto proof_steps, auto laws, auto impure_fns) {
-  return xao_verify_rewrite_ctx(
-    orig_expr,
-    opt_expr,
-    proof_steps,
-    laws,
-    impure_fns,
-    AlMap{},
-    AlMap{}
-  );
 }
 
 /// Independently verify an equational proof certificate under default empty environments.

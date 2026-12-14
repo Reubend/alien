@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 113 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 111 fns, 0 structs | 3 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -3062,22 +3062,6 @@ pub fn xav_amir_jtbl_find_mov(imap: XaiInstVec, start_idx: i64, cur_idx: i64, ds
     }
 }
 
-/// Collect block IDs for all jump-table arm (`xjta_*`) and default (`xjtd_*`) labels in a function as conservative indirect-jump successors.
-pub fn xav_amir_collect_xjta_loop(llist: Vec<Val>, l2b: XaiStrIntMap, acc: XaiIntList) -> XaiIntList {
-    if llist.is_none() {
-        acc
-    } else {
-        let lbl = head(llist);
-        if (stringp(lbl) &&
-            (al_truthy(&(xav_str_starts_with_p(lbl, "xjta_"))) ||
-                al_truthy(&(xav_str_starts_with_p(lbl, "xjtd_"))))) {
-            xav_amir_collect_xjta_loop(tail(llist), l2b, cons(l2b.get(xav_lbl_key(lbl)), acc))
-        } else {
-            xav_amir_collect_xjta_loop(tail(llist), l2b, acc)
-        }
-    }
-}
-
 /// Resolve one jump table's emitted .data target label strings into deduplicated local block IDs, failing closed
 /// if any target is not a defined local label in `l2b`, and recording all claimed target label keys.
 pub fn xav_amir_resolve_jtbl_tgts(tgts: Val, tlbl: String, l2b: XaiStrIntMap, fn_name: String, bseen: XaiIntSet, bids: XaiIntList, claimed: XaiStrSet) -> Val {
@@ -4389,12 +4373,6 @@ pub fn xav_verify_air_file_rt(air_path: String, rt_tbls: Val) -> (bool, String, 
             }
         }
     }
-}
-
-/// Read, parse, and verify an `.airdump` S-expression file containing AIR-H, AIR-L, and lowered x86-64 MIR.
-// !caps: (!fs-ro !try)
-pub fn xav_verify_air_file(air_path: String) -> (bool, String, i64, i64, i64) {
-    xav_verify_air_file_rt(air_path, xav_make_rt_tables())
 }
 
 /// Dump `-O2` AIR-H/AIR-L/MIR (running GC slot counts, xa-be-x64-gcd) for one source and verify it with pre-built

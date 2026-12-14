@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 91 fns, 0 structs | 43 effectful]
+// [Alien pure view (rust) | 89 fns, 0 structs | 43 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -192,7 +192,7 @@ pub fn xae_xat_prescan_def(f: Val, smap: Val) -> Val {
                 )
             );
             let rty = if (al_truthy(&(has_ret)) &&
-                    (symbolp(head(tail(after))) || al_truthy(&(xae_proper_list_p(head(tail(after))))))) {
+                    (symbolp(head(tail(after))) || al_truthy(&(xae_case_proper_p(head(tail(after))))))) {
                 {
                     let rpair = xae_split_ret_refinement(head(tail(after)), smap, tpset);
                     xae_xat_decl_tyname(head(rpair), tpset, smap)
@@ -225,7 +225,7 @@ pub fn xae_xat_prescan_defs(forms: Val, smap: Val) -> Val {
                 xae_xat_prescan_defs(tail(forms), xae_xat_prescan_def(f, smap))
             } else if ((hn == "extern-c") && pairp(tail(f)) && symbolp(head(tail(f))) && (!head(tail(f)).is_none())) {
                 xae_xat_prescan_defs(tail(forms), xae_xat_put(smap, concat("__xat_fn:", string_downcase(head(tail(f)).to_string())), ""))
-            } else if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+            } else if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
                 xae_xat_prescan_defs(tail(forms), xae_xat_prescan_defs(tail(f), smap))
             } else if ((hn == "__xa_mod_top") && pairp(tail(f)) && pairp(tail(tail(f)))) {
                 xae_xat_prescan_defs(tail(forms), xae_xat_prescan_defs(vec![nth(2, f)], smap))
@@ -328,23 +328,6 @@ pub fn xae_xat_audit_top_def(f: Val, smap: Val) -> Val {
         } else {
             true
         }
-    }
-}
-
-/// Audits the method bodies of one top-level `impl` form during the post-load whole-program pass.
-pub fn xae_xat_audit_top_impl(dfs: Val, smap: Val) -> Val {
-    if (!pairp(dfs)) {
-        true
-    } else {
-        {
-            let d = head(dfs);
-            if (pairp(d) && al_truthy(&(xae_impl_def_head_p(head(d))))) {
-                xae_xat_audit_top_def(d, smap);
-            } else {
-                true;
-            }
-        }
-        xae_xat_audit_top_impl(tail(dfs), smap)
     }
 }
 
@@ -1182,7 +1165,7 @@ fn xae_eval_quasiquote_d(args: Val, lenv: Val, genv: Val, d: i64) -> Val {
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fn xae_eval_thread_d(args: Val, lenv: Val, genv: Val, d: i64) -> Val {
-    if ((!pairp(args)) || (!al_truthy(&(xae_proper_list_p(args))))) {
+    if ((!pairp(args)) || (!al_truthy(&(xae_case_proper_p(args))))) {
         xae_raise("Syntax error: ->> requires at least 1 argument")
     } else if tail(args).is_none() {
         xae_eval_raw_d(head(args), lenv, genv, d)
@@ -1839,17 +1822,6 @@ pub fn xae_eval_qq(form: Val, depth: Val, lenv: Val, genv: Val) -> Val {
     }
 }
 
-/// Returns true iff a value is nil or a nil-terminated pair chain.
-pub fn xae_proper_list_p(xs: Val) -> Val {
-    if xs.is_none() {
-        true
-    } else if pairp(xs) {
-        xae_proper_list_p(tail(xs))
-    } else {
-        None
-    }
-}
-
 /// Rejects special forms and reserved keywords as ->> thread-last step heads for compiler parity.
 pub fn xae_thread_bad_head_p(hn: Val) -> Val {
     (
@@ -1995,7 +1967,7 @@ pub fn xae_thread_validate_step(step: Val) -> Val {
         } else {
             true
         }
-    } else if (pairp(step) && al_truthy(&(xae_proper_list_p(step)))) {
+    } else if (pairp(step) && al_truthy(&(xae_case_proper_p(step)))) {
         let shd = head(step);
         if (pairp(shd) ||
             (symbolp(shd) &&
@@ -2139,7 +2111,7 @@ pub fn xae_eval(expr: Val, genv: Val) -> Val {
     } else if (pairp(expr) &&
         symbolp(head(expr)) &&
         al_eq(head(expr), sym("progn")) &&
-        al_truthy(&(xae_proper_list_p(expr)))) {
+        al_truthy(&(xae_case_proper_p(expr)))) {
         xae_eval_top_progn(tail(expr), genv, None)
     } else if (pairp(expr) && symbolp(head(expr)) && al_truthy(&(xae_top_decl_head_p(head(expr))))) {
         xae_eval_top_decl(head(expr), tail(expr), genv)

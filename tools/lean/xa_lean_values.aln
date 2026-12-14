@@ -1,4 +1,3 @@
-
 ;; Validates `case` clauses, rejecting improper key lists and multiple `else`/`t` defaults.
 (def xal-valid-case-clauses-p (cls seen-def)
   (if (null cls)
@@ -245,12 +244,6 @@
     rest
     (xal-match-expand-or-tagged-rev (cdr ralts) rest-cl
       (cons (vec (cons (car ralts) rest-cl) t) rest))))
-
-;; Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body.
-(def xal-match-expand-or-clauses-rev (ralts rest-cl rest)
-  (if (null ralts)
-    rest
-    (xal-match-expand-or-clauses-rev (cdr ralts) rest-cl (cons (cons (car ralts) rest-cl) rest))))
 
 ;; Flattens nested top-level `(or ...)` alternatives in order, as the runtime does: `(or (or a b) c)` = `(or a b c)`.
 (def xal-or-pat-flat-alts (pats acc)
@@ -1515,10 +1508,6 @@
     ((xal-aval-field-guarded-p (car ftypes) tps tp-env smap dmap) t)
     (t (xal-any-aval-field-guarded-p (cdr ftypes) tps tp-env smap dmap))))
 
-;; Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback.
-(def xal-field-type-kind (ty smap dmap)
-  (xal-field-type-kind-in ty nil smap dmap))
-
 ;; Renders a list of type-argument kinds as parenthesized Lean type argument strings.
 (def xal-kind-lean-args (ks acc)
   (if (null ks)
@@ -1635,14 +1624,6 @@
                 (if top-p inner (cat "(" inner ")"))))))
          (t "AVal"))))
     (t "AVal")))
-
-;; Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type.
-(def xal-type-to-lean (ty smap dmap)
-  (xal-type-to-lean-inner ty nil smap dmap nil))
-
-;; Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type.
-(def xal-type-to-lean-top (ty smap dmap)
-  (xal-type-to-lean-inner ty nil smap dmap t))
 
 ;; Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations.
 (def xal-type-decidable-eq-memo (ty tpset smap dmap depth memo)
@@ -2314,10 +2295,6 @@
          nil)))
     (t nil)))
 
-;; Alias delegating base-vector symbol resolution to `xal-vec-base-sym`.
-(def xal-i64vec-base-sym (vexpr vt)
-  (xal-vec-base-sym vexpr vt))
-
 ;; Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression.
 (def xal-vec-len-expr-sym (expr vt)
   (if (and (pairp expr)
@@ -2331,22 +2308,6 @@
           (xaln-tag-p expr 'len)))
     (xal-vec-base-sym (nth 1 expr) vt)
     nil))
-
-;; Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`.
-(def xal-i64vec-len-expr-sym (expr vt)
-  (xal-vec-len-expr-sym expr vt))
-
-;; Extracts an integer constant value from a numeric literal or unary `(- n)` literal.
-(def xal-const-int-val (e)
-  (cond
-    ((numberp e) e)
-    ((and (pairp e)
-       (xaln-tag-p e '-)
-       (pairp (cdr e))
-       (null (cddr e))
-       (numberp (cadr e)))
-     (- 0 (cadr e)))
-    (t nil)))
 
 ;; Ensures a constant used in fixnum comparison refinement lies within the 61-bit signed fixnum range.
 (def xal-safe-const-for-cmp (c is-fx)
@@ -2509,10 +2470,6 @@
              (t (cons 0 nil)))))))
     (t (cons 0 nil))))
 
-;; Returns the statically guaranteed minimum length of a vector expression.
-(def xal-i64vec-known-min-len (vexpr vt)
-  (car (xal-vec-known-len-range vexpr vt)))
-
 ;; Recovers a symbolic integer variable known to equal a vector expression's length.
 (def xal-vec-expr-len-sym (vexpr vt)
   (let* ((bs (xal-vec-base-sym vexpr vt))
@@ -2613,7 +2570,3 @@
     (if (and (null bs) (or (not (null (car ib))) (not (null (cdr ib)))))
       (xal-vt-refine-ibound vt5 sym (car ib) (cdr ib))
       vt5)))
-
-;; Convenience wrapper propagating vector/interval facts for a single sequential binding.
-(def xal-vt-bind-i64vec-info (vt sym val-expr ev-vt)
-  (xal-vt-bind-i64vec-info-in vt sym val-expr ev-vt nil))

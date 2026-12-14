@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 10 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 9 fns, 0 structs | 5 effectful]
 // effects: sys-exec=5
 
 #include <any>
@@ -317,18 +317,6 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-/// True when every needle in `needles` occurs in `hay`.
-// local
-[[nodiscard]] bool xar_t21a_has_all(std::string hay, auto needles) {
-  if (al_is_null(needles)) {
-    return true;
-  } else if (al_truthy(xar_str_contains_p(hay, al_head(needles)))) {
-    return xar_t21a_has_all(hay, al_tail(needles));
-  } else {
-    return false;
-  }
-}
-
 /// True when none of `needles` occurs in `hay`.
 // local
 [[nodiscard]] bool xar_t21a_has_none(std::string hay, auto needles) {
@@ -434,7 +422,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
 // local
 [[nodiscard]] bool xar_t21a_text_ok(std::string py, std::string js, std::string ts, std::string rs, std::string go, std::string cpp, std::string sw, std::string kt, std::string erl) {
   const auto no_broken = al_list("newtype(", "al_toplevel");
-  return (xar_t21a_has_all(
+  return (al_truthy(xar_t15_test_has_list(
       py,
       al_list(
         "from typing import Any, NewType",
@@ -442,11 +430,14 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         "Price = NewType(\"Price\", float)",
         "UserId("
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(py, no_broken) &&
-    xar_t21a_has_all(js, al_list("@typedef {bigint} UserId", "@typedef {number} Price")) &&
+    al_truthy(xar_t15_test_has_list(
+      js,
+      al_list("@typedef {bigint} UserId", "@typedef {number} Price")
+    )) &&
     xar_t21a_has_none(js, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       ts,
       al_list(
         "type UserId = bigint & { readonly __brand: \"UserId\" };",
@@ -455,9 +446,9 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         "as UserId)",
         "as bigint)"
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(ts, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       rs,
       al_list(
         "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
@@ -470,9 +461,9 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         "UserId(",
         ".0"
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(rs, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       go,
       al_list(
         "type UserId int64",
@@ -482,9 +473,9 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         "int64(",
         ".Val"
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(go, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       cpp,
       al_list(
         "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
@@ -494,9 +485,9 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         ".val",
         ".amount"
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(cpp, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       sw,
       al_list(
         "struct UserId: Hashable { var val: Int64 }",
@@ -506,9 +497,9 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         ".val",
         ".amount"
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(sw, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       kt,
       al_list(
         "@JvmInline value class UserId(val `val`: Long)",
@@ -518,16 +509,16 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         ".`val`",
         ".amount"
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(kt, no_broken) &&
-    xar_t21a_has_all(
+    al_truthy(xar_t15_test_has_list(
       erl,
       al_list(
         "-opaque userid() :: integer().",
         "-opaque price() :: float().",
         "-opaque tagged(A) :: A."
       )
-    ) &&
+    )) &&
     xar_t21a_has_none(erl, no_broken));
 }
 
@@ -547,14 +538,18 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   const auto csrc = xar_t21a_test_render(src, "compact-src");
   const auto cast = xar_t21a_test_render(src, "compact-ast");
   const auto txt_ok = xar_t21a_text_ok(py, js, ts, rs, go, cpp, sw, kt, erl);
-  const auto cmp_ok = (xar_t21a_has_all(
+  const auto cmp_ok = al_and(
+    xar_t15_test_has_list(
       csrc,
       al_list("(newtype UserId i64)", "(make-userid 20)", "(userid-val a)")
-    ) &&
-    xar_t21a_has_all(
-      cast,
-      al_list("(newtype userid i64)", "(make-userid 20)", "(userid-val a)")
-    ));
+    ),
+    [&]() -> AlVal {
+      return xar_t15_test_has_list(
+        cast,
+        al_list("(newtype userid i64)", "(make-userid 20)", "(userid-val a)")
+      );
+    }
+  );
   const auto th_ok = al_and(
     xar_thread_bad_head_p("newtype"),
     [&]() -> AlVal {

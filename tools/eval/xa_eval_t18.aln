@@ -125,13 +125,13 @@
 
 ;; Validates and parses `(record fpat ... [&open])` into `#(closed fields)`.
 (def xae-t18-parse-rec-pat (pat (in-or bool) (allow-adt bool) dvar-p)
-  (if (not (xae-proper-list-p (cdr pat)))
+  (if (not (xae-case-proper-p (cdr pat)))
     (xae-raise "match: invalid pattern list")
     (xae-t18-parse-rec-loop (cdr pat) (map) nil in-or allow-adt dvar-p)))
 
 ;; Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed.
 (def xae-t18-parse-ty-pat (pat)
-  (if (and (pairp pat) (xae-proper-list-p (cdr pat)) (fx= (xae-proper-list-len-loop (cdr pat) 0) 2))
+  (if (and (pairp pat) (xae-case-proper-p (cdr pat)) (fx= (xae-proper-list-len-loop (cdr pat) 0) 2))
     (cons (cadr pat) (nth 2 pat))
     (xae-raise (cat "Match error: type pattern expects (: pattern type), got " (xae-format-sexp pat)))))
 
@@ -528,7 +528,7 @@
            (cond
              ((or (equal hn "record") (equal hn ":")) t)
              ((equal hn "or")
-              (xae-t18-scan-top-pats (append (if (xae-proper-list-p (cdr p)) (cdr p) nil) rem) dt-fn has-nil first-dt))
+              (xae-t18-scan-top-pats (append (if (xae-case-proper-p (cdr p)) (cdr p) nil) rem) dt-fn has-nil first-dt))
              (t
               (let ((dt (funcall dt-fn hn)))
                 (cond
@@ -671,7 +671,7 @@
   (if (not (pairp args))
     t
     (let ((el (car args)))
-      (if (and (pairp el) (xae-proper-list-p el))
+      (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0)))
           (cond
             ((and (fx= n 2) (not (xae-t18-opt-kw-p (cadr el))))
@@ -757,7 +757,7 @@
   (if (not (pairp args))
     (cons (reverse binders-acc) (reverse subpats-acc))
     (let ((el (car args)))
-      (if (and (pairp el) (xae-proper-list-p el))
+      (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0))
               (k (car el)))
           (cond
@@ -811,7 +811,7 @@
   (if (not (pairp args))
     t
     (let ((el (car args)))
-      (if (and (pairp el) (xae-proper-list-p el))
+      (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0)))
           (cond
             ((fx= n 2) (xae-t18-walk-pat-dflts (cadr el) walk-fn))
@@ -871,7 +871,7 @@
        (xae-raise "if-some: expected at most 1 else expression"))
       (t
        (let ((bnds (car args)))
-         (if (or (not (pairp bnds)) (not (xae-proper-list-p bnds)))
+         (if (or (not (pairp bnds)) (not (xae-case-proper-p bnds)))
            (xae-raise (cat hn ": expected (var expr) or ((var expr) ...) with valid variable symbols"))
            (let ((pb (cond
                        ((symbolp (car bnds))
@@ -1072,7 +1072,7 @@
   (if (not (pairp args))
     (cons (reverse acc) pvars)
     (let ((el (car args)))
-      (if (and (pairp el) (xae-proper-list-p el))
+      (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0))
               (k (car el)))
           (cond
@@ -1104,7 +1104,7 @@
   (let* ((bnds (car args))
          (is-if (equal hn "if-some")))
     (cond
-      ((not (and (pairp bnds) (xae-proper-list-p bnds)))
+      ((not (and (pairp bnds) (xae-case-proper-p bnds)))
        (cons hd (xae-mod-rw-exprs args lex env)))
       ((symbolp (car bnds))
        (if (fx= (xae-proper-list-len-loop bnds 0) 2)
@@ -1165,7 +1165,7 @@
   (if (not (pairp args))
     (values (reverse acc) mid tot)
     (let ((el (car args)))
-      (if (and (pairp el) (xae-proper-list-p el))
+      (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0)))
           (cond
             ((and (fx= n 2) (not (xae-t18-opt-kw-p (cadr el))))
@@ -1192,7 +1192,7 @@
   (let ((bnds (car args))
         (is-if (equal hn "if-some")))
     (cond
-      ((not (and (pairp bnds) (xae-proper-list-p bnds)))
+      ((not (and (pairp bnds) (xae-case-proper-p bnds)))
        (bind (na m1 t1) (xae-mac-exp-list args mmap lex mid tot menv nil)
          (values (cons hd na) m1 t1)))
       ((and (symbolp (car bnds)) (fx= (xae-proper-list-len-loop bnds 0) 2))
@@ -1248,7 +1248,7 @@
   (if (not (pairp args))
     stk
     (let* ((el (car args))
-           (s1 (if (and (pairp el) (xae-proper-list-p el))
+           (s1 (if (and (pairp el) (xae-case-proper-p el))
                  (let ((n (xae-proper-list-len-loop el 0)))
                    (cond
                      ((and (fx= n 2) (not (xae-t18-opt-kw-p (cadr el))))
@@ -1272,7 +1272,7 @@
   (let ((bnds (car tl))
         (is-if (equal hn "if-some")))
     (cond
-      ((not (and (pairp bnds) (xae-proper-list-p bnds)))
+      ((not (and (pairp bnds) (xae-case-proper-p bnds)))
        (xae-mac-push-lex tl lex rem))
       ((and (symbolp (car bnds)) (fx= (xae-proper-list-len-loop bnds 0) 2))
        (let* ((nlex (put lex (string-downcase (str (car bnds))) t))
@@ -1328,7 +1328,7 @@
     (xae-smv-find-or-cont cur ctx)
     (let ((el (car xs))
           (rest (cdr xs)))
-      (if (and (pairp el) (xae-proper-list-p el))
+      (if (and (pairp el) (xae-case-proper-p el))
         (let ((n (xae-proper-list-len-loop el 0)))
           (cond
             ((and (fx= n 2) (not (xae-t18-opt-kw-p (cadr el))))
@@ -1551,23 +1551,15 @@
       (xae-t18b-chk-pat-opaque (car ps) (if (pairp ts) (car ts) nil) arm-idx smap tpset ctx)
       (xae-t18b-chk-zip-pats (cdr ps) (if (pairp ts) (cdr ts) nil) arm-idx smap tpset ctx))))
 
-;; Checks every sub-pattern in `ps` against one uniform element type `ety`.
-(def- xae-t18b-chk-all-pats (ps ety (arm-idx i64) smap tpset ctx) -> bool
-  (if (not (pairp ps))
-    t
-    (progn
-      (xae-t18b-chk-pat-opaque (car ps) ety arm-idx smap tpset ctx)
-      (xae-t18b-chk-all-pats (cdr ps) ety arm-idx smap tpset ctx))))
-
 ;; Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`.
 (def- xae-t18b-chk-vec-subpats (ps sty (arm-idx i64) smap tpset ctx) -> bool
   (let* ((u (if (null sty) nil (xae-expand-type (xae-t12-unwrap-opt sty) smap tpset (map) (map))))
          (ch (if (and (pairp u) (symbolp (car u)) (not (null (car u)))) (xae-unbang-type-str (car u)) "")))
     (cond
       ((and (or (equal ch "vec") (equal ch "vector")) (pairp (cdr u)))
-       (xae-t18b-chk-all-pats ps (cadr u) arm-idx smap tpset ctx))
+       (xae-t18b-chk-pats-opaque ps (cadr u) arm-idx smap tpset ctx))
       ((equal ch "tuple") (xae-t18b-chk-zip-pats ps (cdr u) arm-idx smap tpset ctx))
-      (t (xae-t18b-chk-all-pats ps nil arm-idx smap tpset ctx)))))
+      (t (xae-t18b-chk-pats-opaque ps nil arm-idx smap tpset ctx)))))
 
 ;; Descends into `(record f ...)` field sub-patterns using field types from an expanded record or map `sty`.
 (def- xae-t18b-chk-rec-subpats (fargs sty (arm-idx i64) smap tpset ctx) -> bool
@@ -1585,7 +1577,7 @@
     t
     (let ((el (car fargs)))
       (progn
-        (if (and (pairp el) (xae-proper-list-p el) (symbolp (car el)) (not (null (car el))))
+        (if (and (pairp el) (xae-case-proper-p el) (symbolp (car el)) (not (null (car el))))
           (let* ((n (xae-proper-list-len-loop el 0))
                  (kw (string-downcase (str (car el))))
                  (ft0 (if (null rfs) mvt (xae-t18b-rec-fty rfs kw nil))))
@@ -1613,9 +1605,9 @@
           (progn
             (xae-t18b-chk-pat-opaque (car args) (cadr u) arm-idx smap tpset ctx)
             (xae-t18b-chk-pat-opaque (cadr args) (nth 2 u) arm-idx smap tpset ctx)))
-         (t (xae-t18b-chk-all-pats args nil arm-idx smap tpset ctx))))
+         (t (xae-t18b-chk-pats-opaque args nil arm-idx smap tpset ctx))))
       ((equal hn "list")
-       (xae-t18b-chk-all-pats args (if (and (equal ch "list") (pairp (cdr u))) (cadr u) nil) arm-idx smap tpset ctx))
+       (xae-t18b-chk-pats-opaque args (if (and (equal ch "list") (pairp (cdr u))) (cadr u) nil) arm-idx smap tpset ctx))
       (t
        (let* ((sctors (at ctx 2))
               (mp (xae-split-mod-prefix hn))

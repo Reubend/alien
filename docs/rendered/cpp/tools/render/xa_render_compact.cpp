@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 107 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1235,11 +1235,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return xar_compact_expr_ctx(f, top_bound, stbl, mod_ctx);
     }
   }
-}
-
-/// Canonicalize a top-level declaration without pre-seeded top-level shadow bindings.
-[[nodiscard]] AlVal xar_compact_top_form_ctx(auto f, auto stbl, auto mod_ctx) {
-  return xar_compact_top_form_ctx_b(f, AlMap{}, stbl, mod_ctx);
 }
 
 /// Inner loop for `xar-compact-forms-ctx` carrying top-level shadow bindings across forms.

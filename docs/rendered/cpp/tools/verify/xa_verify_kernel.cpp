@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 168 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 
 #include <any>
@@ -654,25 +654,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return int64_t{0};
     } else {
       return xan_lin_coeff(al_tail(cs), v);
-    }
-  }
-}
-
-/// Return the gcd across sparse coefficients, stopping at a unit coefficient.
-[[nodiscard]] AlVal xan_lin_coeffs_gcd(auto cs, auto g) {
-  if (al_is_null(cs)) {
-    return g;
-  } else {
-    const auto c = al_tail(al_head(cs));
-    if (al_eq(c, int64_t{1}) || al_eq(c, int64_t{-1})) {
-      return int64_t{1};
-    } else {
-      const auto ng = xan_gcd(g, c);
-      if (ng == int64_t{1}) {
-        return int64_t{1};
-      } else {
-        return xan_lin_coeffs_gcd(al_tail(cs), ng);
-      }
     }
   }
 }
@@ -3894,26 +3875,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     } else {
       return xan_s_scan_poly_strict(al_tail(act), pmap, dsteps, st);
-    }
-  }
-}
-
-/// Collect variables used as operands OR results of mul/fdiv/fmod so unit-eq elim preserves NL structure
-[[nodiscard]] AlVal xan_s_collect_nl_vars(auto tids, auto terms, auto m) {
-  if (al_is_null(tids)) {
-    return m;
-  } else {
-    const auto tid = al_head(tids);
-    const auto td = al_get(terms, tid);
-    const auto tag = al_at_c<0>(td);
-    if (al_eq(tag, al_sym("mul")) || al_eq(tag, al_sym("fdiv")) || al_eq(tag, al_sym("fmod"))) {
-      return xan_s_collect_nl_vars(
-        al_tail(tids),
-        terms,
-        al_put(al_put(al_put(m, tid, true), al_at_c<1>(td), true), al_at_c<2>(td), true)
-      );
-    } else {
-      return xan_s_collect_nl_vars(al_tail(tids), terms, m);
     }
   }
 }

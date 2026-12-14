@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 347 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 344 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_t15_impl_params/1, xar_t15_param_impl_p/1, xar_t15_header_params/1, xar_t15_where/1, xar_t15_fn_hdr_tail_p/1, xar_t15_trait_params/1, xar_t15_impl_types/1, xar_t15_impl_trait/1, xar_t15_assoc_p/1, xar_t15_assocs/1, xar_t15_trait_p/1, xar_t15_impl_p/3, xar_t15_witness_raw/2, xar_t15_record_p/1, xar_t15_record_optional_p/1, xar_t15_record_field_type/1, xar_t15_record_info/3, xar_t15_record_field/2, xar_t15_type_in/6, xar_t15_render_record/6, xar_t15_call_formal_types/4, xar_t15_register_projections/3, xar_t15_projection_trait/2, xar_t15_render_projection/5, xar_t15_projection_param/1, xar_t15_pair_item_type/3, xar_t15_infer/2, xar_t15_register_record_return/3, xar_t15_prepare/2, xar_t15_nat_eq_map/2, xar_t15_nat_non_eq_where/1, xar_t15_nat_trait_form/3, xar_t15_nat_trait_assoc_names/1, xar_t15_nat_impl_assoc_binding/2, xar_t15_nat_impl_cons_vars/1, xar_t15_nat_impl_cons_where/1, xar_t15_nat_pattern_label/1, xar_t15_nat_zip_subst/3, xar_t15_nat_subst_ty/2, xar_t15_nat_find_impl_for/4, xar_t15_nat_quoted_kw/1, xar_t15_go_method_name/2, xar_t15_go_witness_name/4, xar_t15_go_proj_type/5, xar_t15_go_constraint_type/5, xar_t15_go_extra_proj_params/6, xar_t15_go_dict_params/8, xar_t15_go_defun_where/5, xar_t15_go_bind_dicts_env/2, xar_t15_go_render_trait/3, xar_t15_go_render_impl/3, xar_t15_go_witness_expr/4, xar_t15_go_render_typed_arg/4, xar_t15_nat_method_formal_tys/5, xar_t15_go_render_call/3, xar_t15_go_render_generic/3, xar_t15_go_record_param_atys/3, xar_t15_go_record_op_ty/4, xar_t15_go_render_map_read/4, xar_t15_go_render_ret_hook/4, xar_t15_go_let_inferred_ty/3, xar_t15_go_pair_field_access/4, xar_t15_erl_impl_fn_raw/4, xar_t15_erl_where_comment/3, xar_t15_erl_render_trait/5, xar_t15_erl_impl_renamed_members/3, xar_t15_erl_where_arity/1, xar_t15_erl_where_params/1, xar_t15_erl_collect_impl_funs/5, xar_t15_erl_render_impl/5, xar_t15_erl_witness_expr/3, xar_t15_erl_render_call/4, xar_t15_erl_render_generic/4, xar_t15_erl_record_safe_p/5, xar_t15_erl_record_tvar_used_p/2, xar_t15_cpp_render_trait/3, xar_t15_cpp_tparams_decl/7, xar_t15_cpp_impl_decl/3, xar_t15_cpp_collect_impl_decls/4, xar_t15_cpp_render_impl/3, xar_t15_cpp_render_call/3, xar_t15_cpp_generic_targs/4, xar_t15_sk_join_params/2, xar_t15_sk_merge_tpset/2, xar_t15_sk_bind_var_ty/5, xar_t15_sk_record_field_for/4, xar_t15_sw_record_get/4, xar_t15_sw_record_get_or/5, xar_t15_sw_render_projection/5, xar_t15_sw_render_trait/4, xar_t15_sw_render_impl/4, xar_t15_sw_prep_where/6, xar_t15_sw_render_call/3, xar_t15_sw_render_generic_call/3, xar_t15_kt_len_call_p/1, xar_t15_kt_record_get/4, xar_t15_kt_record_get_or/5, xar_t15_kt_render_projection/5, xar_t15_kt_render_trait/4, xar_t15_kt_render_impl/4, xar_t15_kt_prep_where/6, xar_t15_kt_render_call/3, xar_t15_kt_render_generic_call/3, xar_t15_pjtr_witness_name/6, xar_t15_pjtr_trait/4, xar_t15_pjtr_impl/4, xar_t15_pjtr_prepend_params/2, xar_t15_pjtr_defun_where/9, xar_t15_pjtr_witness_expr/4, xar_t15_pjtr_call/4, xar_t15_pjtr_generic/4, xar_t15_pjtr_seed_rust_stbl/2, xar_t15_pjtr_rust_where_fn_p/3, xar_t15_pjtr_seed_ts_stbl/2, xar_t15_pjtr_let_tys/5, xar_t15_pjtr_mvlet_tys/4, xar_t15_pjtr_lambda_tys/3, xar_t15_pjtr_render_carcdr/5, xar_t15_pjtr_render_get/4, xar_t15_pjtr_ts_accessors/3, xar_t15_pjtr_prelude/2]).
+-export([xar_t15_param_impl_p/1, xar_t15_header_params/1, xar_t15_where/1, xar_t15_fn_hdr_tail_p/1, xar_t15_trait_params/1, xar_t15_impl_types/1, xar_t15_impl_trait/1, xar_t15_assoc_p/1, xar_t15_assocs/1, xar_t15_trait_p/1, xar_t15_impl_p/3, xar_t15_witness_raw/2, xar_t15_record_p/1, xar_t15_record_optional_p/1, xar_t15_record_field_type/1, xar_t15_record_info/3, xar_t15_record_field/2, xar_t15_type_in/6, xar_t15_render_record/6, xar_t15_register_projections/3, xar_t15_projection_trait/2, xar_t15_render_projection/5, xar_t15_projection_param/1, xar_t15_pair_item_type/3, xar_t15_infer/2, xar_t15_register_record_return/3, xar_t15_prepare/2, xar_t15_nat_eq_map/2, xar_t15_nat_non_eq_where/1, xar_t15_nat_trait_form/3, xar_t15_nat_trait_assoc_names/1, xar_t15_nat_impl_assoc_binding/2, xar_t15_nat_impl_cons_vars/1, xar_t15_nat_impl_cons_where/1, xar_t15_nat_pattern_label/1, xar_t15_nat_zip_subst/3, xar_t15_nat_subst_ty/2, xar_t15_nat_find_impl_for/4, xar_t15_nat_quoted_kw/1, xar_t15_go_method_name/2, xar_t15_go_witness_name/4, xar_t15_go_proj_type/5, xar_t15_go_constraint_type/5, xar_t15_go_extra_proj_params/6, xar_t15_go_dict_params/8, xar_t15_go_defun_where/5, xar_t15_go_bind_dicts_env/2, xar_t15_go_render_trait/3, xar_t15_go_render_impl/3, xar_t15_go_witness_expr/4, xar_t15_go_render_typed_arg/4, xar_t15_nat_method_formal_tys/5, xar_t15_go_render_call/3, xar_t15_go_render_generic/3, xar_t15_go_record_param_atys/3, xar_t15_go_record_op_ty/4, xar_t15_go_render_map_read/4, xar_t15_go_render_ret_hook/4, xar_t15_go_let_inferred_ty/3, xar_t15_go_pair_field_access/4, xar_t15_erl_impl_fn_raw/4, xar_t15_erl_where_comment/3, xar_t15_erl_render_trait/5, xar_t15_erl_impl_renamed_members/3, xar_t15_erl_where_arity/1, xar_t15_erl_where_params/1, xar_t15_erl_collect_impl_funs/5, xar_t15_erl_render_impl/5, xar_t15_erl_witness_expr/3, xar_t15_erl_render_call/4, xar_t15_erl_render_generic/4, xar_t15_erl_record_safe_p/5, xar_t15_erl_record_tvar_used_p/2, xar_t15_cpp_render_trait/3, xar_t15_cpp_tparams_decl/7, xar_t15_cpp_impl_decl/3, xar_t15_cpp_collect_impl_decls/4, xar_t15_cpp_render_impl/3, xar_t15_cpp_render_call/3, xar_t15_cpp_generic_targs/4, xar_t15_sk_join_params/2, xar_t15_sk_merge_tpset/2, xar_t15_sk_bind_var_ty/5, xar_t15_sk_record_field_for/4, xar_t15_sw_record_get/4, xar_t15_sw_record_get_or/5, xar_t15_sw_render_projection/5, xar_t15_sw_render_trait/4, xar_t15_sw_render_impl/4, xar_t15_sw_prep_where/6, xar_t15_sw_render_call/3, xar_t15_sw_render_generic_call/3, xar_t15_kt_len_call_p/1, xar_t15_kt_record_get/4, xar_t15_kt_record_get_or/5, xar_t15_kt_render_projection/5, xar_t15_kt_render_trait/4, xar_t15_kt_render_impl/4, xar_t15_kt_prep_where/6, xar_t15_kt_render_call/3, xar_t15_kt_render_generic_call/3, xar_t15_pjtr_witness_name/6, xar_t15_pjtr_trait/4, xar_t15_pjtr_impl/4, xar_t15_pjtr_prepend_params/2, xar_t15_pjtr_defun_where/9, xar_t15_pjtr_witness_expr/4, xar_t15_pjtr_call/4, xar_t15_pjtr_generic/4, xar_t15_pjtr_seed_rust_stbl/2, xar_t15_pjtr_rust_where_fn_p/3, xar_t15_pjtr_seed_ts_stbl/2, xar_t15_pjtr_let_tys/5, xar_t15_pjtr_mvlet_tys/4, xar_t15_pjtr_lambda_tys/3, xar_t15_pjtr_render_carcdr/5, xar_t15_pjtr_render_get/4, xar_t15_pjtr_ts_accessors/3, xar_t15_pjtr_prelude/2]).
 
 %% xa_render_t15.aln: surface grammar, structural record types and static witness selection.
 %% Identify a reserved keyword without confusing it with a type or declaration name.
@@ -31,20 +31,6 @@ xar_t15_def_head_p(X) ->
                         xar_str_eq2(S, "defun", "defun-local")
                 end
             end;
-        false -> nil
-    end.
-
-%% Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers.
-xar_t15_impl_params(F) ->
-    case al_truthy(xar_t15_param_impl_p(F)) of
-        true ->
-            xar_map_list(
-                al_car(al_cdr(F)),
-                fun(P) -> case (is_list(P) andalso P =/= []) of
-                        true -> P;
-                        false -> [P]
-                    end end
-            );
         false -> nil
     end.
 
@@ -588,29 +574,6 @@ xar_t15_formal_types(Ps) ->
 xar_t15_return(Xs) ->
     case ((is_list(Xs) andalso Xs =/= []) andalso (al_car(Xs) =:= '->') andalso al_pairp(al_cdr(Xs))) of
         true -> al_car(al_cdr(Xs));
-        false -> nil
-    end.
-
-%% Find a declaration header by method's unqualified source name.
-% local
-% -spec xar_t15_method_decl(any(), string()) -> any().
-xar_t15_method_decl(Ds, Method) ->
-    case (not (is_list(Ds) andalso Ds =/= [])) of
-        true -> nil;
-        false -> case (xar_t15_bind_key(caar(Ds)) =:= Method) of
-            true -> al_car(Ds);
-            false -> xar_t15_method_decl(al_cdr(Ds), Method)
-        end
-    end.
-
-%% Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records).
-xar_t15_call_formal_types(Info, Method, Env, Stbl) ->
-    Key = xar_resolve_trait_key_env(al_str(al_car(Info)), Env, Stbl),
-    Tf = xar_trait_form_of(Key, Stbl),
-    D = xar_t15_method_decl(xar_trait_methods(Tf), xar_key_base(xar_t15_bind_key(Method))),
-    Vars = xar_t15_zip_bindings(xar_t15_trait_params(Tf), al_nth(2, Info), #{}),
-    case al_truthy(D) of
-        true -> xar_map_list(xar_t15_formal_types(al_car(al_cdr(D))), fun(Ty) -> xar_t15_subst(Ty, Vars) end);
         false -> nil
     end.
 

@@ -1,13 +1,13 @@
-% [Alien pure view (erlang) | 231 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 227 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xae_t18b_dyn_form_p/1, xae_t18b_eff_atom_p/1, xae_t18b_eff_arg_p/1, xae_t18b_hdr_tp_count/1, xae_t18b_strip_eff_syms/1, xae_t18b_split_eff_args/1, xae_t18b_strip_eff_args/1, xae_t18b_unary_wcon_tp/2, xae_t18b_norm_eff/2, xae_t18b_fmt_eff/1, xae_t18b_eff_var_ok_p/3, xae_t18b_trait_eff_rec/2, xae_t18b_trait_eps/2, xae_t18b_trait_vars/2, xae_t18b_trait_sup_effs/2, xae_t18b_trait_has_eff_p/1, xae_t18b_chk_method_eff/4, xae_t18b_eval_trait/2, xae_t18b_chk_hdr_shorthand/3, xae_t18b_validate_where_cons/5, xae_t18b_impl_needs_p/2, xae_t18b_eval_impl/2, xae_t18b_parse_dyn_spec/1, xae_t18b_try_parse_dyn_spec/1, xae_t18b_validate_dyn_bangs/2, xae_t18b_dyn_has_unique_p/1, xae_t18b_dyn_type_expr_p/3, xae_t18b_alias_refs_dyn/4, xae_t18b_expand_dyn_in/6, xae_t18b_mod_rw_dyn_spec/3, xae_t18b_mod_rw_dyn_type/3, xae_t18b_mod_rw_pack_dyn/4, xae_t18b_chk_object_safe/2, xae_t18b_dyn_slots/2, xae_t18b_dyn_method_slot/4, xae_t18b_chk_dyn_assocs/3, xae_t18b_validate_dyn_type/4, xae_t18b_validate_pack_dyn_expr/4, xae_t18b_norm_dyn/2, xae_t18b_dyn_nom/1, xae_t18b_dyn_unnom/1, xae_t18b_dyn_ok_p/3, xae_t18b_dyn_val_p/1, xae_t18b_disp_dyn/7, xae_t18b_eval_pack_dyn_d/4, xae_t18b_zip_binds/3, xae_t18b_eff_of/4, xae_t18b_audit_top_impl/2, xae_t18b_has_forged_dyn_p/1, xae_t18b_infer_ty/4, xae_t18b_rec_fty/3, xae_t18b_reg_struct_ctor/2, xae_t18b_infer_t15_gctor/4, xae_t18b_audit_program/2, xae_t18b_caps_wspec/4, xae_t18b_param_of_type/3, xae_t18b_caps_wspec_ub/3, xae_t18b_caps_lists_concrete_p/1, xae_t18b_caps_names_p/1, xae_t18b_caps_lists_mask/2, xae_t18b_caps_names_mask/2, xae_t18b_trait_caps_ub/2, xae_t18b_impl_effs_ub/4, xae_t18b_caps_raw_mask/2]).
+-export([xae_t18b_dyn_form_p/1, xae_t18b_eff_atom_p/1, xae_t18b_eff_arg_p/1, xae_t18b_hdr_tp_count/1, xae_t18b_strip_eff_syms/1, xae_t18b_split_eff_args/1, xae_t18b_strip_eff_args/1, xae_t18b_unary_wcon_tp/2, xae_t18b_norm_eff/2, xae_t18b_fmt_eff/1, xae_t18b_eff_var_ok_p/3, xae_t18b_trait_eff_rec/2, xae_t18b_trait_eps/2, xae_t18b_trait_vars/2, xae_t18b_trait_has_eff_p/1, xae_t18b_chk_method_eff/4, xae_t18b_eval_trait/2, xae_t18b_chk_hdr_shorthand/3, xae_t18b_validate_where_cons/5, xae_t18b_impl_needs_p/2, xae_t18b_eval_impl/2, xae_t18b_parse_dyn_spec/1, xae_t18b_try_parse_dyn_spec/1, xae_t18b_validate_dyn_bangs/2, xae_t18b_dyn_has_unique_p/1, xae_t18b_dyn_type_expr_p/3, xae_t18b_alias_refs_dyn/4, xae_t18b_expand_dyn_in/6, xae_t18b_mod_rw_dyn_spec/3, xae_t18b_mod_rw_dyn_type/3, xae_t18b_mod_rw_pack_dyn/4, xae_t18b_chk_object_safe/2, xae_t18b_dyn_slots/2, xae_t18b_dyn_method_slot/4, xae_t18b_chk_dyn_assocs/3, xae_t18b_validate_dyn_type/4, xae_t18b_validate_pack_dyn_expr/4, xae_t18b_norm_dyn/2, xae_t18b_dyn_nom/1, xae_t18b_dyn_unnom/1, xae_t18b_dyn_ok_p/3, xae_t18b_dyn_val_p/1, xae_t18b_disp_dyn/7, xae_t18b_eval_pack_dyn_d/4, xae_t18b_zip_binds/3, xae_t18b_eff_of/4, xae_t18b_audit_top_impl/2, xae_t18b_has_forged_dyn_p/1, xae_t18b_infer_ty/4, xae_t18b_rec_fty/3, xae_t18b_reg_struct_ctor/2, xae_t18b_infer_t15_gctor/4, xae_t18b_audit_program/2, xae_t18b_caps_wspec/4, xae_t18b_param_of_type/3, xae_t18b_caps_wspec_ub/3, xae_t18b_caps_lists_concrete_p/1, xae_t18b_caps_names_p/1, xae_t18b_caps_lists_mask/2, xae_t18b_caps_names_mask/2, xae_t18b_trait_caps_ub/2, xae_t18b_impl_effs_ub/4, xae_t18b_caps_raw_mask/2]).
 
 %% True when `texpr` is a `(dyn ...)` proper list form.
 % -spec xae_t18b_dyn_form_p(any()) -> boolean().
 xae_t18b_dyn_form_p(Texpr) ->
     case (is_list(Texpr) andalso Texpr =/= []) of
         true ->
-            case al_truthy(xae_proper_list_p(Texpr)) of
+            case al_truthy(xae_case_proper_p(Texpr)) of
                 true ->
                     (is_atom(al_car(Texpr)) andalso
                         (not al_null(al_car(Texpr))) andalso
@@ -275,15 +275,6 @@ xae_t18b_trait_vars(Tname, Smap) ->
         false -> al_at(R, 1)
     end.
 
-%% Returns the `((super-name . super-eff-args) ...)` list of trait `tname` (or nil).
-% -spec xae_t18b_trait_sup_effs(string(), any()) -> any().
-xae_t18b_trait_sup_effs(Tname, Smap) ->
-    R = xae_t18b_trait_eff_rec(Tname, Smap),
-    case (R =:= nil orelse R =:= []) of
-        true -> nil;
-        false -> al_at(R, 2)
-    end.
-
 %% True when any element in normalized effect list `nf` is an effect variable (not a builtin capability).
 % local
 % -spec xae_t18b_nf_has_var_p(any()) -> boolean().
@@ -355,7 +346,7 @@ xae_t18b_trait_has_eff_p(Args) ->
         true ->
             case al_pairp(al_car(Args)) of
                 true ->
-                    case al_truthy(xae_proper_list_p(al_car(Args))) of
+                    case al_truthy(xae_case_proper_p(al_car(Args))) of
                         true ->
                             xae_t18b_list_has_eff_param_p(al_cdr(al_car(Args)));
                         false -> nil
@@ -419,7 +410,7 @@ xae_t18b_chk_method_eff(Eff, Effset, Mlow, Tname) ->
         true -> true;
         false -> case is_atom(Eff) of
             true -> xae_t18b_chk_method_eff_atom(Eff, Effset, Mlow, Tname);
-            false -> case ((is_list(Eff) andalso Eff =/= []) andalso al_truthy(xae_proper_list_p(Eff))) of
+            false -> case ((is_list(Eff) andalso Eff =/= []) andalso al_truthy(xae_case_proper_p(Eff))) of
                 true -> xae_t18b_chk_method_eff_list(Eff, Effset, Mlow, Tname);
                 false -> xae_raise(("Trait error: method " ++ Mlow ++ " of trait " ++ Tname ++ " has a malformed effect clause"))
             end
@@ -483,7 +474,7 @@ xae_t18b_parse_trait_params(Ps, Tname, Seen, Tpacc, Epacc) ->
 % local
 xae_t18b_parse_trait_hdr(Hdr, Smap) ->
     case ((not (is_list(Hdr) andalso Hdr =/= [])) orelse
-        (not al_truthy(xae_proper_list_p(Hdr))) orelse
+        (not al_truthy(xae_case_proper_p(Hdr))) orelse
         (not is_atom(al_car(Hdr))) orelse
         al_null(al_car(Hdr)) orelse
         (not al_pairp(al_cdr(Hdr)))) of
@@ -527,7 +518,7 @@ xae_t18b_chk_eff_arg(E, Effset, Ctx) ->
                         false -> xae_raise(("Type error: unknown effect " ++ Low))
                     end
             end;
-            false -> case ((is_list(E) andalso E =/= []) andalso al_truthy(xae_proper_list_p(E))) of
+            false -> case ((is_list(E) andalso E =/= []) andalso al_truthy(xae_case_proper_p(E))) of
                 true -> xae_t18b_chk_eff_arg_list(E, Effset, Ctx);
                 false -> xae_raise(("Type error: invalid effect argument " ++ xae_format_sexp(E) ++ " in " ++ Ctx))
             end
@@ -545,25 +536,6 @@ xae_t18b_chk_eff_arg_list(Es, Effset, Ctx) ->
             xae_t18b_chk_eff_arg_list(al_cdr(Es), Effset, Ctx)
     end.
 
-%% Maps each supertrait type-argument symbol to its 0-based index in `tps`.
-% local
-% -spec xae_t18b_super_idxs(any(), any(), string(), string(), any()) -> any().
-xae_t18b_super_idxs(Args, Tps, Sn, Tname, Acc) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
-        true -> lists:reverse(Acc);
-        false ->
-            A = al_car(Args),
-            Alow = case (is_atom(A) andalso (not (A =:= nil orelse A =:= []))) of
-                true -> string:lowercase(al_str(A));
-                false -> ""
-            end,
-            Idx = xae_str_index(Alow, Tps, 0),
-            case (Idx < 0) of
-                true -> xae_raise(("Trait error: supertrait " ++ Sn ++ " of trait " ++ Tname ++ " must be applied to type parameters of " ++ Tname));
-                false -> xae_t18b_super_idxs(al_cdr(Args), Tps, Sn, Tname, al_cons(Idx, Acc))
-            end
-    end.
-
 %% Parses `:super` entries that may carry trailing effect arguments into `(values sups smaps seffs)`.
 % local
 % -spec xae_t18b_parse_supers(any(), string(), any(), any(), any(), any(), any(), any(), any()) -> any().
@@ -573,7 +545,7 @@ xae_t18b_parse_supers(Es, Tname, Tps, Effset, Smap, Seen, Nacc, Macc, Eacc) ->
         false ->
             E = al_car(Es),
             case (not ((is_list(E) andalso E =/= []) andalso
-                al_truthy(xae_proper_list_p(E)) andalso
+                al_truthy(xae_case_proper_p(E)) andalso
                 is_atom(al_car(E)) andalso
                 (not al_null(al_car(E))) andalso
                 al_pairp(al_cdr(E)))) of
@@ -597,7 +569,7 @@ xae_t18b_parse_supers(Es, Tname, Tps, Effset, Smap, Seen, Nacc, Macc, Eacc) ->
                                     false -> case (GotE > WantE) of
                                         true -> xae_raise(("Trait error: supertrait " ++ Sn ++ " of trait " ++ Tname ++ " expects at most " ++ al_str(WantE) ++ " effect arguments, got " ++ al_str(GotE)));
                                         false -> _Ec = xae_t18b_chk_eff_arg_list(Eargs, Effset, ("supertrait " ++ Sn)),
-                                        Idxs = xae_t18b_super_idxs(Targs, Tps, Sn, Tname, nil),
+                                        Idxs = xae_t15_super_arg_idxs(Targs, Tps, Sn, Tname, nil),
                                         Skey = (Sn ++ ":" ++ xae_format_sexp(Idxs)),
                                         Padded = xae_t18b_pad_effs(Eargs, WantE),
                                         case maps:is_key(Skey, Seen) of
@@ -792,22 +764,6 @@ xae_t18b_parse_trait_methods(Ms, Tname, Tps, Tpset, Effset, Amap, Seen, Smap, Ac
             )
     end.
 
-%% True when S-expression `x` contains a symbol whose lowercase spelling equals `ep`.
-% local
-% -spec xae_t18b_sexp_has_ep_p(any(), string()) -> boolean().
-xae_t18b_sexp_has_ep_p(X, Ep) ->
-    case (is_atom(X) andalso (not (X =:= nil orelse X =:= []))) of
-        true -> (string:lowercase(al_str(X)) =:= Ep);
-        false -> case (is_list(X) andalso X =/= []) of
-            true -> case xae_t18b_sexp_has_ep_p(al_car(X), Ep) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    xae_t18b_sexp_has_ep_p(al_cdr(X), Ep)
-            end;
-            false -> nil
-        end
-    end.
-
 %% True when any method in `ms` mentions effect parameter `ep` in its params, return type, or effect clause.
 % local
 % -spec xae_t18b_ms_use_ep_p(any(), string()) -> boolean().
@@ -816,13 +772,13 @@ xae_t18b_ms_use_ep_p(Ms, Ep) ->
         true -> nil;
         false -> case al_truthy(begin
             M = al_car(Ms),
-            case xae_t18b_sexp_has_ep_p(al_at(M, 3), Ep) of
+            case xae_t12_mentions_p(al_at(M, 3), Ep) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
-                    case xae_t18b_sexp_has_ep_p(al_at(M, 2), Ep) of
+                    case xae_t12_mentions_p(al_at(M, 2), Ep) of
                         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                         _ ->
-                            xae_t18b_sexp_has_ep_p(al_at(M, 1), Ep)
+                            xae_t12_mentions_p(al_at(M, 1), Ep)
                     end
             end
         end) of
@@ -837,7 +793,7 @@ xae_t18b_ms_use_ep_p(Ms, Ep) ->
 xae_t18b_seffs_use_ep_p(Seffs, Ep) ->
     case (not (is_list(Seffs) andalso Seffs =/= [])) of
         true -> nil;
-        false -> case al_truthy(xae_t18b_sexp_has_ep_p(al_cdr(al_car(Seffs)), Ep)) of
+        false -> case al_truthy(xae_t12_mentions_p(al_cdr(al_car(Seffs)), Ep)) of
             true -> true;
             false -> xae_t18b_seffs_use_ep_p(al_cdr(Seffs), Ep)
         end
@@ -864,7 +820,7 @@ xae_t18b_evar_walk(Ty, Pol, Effps, Smap, Acc) ->
         true -> xae_evar_mark(Ty, Pol, Effps, Acc);
         false -> case (not (is_list(Ty) andalso Ty =/= [])) of
             true -> Acc;
-            false -> case (not al_truthy(xae_proper_list_p(Ty))) of
+            false -> case (not al_truthy(xae_case_proper_p(Ty))) of
                 true -> Acc;
                 false -> case al_truthy(xae_t18b_eff_arg_p(Ty)) of
                     true -> xae_t18b_evar_walk_list(Ty, Pol, Effps, Smap, Acc);
@@ -1257,7 +1213,7 @@ xae_t18b_validate_where_cons(Wcons, Ctx, Tpset, Effset, Smap) ->
 %% True when an `(impl ...)` form involves Wave-T18B effect traits, impl effect args, impl effect params, or `:where`.
 % -spec xae_t18b_impl_needs_p(any(), any()) -> boolean().
 xae_t18b_impl_needs_p(Args, Smap) ->
-    case (not ((is_list(Args) andalso Args =/= []) andalso al_truthy(xae_proper_list_p(Args)))) of
+    case (not ((is_list(Args) andalso Args =/= []) andalso al_truthy(xae_case_proper_p(Args)))) of
         true -> nil;
         false ->
             Isp = case al_truthy(xae_t15_impl_par_form_p(Args)) of
@@ -1361,7 +1317,7 @@ xae_t18b_subst_eff_type(Texpr, Esub) ->
             end;
             false -> case (not (is_list(Texpr) andalso Texpr =/= [])) of
                 true -> Texpr;
-                false -> case (not al_truthy(xae_proper_list_p(Texpr))) of
+                false -> case (not al_truthy(xae_case_proper_p(Texpr))) of
                     true -> Texpr;
                     false -> case al_truthy(xae_t18b_eff_arg_p(Texpr)) of
                         true -> xae_t18b_nf_to_sexp(xae_t18b_norm_eff(Texpr, Esub));
@@ -1431,7 +1387,7 @@ xae_t18b_wcons_det_ep_p(Wcons, Ep) ->
             case (al_at(C, 0) =:= trait) of
                 true ->
                     {values, _Ta, Ea, _B} = xae_t18b_split_eff_args(al_at(C, 2)),
-                    case al_truthy(xae_t18b_sexp_has_ep_p(Ea, Ep)) of
+                    case al_truthy(xae_t12_mentions_p(Ea, Ep)) of
                         true -> true;
                         false -> xae_t18b_wcons_det_ep_p(al_cdr(Wcons), Ep)
                     end;
@@ -1448,7 +1404,7 @@ xae_t18b_install_impl_defs(Dfs, Trec, Tname, Key, Tpset, Effset, Esub, Abinds, G
         false ->
             D = al_car(Dfs),
             case (not ((is_list(D) andalso D =/= []) andalso
-                al_truthy(xae_proper_list_p(D)) andalso
+                al_truthy(xae_case_proper_p(D)) andalso
                 al_truthy(xae_impl_def_head_p(al_car(D))) andalso
                 al_pairp(al_cdr(D)) andalso
                 is_atom(al_car(al_cdr(D))) andalso
@@ -1620,7 +1576,7 @@ xae_t18b_eval_impl(Args, Genv) ->
         false -> al_cdr(Args)
     end,
     case (not ((is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xae_proper_list_p(Hdr)) andalso
+        al_truthy(xae_case_proper_p(Hdr)) andalso
         is_atom(al_car(Hdr)) andalso
         (not al_null(al_car(Hdr))))) of
         true -> xae_raise("Impl error: expected (impl (Trait Type ...) ...)");
@@ -1701,7 +1657,7 @@ xae_t18b_eval_impl_conc(Targets, Eargs, Items, Trec, Tname, Eps, Smap, Genv) ->
     end,
     Esub = xae_t18b_build_esub(Eps, Eargs, #{}),
     Neffs = xae_t18b_norm_eff_list(Eargs, nil),
-    {values, Abs, Dfs} = xae_t15_split_impl_items(Items, nil, nil),
+    {values, Abs, Dfs} = xae_t15_split_trait_items(Items, nil, nil),
     Abinds = xae_t15_parse_impl_assocs(Abs, Trec, Tname, Key, #{}, Smap, #{}),
     Submap = xae_t15_build_submap(xae_t15_trec_tps(Trec), Targets, Abinds, #{}),
     {values, Tbl1, G1} = xae_t18b_install_impl_defs(Dfs, Trec, Tname, Key, #{}, #{}, Esub, Abinds, Genv, #{}),
@@ -1738,7 +1694,7 @@ xae_t18b_eval_impl_par(Tpdecls, Targets, Eargs, Items, Trec, Tname, TraitEps, Sm
             end,
             _Cv = xae_impl_par_chk_cons(Cns2, Tname, Key, Smap),
             Esub = xae_t18b_build_esub(TraitEps, Eargs, #{}),
-            {values, Abs, Dfs} = xae_t15_split_impl_items(Items, nil, nil),
+            {values, Abs, Dfs} = xae_t15_split_trait_items(Items, nil, nil),
             Abinds = xae_t15_parse_impl_assocs(Abs, Trec, Tname, Key, Tpset, Smap, #{}),
             Submap = xae_t15_build_submap(xae_t15_trec_tps(Trec), Targets, Abinds, #{}),
             {values, Tbl1, G1} = xae_t18b_install_impl_defs(Dfs, Trec, Tname, Key, Tpset, Effset, Esub, Abinds, Genv, #{}),
@@ -1776,13 +1732,13 @@ xae_t18b_chk_no_dyn_eff(E, Tname) ->
 % -spec xae_t18b_parse_dyn_assoc(any(), string()) -> any().
 xae_t18b_parse_dyn_assoc(X, Tname) ->
     case ((is_list(X) andalso X =/= []) andalso
-        al_truthy(xae_proper_list_p(X)) andalso
+        al_truthy(xae_case_proper_p(X)) andalso
         (xae_proper_list_len_loop(X, 0) =:= 3) andalso
         is_atom(al_car(X)) andalso
         (not al_null(al_car(X))) andalso
         (string:lowercase(al_str(al_car(X))) =:= "=") andalso
         al_pairp(al_car(al_cdr(X))) andalso
-        al_truthy(xae_proper_list_p(al_car(al_cdr(X)))) andalso
+        al_truthy(xae_case_proper_p(al_car(al_cdr(X)))) andalso
         (xae_proper_list_len_loop(al_car(al_cdr(X)), 0) =:= 1) andalso
         is_atom(al_car(al_car(al_cdr(X)))) andalso
         (not al_null(al_car(al_car(al_cdr(X)))))) of
@@ -1828,7 +1784,7 @@ xae_t18b_parse_dyn_spec(Spec) ->
     case (is_atom(Spec) andalso (not (Spec =:= nil orelse Spec =:= []))) of
         true -> al_vec([string:lowercase(al_str(Spec)), nil, nil]);
         false -> case ((is_list(Spec) andalso Spec =/= []) andalso
-            al_truthy(xae_proper_list_p(Spec)) andalso
+            al_truthy(xae_case_proper_p(Spec)) andalso
             is_atom(al_car(Spec)) andalso
             (not al_null(al_car(Spec)))) of
             true -> Tname = string:lowercase(al_str(al_car(Spec))),
@@ -1843,7 +1799,7 @@ xae_t18b_try_parse_dyn_spec(Spec) ->
     case (is_atom(Spec) andalso (not (Spec =:= nil orelse Spec =:= []))) of
         true -> al_vec([string:lowercase(al_str(Spec)), nil, nil]);
         false -> case ((is_list(Spec) andalso Spec =/= []) andalso
-            al_truthy(xae_proper_list_p(Spec)) andalso
+            al_truthy(xae_case_proper_p(Spec)) andalso
             is_atom(al_car(Spec)) andalso
             (not al_null(al_car(Spec)))) of
             true -> xae_t18b_try_dyn_items(al_cdr(Spec), string:lowercase(al_str(al_car(Spec))), nil, nil, nil);
@@ -1862,13 +1818,13 @@ xae_t18b_try_dyn_items(Xs, Tname, Eacc, Aacc, InAssoc) ->
             case ((not al_truthy(InAssoc)) andalso al_truthy(xae_t18b_eff_arg_p(X))) of
                 true -> xae_t18b_try_dyn_items(al_cdr(Xs), Tname, al_cons(X, Eacc), Aacc, nil);
                 false -> case ((is_list(X) andalso X =/= []) andalso
-                    al_truthy(xae_proper_list_p(X)) andalso
+                    al_truthy(xae_case_proper_p(X)) andalso
                     (xae_proper_list_len_loop(X, 0) =:= 3) andalso
                     is_atom(al_car(X)) andalso
                     (not al_null(al_car(X))) andalso
                     (string:lowercase(al_str(al_car(X))) =:= "=") andalso
                     al_pairp(al_car(al_cdr(X))) andalso
-                    al_truthy(xae_proper_list_p(al_car(al_cdr(X)))) andalso
+                    al_truthy(xae_case_proper_p(al_car(al_cdr(X)))) andalso
                     (xae_proper_list_len_loop(al_car(al_cdr(X)), 0) =:= 1) andalso
                     is_atom(al_car(al_car(al_cdr(X)))) andalso
                     (not al_null(al_car(al_car(al_cdr(X)))))) of
@@ -1999,7 +1955,7 @@ xae_t18b_expand_dyn_in(Texpr, Smap, Tpset, Submap, Visiting, Budget) ->
             case is_atom(Spec) of
                 true -> {values, Texpr, 1, Budget};
                 false -> case (not ((is_list(Spec) andalso Spec =/= []) andalso
-                    al_truthy(xae_proper_list_p(Spec)) andalso
+                    al_truthy(xae_case_proper_p(Spec)) andalso
                     is_atom(al_car(Spec)))) of
                     true -> {values, Texpr, 1, Budget};
                     false -> {values, Nitems, Sz, B1} = xae_t18b_expand_dyn_items(al_cdr(Spec), Smap, Tpset, Submap, Visiting, Budget, nil, 1),
@@ -2069,7 +2025,7 @@ xae_t18b_mod_rw_dyn_spec(Spec, Tpset, Env) ->
     case (is_atom(Spec) andalso (not (Spec =:= nil orelse Spec =:= []))) of
         true -> xae_mod_rw_sym(Spec, #{}, nil, Env);
         false -> case ((is_list(Spec) andalso Spec =/= []) andalso
-            al_truthy(xae_proper_list_p(Spec)) andalso
+            al_truthy(xae_case_proper_p(Spec)) andalso
             is_atom(al_car(Spec)) andalso
             (not al_null(al_car(Spec)))) of
             true -> al_cons(xae_mod_rw_sym(al_car(Spec), #{}, nil, Env), xae_t18b_mod_rw_dyn_items(al_cdr(Spec), Tpset, Env, nil));
@@ -2434,25 +2390,6 @@ xae_t18b_abind_map(Abinds, Acc) ->
     case (not (is_list(Abinds) andalso Abinds =/= [])) of
         true -> Acc;
         false -> xae_t18b_abind_map(al_cdr(Abinds), al_put(Acc, al_car(al_car(Abinds)), al_cdr(al_car(Abinds))))
-    end.
-
-%% Finds the first associated type in `amap` referenced inside type expression `texpr`, or nil.
-% local
-xae_t18b_first_used_assoc(Texpr, Amap) ->
-    case (is_atom(Texpr) andalso (not (Texpr =:= nil orelse Texpr =:= []))) of
-        true -> Low = string:lowercase(al_str(Texpr)),
-        case maps:is_key(Low, Amap) of
-            true -> Low;
-            false -> nil
-        end;
-        false -> case (is_list(Texpr) andalso Texpr =/= []) of
-            true -> H = xae_t18b_first_used_assoc(al_car(Texpr), Amap),
-            case (not (H =:= nil orelse H =:= [])) of
-                true -> H;
-                false -> xae_t18b_first_used_assoc(al_cdr(Texpr), Amap)
-            end;
-            false -> nil
-        end
     end.
 
 %% Checks that every associated type in `abinds` belongs to `amap` and every used associated type is bound.
@@ -3485,7 +3422,7 @@ xae_t18b_infer_ty(E, Env, Tpset, Ctx) ->
                         false -> case is_atom(E) of
                             true -> al_map_get_or(Env, string:lowercase(al_str(E)), nil);
                             false -> case ((is_list(E) andalso E =/= []) andalso
-                                al_truthy(xae_proper_list_p(E)) andalso
+                                al_truthy(xae_case_proper_p(E)) andalso
                                 is_atom(al_car(E)) andalso
                                 (not al_null(al_car(E)))) of
                                 true -> xae_t18b_infer_call(string:lowercase(al_str(al_car(E))), al_cdr(E), Env, Tpset, Ctx);
@@ -3532,7 +3469,7 @@ xae_t18b_infer_cond(Cls, Env, Tpset, Ctx, First) ->
             Cl = al_car(Cls),
             Rem = al_cdr(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso
-                al_truthy(xae_proper_list_p(Cl)) andalso
+                al_truthy(xae_case_proper_p(Cl)) andalso
                 al_pairp(al_cdr(Cl)))) of
                 true -> nil;
                 false ->
@@ -3570,7 +3507,7 @@ xae_t18b_infer_match(Cls, Env, Tpset, Ctx, First) ->
         false ->
             Cl = al_car(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso
-                al_truthy(xae_proper_list_p(Cl)) andalso
+                al_truthy(xae_case_proper_p(Cl)) andalso
                 al_pairp(al_cdr(Cl)))) of
                 true -> nil;
                 false ->
@@ -3604,7 +3541,7 @@ xae_t18b_infer_case(Cls, Env, Tpset, Ctx, First) ->
         false ->
             Cl = al_car(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso
-                al_truthy(xae_proper_list_p(Cl)) andalso
+                al_truthy(xae_case_proper_p(Cl)) andalso
                 al_pairp(al_cdr(Cl)))) of
                 true -> nil;
                 false ->
@@ -3962,7 +3899,7 @@ xae_t18b_infer_ctor(Crec, Args, Env, Tpset, Ctx) ->
             Ctpset = xae_tparam_set(Tps, #{}),
             Atys = xae_t18b_infer_list(Args, Env, Tpset, Ctx, nil),
             {values, Ok, B} = xae_t15_match_ty_list(Ftys, Atys, Ctpset, al_at(Ctx, 0), #{}),
-            case (al_truthy(Ok) andalso al_truthy(xae_t15_all_tps_bound_p(Tps, B))) of
+            case (al_truthy(Ok) andalso al_truthy(xae_t12s_subset_map_p(Tps, B))) of
                 true -> al_cons(al_sym(Sn), xae_t18b_lookup_tps(Tps, B, nil));
                 false -> nil
             end
@@ -4003,7 +3940,7 @@ xae_t18b_infer_fn_call(Sig, Args, Env, Tpset, Ctx) ->
             false -> Ftpset = xae_tparam_set(Tps, #{}),
             Atys = xae_t18b_infer_list(Args, Env, Tpset, Ctx, nil),
             {values, Ok, B} = xae_t15_match_ty_list(al_at(Sig, 3), Atys, Ftpset, al_at(Ctx, 0), #{}),
-            case (al_truthy(Ok) andalso al_truthy(xae_t15_all_tps_bound_p(Tps, B))) of
+            case (al_truthy(Ok) andalso al_truthy(xae_t12s_subset_map_p(Tps, B))) of
                 true -> xae_t15_subst_many(Rty, B);
                 false -> nil
             end
@@ -4513,7 +4450,7 @@ xae_t18b_audit_expr(E, Env, Tpset, Effset, Cns, Wcons, Ctx) ->
             true -> xae_raise("Type error: dyn values are built only by pack-dyn");
             false -> true
         end;
-        false -> case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xae_proper_list_p(E)))) of
+        false -> case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xae_case_proper_p(E)))) of
             true -> true;
             false -> Hd = al_car(E),
             Args = al_cdr(E),
@@ -4955,7 +4892,7 @@ xae_t18b_infer_t15_gctor(Grec, Args, Env, Ctx) ->
     Ctpset = xae_tparam_set(Tps, #{}),
     Atys = xae_t15_infer_arg_tys(Args, Env, Ctx, nil),
     {values, Ok, B} = xae_t15_match_ty_list(Ftys, Atys, Ctpset, al_at(Ctx, 0), #{}),
-    case (al_truthy(Ok) andalso al_truthy(xae_t15_all_tps_bound_p(Tps, B))) of
+    case (al_truthy(Ok) andalso al_truthy(xae_t12s_subset_map_p(Tps, B))) of
         true -> al_cons(al_sym(Sn), xae_t18b_lookup_tps(Tps, B, nil));
         false -> nil
     end.

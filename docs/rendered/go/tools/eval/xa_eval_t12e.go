@@ -224,7 +224,7 @@ func xaeT12eEffOf(x any) any {
 		return nil
 	} else if alTruthy(xaeT12eCapNameP(nm)) {
 		return []any{nm}
-	} else if (pairp(x) && alTruthy(xaeProperListP(x)) && alTruthy(xaeT12eAllCapsP(x))) {
+	} else if (pairp(x) && alTruthy(xaeCaseProperP(x)) && alTruthy(xaeT12eAllCapsP(x))) {
 		return xaeT12eCapNames(x, nil)
 	} else {
 		return alSym("unk")
@@ -282,7 +282,7 @@ func xaeT12eFieldTys(fs any, acc any) any {
 		pairp(alHead(fs)) &&
 		alTruthy(xaeT12sNm(alHead(alHead(fs)))) &&
 		pairp(alTail(alHead(fs))) &&
-		alTruthy(xaeProperListP(alHead(fs)))) {
+		alTruthy(xaeCaseProperP(alHead(fs)))) {
 		return xaeT12eFieldTys(alTail(fs), alCons(alHead(alTail(alHead(fs))), acc))
 	} else {
 		return alSym("bad")
@@ -307,7 +307,7 @@ func xaeT12eAddStruct(f any, acc any) any {
 	fs := xaeT12eFieldTys(alTail(alTail(f)), nil)
 	if (nm == nil) {
 		return acc
-	} else if (alHas(acc, nm) || alEq(fs, alSym("bad")) || (!alTruthy(xaeProperListP(f)))) {
+	} else if (alHas(acc, nm) || alEq(fs, alSym("bad")) || (!alTruthy(xaeCaseProperP(f)))) {
 		return alPut(acc, nm, alSym("bad"))
 	} else {
 		return alPut(acc, nm, []any{ps, fs})
@@ -321,7 +321,7 @@ func xaeT12eCollectStructs(forms any, acc any) any {
 	} else {
 		f := alHead(forms)
 		hn := xaeT12sHd(f)
-		if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+		if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 			return xaeT12eCollectStructs(alTail(forms), xaeT12eCollectStructs(alTail(f), acc))
 		} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 			return xaeT12eCollectStructs(alTail(forms), xaeT12eCollectStructs([]any{nth(2, f)}, acc))
@@ -414,7 +414,7 @@ func xaeT12eLambdaSty(args any, env any, cx any) any {
 // Effects one constructor argument lends the struct's effect parameter `ep` through field type `fty`: a `fn`
 // field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 func xaeT12eFieldEffs(fty any, ep string, s any) any {
-	if (!(pairp(fty) && alTruthy(xaeProperListP(fty)))) {
+	if (!(pairp(fty) && alTruthy(xaeCaseProperP(fty)))) {
 		return nil
 	} else if ((alEqual(xaeT12sHd(fty), "fn") || alEqual(xaeT12sHd(fty), "function")) &&
 		(xaeProperListLenLoop(fty, 0) == 4) &&
@@ -687,7 +687,7 @@ func xaeT12eTopDefs(forms any, acc any) any {
 	} else {
 		f := alHead(forms)
 		hn := xaeT12sHd(f)
-		if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+		if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 			return xaeT12eTopDefs(alTail(forms), xaeT12eTopDefs(alTail(f), acc))
 		} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 			return xaeT12eTopDefs(alTail(forms), xaeT12eTopDefs([]any{nth(2, f)}, acc))
@@ -772,7 +772,7 @@ func xaeT12eClaimP(te any, tps any, cx any, depth int64) bool {
 		} else {
 			return xaeT12eStructClaimP(xaeT12sNm(et), cx, depth)
 		}
-	} else if (!(pairp(et) && alTruthy(xaeProperListP(et)) && alTruthy(xaeT12sNm(alHead(et))))) {
+	} else if (!(pairp(et) && alTruthy(xaeCaseProperP(et)) && alTruthy(xaeT12sNm(alHead(et))))) {
 		return nil
 	} else if alHas(tps, xaeT12sHd(et)) {
 		return nil
@@ -881,7 +881,7 @@ func xaeT12eOcc(stk any, target any, smap any, depth int64, acc any) any {
 				depth,
 				func() any { if alEqual(xaeT12sNm(ty), target) { return func() any { if alTruthy(pol) { return alCons(true, alTail(acc)) }; return alCons(alHead(acc), true) }() }; return acc }(),
 			)
-		} else if (!(pairp(ty) && alTruthy(xaeProperListP(ty)))) {
+		} else if (!(pairp(ty) && alTruthy(xaeCaseProperP(ty)))) {
 			return xaeT12eOcc(rem, target, smap, depth, acc)
 		} else if (hd == nil) {
 			return xaeT12eOcc(xaeT12ePushPol(ty, pol, rem), target, smap, depth, acc)
@@ -964,7 +964,7 @@ func xaeT12eNomPureBadP(te any, tps any, s any, cx any) bool {
 	return (alEq(xaeT12sTag(s), alSym("nom")) &&
 		(!(alAt(s, 2) == nil)) &&
 		pairp(et) &&
-		alTruthy(xaeProperListP(et)) &&
+		alTruthy(xaeCaseProperP(et)) &&
 		(xaeProperListLenLoop(et, 0) == 2) &&
 		alEqual(xaeT12sHd(et), alAt(s, 1)) &&
 		(!(alHas(tps, alAt(s, 1)))) &&
@@ -977,7 +977,7 @@ func xaeT12eNomPureBadP(te any, tps any, s any, cx any) bool {
 func xaeT12eElemOf(te any, tps any, cx any, hd string) any {
 	et := xaeT12sResolve(te, xaeT12sCxSmap(cx), tps, 32)
 	if (pairp(et) &&
-		alTruthy(xaeProperListP(et)) &&
+		alTruthy(xaeCaseProperP(et)) &&
 		alEqual(xaeT12sHd(et), hd) &&
 		pairp(alTail(et)) &&
 		(alEqual(hd, "vec") || (alTail(alTail(et)) == nil))) {
@@ -1083,7 +1083,7 @@ func xaeT12eFlowBad(te any, tps any, s any, cx any, call bool) any {
 func xaeT12eFnEff(te any, tps any, cx any) any {
 	et := xaeT12sResolve(te, xaeT12sCxSmap(cx), tps, 32)
 	if (pairp(et) &&
-		alTruthy(xaeProperListP(et)) &&
+		alTruthy(xaeCaseProperP(et)) &&
 		(alEqual(xaeT12sHd(et), "fn") || alEqual(xaeT12sHd(et), "function")) &&
 		(xaeProperListLenLoop(et, 0) == 4)) {
 		return xaeT12eEffOf(nth(3, et))
@@ -1198,7 +1198,7 @@ func xaeT12eChkFuncall(callee string, f any, args any, env any, cx any) any {
 // Checks `(apply f a ... (list b ...))` whose spread argument is a literal list, as the call it spreads into.
 func xaeT12eChkApply(f any, rest any, env any, cx any) any {
 	lst := xaeT12sLast(rest)
-	if (alEqual(xaeT12sHd(lst), "list") && (!(alHas(env, "list"))) && alTruthy(xaeProperListP(lst))) {
+	if (alEqual(xaeT12sHd(lst), "list") && (!(alHas(env, "list"))) && alTruthy(xaeCaseProperP(lst))) {
 		return xaeT12eChkFuncall("apply", f, append(xaeT12eButlast(rest, nil), alTail(lst)), env, cx)
 	} else {
 		return true
@@ -1235,7 +1235,7 @@ func xaeT12eSplitLamRet(rawret any, smap any, tpset any) any {
 	if pairp(ps) {
 		return alCons(func() any { if alTruthy(xaeT12RefineP(rawret, smap, tpset)) { return alHead(rawret) }; return rawret }(), xaeT12Conj(ps))
 	} else if (pairp(rawret) &&
-		alTruthy(xaeProperListP(rawret)) &&
+		alTruthy(xaeCaseProperP(rawret)) &&
 		(xaeProperListLenLoop(rawret, 0) == 2) &&
 		(!(alHead(rawret) == nil)) &&
 		alTruthy(xaeT12RetPredFormP(alHead(alTail(rawret)), smap, tpset))) {
@@ -1322,7 +1322,7 @@ func xaeT12eWrapLamBody(ps any, retPred any, body any, smap any, tpset any) any 
 
 // Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 func xaeT12eCtrParts(u any, smap any) any {
-	if (!(pairp(u) && alTruthy(xaeProperListP(u)) && symbolp(alHead(u)) && (!(alHead(u) == nil)))) {
+	if (!(pairp(u) && alTruthy(xaeCaseProperP(u)) && symbolp(alHead(u)) && (!(alHead(u) == nil)))) {
 		return nil
 	} else {
 		h := stringDowncase(alStr(alHead(u)))
@@ -1606,7 +1606,7 @@ func xaeT12eWrRecv(c any) any {
 		(!(alHead(c) == nil)) &&
 		alEqual(stringDowncase(alStr(alHead(c))), "progn") &&
 		pairp(alTail(c)) &&
-		alTruthy(xaeProperListP(c))) {
+		alTruthy(xaeCaseProperP(c))) {
 		return xaeT12eWrRecv(alHead(reverse(c)))
 	} else {
 		return c
@@ -1771,7 +1771,7 @@ func xaeT12ePatRecItems(its any, stk any) any {
 		return stk
 	} else {
 		it := alHead(its)
-		if (!(pairp(it) && alTruthy(xaeProperListP(it)))) {
+		if (!(pairp(it) && alTruthy(xaeCaseProperP(it)))) {
 			return xaeT12ePatRecItems(alTail(its), stk)
 		} else {
 			n := xaeProperListLenLoop(it, 0)
@@ -1797,7 +1797,7 @@ func xaeT12ePatSlotsL(stk any, acc any) any {
 	} else {
 		p := alHead(stk)
 		rem := alTail(stk)
-		if (!(pairp(p) && symbolp(alHead(p)) && (!(alHead(p) == nil)) && alTruthy(xaeProperListP(p)))) {
+		if (!(pairp(p) && symbolp(alHead(p)) && (!(alHead(p) == nil)) && alTruthy(xaeCaseProperP(p)))) {
 			return xaeT12ePatSlotsL(rem, acc)
 		} else {
 			hs := stringDowncase(alStr(alHead(p)))
@@ -1821,7 +1821,7 @@ func xaeT12ePatSlotsRec(its any, rem any, acc any) any {
 		return xaeT12ePatSlotsL(rem, acc)
 	} else {
 		it := alHead(its)
-		if (!(pairp(it) && alTruthy(xaeProperListP(it)))) {
+		if (!(pairp(it) && alTruthy(xaeCaseProperP(it)))) {
 			return xaeT12ePatSlotsRec(alTail(its), rem, acc)
 		} else {
 			n := xaeProperListLenLoop(it, 0)
@@ -1914,7 +1914,7 @@ func xaeT12eWrShadowStk(stk any, env any) any {
 			return xaeT12eWrShadowStk(alTail(stk), env)
 		} else if alEqual(hs, "record") {
 			return xaeT12eWrShadowStk(xaeT12ePatRecItems(alTail(p), alTail(stk)), env)
-		} else if (alEqual(hs, ":") && alTruthy(xaeProperListP(p)) && (xaeProperListLenLoop(p, 0) == 3)) {
+		} else if (alEqual(hs, ":") && alTruthy(xaeCaseProperP(p)) && (xaeProperListLenLoop(p, 0) == 3)) {
 			return xaeT12eWrShadowStk(alCons(nth(1, p), alTail(stk)), env)
 		} else {
 			return xaeT12eWrShadowStk(alCons(alHead(p), alCons(alTail(p), alTail(stk))), env)
@@ -1929,7 +1929,7 @@ func xaeT12eWrShadowStk(stk any, env any) any {
 // Rewrites record default expressions inside a pattern under outer scope `env`.
 // local
 func xaeT12eWrPat(pat any, env any, smap any, tpset any) any {
-	if (!(pairp(pat) && symbolp(alHead(pat)) && (!(alHead(pat) == nil)) && alTruthy(xaeProperListP(pat)))) {
+	if (!(pairp(pat) && symbolp(alHead(pat)) && (!(alHead(pat) == nil)) && alTruthy(xaeCaseProperP(pat)))) {
 		return pat
 	} else {
 		hs := stringDowncase(alStr(alHead(pat)))
@@ -1968,7 +1968,7 @@ func xaeT12eWrPatRec(its any, env any, smap any, tpset any, acc any) any {
 		return xaeRevOnto(acc, its)
 	} else {
 		it := alHead(its)
-		if (!(pairp(it) && alTruthy(xaeProperListP(it)))) {
+		if (!(pairp(it) && alTruthy(xaeCaseProperP(it)))) {
 			return xaeT12eWrPatRec(alTail(its), env, smap, tpset, alCons(it, acc))
 		} else {
 			n := xaeProperListLenLoop(it, 0)
@@ -2072,7 +2072,7 @@ func xaeT12eWrCls(cls any, env any, patP bool, smap any, tpset any, acc any) any
 // Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 // local
 func xaeT12eWrExpr(e any, env any, smap any, tpset any) any {
-	if (!(pairp(e) && alTruthy(xaeProperListP(e)))) {
+	if (!(pairp(e) && alTruthy(xaeCaseProperP(e)))) {
 		return e
 	} else {
 		hd := alHead(e)

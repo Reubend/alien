@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1499,11 +1499,6 @@ pub fn xan_t12_opt_type_refine_in(ty: Val, norm_amap: Val, tp_set: Val) -> Val {
     }
 }
 
-/// Wrapper preserving the 2-argument signature for callers without `tp-set`.
-pub fn xan_t12_opt_type_refine(ty: Val, norm_amap: Val) -> Val {
-    xan_t12_opt_type_refine_in(ty, norm_amap, None)
-}
-
 /// Wrap instantiated refinement predicates in a null guard `(or (null subj) ...)` for nullable `(? Alias)`.
 pub fn xan_t12_opt_wrap_facts(fs: Val, subj: Val) -> Val {
     if fs.is_none() {
@@ -1544,11 +1539,6 @@ pub fn xan_t12_check_refine_pos_in(ty: Val, tmap: Val, norm_amap: Val, tp_set: V
             concat("Refinement type alias in ", ctx, " where nothing discharges its predicate: ", ty.to_string())
         )
     }
-}
-
-/// Wrapper preserving the 4-argument signature for callers without `tmap` or `tp-set`.
-pub fn xan_t12_check_refine_pos(ty: Val, norm_amap: Val, ctx: Val, allow_top: Val) -> Val {
-    xan_t12_check_refine_pos_in(ty, None, norm_amap, None, ctx, allow_top)
 }
 
 /// Expand one direct argument of a top-level generic `data` type, preserving a bare refined alias as an internal
@@ -1625,11 +1615,6 @@ pub fn xan_t12_refine_param_facts_in(ps: Val, norm_amap: Val, tp_set: Val, ctx: 
     }
 }
 
-/// Wrapper preserving the 4-argument signature for callers without `tp-set`.
-pub fn xan_t12_refine_param_facts(ps: Val, norm_amap: Val, ctx: Val, acc: Val) -> Val {
-    xan_t12_refine_param_facts_in(ps, norm_amap, None, ctx, acc)
-}
-
 /// The implicit ensures a refined def return type (or nullable `(? Alias)`) contributes, skipping bound type
 /// parameters in `tp-set`, so the result is PROVEN to satisfy the predicate instead of being assumed to.
 pub fn xan_t12_refine_ret_ens_in(ty: Val, norm_amap: Val, tp_set: Val, ctx: Val) -> Val {
@@ -1645,11 +1630,6 @@ pub fn xan_t12_refine_ret_ens_in(ty: Val, norm_amap: Val, tp_set: Val, ctx: Val)
     } else {
         cons(true, None)
     }
-}
-
-/// Wrapper preserving the 3-argument signature for callers without `tp-set`.
-pub fn xan_t12_refine_ret_ens(ty: Val, norm_amap: Val, ctx: Val) -> Val {
-    xan_t12_refine_ret_ens_in(ty, norm_amap, None, ctx)
 }
 
 /// A raw positional write to a declared struct or ADT value could install a field violating a refinement
@@ -2418,11 +2398,6 @@ pub fn xan_t12_check_eff_ctors_loop(defuns: Val, sopmap: Val, vmap: Val, inv_adt
 pub fn xan_t12_check_eff_ctors_in(defuns: Val, sopmap: Val, vmap: Val, smap: Val, dmap: Val, tsigs: Val) -> Val {
     let inv_set = xan_t14_inv_types(smap, dmap);
     xan_t12_check_eff_ctors_loop(defuns, sopmap, vmap, xan_t12_collect_inv_adts(defuns, smap, dmap, inv_set), xan_t12_collect_inv_fns(tsigs, inv_set))
-}
-
-/// Wrapper preserving the 3-argument signature for callers without `smap`, `dmap`, or `tsigs`.
-pub fn xan_t12_check_eff_ctors(defuns: Val, sopmap: Val, vmap: Val) -> Val {
-    xan_t12_check_eff_ctors_loop(defuns, sopmap, vmap, HashMap::new(), HashMap::new())
 }
 
 /// Does a raw alias target mention any refinement alias name anywhere inside it?

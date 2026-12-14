@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 10 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 8 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -6,7 +6,6 @@ def al_bool(x): return True if x else None  # Alien predicates return True or No
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
-def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Shared refined Port newtype declaration (raw source form).
 # local
@@ -180,42 +179,11 @@ def xan_st_t21a_trait_bad():
         )
     ]
 
-# Runs every positive Wave-T21A case, returning `(cons ok count-or-detail)`.
-# local
-# !caps: (!try)
-def xan_st_t21a_all_good(srcs, n: int):
-    if (srcs is None):
-        return cons(True, n)
-    else:
-        r = xan_verify_source(head(srcs))
-        if al_truthy(head(r)):
-            return xan_st_t21a_all_good(tail(srcs), al_wrap((n + 1)))
-        else:
-            return cons(None, (tail(r) + " in: " + head(srcs)))
-
-# Runs every negative Wave-T21A case, asserting failure with the expected substring.
-# local
-# !caps: (!try)
-def xan_st_t21a_all_bad(cases, n: int):
-    if (cases is None):
-        return cons(True, n)
-    else:
-        r = xan_verify_source(head(head(cases)))
-        if al_truthy(head(r)):
-            return cons(None, ("accepted: " + head(head(cases))))
-        elif (not al_truthy(xan_str_contains_p(tail(r), tail(head(cases))))):
-            return cons(
-                None,
-                ("wrong reason (" + tail(r) + ") expected (" + tail(head(cases)) + ") for: " + head(head(cases)))
-            )
-        else:
-            return xan_st_t21a_all_bad(tail(cases), al_wrap((n + 1)))
-
 # Wave-T21 Pillar A self-test suite for alien-verify.
 # !caps: (!io !try)
 def xan_st_t21a_newtypes():
-    gr = xan_st_t21a_all_good(xan_append_fast(xan_st_t21a_good(), xan_st_t21a_trait_good()), 0)
-    br = xan_st_t21a_all_bad(xan_append_fast(xan_st_t21a_bad(), xan_st_t21a_trait_bad()), 0)
+    gr = xan_st_t15_all_good(xan_append_fast(xan_st_t21a_good(), xan_st_t21a_trait_good()), 0)
+    br = xan_st_t18b_all_bad(xan_append_fast(xan_st_t21a_bad(), xan_st_t21a_trait_bad()), 0)
     cnt = xan_verify_source((xan_st_t21a_port() + " (def ok ((p Port)) -> i64 (ensures (and (>= result 1) (<= result 65535))) (port-val p))" + " (def mk () -> Port (make-port 80))"))
     ok = (
         (

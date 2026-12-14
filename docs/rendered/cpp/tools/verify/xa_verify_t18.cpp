@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 59 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2555,18 +2555,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Look up a field record by key name in a field list.
-// local
-[[nodiscard]] AlVal xan_t18_rec_find_field(auto fs, std::string k) {
-  if (al_is_null(fs)) {
-    return nullptr;
-  } else if (al_equal(al_at_c<0>(al_head(fs)), k)) {
-    return al_head(fs);
-  } else {
-    return xan_t18_rec_find_field(al_tail(fs), k);
-  }
-}
-
 /// Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string.
 // local
 [[nodiscard]] AlVal xan_t18_rec_proj_args(auto dfs, auto src_ri, auto acc) {
@@ -2576,7 +2564,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto df = al_head(dfs);
     const auto k = al_at_c<0>(df);
-    const auto sf = xan_t18_rec_find_field(al_at_c<2>(src_ri), k);
+    const auto sf = xan_t15_field_of_loop(al_at_c<2>(src_ri), k);
     if (al_is_null(sf)) {
       if (al_truthy(al_at_c<1>(df))) {
         return al_cat("Type error: record is missing required key ", k);

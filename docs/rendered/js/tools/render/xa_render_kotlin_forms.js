@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 100 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 99 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -362,7 +362,7 @@ function xarKtPlainVarPatP(p, env, stbl) {
           al_bool((!(al_equal(nm, "nil")))) &&
           (
             al_bool((!(al_equal(nm, "t")))) &&
-            al_bool((xarKtPrescanLookup("__kt_adts", nm, env, stbl) === null))
+            al_bool((xarSwPrescanLookup("__kt_adts", nm, env, stbl) === null))
           )
         );
       })()
@@ -384,7 +384,7 @@ function xarKtWhenSubjPatP(pat, env, stbl) {
     return true;
   } else if ((symbolp(head(pat)) &&
     al_truthy(xarProperListP(tail(pat))) &&
-    (!(xarKtPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl) === null)))) {
+    (!(xarSwPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl) === null)))) {
     return xarAllP(
       tail(pat),
       ((p) => {
@@ -411,7 +411,7 @@ function xarKtCollectPatAdt(pat, env, stbl, ownerKey, seen) {
           return xarKtPlainVarPatP(a, env, stbl);
         })
       ))) ? al_str(head(pat)) : null));
-    const vinfo = ((vraw === null) ? null : xarKtPrescanLookup("__kt_adts", vraw, env, stbl));
+    const vinfo = ((vraw === null) ? null : xarSwPrescanLookup("__kt_adts", vraw, env, stbl));
     if ((vinfo === null)) {
       return [ownerKey, seen];
     } else {
@@ -485,7 +485,7 @@ function xarKtAdtExhaustiveP(clauses, env, stbl) {
 // local
 function xarKtPatHeadKey(pat, env, stbl) {
   const vraw = (symbolp(pat) ? al_str(pat) : ((pairp(pat) && symbolp(head(pat))) ? al_str(head(pat)) : null));
-  const vinfo = ((vraw === null) ? null : xarKtPrescanLookup("__kt_adts", vraw, env, stbl));
+  const vinfo = ((vraw === null) ? null : xarSwPrescanLookup("__kt_adts", vraw, env, stbl));
   if ((vinfo === null)) {
     return null;
   } else {
@@ -556,7 +556,7 @@ function xarKtPatBinds(pat, access, env, stbl, acc) {
     if ((al_equal(nm, "_") ||
       al_equal(nm, "nil") ||
       al_equal(nm, "t") ||
-      (!(xarKtPrescanLookup("__kt_adts", nm, env, stbl) === null)))) {
+      (!(xarSwPrescanLookup("__kt_adts", nm, env, stbl) === null)))) {
       return acc;
     } else {
       return cons(cons(pat, access), acc);
@@ -570,7 +570,7 @@ function xarKtPatBinds(pat, access, env, stbl, acc) {
   } else if ((symbolp(head(pat)) && (al_eq(head(pat), sym("list")) || al_eq(head(pat), sym("vec"))))) {
     return xarKtPatIdxBinds(tail(pat), 0n, access, env, stbl, acc);
   } else if (symbolp(head(pat))) {
-    const vinfo = xarKtPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl);
+    const vinfo = xarSwPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl);
     if ((!(vinfo === null))) {
       return xarKtPatFieldBinds(al_at(vinfo, 5n), tail(pat), access, env, stbl, acc);
     } else if (al_truthy(xarStblHasInP(al_str(head(pat)), env, stbl))) {
@@ -614,7 +614,7 @@ function xarKtWhenSubjLhs(pat, env, stbl, isAdt) {
     return xarKtRenderExpr(pat, env, stbl);
   } else if (symbolp(pat)) {
     const nm = al_str(pat);
-    const vinfo = xarKtPrescanLookup("__kt_adts", nm, env, stbl);
+    const vinfo = xarSwPrescanLookup("__kt_adts", nm, env, stbl);
     if ((!(vinfo === null))) {
       return ("is " + xarKtQualType(al_at(vinfo, 0n), al_at(vinfo, 1n), env, kw) + "." + al_at(vinfo, 2n));
     } else if (al_equal(nm, "nil")) {
@@ -631,7 +631,7 @@ function xarKtWhenSubjLhs(pat, env, stbl, isAdt) {
   } else if ((pairp(pat) && symbolp(head(pat)) && al_eq(head(pat), sym("quote")))) {
     return xarKtRenderQuote(head(tail(pat)));
   } else if ((pairp(pat) && symbolp(head(pat)))) {
-    const vinfo = xarKtPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl);
+    const vinfo = xarSwPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl);
     if ((!(vinfo === null))) {
       return ("is " + xarKtQualType(al_at(vinfo, 0n), al_at(vinfo, 1n), env, kw) + "." + al_at(vinfo, 2n));
     } else {
@@ -729,7 +729,7 @@ function xarKtPatCond(pat, scrut, env, stbl) {
     return (scrut + " == " + xarKtRenderExpr(pat, env, stbl));
   } else if (symbolp(pat)) {
     const nm = al_str(pat);
-    const vinfo = xarKtPrescanLookup("__kt_adts", nm, env, stbl);
+    const vinfo = xarSwPrescanLookup("__kt_adts", nm, env, stbl);
     if ((!(vinfo === null))) {
       return (scrut + " is " + xarKtQualType(al_at(vinfo, 0n), al_at(vinfo, 1n), env, kw) + "." + al_at(vinfo, 2n));
     } else if (al_equal(nm, "nil")) {
@@ -765,7 +765,7 @@ function xarKtPatCond(pat, scrut, env, stbl) {
       xarKtPatIdxConds(tail(pat), 0n, scrut, env, stbl, null)
     ));
   } else if (symbolp(head(pat))) {
-    const vinfo = xarKtPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl);
+    const vinfo = xarSwPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl);
     if ((!(vinfo === null))) {
       return xarKtJoinConds(cons(
         (scrut + " is " + xarKtQualType(al_at(vinfo, 0n), al_at(vinfo, 1n), env, kw) + "." + al_at(vinfo, 2n)),
@@ -782,19 +782,6 @@ function xarKtPatCond(pat, scrut, env, stbl) {
     }
   } else {
     return "true";
-  }
-}
-
-/** Map pattern variable symbols directly to their `scrut.field` expressions inside a Kotlin `:when` guard. */
-// local
-function xarKtGuardEnv(bnds, env) {
-  if ((bnds === null)) {
-    return env;
-  } else {
-    const sym_2 = head(head(bnds));
-    const ax = tail(head(bnds));
-    const rm = mapPut(xarEnvRmap(env), al_str(sym_2), ax);
-    return xarKtGuardEnv(tail(bnds), [rm, xarEnvUsed(env), xarEnvKw(env), xarEnvCurmod(env), xarEnvAliases(env), xarEnvUnqual(env)]);
   }
 }
 
@@ -823,7 +810,7 @@ function xarKtRenderMatchWhenClauses(scrut, clauses, mode, lvl, env, stbl, isAdt
       const cbase = (al_truthy(isWild) ? "true" : xarKtPatCond(pat, scrut, env, stbl));
       const bnds = (al_truthy(isWild) ? null : reverse(xarKtPatBinds(pat, scrut, env, stbl, null)));
       const isElse = (al_bool((!al_truthy(hasG))) && al_equal(cbase, "true"));
-      const genv = (al_truthy(hasG) ? xarKtGuardEnv(bnds, env) : env);
+      const genv = (al_truthy(hasG) ? xarSwGuardEnv(bnds, env) : env);
       const gstr = (al_truthy(hasG) ? xarKtRenderCond(guard, genv, stbl) : null);
       const lhs = (al_truthy(isElse) ? "else" : ((!al_truthy(hasG)) ? cbase : (al_equal(cbase, "true") ? gstr : (cbase + " && " + gstr))));
       const [env2, bs] = xarKtEmitPatBinds(bnds, al_wrap((lvl + 1n)), env, null);
@@ -858,7 +845,7 @@ function xarKtPatHasBindP(pat, env, stbl) {
         al_bool((!(al_equal(nm, "nil")))) &&
         (
           al_bool((!(al_equal(nm, "t")))) &&
-          al_bool((xarKtPrescanLookup("__kt_adts", nm, env, stbl) === null))
+          al_bool((xarSwPrescanLookup("__kt_adts", nm, env, stbl) === null))
         )
       )
     );

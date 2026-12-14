@@ -60,13 +60,6 @@
           "super" "this" "throw" "true" "try" "typealias" "typeof"
           "val" "var" "when" "while")))
 
-;; Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords.
-(def- xar-kt-fix-head ((s str) kw) -> str
-  (let* ((s1 (if (or (fx= (len s) 0) (xar-go-all-under-p s 0 (len s))) "v_" s))
-         (c0 (at s1 0))
-         (s2 (if (and (fx>= c0 48) (fx<= c0 57)) (cat "_" s1) s1)))
-    (if (has kw s2) (cat "`" s2 "`") s2)))
-
 ;; Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier.
 (def- xar-kt-mod-pascal-segs (segs kw acc) -> str
   (if (null segs)
@@ -90,7 +83,7 @@
         (let ((pfx (sub raw 0 sl))
               (mem (sub raw (fx+ sl 1) n)))
           (cat (xar-kt-mod-ns (string-downcase pfx) kw) "." (xar-kt-sanitize-ident mem kw)))
-        (xar-kt-fix-head (xar-go-san-loop raw 0 n nil nil) kw)))))
+        (xar-sw-fix-head (xar-go-san-loop raw 0 n nil nil) kw)))))
 
 ;; Look up the injective mangled Kotlin identifier via `scache`, `mg:` override, or base camelCase sanitization.
 (def xar-kt-sanitize-ident ((raw str) kw) -> str
@@ -107,18 +100,11 @@
 
 ;; Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name.
 (def xar-kt-pascal-ident ((raw str) kw) -> str
-  (xar-kt-fix-head (xar-pascal-loop raw 0 (len raw) t nil) kw))
+  (xar-sw-fix-head (xar-pascal-loop raw 0 (len raw) t nil) kw))
 
 ;; Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name.
 (def xar-kt-field-ident ((raw str) kw) -> str
-  (xar-kt-fix-head (xar-go-san-loop (string-downcase raw) 0 (len raw) nil nil) kw))
-
-;; Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix.
-(def- xar-kt-unquote-ident ((s str)) -> str
-  (let ((n (len s)))
-    (if (and (fx>= n 2) (fx= (at s 0) 96) (fx= (at s (fx- n 1)) 96))
-      (sub s 1 (fx- n 1))
-      s)))
+  (xar-sw-fix-head (xar-go-san-loop (string-downcase raw) 0 (len raw) nil nil) kw))
 
 ;; Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment.
 (def- xar-kt-mangle-bases (names kw bases bmap)
@@ -138,7 +124,7 @@
       (if (or (equal raw "_") (not (has taken b)))
         (xar-kt-mangle-assign (cdr names) kw bases bmap (put taken b raw) ov
           (if cacheable (put scache raw b) scache))
-        (let* ((stem (xar-kt-unquote-ident b))
+        (let* ((stem (xar-sw-unquote-ident b))
                (cand (xar-mangle-fresh stem 2 taken bases)))
           (xar-kt-mangle-assign (cdr names) kw bases bmap (put taken cand raw)
             (put ov (cat "mg: " raw) cand)
@@ -171,7 +157,7 @@
          (rmap (xar-env-rmap env))
          (used (xar-env-used env))
          (chosen (if (has used base)
-                   (xar-env-fresh-loop (xar-kt-unquote-ident base) 2 used kw)
+                   (xar-env-fresh-loop (xar-sw-unquote-ident base) 2 used kw)
                    base))
          (nrmap (put rmap raw chosen))
          (nused (put used chosen t)))
@@ -242,7 +228,7 @@
     (if (not (null tmod))
       (let* ((qlow (cat tmod "/" (string-downcase mem)))
              (hit (if (null stbl) nil (get stbl (cat "__pascal_" qlow))))
-             (mbase (xar-kt-fix-head (if (null hit) (xar-pascal-loop mem 0 (len mem) t nil) hit) kw))
+             (mbase (xar-sw-fix-head (if (null hit) (xar-pascal-loop mem 0 (len mem) t nil) hit) kw))
              (cm (xar-env-curmod env)))
         (if (and (not (null cm)) (equal cm tmod))
           mbase
@@ -257,12 +243,12 @@
           (let* ((pfx (sub raw 0 sl))
                  (mem (sub raw (fx+ sl 1) n))
                  (hit (if (null stbl) nil (get stbl (cat "__pascal_" (string-downcase raw)))))
-                 (mbase (xar-kt-fix-head (if (null hit) (xar-pascal-loop mem 0 (len mem) t nil) hit) kw)))
+                 (mbase (xar-sw-fix-head (if (null hit) (xar-pascal-loop mem 0 (len mem) t nil) hit) kw)))
             (cat (xar-kt-mod-ns (string-downcase pfx) kw) "." mbase))
           (let* ((low (string-downcase raw))
                  (hit (if (null stbl) nil (get stbl (cat "__pascal_" low))))
                  (base (if (null hit) (xar-pascal-loop raw 0 (len raw) t nil) hit)))
-            (xar-kt-fix-head base kw)))))))
+            (xar-sw-fix-head base kw)))))))
 
 ;; Resolve a value/function symbol reference in Kotlin, honoring locals, module qualifiers, and mangling.
 (def xar-kt-env-lookup ((raw str) env stbl) -> str
@@ -519,9 +505,9 @@
           (xar-kt-bool-expr-p (xar-list-last (cddr args)) env stbl))
          ((and (equal hn "if") (fx>= (xar-proper-list-len args) 3))
           (and (xar-kt-bool-expr-p (cadr args) env stbl) (xar-kt-bool-expr-p (car (cddr args)) env stbl)))
-         ((and (fx= (xar-proper-list-len args) 1) (not (null (xar-kt-prescan-lookup "__kt_preds" hn env stbl))))
+         ((and (fx= (xar-proper-list-len args) 1) (not (null (xar-sw-prescan-lookup "__kt_preds" hn env stbl))))
           t)
-         ((not (null (xar-kt-prescan-lookup "__kt_bfns" hn env stbl))) t)
+         ((not (null (xar-sw-prescan-lookup "__kt_bfns" hn env stbl))) t)
          (t nil))))
     (t nil)))
 
@@ -570,9 +556,9 @@
           (xar-kt-str-expr-p (xar-list-last (cddr args)) env stbl))
          ((and (equal hn "if") (fx>= (xar-proper-list-len args) 3))
           (and (xar-kt-str-expr-p (cadr args) env stbl) (xar-kt-str-expr-p (car (cddr args)) env stbl)))
-         ((and (fx= (xar-proper-list-len args) 1) (not (null (xar-kt-prescan-lookup "__kt_saccs" hn env stbl))))
+         ((and (fx= (xar-proper-list-len args) 1) (not (null (xar-sw-prescan-lookup "__kt_saccs" hn env stbl))))
           t)
-         ((not (null (xar-kt-prescan-lookup "__kt_sfns" hn env stbl))) t)
+         ((not (null (xar-sw-prescan-lookup "__kt_sfns" hn env stbl))) t)
          (t nil))))
     (t nil)))
 
@@ -622,13 +608,6 @@
 (def- xar-kt-cmp-op-p ((op str)) -> bool
   (or (equal op "<") (equal op "<=") (equal op ">") (equal op ">=") (equal op "==")))
 
-;; Expand variadic comparisons into pairwise Kotlin `&&` conjunctions.
-(def- xar-kt-render-cmp-chain ((op str) vals acc) -> str
-  (if (or (null vals) (null (cdr vals)))
-    (string-join (reverse acc) " && ")
-    (xar-kt-render-cmp-chain op (cdr vals)
-      (cons (cat (car vals) " " op " " (cadr vals)) acc))))
-
 ;; Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions.
 (def- xar-kt-render-infix-arg (arg env stbl) -> str
   (let ((s (xar-kt-render-expr arg env stbl)))
@@ -666,7 +645,7 @@
                 (equal hn "*") (equal hn "fx*") (equal hn "f64*")) a0)
            (t (cat (xar-kt-sanitize-ident hn (xar-env-kw env)) "(" a0 ")")))))
       ((and (xar-kt-cmp-op-p op) (fx>= n 3))
-       (xar-kt-render-cmp-chain op (xar-kt-render-infix-args args env stbl nil) nil))
+       (xar-sw-render-cmp-chain op (xar-kt-render-infix-args args env stbl nil) nil))
       (t
        (let ((vals (xar-kt-render-infix-args args env stbl nil)))
          (string-join vals (cat " " op " ")))))))
@@ -686,22 +665,6 @@
     "emptyMap()"
     (xar-fmt-delim "mapOf(" ")" (xar-kt-map-pairs (xar-kt-render-expr-list args env stbl nil) nil) "    " nil 96)))
 
-;; Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys.
-(def xar-kt-prescan-lookup ((tbl str) (hn str) env stbl)
-  (if (null stbl)
-    nil
-    (let ((m (get stbl tbl)))
-      (if (null m)
-        nil
-        (bind (tmod mem) (xar-resolve-mod-sym hn nil env stbl)
-          (let* ((k1 (if (null tmod) (string-downcase hn) (cat tmod "/" (string-downcase mem))))
-                 (h1 (get m k1)))
-            (if (not (null h1))
-              h1
-              (let* ((cm (xar-env-curmod env))
-                     (h2 (if (null cm) nil (get m (cat cm "/" (string-downcase hn))))))
-                (if (not (null h2)) h2 (get m (string-downcase hn)))))))))))
-
 ;; Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module.
 (def xar-kt-qual-type ((owner-mod any) (tname str) env kw) -> str
   (let ((cm (xar-env-curmod env)))
@@ -712,11 +675,11 @@
 ;; Try rendering a prescanned struct constructor, property accessor, `.copy(...)` updater, predicate, or ADT constructor in Kotlin.
 (def- xar-kt-try-struct-or-adt-call ((hn str) args (n i64) env stbl)
   (let* ((kw (xar-env-kw env))
-         (ctor (xar-kt-prescan-lookup "__kt_ctors" hn env stbl))
-         (acc (if (and (null ctor) (fx= n 1)) (xar-kt-prescan-lookup "__kt_accs" hn env stbl) nil))
-         (upd (if (and (null ctor) (null acc) (fx= n 2)) (xar-kt-prescan-lookup "__kt_upds" hn env stbl) nil))
-         (pred (if (and (null ctor) (null acc) (null upd) (fx= n 1)) (xar-kt-prescan-lookup "__kt_preds" hn env stbl) nil))
-         (vinfo (if (and (null ctor) (null acc) (null upd) (null pred)) (xar-kt-prescan-lookup "__kt_adts" hn env stbl) nil)))
+         (ctor (xar-sw-prescan-lookup "__kt_ctors" hn env stbl))
+         (acc (if (and (null ctor) (fx= n 1)) (xar-sw-prescan-lookup "__kt_accs" hn env stbl) nil))
+         (upd (if (and (null ctor) (null acc) (fx= n 2)) (xar-sw-prescan-lookup "__kt_upds" hn env stbl) nil))
+         (pred (if (and (null ctor) (null acc) (null upd) (fx= n 1)) (xar-sw-prescan-lookup "__kt_preds" hn env stbl) nil))
+         (vinfo (if (and (null ctor) (null acc) (null upd) (null pred)) (xar-sw-prescan-lookup "__kt_adts" hn env stbl) nil)))
     (cond
       ((not (null ctor))
        (let ((sname (xar-kt-qual-type (at ctor 0) (at ctor 1) env kw))
@@ -995,7 +958,7 @@
     ((symbolp expr)
      (let ((raw (str expr)))
        (if (null (get (xar-env-rmap env) raw))
-         (let ((vinfo (xar-kt-prescan-lookup "__kt_adts" raw env stbl)))
+         (let ((vinfo (xar-sw-prescan-lookup "__kt_adts" raw env stbl)))
            (if (and (not (null vinfo)) (at vinfo 3))
              (let ((owner (xar-kt-qual-type (at vinfo 0) (at vinfo 1) env (xar-env-kw env)))
                    (vcls (at vinfo 2)))

@@ -19,27 +19,13 @@
 (def- xao-st-t15-check ((name str) (src str) (present (list str)) (absent (list str)) (rc i64) (vc i64) laws (rlc bool) (litget bool)) -> bool (!io !fs-ro !try)
   (let* ((r (xao-st-t15-run src laws rlc litget))
          (out (at r 1))
-         (pass (and (at r 0) (xao-st-t15-all-in-p out present) (xao-st-t15-none-in-p out absent)
+         (pass (and (at r 0) (xao-st-t12-all-in-p out present) (xao-st-t12-none-in-p out absent)
                     (fx= (at r 2) rc) (fx= (at r 3) vc))))
     (xao-st-report name pass (cat out " (rewritten=" (str (at r 2)) " verified=" (str (at r 3)) ")"))))
 
 ;; Default-mode shorthand of xao-st-t15-check (literal-get law on, no Lean certificate).
 (def- xao-st-t15-chk ((name str) (src str) (present (list str)) (absent (list str)) (rc i64) laws) -> bool (!io !fs-ro !try)
   (xao-st-t15-check name src present absent rc rc laws nil t))
-
-;; Every needle appears in the text.
-(def- xao-st-t15-all-in-p ((txt str) (needles (list str))) -> bool
-  (cond
-    ((null needles) t)
-    ((xao-str-contains-p txt (car needles)) (xao-st-t15-all-in-p txt (cdr needles)))
-    (t nil)))
-
-;; No needle appears in the text.
-(def- xao-st-t15-none-in-p ((txt str) (needles (list str))) -> bool
-  (cond
-    ((null needles) t)
-    ((xao-str-contains-p txt (car needles)) nil)
-    (t (xao-st-t15-none-in-p txt (cdr needles)))))
 
 ;; The builtin laws plus one trusted custom law, `(- (+ x 1) 1) -> x`, which is wrong for floats: it fires on
 ;; untyped values and must never fire on an `int`/`num`-tainted operand.

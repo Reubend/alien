@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 225 fns, 0 structs | 23 effectful]
+// [Alien pure view (go) | 221 fns, 0 structs | 22 effectful]
 // effects: sys-exec=1, io=4
 package alien
 
@@ -265,7 +265,7 @@ func xaeSmvTable(forms any, smap any) any {
 func xaeSmvDeclLoop(forms any, tbl any) any {
 	if pairp(forms) {
 		f := alHead(forms)
-		hn := func() any { if (pairp(f) && symbolp(alHead(f)) && pairp(alTail(f)) && alTruthy(xaeProperListP(f))) { return stringDowncase(alStr(alHead(f))) }; return "" }()
+		hn := func() any { if (pairp(f) && symbolp(alHead(f)) && pairp(alTail(f)) && alTruthy(xaeCaseProperP(f))) { return stringDowncase(alStr(alHead(f))) }; return "" }()
 		hdr := func() any { if alEqual(hn, "") { return nil }; return xaeSmvTypeHdr(alHead(alTail(f))) }()
 		return xaeSmvDeclLoop(
 			alTail(forms),
@@ -304,7 +304,7 @@ func xaeSmvTableLoop(forms any, smap any, tbl any) any {
 // Adds one top-level struct or data declaration; a malformed one is skipped (its own validation reports it) and the
 // first declaration of a name wins.
 func xaeSmvTableForm(f any, smap any, tbl any) any {
-	if (pairp(f) && symbolp(alHead(f)) && pairp(alTail(f)) && alTruthy(xaeProperListP(f))) {
+	if (pairp(f) && symbolp(alHead(f)) && pairp(alTail(f)) && alTruthy(xaeCaseProperP(f))) {
 		hn := stringDowncase(alStr(alHead(f)))
 		hdr := xaeSmvTypeHdr(alHead(alTail(f)))
 		if (hdr == nil) {
@@ -329,7 +329,7 @@ func xaeSmvTypeHdr(hdr any) any {
 		symbolp(alHead(hdr)) &&
 		(!(alHead(hdr) == nil)) &&
 		pairp(alTail(hdr)) &&
-		alTruthy(xaeProperListP(hdr))) {
+		alTruthy(xaeCaseProperP(hdr))) {
 		return alCons(stringDowncase(alStr(alHead(hdr))), reverse(xaeCollectSymStrs(alTail(hdr), nil)))
 	} else {
 		return nil
@@ -379,7 +379,7 @@ func xaeSmvVariants(vars any, sub any, tbl any, acc any) any {
 		v := alHead(vars)
 		if (symbolp(v) && (!(v == nil))) {
 			return xaeSmvVariants(alTail(vars), sub, tbl, alCons([]any{stringDowncase(alStr(v)), 0, nil}, acc))
-		} else if (pairp(v) && symbolp(alHead(v)) && (!(alHead(v) == nil)) && alTruthy(xaeProperListP(v))) {
+		} else if (pairp(v) && symbolp(alHead(v)) && (!(alHead(v) == nil)) && alTruthy(xaeCaseProperP(v))) {
 			raws := xaeSmvRawFtypes(alTail(v), sub, tbl, nil)
 			if alEq(raws, alSym("bad")) {
 				return alSym("bad")
@@ -503,7 +503,7 @@ func xaeSmvTa(te any, submap any, vis any, tbl any, fuel int64) any {
 		} else {
 			return xaeSmvTa(alAt(ent, 1), map[any]any{}, alPut(vis, low, true), tbl, alWrap((fuel - 1)))
 		}
-	} else if (pairp(te) && symbolp(alHead(te)) && (!(alHead(te) == nil)) && alTruthy(xaeProperListP(te))) {
+	} else if (pairp(te) && symbolp(alHead(te)) && (!(alHead(te) == nil)) && alTruthy(xaeCaseProperP(te))) {
 		hs := stringDowncase(alStr(alHead(te)))
 		ent := alGet(tbl, alCat("t:", hs))
 		if (alEqual(hs, "struct") || alEqual(hs, "fn")) {
@@ -602,7 +602,7 @@ func xaeSmvDupLoop(stk any, seen any, alts any, allowAdt any, tbl any, brcnt int
 			p := alHead(stk)
 			rem := alTail(stk)
 			hn := stringDowncase(alStr(alHead(p)))
-			if (!alTruthy(xaeProperListP(alTail(p)))) {
+			if (!alTruthy(xaeCaseProperP(alTail(p)))) {
 				return xaeRaise(func() any { if alEqual(hn, "or") { return "match: invalid or pattern" }; return "match: invalid pattern list" }())
 			} else if alEqual(hn, "quote") {
 				if (pairp(alTail(p)) && (alTail(alTail(p)) == nil)) {
@@ -749,7 +749,7 @@ func xaeSmvCheckOrVars(pat any, allowAdt any, tbl any) any {
 func xaeSmvCheckOrList(ors any, allowAdt any, tbl any) any {
 	if (ors == nil) {
 		return true
-	} else if ((alHead(ors) == nil) || (!alTruthy(xaeProperListP(alHead(ors))))) {
+	} else if ((alHead(ors) == nil) || (!alTruthy(xaeCaseProperP(alHead(ors))))) {
 		return xaeRaise("Match error: invalid or-pattern")
 	} else {
 		alts := alHead(ors)
@@ -809,7 +809,7 @@ func xaeSmvDetectPat(stk any, tbl any) any {
 		if alEqual(hn, "or") {
 			return xaeSmvDetectPat(
 				append(
-					func() any { if alTruthy(xaeProperListP(alTail(pat))) { return alTail(pat) }; return nil }(),
+					func() any { if alTruthy(xaeCaseProperP(alTail(pat))) { return alTail(pat) }; return nil }(),
 					alTail(stk),
 				),
 				tbl,
@@ -875,7 +875,7 @@ func xaeSmvAnyAdtPat(stk any, tbl any) any {
 		} else {
 			return xaeSmvAnyAdtPat(
 				append(
-					func() any { if alTruthy(xaeProperListP(alTail(pat))) { return alTail(pat) }; return nil }(),
+					func() any { if alTruthy(xaeCaseProperP(alTail(pat))) { return alTail(pat) }; return nil }(),
 					alTail(stk),
 				),
 				tbl,
@@ -955,7 +955,7 @@ func xaeSmvOrCheck(stk any, tname any, tbl any, hasg any, preseen any, seen any,
 		} else if (pairp(p) && symbolp(alHead(p))) {
 			hn := stringDowncase(alStr(alHead(p)))
 			fargs := alTail(p)
-			if (!alTruthy(xaeProperListP(fargs))) {
+			if (!alTruthy(xaeCaseProperP(fargs))) {
 				return xaeRaise("Match error: invalid pattern list in data match")
 			} else if alEqual(hn, "or") {
 				if (fargs == nil) {
@@ -1038,7 +1038,7 @@ func xaeSmvAdtValidate(scls any, tname any, tbl any, seen any, seenpats any, has
 		} else if (pairp(pat) && symbolp(alHead(pat))) {
 			hn := stringDowncase(alStr(alHead(pat)))
 			fargs := alTail(pat)
-			if (!alTruthy(xaeProperListP(fargs))) {
+			if (!alTruthy(xaeCaseProperP(fargs))) {
 				return xaeRaise("Match error: invalid pattern list in data match")
 			} else if alEqual(hn, "or") {
 				if (fargs == nil) {
@@ -1187,7 +1187,7 @@ func xaeSmvTargFor(s string, rt any, tps any, targs any) any {
 func xaeSmvSubst(rt any, tps any, targs any) any {
 	if (symbolp(rt) && (!(rt == nil))) {
 		return xaeSmvTargFor(stringDowncase(alStr(rt)), rt, tps, targs)
-	} else if (pairp(rt) && pairp(alTail(rt)) && alTruthy(xaeProperListP(rt))) {
+	} else if (pairp(rt) && pairp(alTail(rt)) && alTruthy(xaeCaseProperP(rt))) {
 		return alCons(alHead(rt), xaeSmvDomains(alTail(rt), tps, targs))
 	} else {
 		return rt
@@ -1222,7 +1222,7 @@ func xaeSmvResolve(rt any, tbl any, fntps any) any {
 				return alCons(d, nil)
 			}
 		}
-	} else if (pairp(rt) && symbolp(alHead(rt)) && (!(alHead(rt) == nil)) && alTruthy(xaeProperListP(rt))) {
+	} else if (pairp(rt) && symbolp(alHead(rt)) && (!(alHead(rt) == nil)) && alTruthy(xaeCaseProperP(rt))) {
 		d := alGet(tbl, alCat("d:", stringDowncase(alStr(alHead(rt)))))
 		if (d == nil) {
 			return nil
@@ -1796,7 +1796,7 @@ func xaeSmvParseRecv(cls any, seenAfter any, pcls any, after any) any {
 		}
 	} else if (!pairp(cls)) {
 		return xaeRaise("Malformed recv-match: improper argument list")
-	} else if ((!pairp(alHead(cls))) || (!alTruthy(xaeProperListP(alHead(cls))))) {
+	} else if ((!pairp(alHead(cls))) || (!alTruthy(xaeCaseProperP(alHead(cls))))) {
 		return xaeRaise("recv-match: invalid clause")
 	} else if alTruthy(seenAfter) {
 		return xaeRaise("recv-match: :after clause must be last")
@@ -2150,7 +2150,7 @@ func xaeSmvBinders(stk any, acc any) any {
 			return xaeSmvBinders(alTail(stk), acc)
 		} else {
 			return xaeSmvBinders(
-				xaeSmvPushAny(e, alTail(stk)),
+				xaeXatPatPush(e, alTail(stk)),
 				func() any {
 					if (!pairp(args)) {
 						return acc
@@ -2183,17 +2183,6 @@ func xaeSmvBinders(stk any, acc any) any {
 				}(),
 			)
 		}
-	}
-}
-
-// Pushes every element of a list, an improper tail included, onto a worklist (xa-mod-push-any).
-func xaeSmvPushAny(xs any, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else if pairp(xs) {
-		return xaeSmvPushAny(alTail(xs), alCons(alHead(xs), stk))
-	} else {
-		return alCons(xs, stk)
 	}
 }
 
@@ -2326,7 +2315,7 @@ func xaeSmvScope(params any, body any, sub any, tbl any) any {
 // Walks a top-level definition like xa-mac-expand-top-counted: parameter refinement predicates and a return
 // refinement under the definition's type parameters, then the body with its never-rebound typed parameters.
 func xaeSmvDef(f any, tbl any) any {
-	if (pairp(alTail(f)) && pairp(alTail(alTail(f))) && alTruthy(xaeProperListP(f))) {
+	if (pairp(alTail(f)) && pairp(alTail(alTail(f))) && alTruthy(xaeCaseProperP(f))) {
 		hinfo := func() any { if pairp(alHead(alTail(f))) { return xaeParseFnHdr(alHead(alTail(f))) }; return nil }()
 		fntps := func() any { if (hinfo == nil) { return map[any]any{} }; return alAt(hinfo, 2) }()
 		params := nth(2, f)
@@ -2422,36 +2411,6 @@ func xaeSmvTop(forms any, tbl any) any {
 // every top-level form before anything is evaluated.
 func xaeSmvProgram(forms any, smap any) any {
 	return xaeSmvTop(forms, xaeSmvTable(forms, smap))
-}
-
-// A closed CLI program can only obtain a raw wrapper by constructing one, by receiving a wire value,
-// or by evaluating dynamically supplied code. Scan expanded code and its first-class builtin references;
-// any internal builtin alias is conservatively treated as a possible ingress.
-// local
-func xaePlainMapProgramP(stk []any) bool {
-	if (stk == nil) {
-		return true
-	} else {
-		x := alHead(stk)
-		rest := alTail(stk)
-		if pairp(x) {
-			return xaePlainMapProgramP(alCons(alHead(x), alCons(alTail(x), rest)))
-		} else if vecp(x) {
-			return xaePlainMapProgramP(xaePushVecWork(x, alWrap((alLen(x) - 1)), rest))
-		} else if symbolp(x) {
-			__xar_case_k := x
-			switch __xar_case_k {
-			case alSym("struct"), alSym("defstruct"), alSym("recv"), alSym("recv-timeout"), alSym("recv-match"), alSym("xa-jit-call"):
-				return nil
-			default:
-				name := alStr(x)
-				return ((!((alLen(name) >= 2) && (alAt(name, 0) == 95) && (alAt(name, 1) == 95))) &&
-					alTruthy(xaePlainMapProgramP(rest)))
-			}
-		} else {
-			return xaePlainMapProgramP(rest)
-		}
-	}
 }
 
 // Strips an internal `(__xa_mod_top mod form)` ownership wrapper when present, returning the inner form.
@@ -2700,16 +2659,6 @@ func xaeXatChkPat(stk any) bool {
 	}
 }
 
-// Checks the pattern of every clause of a `match` / `recv-match`.
-func xaeXatChkClauses(cls any) bool {
-	if (!pairp(cls)) {
-		return true
-	} else {
-		_p := func() any { if pairp(alHead(cls)) { return xaeXatChkPat([]any{alHead(alHead(cls))}) }; return true }()
-		return xaeXatChkClauses(alTail(cls))
-	}
-}
-
 // Pushes the initializer expressions of `let`-style bindings onto a worklist.
 func xaeXatBndInits(bs any, stk any) any {
 	if (!pairp(bs)) {
@@ -2759,7 +2708,7 @@ func xaeXatChkLocals(stk any) bool {
 			return xaeXatChkLocals(rem)
 		} else {
 			h := xaeTopHead(f)
-			args := func() any { if alTruthy(xaeProperListP(f)) { return alTail(f) }; return nil }()
+			args := func() any { if alTruthy(xaeCaseProperP(f)) { return alTail(f) }; return nil }()
 			if (alEqual(h, "quote") || alEqual(h, "quasiquote")) {
 				return xaeXatChkLocals(rem)
 			} else if (alEqual(h, "let") || alEqual(h, "let*") || alEqual(h, "par-let")) {
@@ -2780,7 +2729,7 @@ func xaeXatChkLocals(stk any) bool {
 			} else if alEqual(h, "recv-match") {
 				return xaeXatChkLocals(xaeXatClsExprs(args, rem))
 			} else {
-				return xaeXatChkLocals(append(func() any { if alTruthy(xaeProperListP(f)) { return f }; return nil }(), rem))
+				return xaeXatChkLocals(append(func() any { if alTruthy(xaeCaseProperP(f)) { return f }; return nil }(), rem))
 			}
 		}
 	}
@@ -2948,7 +2897,7 @@ func xaeEvalProgram(forms0 any, genv any) (any, any) {
 	)
 	evalForms := func() any { if alTruthy(xaeGenvCtr(genv)) { return xaeT12eWrProgram(alAt(ntr, 0), smap1) }; return alAt(ntr, 0) }()
 	g2 := func() any { if alEq(alAt(genv, 17), alSym("check-maps")) { return alPut(g1, 17, alSym("plain-maps")) }; return g1 }()
-	v, ng := xaeEvalFormsLoop(xaeTraitOrder(evalForms), g2, nil)
+	v, ng := xaeEvalTopProgn(xaeTraitOrder(evalForms), g2, nil)
 	smap2 := xaeGenvStructs(ng)
 	xaeImplChkPending(reverse(alMapGetOr(smap2, alSym("__xat_pending_sup"), nil)), smap2)
 	xaeT15ChkPending(reverse(alMapGetOr(smap2, alSym("__xat_t15_pending"), nil)), smap2)
@@ -3169,19 +3118,6 @@ func xaePfoldStep(fn any, combine any, el any, acc any, genv any) (any, any) {
 	mapped, ng1 := xaeApplyTaskNt(fn, []any{el}, genv)
 	nacc, ng2 := xaeApplyTaskNt(combine, []any{acc, mapped}, ng1)
 	return nacc, ng2
-}
-
-// Folds a proper list left-to-right with xae-pfold-step under the task barrier.
-// !caps: (!io !fs !net !exec !actors !jit !try)
-func xaePfoldListLoop(fn any, combine any, xs any, acc any, genv any) any {
-	if (xs == nil) {
-		return alValues(acc, genv)
-	} else if pairp(xs) {
-		nacc, ng := xaePfoldStep(fn, combine, alHead(xs), acc, genv)
-		return xaePfoldListLoop(fn, combine, alTail(xs), nacc, ng)
-	} else {
-		return xaeRaise("pfold expects proper list")
-	}
 }
 
 // Reads element i from a generic or packed typed vector (vec, i64, f64, f32, i32, u8) for pfold.

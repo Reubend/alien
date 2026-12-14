@@ -5,31 +5,9 @@
 ;;; Section 1: Pillar C Self-Test Helpers and Fixtures
 ;;; ============================================================================
 
-;; Render Alien source inside `xa-try`, returning `(values ok out-or-err)`.
-(def- xar-t21-st-try-render ((src str) (lang str)) !try
-  (let ((pres (xar-parse-lisp src)))
-    (if (null (car pres))
-      (values nil (cdr pres))
-      (let* ((forms (cdr pres))
-             (tr (xa-try
-                   (lambda ()
-                     (if (equal lang "compact")
-                       (xar-st-m-rcmp-src src forms (map))
-                       (xar-st-m-rs src forms lang nil))))))
-        (if (and (vecp tr) (eq (at tr 0) 'ok))
-          (values t (str (at tr 1)))
-          (values nil (str (if (vecp tr) (at tr 1) tr))))))))
-
 ;; Check that no internal `__xar_t21_vecop` marker leaked into rendered output.
 (def- xar-t21-st-clean-p ((out str)) -> bool
   (and (fx> (len out) 0) (not (xar-str-contains-p out "__xar_t21_vecop"))))
-
-;; Check every substring in `needles` appears in `hay`.
-(def- xar-t21-st-has-all ((hay str) needles) -> bool
-  (cond
-    ((null needles) t)
-    ((xar-str-contains-p hay (car needles)) (xar-t21-st-has-all hay (cdr needles)))
-    (t nil)))
 
 ;; Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets.
 (def- xar-t21-st-fixture-src () -> str
@@ -68,62 +46,62 @@
 ;; Verify all 10 targets render compound linear lengths and six-family checked helpers with zero marker leaks.
 (def- xar-t21-st-all-targets () -> bool !try
   (let* ((src (xar-t21-st-fixture-src)))
-    (bind (ok-py py) (xar-t21-st-try-render src "py")
-      (bind (ok-js js) (xar-t21-st-try-render src "js")
-        (bind (ok-ts ts) (xar-t21-st-try-render src "ts")
-          (bind (ok-rs rs) (xar-t21-st-try-render src "rust")
-            (bind (ok-go go) (xar-t21-st-try-render src "go")
-              (bind (ok-cpp cpp) (xar-t21-st-try-render src "cpp")
-                (bind (ok-erl erl) (xar-t21-st-try-render src "erl")
-                  (bind (ok-sw sw) (xar-t21-st-try-render src "swift")
-                    (bind (ok-kt kt) (xar-t21-st-try-render src "kotlin")
-                      (bind (ok-cmp cmp) (xar-t21-st-try-render src "compact")
+    (bind (ok-py py) (xar-t15-test-try-render src "py")
+      (bind (ok-js js) (xar-t15-test-try-render src "js")
+        (bind (ok-ts ts) (xar-t15-test-try-render src "ts")
+          (bind (ok-rs rs) (xar-t15-test-try-render src "rust")
+            (bind (ok-go go) (xar-t15-test-try-render src "go")
+              (bind (ok-cpp cpp) (xar-t15-test-try-render src "cpp")
+                (bind (ok-erl erl) (xar-t15-test-try-render src "erl")
+                  (bind (ok-sw sw) (xar-t15-test-try-render src "swift")
+                    (bind (ok-kt kt) (xar-t15-test-try-render src "kotlin")
+                      (bind (ok-cmp cmp) (xar-t15-test-try-render src "compact")
                         (and ok-py (xar-t21-st-clean-p py)
-                             (xar-t21-st-has-all py '("from typing import" "Annotated" "Sequence[float]" "Annotated[Sequence[float], \"M\"]"
+                             (xar-t15-test-has-list py '("from typing import" "Annotated" "Sequence[float]" "Annotated[Sequence[float], \"M\"]"
                                                       "\"(+ M N)\"" "\"(- (* 2 N) 1)\""
                                                       "al_vec_append(" "al_i64_vec_push(" "al_f64_vec_push("
                                                       "al_f32_vec_push(" "al_i32_vec_push(" "al_u8_vec_push("
                                                       "al_vec_sub(" "al_vec_take(" "al_vec_drop(" "al_vec_tail("))
                              ok-js (xar-t21-st-clean-p js)
-                             (xar-t21-st-has-all js '("alVecAppend(" "alVecPushI64(" "alVecPush("
+                             (xar-t15-test-has-list js '("alVecAppend(" "alVecPushI64(" "alVecPush("
                                                       "alVecSub(" "alVecTake(" "alVecDrop(" "alVecTail("))
                              ok-ts (xar-t21-st-clean-p ts)
-                             (xar-t21-st-has-all ts '("/* len=(+ M N) */" "/* len=(* 2 N) */" "/* len=(- (* 2 N) 1) */"
+                             (xar-t15-test-has-list ts '("/* len=(+ M N) */" "/* len=(* 2 N) */" "/* len=(- (* 2 N) 1) */"
                                                       "Readonly<Float64Array> /* len=M */"
                                                       "alVecAppend(" "alVecPushI64(" "alVecPush(" "alVecSub("))
                              (not (xar-str-contains-p ts "function joinVec<"))
                              ok-rs (xar-t21-st-clean-p rs)
-                             (xar-t21-st-has-all rs '("/* len=(+ M N) */" "/* len=(* 2 N) */" "al_vec_append(a, b)"
+                             (xar-t15-test-has-list rs '("/* len=(+ M N) */" "/* len=(* 2 N) */" "al_vec_append(a, b)"
                                                       "al_vec_append(" "al_vec_append_u8(" "al_vec_push("
                                                       "al_vec_push_i32(" "al_vec_push_u8(" "al_vec_push_f32("
                                                       "al_vec_sub(" "al_vec_take(" "al_vec_drop(" "al_vec_tail("))
                              (not (xar-str-contains-p rs "fn join_vec<"))
                              ok-go (xar-t21-st-clean-p go)
-                             (xar-t21-st-has-all go '("/* len=(+ M N) */" "/* len=(* 2 N) */"
+                             (xar-t15-test-has-list go '("/* len=(+ M N) */" "/* len=(* 2 N) */"
                                                       "alVecAppend(" "alVecPush(" "alVecPushI32("
                                                       "alVecPushU8(" "alVecPushF32(" "alVecSub("
                                                       "alVecTake(" "alVecDrop(" "alVecTail("))
                              (not (xar-str-contains-p go "func joinVec["))
                              ok-cpp (xar-t21-st-clean-p cpp)
-                             (xar-t21-st-has-all cpp '("/* len=(+ M N) */" "/* len=(* 2 N) */"
+                             (xar-t15-test-has-list cpp '("/* len=(+ M N) */" "/* len=(* 2 N) */"
                                                        "al_vec_append(" "al_vec_push(" "al_vec_sub("
                                                        "al_vec_take(" "al_vec_drop(" "al_vec_tail("))
                              ok-erl (xar-t21-st-clean-p erl)
-                             (xar-t21-st-has-all erl '("al_vec_append(" "al_vec_append_u8(" "al_i64_vec_push("
+                             (xar-t15-test-has-list erl '("al_vec_append(" "al_vec_append_u8(" "al_i64_vec_push("
                                                        "al_f64_vec_push(" "al_f32_vec_push(" "al_i32_vec_push("
                                                        "al_u8_vec_push(" "al_vec_sub(" "al_vec_take("
                                                        "al_vec_drop(" "al_vec_tail("))
                              ok-sw (xar-t21-st-clean-p sw)
-                             (xar-t21-st-has-all sw '("/* len=(+ M N) */" "alVecAppend(" "alVecPush("
+                             (xar-t15-test-has-list sw '("/* len=(+ M N) */" "alVecAppend(" "alVecPush("
                                                       "alVecPushI32(" "alVecPushU8(" "alVecPushF32("
                                                       "alVecSub(" "alVecTake(" "alVecDrop(" "alVecTail("))
                              (not (xar-str-contains-p sw "func joinVec<"))
                              ok-kt (xar-t21-st-clean-p kt)
-                             (xar-t21-st-has-all kt '("/* len=(+ M N) */" "alVecAppend(" "alVecPush("
+                             (xar-t15-test-has-list kt '("/* len=(+ M N) */" "alVecAppend(" "alVecPush("
                                                       "alVecSub(" "alVecTake(" "alVecDrop(" "alVecTail("))
                              (not (xar-str-contains-p kt "fun <M"))
                              ok-cmp
-                             (xar-t21-st-has-all cmp '("(vec i64 (+ M N))" "(f64-vec (- (* 2 N) 1))"
+                             (xar-t15-test-has-list cmp '("(vec i64 (+ M N))" "(f64-vec (- (* 2 N) 1))"
                                                        "(vec-append a b)" "(vec-push v x)"
                                                        "(vec-sub v lo hi)" "(vec-take v k)"
                                                        "(vec-drop v k)" "(vec-tail v)")))))))))))))))
@@ -134,7 +112,7 @@
 
 ;; Execute rendered Python fixture and verify all six families, fresh results, and checked range/bounds/type traps.
 (def- xar-t21-st-run-py (td) -> bool (!io !fs !exec !try)
-  (bind (ok py) (xar-t21-st-try-render (xar-t21-st-fixture-src) "py")
+  (bind (ok py) (xar-t15-test-try-render (xar-t21-st-fixture-src) "py")
     (if (not ok)
       nil
       (let ((tail
@@ -167,7 +145,7 @@
   (let ((nb (xar-which-cached "node" (cat td "/x"))))
     (if (equal nb "")
       (progn (xar-skip "node" "t21c js run" (cat td "/x")) t)
-      (bind (ok js) (xar-t21-st-try-render (xar-t21-st-fixture-src) "js")
+      (bind (ok js) (xar-t15-test-try-render (xar-t21-st-fixture-src) "js")
         (if (not ok)
           nil
           (let* ((tail
@@ -203,7 +181,7 @@
   (let ((gob (xar-which-cached "go" (cat td "/x"))))
     (if (equal gob "")
       (progn (xar-skip "go" "t21c go build+run" (cat td "/x")) t)
-      (bind (ok go) (xar-t21-st-try-render (xar-t21-st-fixture-src) "go")
+      (bind (ok go) (xar-t15-test-try-render (xar-t21-st-fixture-src) "go")
         (if (not ok)
           nil
           (let* ((dir (xar-path-join td "t21c_go"))
@@ -241,7 +219,7 @@
   (let ((gpp (xar-which-cached "g++" (cat td "/x"))))
     (if (equal gpp "")
       (progn (xar-skip "g++" "t21c cpp build+run" (cat td "/x")) t)
-      (bind (ok cpp) (xar-t21-st-try-render (xar-t21-st-fixture-src) "cpp")
+      (bind (ok cpp) (xar-t15-test-try-render (xar-t21-st-fixture-src) "cpp")
         (if (not ok)
           nil
           (let* ((src-p (xar-path-join td "t21c_cpp.cpp"))
@@ -282,7 +260,7 @@
   (if (null langs)
     t
     (let ((lang (car langs)))
-      (bind (ok msg) (xar-t21-st-try-render src lang)
+      (bind (ok msg) (xar-t15-test-try-render src lang)
         (let ((want (cat expect-pfx " is not supported in " lang)))
           (if (and (not ok) (xar-str-contains-p msg want))
             (xar-t21-st-fail-closed-one src expect-pfx (cdr langs))
@@ -302,9 +280,9 @@
          (shadow-src (cat "(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n"
                           "(def use-top ((a i64)) -> i64 (vec-push a 1))\n"
                           "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n")))
-    (bind (ok-sh-py sh-py) (xar-t21-st-try-render shadow-src "py")
-      (bind (ok-sh-go sh-go) (xar-t21-st-try-render shadow-src "go")
-        (bind (ok-cmp-unk cmp-unk) (xar-t21-st-try-render "(def f (v) (vec-push v 1))\n" "compact")
+    (bind (ok-sh-py sh-py) (xar-t15-test-try-render shadow-src "py")
+      (bind (ok-sh-go sh-go) (xar-t15-test-try-render shadow-src "go")
+        (bind (ok-cmp-unk cmp-unk) (xar-t15-test-try-render "(def f (v) (vec-push v 1))\n" "compact")
           (and ok-unk-p ok-unk-a ok-unk-s ok-mis ok-nonv
                ok-sh-py (xar-t21-st-clean-p sh-py) (not (xar-str-contains-p sh-py "al_vec_push("))
                ok-sh-go (xar-t21-st-clean-p sh-go) (not (xar-str-contains-p sh-go "alVecPush("))
@@ -317,8 +295,8 @@
 ;; Run optional `tsc --noEmit --strict` and `rustc` checks on rendered TS/Rust views (`[SKIP]` when absent).
 (def- xar-t21-st-run-opt-tools (td) -> bool (!io !fs !exec !try)
   (let ((src (xar-t21-st-fixture-src)))
-    (bind (ok-ts ts) (xar-t21-st-try-render src "ts")
-      (bind (ok-rs rs) (xar-t21-st-try-render src "rust")
+    (bind (ok-ts ts) (xar-t15-test-try-render src "ts")
+      (bind (ok-rs rs) (xar-t15-test-try-render src "rust")
         (let* ((tsc (xar-which-cached "tsc" td))
                (ok-tsc
                  (cond

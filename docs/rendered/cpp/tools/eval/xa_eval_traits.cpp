@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 234 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -872,11 +872,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Resolves the concrete impl type name for a trait method call via `xae-lookup-trait` and `xae-trait-disp-key-trec`.
-[[nodiscard]] AlVal xae_trait_disp_key(std::string tr, std::string m, int64_t self, auto arg_vals, auto smap) {
-  return xae_trait_disp_key_trec(xae_lookup_trait(tr, smap), tr, m, self, arg_vals, smap);
-}
-
 /// Registry key of a parameterized impl's element constraints #(kind position-names position-traits).
 [[nodiscard]] AlSym xae_impl_par_key(std::string tr, std::string ty) {
   return al_sym(al_cat("__impl_par:", tr, ":", ty));
@@ -1183,11 +1178,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Checks dispatched trait-method arguments against the trait signature, delegating to `xae-trait-chk-arg-tys-trec`.
-[[nodiscard]] bool xae_trait_chk_arg_tys(std::string tr, std::string m, std::string ty, auto arg_vals, auto smap) {
-  return xae_trait_chk_arg_tys_trec(xae_lookup_trait(tr, smap), tr, m, ty, arg_vals, smap);
-}
-
 /// Wraps a trait method in a dispatcher descriptor closure with pre-interned trait registry key and method symbol.
 [[nodiscard]] XaeCallable xae_make_trait_disp(std::string tr, std::string m, int64_t self, int64_t ar) {
   const auto desc = std::vector<AlVal>{
@@ -1207,7 +1197,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Validates the `(Name a)` header of a trait declaration, returning (values lowercase-name tparam).
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_parse_trait_hdr(auto hdr, auto smap) {
   if ((!al_is_pair(hdr)) ||
-    (!al_truthy(xae_proper_list_p(hdr))) ||
+    (!al_truthy(xae_case_proper_p(hdr))) ||
     (!al_is_sym(al_head(hdr))) ||
     al_is_null(al_head(hdr))) {
     return xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)");
@@ -1288,7 +1278,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   if (!al_is_pair(cs)) {
     return true;
   } else if (al_is_pair(al_head(cs)) &&
-    al_truthy(xae_proper_list_p(al_head(cs))) &&
+    al_truthy(xae_case_proper_p(al_head(cs))) &&
     al_is_sym(al_head(al_head(cs))) &&
     al_is_pair(al_tail(al_head(cs))) &&
     al_truthy([&]() -> AlVal {
@@ -1554,7 +1544,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xae_super_spec_entries(auto spec) {
   if (al_is_pair(spec) && al_is_sym(al_head(spec)) && (!al_is_null(al_head(spec)))) {
     return al_list(spec);
-  } else if (al_is_pair(spec) && al_truthy(xae_proper_list_p(spec))) {
+  } else if (al_is_pair(spec) && al_truthy(xae_case_proper_p(spec))) {
     return spec;
   } else {
     return nullptr;
@@ -1650,7 +1640,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// registering the trait record #(name tparam methods supertraits), its method signatures and default bodies, and
 /// one dispatcher per method. A trait with supertraits may declare no methods of its own.
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_eval_trait(auto args, auto genv) {
-  if ((!al_is_pair(args)) || (!al_truthy(xae_proper_list_p(args)))) {
+  if ((!al_is_pair(args)) || (!al_truthy(xae_case_proper_p(args)))) {
     return xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)");
   } else if (al_truthy(xae_t18b_trait_has_eff_p(args))) {
     return xae_t18b_eval_trait(args, genv);
@@ -1838,8 +1828,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     al_is_sym(al_head(dst)) &&
     (!al_is_null(al_head(src))) &&
     (!al_is_null(al_head(dst))) &&
-    al_truthy(xae_proper_list_p(src)) &&
-    al_truthy(xae_proper_list_p(dst)) &&
+    al_truthy(xae_case_proper_p(src)) &&
+    al_truthy(xae_case_proper_p(dst)) &&
     al_equal(al_string_downcase(al_str(al_head(src))), al_string_downcase(al_str(al_head(dst))))) {
     const auto h = al_string_downcase(al_str(al_head(src)));
     if (al_equal(h, "fn") || al_equal(h, "function")) {
@@ -1924,8 +1914,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     al_is_sym(al_head(b)) &&
     (!al_is_null(al_head(a))) &&
     (!al_is_null(al_head(b))) &&
-    al_truthy(xae_proper_list_p(a)) &&
-    al_truthy(xae_proper_list_p(b)) &&
+    al_truthy(xae_case_proper_p(a)) &&
+    al_truthy(xae_case_proper_p(b)) &&
     al_equal(al_string_downcase(al_str(al_head(a))), al_string_downcase(al_str(al_head(b)))) &&
     (!(al_truthy([&]() -> AlVal {
       const auto h = al_string_downcase(al_str(al_head(a)));
@@ -2029,7 +2019,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return xae_evar_mark(ty, pol, effps, acc);
   } else if (!al_is_pair(ty)) {
     return acc;
-  } else if (!al_truthy(xae_proper_list_p(ty))) {
+  } else if (!al_truthy(xae_case_proper_p(ty))) {
     return acc;
   } else if (al_truthy(xae_eff_arg_shape_p(ty))) {
     return xae_evar_walk_l(ty, pol, effps, self, smap, acc);
@@ -2186,7 +2176,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return true;
   } else if (!al_is_pair(texpr)) {
     return false;
-  } else if (!al_truthy(xae_proper_list_p(texpr))) {
+  } else if (!al_truthy(xae_case_proper_p(texpr))) {
     return (xae_type_has_unique_p(al_head(texpr)) || xae_type_has_unique_p(al_tail(texpr)));
   } else if (al_truthy(xae_sym_bang_p(al_head(texpr)))) {
     return true;
@@ -2944,7 +2934,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       }
     } else if (al_eq(k, al_sym("ctor"))) {
       if (al_is_pair(a) &&
-        al_truthy(xae_proper_list_p(a)) &&
+        al_truthy(xae_case_proper_p(a)) &&
         al_is_sym(al_head(a)) &&
         (!al_is_null(al_head(a))) &&
         al_equal(al_string_downcase(al_str(al_head(a))), al_at_c<1>(pat)) &&
@@ -3060,7 +3050,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           depth
         ));
     } else if (al_is_pair(ty) &&
-      al_truthy(xae_proper_list_p(ty)) &&
+      al_truthy(xae_case_proper_p(ty)) &&
       al_is_sym(al_head(ty)) &&
       (!al_is_null(al_head(ty)))) {
       const auto ctor = al_string_downcase(al_str(al_head(ty)));
@@ -3231,7 +3221,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     (!(xae_impl_plain_hdr_p(al_head(args), xae_genv_structs(genv))))) {
     return xae_eval_impl_par(args, genv);
   } else if ((!al_is_pair(args)) ||
-    (!al_truthy(xae_proper_list_p(args))) ||
+    (!al_truthy(xae_case_proper_p(args))) ||
     (!al_is_pair(al_head(args))) ||
     (!(xae_proper_list_len_loop(al_head(args), int64_t{0}) == int64_t{2})) ||
     (!al_is_sym(al_head(al_head(args)))) ||
@@ -3386,7 +3376,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto trec = xae_lookup_trait(tname, smap);
   if (al_is_null(trec)) {
     return xae_raise(al_cat("Impl error: unknown trait ", tname));
-  } else if ((!al_truthy(xae_proper_list_p(tysym))) ||
+  } else if ((!al_truthy(xae_case_proper_p(tysym))) ||
     (!al_is_sym(al_head(tysym))) ||
     al_is_null(al_head(tysym))) {
     return xae_raise(al_cat("Impl error: invalid target type ", xae_format_sexp(tysym), " for trait ", tname));
@@ -3896,7 +3886,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return true;
   } else if (!al_is_pair(f)) {
     return true;
-  } else if (!al_truthy(xae_proper_list_p(f))) {
+  } else if (!al_truthy(xae_case_proper_p(f))) {
     return true;
   } else if (!(al_is_sym(al_head(f)) && (!al_is_null(al_head(f))))) {
     return xae_tcall_walk(f, pmap, smap);
@@ -4014,16 +4004,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         al_cons(esc, acc1)
       );
     }
-  }
-}
-
-/// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-[[nodiscard]] std::string xae_xat_sanitize_loop(std::string s, int64_t i, int64_t n, std::string acc) {
-  const auto body = xae_xat_sanitize_chunks(s, i, n, i, nullptr);
-  if (al_len(acc) == int64_t{0}) {
-    return body;
-  } else {
-    return al_cat(acc, body);
   }
 }
 
@@ -4281,7 +4261,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xae_xat_heads(auto f, auto acc) {
   if (!al_is_pair(f)) {
     return acc;
-  } else if (!al_truthy(xae_proper_list_p(f))) {
+  } else if (!al_truthy(xae_case_proper_p(f))) {
     return acc;
   } else if (!(al_is_sym(al_head(f)) && (!al_is_null(al_head(f))))) {
     return xae_xat_heads_l(f, acc);
@@ -4315,7 +4295,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] bool xae_xat_ty_known_p(auto e, auto smap) {
   if (!al_is_pair(e)) {
     return true;
-  } else if (!al_truthy(xae_proper_list_p(e))) {
+  } else if (!al_truthy(xae_case_proper_p(e))) {
     return true;
   } else if (!(al_is_sym(al_head(e)) && (!al_is_null(al_head(e))))) {
     return true;
@@ -4840,7 +4820,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       const auto nt = xae_xat_audit_call(hn, al_list(cur_expr), al_list(cur_ty), sh, smap, chk_impls);
       return xae_xat_audit_thread(al_tail(steps), al_list(s, cur_expr), nt, sh, smap, chk_impls);
     } else if (al_is_pair(s) &&
-      al_truthy(xae_proper_list_p(s)) &&
+      al_truthy(xae_case_proper_p(s)) &&
       al_is_sym(al_head(s)) &&
       (!al_is_null(al_head(s)))) {
       const auto hn = al_string_downcase(al_str(al_head(s)));
@@ -5019,7 +4999,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     }
   } else if (!al_is_pair(f)) {
     return "";
-  } else if (!al_truthy(xae_proper_list_p(f))) {
+  } else if (!al_truthy(xae_case_proper_p(f))) {
     return "";
   } else if (!(al_is_sym(al_head(f)) && (!al_is_null(al_head(f))))) {
     (void)(xae_xat_audit_seq(f, sh, smap, chk_impls));

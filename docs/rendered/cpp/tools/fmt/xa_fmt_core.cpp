@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 138 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -685,22 +685,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Scan backward from a byte offset to the preceding newline to find its column.
-[[nodiscard]] int64_t xaf_line_col_loop(std::string src, int64_t pos, int64_t i) {
-  if (i < int64_t{0}) {
-    return pos;
-  } else if (al_at(src, i) == int64_t{10}) {
-    return al_fx_sub(pos, al_fx_add(i, int64_t{1}));
-  } else {
-    return xaf_line_col_loop(src, pos, al_fx_sub(i, int64_t{1}));
-  }
-}
-
-/// Compute the 0-based source column of a token for span-preserving reindentation.
-[[nodiscard]] int64_t xaf_line_col(std::string src, int64_t pos) {
-  return xaf_line_col_loop(src, pos, al_fx_sub(pos, int64_t{1}));
-}
-
 /// Check whether a rendered fragment spans multiple lines to decide inline vs. block layout.
 [[nodiscard]] bool xaf_has_nl(std::string s) {
   return (al_bytes_find_byte(s, int64_t{0}, int64_t{10}) >= int64_t{0});
@@ -723,11 +707,6 @@ template <typename A = AlVal>
 /// Normalize captured comment text by removing trailing spaces, tabs, and CR.
 [[nodiscard]] std::string xaf_trim_right(std::string s) {
   return xaf_trim_right_loop(s, al_len(s));
-}
-
-/// Locate the first newline byte in a string, or -1 if single-line.
-[[nodiscard]] int64_t xaf_first_nl_pos(std::string s) {
-  return al_bytes_find_byte(s, int64_t{0}, int64_t{10});
 }
 
 /// Scanner state shared by every raw-text scanner below; it mirrors the builtin reader's tokenizer (parse-lisp) exactly.
@@ -1334,36 +1313,6 @@ template <typename A = AlVal>
     };
     return xaf_attach_node(src, wrapped, end_pos, al_tail(quotes), al_at_c<3>(q));
   }
-}
-
-/// Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
-/// dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
-/// `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
-/// the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
-/// Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
-[[nodiscard]] AlVal xaf_bare_dot_item_p(auto it) {
-  const auto nd = xaf_item_node(it);
-  return (al_eq(al_at_c<0>(nd), al_sym("atom")) && al_equal(al_at_c<1>(nd), "."));
-}
-
-/// Check whether a reversed list's penultimate item is a bare `.` with at least one head element.
-[[nodiscard]] AlVal xaf_dot_penult_p(auto ritems) {
-  return al_and(
-    al_is_pair(ritems),
-    [&]() -> AlVal {
-      return al_and(
-        al_is_pair(al_tail(ritems)),
-        [&]() -> AlVal {
-          return al_and(
-            al_is_pair(al_tail(al_tail(ritems))),
-            [&]() -> AlVal {
-              return xaf_bare_dot_item_p(al_head(al_tail(ritems)));
-            }
-          );
-        }
-      );
-    }
-  );
 }
 
 /// Fold any leading/EOL comments on the `.` separator into the dotted tail item so none are lost.
@@ -2362,22 +2311,22 @@ template <typename A = AlVal>
   ));
 }
 
-[[maybe_unused]] static const int xar_init_67 = []() -> int {
+[[maybe_unused]] static const int xar_init_62 = []() -> int {
   (void)(xaf_define_parse_add(nullptr, xaf_parse_add_fast, xaf_parse_loop));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_68 = []() -> int {
+[[maybe_unused]] static const int xar_init_63 = []() -> int {
   (void)(xaf_define_parse_loop(nullptr, xaf_parse_loop, xaf_parse_add_fast));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_69 = []() -> int {
+[[maybe_unused]] static const int xar_init_64 = []() -> int {
   (void)(xaf_define_parse_add(true, xaf_parse_one_add, xaf_parse_one_loop));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_70 = []() -> int {
+[[maybe_unused]] static const int xar_init_65 = []() -> int {
   (void)(xaf_define_parse_loop(true, xaf_parse_one_loop, xaf_parse_one_add));
   return 0;
 }();
@@ -3079,18 +3028,6 @@ template <typename A = AlVal>
   const auto b2e = al_if((al_len(evars) == int64_t{0}), [&]() { return b2; }, [&]() { return al_put(b2, "__xaf_evars__", evars); });
   const auto b3 = xaf_attach_type_maps(items, mexports, b2e);
   return std::make_tuple(b3, mmods, mexports);
-}
-
-/// Convenience wrapper returning the collected macro map and per-module macro table.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaf_collect_macros_with_mmods(auto items, auto acc) {
-  const auto [b2, mmods, mexports] = xaf_collect_macros_with_mods(items, acc);
-  return std::make_tuple(b2, mmods);
-}
-
-/// Convenience wrapper returning only the collected macro/def visibility map.
-[[nodiscard]] AlVal xaf_collect_macros_loop(auto items, auto acc) {
-  const auto [b2, mmods, mexports] = xaf_collect_macros_with_mods(items, acc);
-  return b2;
 }
 
 /// Push the CST nodes of an item list onto an explicit traversal stack.
@@ -4156,19 +4093,6 @@ template <typename A = AlVal>
       const auto tag = al_if(al_truthy(xaf_lhs_is_uniq_p(lhs_nd, bmap)), [&]() { return al_sym("uniq"); }, [&]() { return true; });
       return xaf_bind_let_bnds_map(al_tail(bitems), al_put(bmap, nm, tag));
     }
-  }
-}
-
-/// Record let-binding LHS names as shadowed in the lexical scope map.
-[[nodiscard]] AlVal xaf_bind_bnds_map(auto bitems, auto bmap) {
-  if (al_is_null(bitems)) {
-    return bmap;
-  } else {
-    const auto nm = xaf_bnd_lhs_sym(xaf_item_node(al_head(bitems)));
-    return xaf_bind_bnds_map(
-      al_tail(bitems),
-      al_if(al_is_null(nm), [&]() { return bmap; }, [&]() { return al_put(bmap, nm, true); })
-    );
   }
 }
 

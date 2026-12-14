@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -708,18 +708,6 @@ function xavAmirLripLblOkP<V>(lbl: unknown, localLbls: ReadonlyMap<string, V>, f
   }
 }
 
-/** True when string `s` is an element of the string list `xs`. */
-// local
-function xavAmirStrInP(s: string, xs: readonly unknown[]): boolean {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(head(xs), s)) {
-    return true;
-  } else {
-    return xavAmirStrInP(s, tail(xs));
-  }
-}
-
 /** O(1) byte-dispatched membership test for the `rt_p*` runtime data globals (split out to stay compact). */
 // local
 function xavAmirRtDataGlobalPP(lbl: string): boolean {
@@ -1029,12 +1017,6 @@ function xavAmirRtDataLblP(lbl: unknown): boolean {
       () => xavAmirRtDataGlobalP(lbl, c3)
     );
   }
-}
-
-/** True when x86-64 MIR opcode `op` is a D4a privileged ISA instruction (`in`/`out` 227..232, `rdmsr`/`wrmsr` 233..234, `hlt` 237). */
-// local
-function xavAmirD4aPrivOpP(op: bigint): boolean {
-  return ((al_bool((op >= 227n)) && al_bool((op <= 234n))) || al_bool((op === 237n)));
 }
 
 /** Scan one MIR instruction list `insts` for D4a privileged ISA opcodes (`227..234`, `237`) with zero helper calls. */
@@ -2533,20 +2515,6 @@ export function xavCdJoin(a: bigint, b: bigint): bigint {
     const mv = (((ka > kb) ? ka : kb) | ((ma | mb) & 8n));
     return xavCdPack((xavCdDead(a) | xavCdDead(b)), mv, (a | b));
   }
-}
-
-/**
- * Construct the initial AIR MIR abstract state at function entry: `rsp=0`, `r12` marked alloc-pointer, `rsp`/`rbp`/`r12`/`r13` raw (`2`) and all other GPRs tagged (`1`), and empty raw/saved/fp/ubnd state.
- * CFI (Section 9d): the parameters are unforged values, rax and r11 (scratch, no parameter) forged, and r10 a guarded
- * closure (every verified transfer into a function that reads r10 passes one, xav-amir-cfi-env-err).
- */
-export function xavAmirEntrySt(): XaiAmirSt {
-  return xavAmirStCfi(
-    xavAmirMkSt(0n, 0n, 0n, 4096n, 0n, 1515543125n, 0n, null, 0n, 0n, new Map(), new Map(), 0n, 0n),
-    2049n,
-    1024n,
-    null
-  );
 }
 
 /** Test whether register `r` is marked as holding a loaded heap-object header word in packed provenance mask `aux`. */

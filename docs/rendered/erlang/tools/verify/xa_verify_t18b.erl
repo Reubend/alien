@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 207 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 204 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xan_t18b_eff_arg_p/1, xan_t18b_eff_norm/3, xan_t18b_eff_fmt/1, xan_t18b_eff_subset_p/2, xan_t18b_eff_union/2, xan_t18b_eff_compat_p/3, xan_t18b_present_p/1, xan_t18b_dyn_trait_of/1, xan_t18b_find_inst/3, xan_t18b_impl_name/3, xan_t18b_gen_inst_name/2, xan_t18b_desugar/1]).
 
@@ -1740,19 +1740,6 @@ xan_t18b_find_inst_loop(Is, K) ->
 xan_t18b_other_impl_p(Tn, Tup, St) ->
     (not al_null(member(format_sexp(Tup), al_map_get_or(al_at(St, 5), Tn, nil)))).
 
-%% Match a list of pattern types against concrete types over `vars`.
-% local
-xan_t18b_match_list(Ps, As, Vars, Bm, Assocs) ->
-    case (not (is_list(Ps) andalso Ps =/= [])) of
-        true -> al_cons(true, Bm);
-        false ->
-            R = xan_t15_match(al_car(Ps), al_car(As), Vars, Bm, Assocs),
-            case al_null(al_car(R)) of
-                true -> R;
-                false -> xan_t18b_match_list(al_cdr(Ps), al_cdr(As), Vars, al_cdr(R), Assocs)
-            end
-    end.
-
 %% True when every variable in `vars` is bound in `bm`.
 % local
 % -spec xan_t18b_all_bound(any(), any()) -> boolean().
@@ -1896,7 +1883,7 @@ xan_t18b_has_all_other(Trs, Ty, St) ->
 % local
 xan_t18b_pimpl_try(Pi, Tup, St) ->
     Vars = xan_t18b_map_car(al_at(Pi, 1)),
-    M = xan_t18b_match_list(al_at(Pi, 4), Tup, Vars, #{}, #{}),
+    M = xan_t15_match_list(al_at(Pi, 4), Tup, Vars, #{}, #{}),
     case (al_null(al_car(M)) orelse
         (not al_truthy(xan_t18b_all_bound(Vars, al_cdr(M)))) orelse
         (not al_truthy(xan_t18b_pimpl_shorthand_ok(al_at(Pi, 1), al_cdr(M), St)))) of
@@ -2191,7 +2178,7 @@ xan_t18b_serve_loop(Pis, Tup, St) ->
 % local
 xan_t18b_parse_gen_hdr(Hdr) ->
     G = string:lowercase(al_str(al_car(Hdr))),
-    Sw = xan_t18b_split_where(al_cdr(Hdr), nil),
+    Sw = xan_t15_split_where(al_cdr(Hdr), nil),
     xan_t18b_split_gen_pre(
         al_car(Sw),
         G,
@@ -2202,17 +2189,6 @@ xan_t18b_parse_gen_hdr(Hdr) ->
             false -> al_cdr(Sw)
         end
     ).
-
-%% Split a list at `:where` into `(cons pre post)` (`'none` if absent).
-% local
-xan_t18b_split_where(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> al_cons(lists:reverse(Acc), none);
-        false -> case (al_car(Xs) =:= ':where') of
-            true -> al_cons(lists:reverse(Acc), al_cdr(Xs));
-            false -> xan_t18b_split_where(al_cdr(Xs), al_cons(al_car(Xs), Acc))
-        end
-    end.
 
 %% Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars.
 % local
@@ -2381,7 +2357,7 @@ xan_t18b_ext_etrait(Tr, Targs, Eargs, Tvars, Geps, Tm, Em, Imp, Is, Acc) ->
         true -> Acc;
         false ->
             Inst = al_car(Is),
-            M = xan_t18b_match_list(Targs, al_at(Inst, 1), Tvars, Tm, #{}),
+            M = xan_t15_match_list(Targs, al_at(Inst, 1), Tvars, Tm, #{}),
             case al_null(al_car(M)) of
                 true -> xan_t18b_ext_etrait(Tr, Targs, Eargs, Tvars, Geps, Tm, Em, Imp, al_cdr(Is), Acc);
                 false ->
@@ -2905,7 +2881,7 @@ xan_t18b_wbad(Msg, Need) ->
 xan_t18b_res_method(Tr, Mrec, Atys, Want, St) ->
     Tps = al_at(Tr, 1),
     Ptys = xan_t18b_param_tys(al_at(Mrec, 1), nil),
-    M1 = xan_t18b_match_list(Ptys, Atys, Tps, #{}, al_at(St, 6)),
+    M1 = xan_t15_match_list(Ptys, Atys, Tps, #{}, al_at(St, 6)),
     M2 = case (al_truthy(al_car(M1)) andalso
         (not (Want =:= nil orelse Want =:= [])) andalso
         (not al_null(al_at(Mrec, 2)))) of
@@ -3029,7 +3005,7 @@ xan_t18b_res_gen(Gr, Atys, Want, St) ->
         true -> al_car(al_cdr(Rest0));
         false -> nil
     end,
-    M1 = xan_t18b_match_list(Ptys, Atys, al_at(Gr, 1), #{}, al_at(St, 6)),
+    M1 = xan_t15_match_list(Ptys, Atys, al_at(Gr, 1), #{}, al_at(St, 6)),
     M2 = case (al_truthy(al_car(M1)) andalso
         (not (Want =:= nil orelse Want =:= [])) andalso
         (not (Rt =:= nil orelse Rt =:= []))) of
@@ -3191,7 +3167,7 @@ xan_t18b_plain_ret(Hd, Atys, St) ->
                                 true -> nil;
                                 false -> case (Tvs =:= nil orelse Tvs =:= []) of
                                     true -> Rt;
-                                    false -> M = xan_t18b_match_list(Ptys, Atys, Tvs, #{}, #{}),
+                                    false -> M = xan_t15_match_list(Ptys, Atys, Tvs, #{}, #{}),
                                     case al_truthy(al_car(M)) of
                                         true -> xan_t15_tsubst(Rt, al_cdr(M));
                                         false -> nil
@@ -3438,7 +3414,7 @@ xan_t18b_tw_lambda(E, Env, St) ->
             end,
             R = xan_t18b_tw_tails(
                 Body,
-                xan_t18b_param_env(al_car(al_cdr(E)), Env),
+                xan_t15_param_env(al_car(al_cdr(E)), Env),
                 case al_truthy(HasRet) of
                     true -> al_nth(3, E);
                     false -> nil
@@ -3544,20 +3520,6 @@ xan_t18b_tw_cls(Cls, Env, Want, St, Acc) ->
             end
     end.
 
-%% Bind declared parameter types into `env`.
-% local
-xan_t18b_param_env(Ps, Env) ->
-    case (not (is_list(Ps) andalso Ps =/= [])) of
-        true -> Env;
-        false -> case (is_atom(al_car(Ps)) andalso (not al_null(al_car(Ps)))) of
-            true -> xan_t18b_param_env(al_cdr(Ps), al_put(Env, al_car(Ps), none));
-            false -> case (al_pairp(al_car(Ps)) andalso is_atom(al_car(al_car(Ps))) andalso al_pairp(al_cdr(al_car(Ps)))) of
-                true -> xan_t18b_param_env(al_cdr(Ps), al_put(Env, al_car(al_car(Ps)), al_car(al_cdr(al_car(Ps)))));
-                false -> xan_t18b_param_env(al_cdr(Ps), Env)
-            end
-        end
-    end.
-
 %% Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
 %% contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
 %% declared result must match (a scalar name takes no type arguments, so no applied type is unwrapped here).
@@ -3632,7 +3594,7 @@ xan_t18b_tw_def(D, St) ->
                 true -> al_cdr(Rest1);
                 false -> Rest1
             end,
-            R = xan_t18b_tw_tails(Body, xan_t18b_param_env(al_nth(2, D), #{}), xan_t18b_want_ret(Rt), St, nil, nil),
+            R = xan_t18b_tw_tails(Body, xan_t15_param_env(al_nth(2, D), #{}), xan_t18b_want_ret(Rt), St, nil, nil),
             case al_null(al_at(R, 0)) of
                 true -> R;
                 false ->
@@ -3917,11 +3879,11 @@ xan_t18b_emit_forms(Forms, St, Reach, Dts, Acc) ->
                                 end;
                                 false -> case (al_truthy(member(al_car(F), [law, 'bidi-law', 'verify-theorem'])) andalso
                                     (xan_proper_list_len(F) =:= 5)) of
-                                    true -> Rl = xan_t18b_tw(al_nth(3, F), xan_t18b_param_env(al_nth(2, F), #{}), nil, St),
+                                    true -> Rl = xan_t18b_tw(al_nth(3, F), xan_t15_param_env(al_nth(2, F), #{}), nil, St),
                                     case al_null(al_at(Rl, 0)) of
                                         true -> Rl;
                                         false ->
-                                            Rr = xan_t18b_tw(al_nth(4, F), xan_t18b_param_env(al_nth(2, F), #{}), nil, St),
+                                            Rr = xan_t18b_tw(al_nth(4, F), xan_t15_param_env(al_nth(2, F), #{}), nil, St),
                                             case al_null(al_at(Rr, 0)) of
                                                 true -> Rr;
                                                 false ->
@@ -4147,7 +4109,7 @@ xan_t18b_pimpl_has_inst_p(Pi, Is) ->
     case (Is =:= nil orelse Is =:= []) of
         true -> nil;
         false -> case ((al_at(al_car(Is), 5) =:= param) andalso
-            al_truthy(al_car(xan_t18b_match_list(al_at(Pi, 4), al_at(al_car(Is), 1), xan_t18b_map_car(al_at(Pi, 1)), #{}, #{})))) of
+            al_truthy(al_car(xan_t15_match_list(al_at(Pi, 4), al_at(al_car(Is), 1), xan_t18b_map_car(al_at(Pi, 1)), #{}, #{})))) of
             true -> true;
             false -> xan_t18b_pimpl_has_inst_p(Pi, al_cdr(Is))
         end

@@ -1,5 +1,5 @@
-// [Alien pure view (go) | 141 fns, 0 structs | 36 effectful]
-// effects: sys-exec=10, spawn=2
+// [Alien pure view (go) | 138 fns, 0 structs | 34 effectful]
+// effects: sys-exec=10, spawn=1
 package alien
 
 // Alien semantics helpers used below
@@ -1194,52 +1194,6 @@ func xalCacheDirAccessErr(cacheDir string) any {
 		return alCat("Cannot access XAO cache directory (permission denied): ", cacheDir)
 	} else {
 		return nil
-	}
-}
-
-// Run the independent filesystem preflight while the coordinator hashes compiler bytes.
-// local
-// !caps: (!fs-ro !exec !actors !try)
-func xalPreflightWorker(parent AlPid[any], cacheDir string, outElf string) any {
-	res := xaTry(
-		func() any {
-			status, dir, key, secret, stage := xalPreflightBuild(cacheDir, outElf)
-			return []any{status, dir, key, secret, stage}
-		},
-	)
-	return send(parent, []any{alSym("xal-preflight"), self(), res})
-}
-
-// Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
-// Serial/one-worker builds and small compiler files keep the cheaper sequential path.
-// local
-// !caps: (!fs-ro !exec !actors !try)
-func xalPreflightAndKey(cacheDir string, outElf string, target string, tcMode string, bytes string, workers int64) (any, any, any, any, any, any) {
-	if ((!(workers == 1)) && (alLen(bytes) >= 4194304)) {
-		worker := spawn(xalPreflightWorker, []any{self(), cacheDir, outElf})
-		compKey := xalCompilerCacheKeyTc(target, tcMode, bytes)
-		r := func() any {
-			__xar_msg := alRecv() // recv-match
-			if (alIsVec(__xar_msg) && (alLen(__xar_msg) == 3) && (alAt(__xar_msg, 0) == alSym("xal-preflight")) && true && true) {
-				pid := alAt(__xar_msg, 1)
-				_ = pid
-				result := alAt(__xar_msg, 2)
-				_ = result
-				if alEqual(pid, worker) {
-					return result
-				}
-			}
-			return nil
-		}()
-		if alEq(alAt(r, 0), alSym("ok")) {
-			p := alAt(r, 1)
-			return alAt(p, 0), alAt(p, 1), alAt(p, 2), alAt(p, 3), alAt(p, 4), compKey
-		} else {
-			panic(alAt(r, 1))
-		}
-	} else {
-		pstat, pdir, kp, sec, sinfo := xalPreflightBuild(cacheDir, outElf)
-		return pstat, pdir, kp, sec, sinfo, nil
 	}
 }
 
@@ -3301,28 +3255,14 @@ func xalDbgModeP(tcMode string) bool {
 	return (stringFind(tcMode, "+dbg", 0) >= 0)
 }
 
-// Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid.
-// local
-func xalDbgHexVal(c int64) int64 {
-	if ((c >= 48) && (c <= 57)) {
-		return alWrap((c - 48))
-	} else if ((c >= 97) && (c <= 102)) {
-		return alWrap((c - 87))
-	} else if ((c >= 65) && (c <= 70)) {
-		return alWrap((c - 55))
-	} else {
-		return -1
-	}
-}
-
 // Decode a hex-encoded byte string `s` from `i` to `n`.
 // local
 func xalDbgHexDecode(s string, i int64, n int64, acc XalStrlist) string {
 	if (alWrap((i + 1)) >= n) {
 		return bytesConcat(reverse(acc))
 	} else {
-		hi := xalDbgHexVal(alAt(s, i))
-		lo := xalDbgHexVal(alAt(s, alWrap((i + 1))))
+		hi := xalHexNib(alAt(s, i))
+		lo := xalHexNib(alAt(s, alWrap((i + 1))))
 		if ((hi < 0) || (lo < 0)) {
 			return bytesConcat(reverse(acc))
 		} else {

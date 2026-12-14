@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 251 fns, 0 structs | 55 effectful]
+// [Alien pure view (ts) | 247 fns, 0 structs | 54 effectful]
 // effects: sys-exec=7
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -619,24 +619,13 @@ export function xacFindNl(s: string, i: bigint, n: bigint): bigint {
   }
 }
 
-/** Advance past leading whitespace and blank lines before extracting an error summary. */
-export function xacSkipWsNl(s: string, i: bigint, n: bigint): bigint {
-  if ((i >= n)) {
-    return i;
-  } else if (al_truthy(xacWsByteP(al_at(s, i)))) {
-    return xacSkipWsNl(s, al_wrap((i + 1n)), n);
-  } else {
-    return i;
-  }
-}
-
 /** Extract the headline diagnostic line before any Backtrace section, stripping a leading LispError prefix. */
 export function xacFirstErrLine(s: unknown): string {
   if ((s === null)) {
     return "";
   } else {
     const n = al_len(s);
-    const st = xacSkipWsNl(s, 0n, n);
+    const st = xacTrimLeft(s, 0n, n);
     const s1 = al_sub(s, st, n);
     const bt = xacStrFindFrom(s1, "\nBacktrace:", 0n);
     const s2 = ((bt >= 0n) ? al_sub(s1, 0n, bt) : s1);
@@ -1002,12 +991,6 @@ function xacStatRegularExecP(st: unknown): boolean {
       )
       : null
   );
-}
-
-/** Check via a single sys-stat that a path exists, is a regular file (S_IFREG), and has an execute bit. */
-/** @caps (!fs-ro !try) */
-export function xacRegularExecP(path: string): boolean {
-  return xacStatRegularExecP(xacTryStat(path));
 }
 
 /** Return (path . stat-tuple) for the first absolute, regular, executable path from a candidate list, or nil. */
@@ -1765,15 +1748,6 @@ export function xacResolveFmtBin(opts: XacOpts, selfDir: string): XacResult<stri
 /** @caps (!fs-ro !exec !try) */
 export function xacResolveIrVerifyBin(opts: XacOpts, selfDir: string): XacResult<string> {
   return xacResolveTool(opts, "ir-verify-bin", selfDir, ["alien-ir-verify"], "ir verifier", "--ir-verify-bin");
-}
-
-/** Reverse-append a reversed prefix list onto a tail list in O(n) tail-recursive steps. */
-export function xacRevAppend<A>(rxs: readonly A[], tail_2: readonly A[]): readonly A[] {
-  if ((rxs === null)) {
-    return tail_2;
-  } else {
-    return xacRevAppend(tail(rxs), cons(head(rxs), tail_2));
-  }
 }
 
 /** Unlink a path only if it exists as a regular file. */
@@ -3266,25 +3240,13 @@ function xacWarnDefName(hdr: unknown): string {
   }
 }
 
-/** Extract binder symbol name from `x` or `(x T)`. */
-// local
-function xacWarnBinderName(b: unknown): string {
-  if ((symbolp(b) && (!(b === null)))) {
-    return stringDowncase(al_str(b));
-  } else if (pairp(b)) {
-    return xacWarnSymStr(head(b));
-  } else {
-    return "";
-  }
-}
-
 /** Add parameter names from a parameter list into `env`. */
 // local
 function xacWarnBindParams(ps: unknown, env: XacStrSet): XacStrSet {
   if ((!pairp(ps))) {
     return env;
   } else {
-    const nm = xacWarnBinderName(head(ps));
+    const nm = xacWarnDefName(head(ps));
     return xacWarnBindParams(tail(ps), ((al_equal(nm, "") || al_equal(nm, "&rest")) ? env : mapPut(env, nm, true)));
   }
 }
@@ -3689,7 +3651,7 @@ function xacWarnBndsBindP(bnds: unknown, target: string): boolean {
     return null;
   } else {
     const b = head(bnds);
-    if ((pairp(b) && al_equal(xacWarnBinderName(head(b)), target))) {
+    if ((pairp(b) && al_equal(xacWarnDefName(head(b)), target))) {
       return true;
     } else {
       return xacWarnBndsBindP(tail(bnds), target);
@@ -3716,7 +3678,7 @@ function xacWarnPushLetstarFree(bnds: unknown, body: unknown, target: string, st
   } else {
     const b = head(bnds);
     const s1 = ((pairp(b) && pairp(tail(b))) ? cons(cons(nth(1n, b), 0n), stk) : stk);
-    if ((pairp(b) && al_equal(xacWarnBinderName(head(b)), target))) {
+    if ((pairp(b) && al_equal(xacWarnDefName(head(b)), target))) {
       return s1;
     } else {
       return xacWarnPushLetstarFree(tail(bnds), body, target, s1);
@@ -3883,7 +3845,7 @@ function xacWarnCheckLet(bnds: unknown, body: unknown, env: XacStrSet, benv: Xac
     if ((!(pairp(b) && pairp(tail(b))))) {
       return xacWarnCheckLet(tail(bnds), body, env, benv, lenv, blenv, mask, ctx, fn, lbl, stk, warns);
     } else {
-      const nm = xacWarnBinderName(head(b));
+      const nm = xacWarnDefName(head(b));
       const ign = xacWarnIgnoredP(nm);
       const stag = (lenv.has(nm) ? sym("shadow-local") : sym("shadow-param"));
       const w1 = (
@@ -3915,7 +3877,7 @@ function xacWarnCheckLetstar(bnds: unknown, body: unknown, env: XacStrSet, lenv:
     if ((!(pairp(b) && pairp(tail(b))))) {
       return xacWarnCheckLetstar(tail(bnds), body, env, lenv, mask, ctx, fn, stk, warns);
     } else {
-      const nm = xacWarnBinderName(head(b));
+      const nm = xacWarnDefName(head(b));
       const ign = xacWarnIgnoredP(nm);
       const stag = (lenv.has(nm) ? sym("shadow-local") : sym("shadow-param"));
       const w1 = (

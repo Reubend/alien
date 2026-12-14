@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 65 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -123,19 +123,6 @@ pub fn xar_kt_kw_map() -> HashMap<Val, Val> {
     )
 }
 
-/// Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords.
-// local
-fn xar_kt_fix_head(s: String, kw: Val) -> String {
-    let s1 = (if ((s.len() == 0) || al_truthy(&(xar_go_all_under_p(s, 0, s.len())))) { "v_" } else { s });
-    let c0 = al_at(s1, 0);
-    let s2 = (if ((c0 >= 48) && (c0 <= 57)) { concat("_", s1) } else { s1 });
-    if kw.contains_key(s2) {
-        concat("`", s2, "`")
-    } else {
-        s2
-    }
-}
-
 /// Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier.
 // local
 fn xar_kt_mod_pascal_segs(segs: Val, kw: Val, acc: Val) -> String {
@@ -174,7 +161,7 @@ fn xar_kt_sanitize_ident_base(raw: String, kw: Val) -> String {
             let mem = (&raw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
             concat(xar_kt_mod_ns(string_downcase(pfx), kw), ".", xar_kt_sanitize_ident(mem, kw))
         } else {
-            xar_kt_fix_head(xar_go_san_loop(raw, 0, n, None, None), kw)
+            xar_sw_fix_head(xar_go_san_loop(raw, 0, n, None, None), kw)
         }
     }
 }
@@ -201,23 +188,12 @@ pub fn xar_kt_sanitize_ident(raw: String, kw: Val) -> String {
 
 /// Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name.
 pub fn xar_kt_pascal_ident(raw: String, kw: Val) -> String {
-    xar_kt_fix_head(xar_pascal_loop(raw, 0, raw.len(), true, None), kw)
+    xar_sw_fix_head(xar_pascal_loop(raw, 0, raw.len(), true, None), kw)
 }
 
 /// Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name.
 pub fn xar_kt_field_ident(raw: String, kw: Val) -> String {
-    xar_kt_fix_head(xar_go_san_loop(string_downcase(raw), 0, raw.len(), None, None), kw)
-}
-
-/// Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix.
-// local
-fn xar_kt_unquote_ident(s: String) -> String {
-    let n = s.len();
-    if ((n >= 2) && (al_at(s, 0) == 96) && (al_at(s, al_wrap((n - 1))) == 96)) {
-        (&s[1..al_wrap((n - 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-    } else {
-        s
-    }
+    xar_sw_fix_head(xar_go_san_loop(string_downcase(raw), 0, raw.len(), None, None), kw)
 }
 
 /// Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment.
@@ -244,7 +220,7 @@ fn xar_kt_mangle_assign(names: Val, kw: Val, bases: Val, bmap: Val, taken: Val, 
         if ((raw == "_") || (!taken.contains_key(b))) {
             xar_kt_mangle_assign(tail(names), kw, bases, bmap, map_put(taken, b, raw), ov, (if al_truthy(&(cacheable)) { map_put(scache, raw, b) } else { scache }))
         } else {
-            let stem = xar_kt_unquote_ident(b);
+            let stem = xar_sw_unquote_ident(b);
             let cand = xar_mangle_fresh(stem, 2, taken, bases);
             xar_kt_mangle_assign(tail(names), kw, bases, bmap, map_put(taken, cand, raw), map_put(ov, concat("mg: ", raw), cand), (if al_truthy(&(cacheable)) { map_put(scache, raw, cand) } else { scache }))
         }
@@ -285,7 +261,7 @@ pub fn xar_kt_env_alloc(raw_sym: Val, env: Val) -> Val {
     let rmap = xar_env_rmap(env);
     let used = xar_env_used(env);
     let chosen = if used.contains_key(base) {
-        xar_env_fresh_loop(xar_kt_unquote_ident(base), 2, used, kw)
+        xar_env_fresh_loop(xar_sw_unquote_ident(base), 2, used, kw)
     } else {
         base
     };
@@ -389,7 +365,10 @@ pub fn xar_kt_lookup_pascal(raw: String, env: Val, stbl: Val, kw: Val) -> String
     if (!tmod.is_none()) {
         let qlow = concat(tmod, "/", string_downcase(mem));
         let hit = (if stbl.is_none() { None } else { stbl.get(concat("__pascal_", qlow)) });
-        let mbase = xar_kt_fix_head((if hit.is_none() { xar_pascal_loop(mem, 0, mem.len(), true, None) } else { hit }), kw);
+        let mbase = xar_sw_fix_head(
+            (if hit.is_none() { xar_pascal_loop(mem, 0, mem.len(), true, None) } else { hit }),
+            kw
+        );
         let cm = xar_env_curmod(env);
         if ((!cm.is_none()) && (cm == tmod)) {
             mbase
@@ -414,13 +393,16 @@ pub fn xar_kt_lookup_pascal(raw: String, env: Val, stbl: Val, kw: Val) -> String
             let pfx = (&raw[0..sl] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
             let mem_2 = (&raw[al_wrap((sl + 1))..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
             let hit = (if stbl.is_none() { None } else { stbl.get(concat("__pascal_", string_downcase(raw))) });
-            let mbase = xar_kt_fix_head((if hit.is_none() { xar_pascal_loop(mem_2, 0, mem_2.len(), true, None) } else { hit }), kw);
+            let mbase = xar_sw_fix_head(
+                (if hit.is_none() { xar_pascal_loop(mem_2, 0, mem_2.len(), true, None) } else { hit }),
+                kw
+            );
             concat(xar_kt_mod_ns(string_downcase(pfx), kw), ".", mbase)
         } else {
             let low = string_downcase(raw);
             let hit = (if stbl.is_none() { None } else { stbl.get(concat("__pascal_", low)) });
             let base = (if hit.is_none() { xar_pascal_loop(raw, 0, raw.len(), true, None) } else { hit });
-            xar_kt_fix_head(base, kw)
+            xar_sw_fix_head(base, kw)
         }
     }
 }
@@ -830,9 +812,9 @@ pub fn xar_kt_bool_expr_p(expr: Val, env: Val, stbl: Val) -> bool {
                 None
             }
         } else if ((xar_proper_list_len(args) == 1) &&
-            (!((xar_kt_prescan_lookup("__kt_preds", hn, env, stbl)).is_none()))) {
+            (!((xar_sw_prescan_lookup("__kt_preds", hn, env, stbl)).is_none()))) {
             true
-        } else if (!((xar_kt_prescan_lookup("__kt_bfns", hn, env, stbl)).is_none())) {
+        } else if (!((xar_sw_prescan_lookup("__kt_bfns", hn, env, stbl)).is_none())) {
             true
         } else {
             None
@@ -955,9 +937,9 @@ pub fn xar_kt_str_expr_p(expr: Val, env: Val, stbl: Val) -> bool {
                 None
             }
         } else if ((xar_proper_list_len(args) == 1) &&
-            (!((xar_kt_prescan_lookup("__kt_saccs", hn, env, stbl)).is_none()))) {
+            (!((xar_sw_prescan_lookup("__kt_saccs", hn, env, stbl)).is_none()))) {
             true
-        } else if (!((xar_kt_prescan_lookup("__kt_sfns", hn, env, stbl)).is_none())) {
+        } else if (!((xar_sw_prescan_lookup("__kt_sfns", hn, env, stbl)).is_none())) {
             true
         } else {
             None
@@ -1047,16 +1029,6 @@ fn xar_kt_cmp_op_p(op: String) -> bool {
     ((op == "<") || ((op == "<=") || ((op == ">") || ((op == ">=") || (op == "==")))))
 }
 
-/// Expand variadic comparisons into pairwise Kotlin `&&` conjunctions.
-// local
-fn xar_kt_render_cmp_chain(op: String, vals: Val, acc: Val) -> String {
-    if (vals.is_none() || tail(vals).is_none()) {
-        string_join(reverse(acc), " && ")
-    } else {
-        xar_kt_render_cmp_chain(op, tail(vals), cons(concat(head(vals), " ", op, " ", head(tail(vals))), acc))
-    }
-}
-
 /// Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions.
 // local
 fn xar_kt_render_infix_arg(arg: Val, env: Val, stbl: Val) -> String {
@@ -1116,7 +1088,7 @@ fn xar_kt_render_infix(hn: String, args: Val, env: Val, stbl: Val) -> String {
             concat(xar_kt_sanitize_ident(hn, xar_env_kw(env)), "(", a0, ")")
         }
     } else if (al_truthy(&(xar_kt_cmp_op_p(op))) && (n >= 3)) {
-        xar_kt_render_cmp_chain(op, xar_kt_render_infix_args(args, env, stbl, None), None)
+        xar_sw_render_cmp_chain(op, xar_kt_render_infix_args(args, env, stbl, None), None)
     } else {
         let vals = xar_kt_render_infix_args(args, env, stbl, None);
         string_join(vals, concat(" ", op, " "))
@@ -1153,33 +1125,6 @@ fn xar_kt_render_map_expr(args: Val, env: Val, stbl: Val) -> String {
     }
 }
 
-/// Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys.
-pub fn xar_kt_prescan_lookup(tbl: String, hn: String, env: Val, stbl: Val) -> Val {
-    if stbl.is_none() {
-        None
-    } else {
-        let m = stbl.get(tbl);
-        if m.is_none() {
-            None
-        } else {
-            let (tmod, mem) = xar_resolve_mod_sym(hn, None, env, stbl);
-            let k1 = (if tmod.is_none() { string_downcase(hn) } else { concat(tmod, "/", string_downcase(mem)) });
-            let h1 = m.get(k1);
-            if (!h1.is_none()) {
-                h1
-            } else {
-                let cm = xar_env_curmod(env);
-                let h2 = (if cm.is_none() { None } else { m.get(concat(cm, "/", string_downcase(hn))) });
-                if (!h2.is_none()) {
-                    h2
-                } else {
-                    m.get(string_downcase(hn))
-                }
-            }
-        }
-    }
-}
-
 /// Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module.
 pub fn xar_kt_qual_type(owner_mod: Val, tname: String, env: Val, kw: Val) -> String {
     let cm = xar_env_curmod(env);
@@ -1194,24 +1139,24 @@ pub fn xar_kt_qual_type(owner_mod: Val, tname: String, env: Val, kw: Val) -> Str
 // local
 fn xar_kt_try_struct_or_adt_call(hn: String, args: Val, n: i64, env: Val, stbl: Val) -> Val {
     let kw = xar_env_kw(env);
-    let ctor = xar_kt_prescan_lookup("__kt_ctors", hn, env, stbl);
+    let ctor = xar_sw_prescan_lookup("__kt_ctors", hn, env, stbl);
     let acc = if (ctor.is_none() && (n == 1)) {
-        xar_kt_prescan_lookup("__kt_accs", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_accs", hn, env, stbl)
     } else {
         None
     };
     let upd = if (ctor.is_none() && acc.is_none() && (n == 2)) {
-        xar_kt_prescan_lookup("__kt_upds", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_upds", hn, env, stbl)
     } else {
         None
     };
     let pred = if (ctor.is_none() && acc.is_none() && upd.is_none() && (n == 1)) {
-        xar_kt_prescan_lookup("__kt_preds", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_preds", hn, env, stbl)
     } else {
         None
     };
     let vinfo = if (ctor.is_none() && acc.is_none() && upd.is_none() && pred.is_none()) {
-        xar_kt_prescan_lookup("__kt_adts", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_adts", hn, env, stbl)
     } else {
         None
     };
@@ -1646,7 +1591,7 @@ pub fn xar_kt_render_expr(expr: Val, env: Val, stbl: Val) -> String {
     } else if symbolp(expr) {
         let raw = expr.to_string();
         if xar_env_rmap(env).get(raw).is_none() {
-            let vinfo = xar_kt_prescan_lookup("__kt_adts", raw, env, stbl);
+            let vinfo = xar_sw_prescan_lookup("__kt_adts", raw, env, stbl);
             if ((!vinfo.is_none()) && al_truthy(&(al_at(vinfo, 3)))) {
                 let owner = xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, xar_env_kw(env));
                 let vcls = al_at(vinfo, 2);

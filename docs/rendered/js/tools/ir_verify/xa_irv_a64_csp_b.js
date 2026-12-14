@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 126 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -312,43 +312,6 @@ function xavA64CspEdgeRen(ax, o, bid, tw) {
 /** @param {readonly unknown[]} ax @param {bigint} x @param {bigint} bid @param {bigint} fuel @returns {unknown} */
 function xavA64CspEdgePath(ax, x, bid, fuel) {
   return xavA64CspEdgePaths(ax, x, bid);
-}
-
-/**
- * Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
- * block to `(parent . edge-args)`, `k` blocks visited).
- */
-// local
-/** @param {readonly unknown[]} ax @param {bigint} bid @param {readonly unknown[]} cur @param {readonly unknown[]} nxt @param {ReadonlyMap<unknown, unknown>} par @param {bigint} k @returns {unknown} */
-function xavA64CspEdgeBfs(ax, bid, cur, nxt, par, k) {
-  if (((cur === null) && (nxt === null))) {
-    return sym("none");
-  } else if ((cur === null)) {
-    return xavA64CspEdgeBfs(ax, bid, reverse(nxt), null, par, k);
-  } else if ((k > 256n)) {
-    return sym("none");
-  } else {
-    const af = al_at(ax, 0n);
-    const u = head(cur);
-    const es = al_at(al_at(af, 7n), u);
-    const hit = xavA64CspAlist(bid, es);
-    if (pairp(hit)) {
-      return xavA64CspEdgeChain(ax, par, u, [xavA64CspEdgesRen(ax, es, bid)]);
-    } else {
-      const r = xavListFold(
-        ((acc, e2) => {
-          if ((head(acc).has(head(e2)) || (!(al_truthy(xavA64CspCodelessP(ax, head(e2), 0n)))))) {
-            return acc;
-          } else {
-            return cons(mapPut(head(acc), head(e2), cons(u, tail(e2))), cons(head(e2), tail(acc)));
-          }
-        }),
-        cons(par, nxt),
-        es
-      );
-      return xavA64CspEdgeBfs(ax, bid, tail(cur), tail(r), head(r), al_wrap((k + 1n)));
-    }
-  }
 }
 
 /**
@@ -1498,19 +1461,6 @@ function xavA64CspRunStart(v, k) {
   }
 }
 
-/** First index at or after `i` ending the site scan (a site cut), or `n`. */
-// local
-/** @param {readonly unknown[]} v @param {bigint} i @param {bigint} n @returns {bigint} */
-function xavA64CspRunEnd(v, i, n) {
-  if ((i >= n)) {
-    return n;
-  } else if (al_truthy(xavA64CspSiteCutP(al_at(v, i)))) {
-    return i;
-  } else {
-    return xavA64CspRunEnd(v, al_wrap((i + 1n)), n);
-  }
-}
-
 /** True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`. */
 // local
 /** @param {bigint} off @param {boolean} wP @returns {boolean} */
@@ -2435,35 +2385,6 @@ function xavA64CspDefsFold(af, v, ov, bound, sp, ds, dsites, hm, cm) {
   );
 }
 
-/** AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`). */
-// local
-/** @param {readonly unknown[]} af @param {string} nm @returns {readonly unknown[]} */
-function xavA64CspUsePos(af, li, nm) {
-  return xavListFold(
-    ((acc, b) => {
-      const iv = al_at(b, 6n);
-      const a1 = xavListFold(
-        ((a, i) => {
-          if (al_truthy(member(nm, xavA64CspUses(al_at(iv, i), null)))) {
-            return cons(cons(al_at(b, 0n), i), a);
-          } else {
-            return a;
-          }
-        }),
-        acc,
-        xavA64CspRange(0n, al_len(iv), null)
-      );
-      if (al_truthy(member(nm, xavA64CspTermUses(af, li, al_at(b, 4n))))) {
-        return cons(cons(al_at(b, 0n), al_len(iv)), a1);
-      } else {
-        return a1;
-      }
-    }),
-    null,
-    al_at(af, 1n)
-  );
-}
-
 /**
  * Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
  * some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
@@ -2710,19 +2631,6 @@ function xavA64CspBlkLastEnd(hm, bid, i, best) {
     const h = al_map_get_or(hm, xavA64CspPk(bid, i), null);
     return xavA64CspBlkLastEnd(hm, bid, al_wrap((i - 1n)), ((pairp(h) && (nth(0n, h) < nth(1n, h)) && (nth(1n, h) > best)) ? nth(1n, h) : best));
   }
-}
-
-/** AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members). */
-// local
-/** @param {readonly unknown[]} af @param {string} nm @param {ReadonlyMap<unknown, unknown>} al @returns {readonly unknown[]} */
-function xavA64CspUsePosRoot(af, li, nm, al) {
-  return al_map_fold(((acc, k, ty) => {
-    if (al_equal(xavA64CspRoot(al, k, 16n), nm)) {
-      return append(xavA64CspUsePos(af, li, k), acc);
-    } else {
-      return acc;
-    }
-  }), xavA64CspUsePos(af, li, nm), al_at(af, 3n));
 }
 
 /**

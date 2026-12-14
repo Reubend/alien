@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 10 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 8 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -9,7 +9,6 @@ type AlPair struct {
 
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
-func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -186,45 +185,11 @@ func xanStT21aTraitBad() any {
 	}
 }
 
-// Runs every positive Wave-T21A case, returning `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-func xanStT21aAllGood(srcs any, n int64) any {
-	if (srcs == nil) {
-		return alCons(true, n)
-	} else {
-		r := xanVerifySource(alHead(srcs))
-		if alTruthy(alHead(r)) {
-			return xanStT21aAllGood(alTail(srcs), alWrap((n + 1)))
-		} else {
-			return alCons(nil, alCat(alTail(r), " in: ", alHead(srcs)))
-		}
-	}
-}
-
-// Runs every negative Wave-T21A case, asserting failure with the expected substring.
-// local
-// !caps: (!try)
-func xanStT21aAllBad(cases any, n int64) any {
-	if (cases == nil) {
-		return alCons(true, n)
-	} else {
-		r := xanVerifySource(alHead(alHead(cases)))
-		if alTruthy(alHead(r)) {
-			return alCons(nil, alCat("accepted: ", alHead(alHead(cases))))
-		} else if (!(alTruthy(xanStrContainsP(alTail(r), alTail(alHead(cases)))))) {
-			return alCons(nil, alCat("wrong reason (", alTail(r), ") expected (", alTail(alHead(cases)), ") for: ", alHead(alHead(cases))))
-		} else {
-			return xanStT21aAllBad(alTail(cases), alWrap((n + 1)))
-		}
-	}
-}
-
 // Wave-T21 Pillar A self-test suite for alien-verify.
 // !caps: (!io !try)
 func xanStT21aNewtypes() any {
-	gr := xanStT21aAllGood(xanAppendFast(xanStT21aGood(), xanStT21aTraitGood()), 0)
-	br := xanStT21aAllBad(xanAppendFast(xanStT21aBad(), xanStT21aTraitBad()), 0)
+	gr := xanStT15AllGood(xanAppendFast(xanStT21aGood(), xanStT21aTraitGood()), 0)
+	br := xanStT18bAllBad(xanAppendFast(xanStT21aBad(), xanStT21aTraitBad()), 0)
 	cnt := xanVerifySource(alCat(xanStT21aPort(), " (def ok ((p Port)) -> i64 (ensures (and (>= result 1) (<= result 65535))) (port-val p))", " (def mk () -> Port (make-port 80))"))
 	ok := alAnd(
 		alHead(gr),

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 62 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -180,7 +180,7 @@ function xaeT15rContOf(ty: unknown, smap: unknown): unknown {
 function xaeT15rPairProj(h: string, cty: unknown, smap: unknown): unknown {
   const et = xaeT15rUnalias(cty, smap);
   if ((pairp(et) &&
-    al_truthy(xaeProperListP(et)) &&
+    al_truthy(xaeCaseProperP(et)) &&
     symbolp(head(et)) &&
     (!(head(et) === null)) &&
     al_equal(xaeUnbangTypeStr(head(et)), "pair") &&
@@ -211,7 +211,7 @@ function xaeT15rTupleProj(h: string, cty: unknown, idx: unknown, smap: unknown):
   } else {
     const et = xaeT15rUnalias(cty, smap);
     if ((pairp(et) &&
-      al_truthy(xaeProperListP(et)) &&
+      al_truthy(xaeCaseProperP(et)) &&
       symbolp(head(et)) &&
       (!(head(et) === null)) &&
       al_equal(xaeUnbangTypeStr(head(et)), "tuple"))) {
@@ -303,7 +303,7 @@ export function xaeT15rMapRecRead(h: string, args: unknown, env: unknown, ctx: u
         }
       }
     } else if ((pairp(cty) &&
-      al_truthy(xaeProperListP(cty)) &&
+      al_truthy(xaeCaseProperP(cty)) &&
       symbolp(head(cty)) &&
       (!(head(cty) === null)) &&
       al_equal(xaeUnbangTypeStr(head(cty)), "map") &&
@@ -573,29 +573,12 @@ function xaeT15rStaticProj(h: string, st: unknown, dfltNil: unknown): unknown {
 }
 
 /**
- * Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
- * skipped here and reported by the impl's own validation.
- */
-// local
-function xaeT15rIvars(xs: unknown, acc: unknown): unknown {
-  if ((!pairp(xs))) {
-    return acc;
-  } else if ((symbolp(head(xs)) && (!(head(xs) === null)))) {
-    return xaeT15rIvars(tail(xs), mapPut(acc, stringDowncase(al_str(head(xs))), true));
-  } else if ((pairp(head(xs)) && symbolp(head(head(xs))) && (!(head(head(xs)) === null)))) {
-    return xaeT15rIvars(tail(xs), mapPut(acc, stringDowncase(al_str(head(head(xs)))), true));
-  } else {
-    return xaeT15rIvars(tail(xs), acc);
-  }
-}
-
-/**
  * Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
  * variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
  */
 // local
 function xaeT15rAliasHead(ty: unknown, ivs: unknown, smap: unknown, d: bigint): unknown {
-  const hd = ((symbolp(ty) && (!(ty === null))) ? ty : ((pairp(ty) && al_truthy(xaeProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null))) ? head(ty) : null));
+  const hd = ((symbolp(ty) && (!(ty === null))) ? ty : ((pairp(ty) && al_truthy(xaeCaseProperP(ty)) && symbolp(head(ty)) && (!(head(ty) === null))) ? head(ty) : null));
   const low = ((hd === null) ? "" : stringDowncase(al_str(hd)));
   const al = (
     ((hd === null) || ivs.has(low) || (d > 32n))
@@ -623,8 +606,8 @@ export function xaeT15rChkRecTargets(args: unknown, smap: unknown): unknown {
       : null
   );
   const hdr = (al_truthy(isp) ? head(tail(args)) : (pairp(args) ? head(args) : null));
-  const ivs = (al_truthy(isp) ? xaeT15rIvars(head(args), new Map()) : new Map());
-  if ((pairp(hdr) && al_truthy(xaeProperListP(hdr)))) {
+  const ivs = (al_truthy(isp) ? xaeT12HdrTps(head(args), new Map()) : new Map());
+  if ((pairp(hdr) && al_truthy(xaeCaseProperP(hdr)))) {
     xaeT15rChkRecLoop(tail(hdr), ivs, smap);
     return args;
   } else {
@@ -658,7 +641,7 @@ export function xaeT15rCtxIvs(ctx: unknown, tpdecls: unknown): unknown {
       al_at(ctx, 2n),
       al_at(ctx, 3n),
       al_at(ctx, 4n),
-      xaeT15rIvars(tpdecls, new Map())
+      xaeT12HdrTps(tpdecls, new Map())
     ];
   }
 }
@@ -704,7 +687,7 @@ export function xaeT15rChkRigidRet(want: unknown, body: unknown, env: unknown, t
 // local
 function xaeT15rRigidTail(e: unknown, renv: unknown, tpset: unknown, ctx: unknown, d: bigint, eb: unknown): unknown {
   const h = (
-    (pairp(e) && al_truthy(xaeProperListP(e)) && symbolp(head(e)) && (!(head(e) === null)))
+    (pairp(e) && al_truthy(xaeCaseProperP(e)) && symbolp(head(e)) && (!(head(e) === null)))
       ? stringDowncase(al_str(head(e)))
       : ""
   );
@@ -893,7 +876,7 @@ export function xaeT15rChkMissing(ks: unknown, aCl: unknown, aFm: unknown, eFm: 
  */
 export function xaeT15rChkBinding(x: unknown, whole: unknown, smap: unknown): boolean {
   const h = (
-    (pairp(x) && al_truthy(xaeProperListP(x)) && symbolp(head(x)) && (!(head(x) === null)))
+    (pairp(x) && al_truthy(xaeCaseProperP(x)) && symbolp(head(x)) && (!(head(x) === null)))
       ? stringDowncase(al_str(head(x)))
       : ""
   );
@@ -1051,7 +1034,7 @@ function xaeT15rChkBindingDyn(spec: unknown, whole: unknown, smap: unknown): boo
       return true;
     }
   } else if ((pairp(spec) &&
-    al_truthy(xaeProperListP(spec)) &&
+    al_truthy(xaeCaseProperP(spec)) &&
     symbolp(head(spec)) &&
     (!(head(spec) === null)))) {
     const tn = stringDowncase(al_str(head(spec)));
@@ -1073,7 +1056,7 @@ function xaeT15rChkBindingDynArgs(xs: unknown, whole: unknown, smap: unknown): b
   } else {
     const a = head(xs);
     if ((pairp(a) &&
-      al_truthy(xaeProperListP(a)) &&
+      al_truthy(xaeCaseProperP(a)) &&
       (xaeProperListLenLoop(a, 0n) === 3n) &&
       symbolp(head(a)) &&
       (!(head(a) === null)) &&
@@ -1171,7 +1154,7 @@ export function xaeT15rChkMpSigs(dfs: unknown, trec: unknown, tname: string, dis
     const d = head(dfs);
     const rec = (
       (pairp(d) &&
-        al_truthy(xaeProperListP(d)) &&
+        al_truthy(xaeCaseProperP(d)) &&
         pairp(tail(d)) &&
         symbolp(head(tail(d))) &&
         (!(head(tail(d)) === null)))

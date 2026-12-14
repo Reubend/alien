@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 67 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -735,11 +735,6 @@ func xaoCertStepsOkPCtx(steps any, vmap any, shadow any, intVars any, lawMap any
 	}
 }
 
-// Verify that every step in a proof chain uses only built-in/const-fold rules and certificateable terms.
-func xaoCertStepsOkP(steps any, vmap any, shadow any, bmap any) any {
-	return xaoCertStepsOkPCtx(steps, vmap, shadow, nil, nil, bmap, nil)
-}
-
 // Verify per-argument proof certificates for a bottom-up optimized operator application under `tctx`.
 // local
 func xaoCertArgPcertsOkPCtx(origs any, opts any, pcs any, vmap any, shadow any, intVars any, lawMap any, bmap any, tctx any) any {
@@ -774,11 +769,6 @@ func xaoCertArgPcertsOkPCtx(origs any, opts any, pcs any, vmap any, shadow any, 
 			return nil
 		}
 	}
-}
-
-// Verify per-argument proof certificates for a bottom-up optimized operator application.
-func xaoCertArgPcertsOkP(origs any, opts any, pcs any, vmap any, shadow any, bmap any) any {
-	return xaoCertArgPcertsOkPCtx(origs, opts, pcs, vmap, shadow, nil, nil, bmap, nil)
 }
 
 // Verify binding RHS proof certificates for a let or let* form under `tctx`, tracking `int-vars` for step replay.
@@ -832,12 +822,6 @@ func xaoCertBcertsOkPCtx(bcerts any, vmap any, shadow any, evalIv any, seqP any,
 			}
 		}
 	}
-}
-
-// Verify binding RHS proof certificates for a let or let* form before Lean 4 emission.
-func xaoCertBcertsOkP(bcerts any, vmap any, shadow any, seqP any, vmapOut any, shadowOut any, bmap any) (any, any, any) {
-	ok, vm2, sh2, _ := xaoCertBcertsOkPCtx(bcerts, vmap, shadow, nil, seqP, vmapOut, shadowOut, nil, nil, bmap, nil)
-	return ok, vm2, sh2
 }
 
 // Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof under `tctx`.
@@ -932,11 +916,6 @@ func xaoCertPcertOkPCtx(orig any, opt any, pcert any, vmap any, shadow any, intV
 			return nil
 		}
 	}
-}
-
-// Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof.
-func xaoCertPcertOkP(orig any, opt any, pcert any, vmap any, shadow any, bmap any) any {
-	return xaoCertPcertOkPCtx(orig, opt, pcert, vmap, shadow, nil, nil, bmap, nil)
 }
 
 // Return true if an inferred Lean 4 semantic predicate guarantees trap-free totality.
@@ -1361,11 +1340,6 @@ func xaoEmitCertOneStepCtx(sfrom any, sto any, srule any, sdir any, vmap any, sh
 	}
 }
 
-// Emit a Lean 4 tactic proof for one equational rewrite step, wrapping nested edits in congrArg.
-func xaoEmitCertOneStep(sfrom any, sto any, srule any, sdir any, vmap any, shadow any, intVars any, lawMap any, ctr any) any {
-	return xaoEmitCertOneStepCtx(sfrom, sto, srule, sdir, vmap, shadow, intVars, lawMap, nil, ctr)
-}
-
 // Accumulate Eq.trans prefixes in order under `tctx`, sharing one closing parenthesis per preceding step.
 // local
 func xaoEmitCertStepChainLoopCtx(steps any, vmap any, shadow any, intVars any, lawMap any, tctx any, ctr any, prefix XaoStrList, suffix XaoStrList) (any, any) {
@@ -1402,11 +1376,6 @@ func xaoEmitCertStepChainCtx(steps any, vmap any, shadow any, intVars any, lawMa
 	} else {
 		return xaoEmitCertStepChainLoopCtx(steps, vmap, shadow, intVars, lawMap, tctx, ctr, nil, nil)
 	}
-}
-
-// Chain Lean rewrite steps in one pass without repeatedly copying the remaining proof string.
-func xaoEmitCertStepChain(steps any, vmap any, shadow any, intVars any, lawMap any, ctr any) any {
-	return xaoEmitCertStepChainCtx(steps, vmap, shadow, intVars, lawMap, nil, ctr)
 }
 
 // Replace the nth element of a list (used to step arguments one by one during app congruence proof emission).
@@ -1481,25 +1450,6 @@ func xaoEmitCertAppArgsCtx(op any, curArgs any, argOpts any, argPcs any, idx any
 			}
 		}
 	}
-}
-
-// Emit sequential congrArg + Eq.trans proofs for optimized call arguments followed by outer e-graph steps.
-func xaoEmitCertAppArgs(op any, curArgs any, argOpts any, argPcs any, idx any, vmap any, pmap any, shadow any, intVars any, lawMap any, outerSteps any, ctr any) any {
-	return xaoEmitCertAppArgsCtx(
-		op,
-		curArgs,
-		argOpts,
-		argPcs,
-		idx,
-		vmap,
-		pmap,
-		shadow,
-		intVars,
-		lawMap,
-		outerSteps,
-		nil,
-		ctr,
-	)
 }
 
 // Unconditional AlienOptRules closure lemma for a partial fix (fx ops) or int (generic + - *) predicate, or nil.
@@ -1626,23 +1576,6 @@ func xaoEmitCertLetstarProofCtx(bcerts any, origBody any, optBody any, bodyPc an
 	}
 }
 
-// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a sequential let* expression.
-func xaoEmitCertLetstarProof(bcerts any, origBody any, optBody any, bodyPc any, vmap any, pmap any, shadow any, intVars any, lawMap any, ctr any) any {
-	return xaoEmitCertLetstarProofCtx(
-		bcerts,
-		origBody,
-		optBody,
-		bodyPc,
-		vmap,
-		pmap,
-		shadow,
-		intVars,
-		lawMap,
-		nil,
-		ctr,
-	)
-}
-
 // Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression under `tctx`.
 // local
 func xaoEmitCertLetProofCtx(bcerts any, origBody any, optBody any, bodyPc any, evalVm any, evalPm any, evalSh any, evalIv any, bodyVm any, bodyPm any, bodySh any, bodyIv any, lawMap any, tctx any, ctr any) (any, any) {
@@ -1698,27 +1631,6 @@ func xaoEmitCertLetProofCtx(bcerts any, origBody any, optBody any, bodyPc any, e
 			return alCat("exact evalLet_congr (by ", rhsT, ") (fun ", lid, " => by ", restT, ")"), c2
 		}
 	}
-}
-
-// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression.
-func xaoEmitCertLetProof(bcerts any, origBody any, optBody any, bodyPc any, evalVm any, evalPm any, evalSh any, evalIv any, bodyVm any, bodyPm any, bodySh any, bodyIv any, lawMap any, ctr any) any {
-	return xaoEmitCertLetProofCtx(
-		bcerts,
-		origBody,
-		optBody,
-		bodyPc,
-		evalVm,
-		evalPm,
-		evalSh,
-		evalIv,
-		bodyVm,
-		bodyPm,
-		bodySh,
-		bodyIv,
-		lawMap,
-		nil,
-		ctr,
-	)
 }
 
 // Dispatch Lean 4 tactic proof generation over structured proof certificates under `tctx`.
@@ -1782,11 +1694,6 @@ func xaoEmitCertProofCtx(orig any, opt any, pcert any, vmap any, pmap any, shado
 			return "rfl", ctr
 		}
 	}
-}
-
-// Dispatch Lean 4 tactic proof generation over structured proof certificates (steps, let*, let, app).
-func xaoEmitCertProof(orig any, opt any, pcert any, vmap any, pmap any, shadow any, intVars any, lawMap any, ctr any) any {
-	return xaoEmitCertProofCtx(orig, opt, pcert, vmap, pmap, shadow, intVars, lawMap, nil, ctr)
 }
 
 // Build Lean 4 theorem parameter binders, value mappings, and initial semantic predicates for a defun (skipping valid `&rest`).
@@ -1876,11 +1783,6 @@ func xaoEmitDefunCertBodyCtx(tname string, bstr string, eOrig any, eOpt any, pc 
 	sOpt, _ := xaoEmitCertExpr(eOpt, vmap, 0)
 	sProof, _ := xaoEmitCertProofCtx(eOrig, eOpt, pc, vmap, pmap, psh, piv, lawMap, tctx, 0)
 	return alCat("theorem ", tname, bstr, " :\n", "    ", sOrig, " =\n", "    ", sOpt, " := by\n", "  ", sProof, "\n", "#print axioms ", tname, "\n\n")
-}
-
-// Emit one Lean 4 equivalence theorem and `#print axioms` check inside a scratch arena so temporary string/proof allocations stay bounded.
-func xaoEmitDefunCertBody(tname string, bstr string, eOrig any, eOpt any, pc any, vmap XaoSymStrMap, pmap XaoSymAnyMap, psh XaoShadowSet, piv XaoSymAnyMap, lawMap XaoLawMap) string {
-	return xaoEmitDefunCertBodyCtx(tname, bstr, eOrig, eOpt, pc, vmap, pmap, psh, piv, lawMap, nil)
 }
 
 // Emit one complete Lean 4 soundness theorem and #print axioms check for a rewritten defun.

@@ -6,18 +6,6 @@
 ;;; T18.1 Pattern Classification & Binder Extraction
 ;;; ============================================================================
 
-;; True when CST node `nd` is a `(record ...)` pattern list.
-(def xaf-t18-rec-pat-p (nd) -> bool
-  (and (eq (at nd 0) 'list)
-       (pairp (at nd 1))
-       (equal (xaf-sym-low (xaf-item-node (car (at nd 1)))) "record")))
-
-;; True when CST node `nd` is a `(: ...)` type pattern list.
-(def xaf-t18-ty-pat-p (nd) -> bool
-  (and (eq (at nd 0) 'list)
-       (pairp (at nd 1))
-       (equal (xaf-sym-low (xaf-item-node (car (at nd 1)))) ":")))
-
 ;; True when CST node `nd` is the keyword symbol `:opt`.
 (def- xaf-t18-opt-kw-p (nd) -> bool
   (equal (xaf-sym-low nd) ":opt"))

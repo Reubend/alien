@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 213 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 210 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -344,7 +344,7 @@ function xaeT21aCheckHdr(hdr: unknown): unknown {
     } else {
       return xaeRaise(("newtype: invalid type name " + xaeFormatSexp(hdr)));
     }
-  } else if ((pairp(hdr) && al_truthy(xaeProperListP(hdr)) && al_truthy(xaeT21aValidTypeIdentP(head(hdr))))) {
+  } else if ((pairp(hdr) && al_truthy(xaeCaseProperP(hdr)) && al_truthy(xaeT21aValidTypeIdentP(head(hdr))))) {
     if (pairp(tail(hdr))) {
       return xaeT21aCheckTparams(tail(hdr), mapPut(new Map(), stringDowncase(al_str(head(hdr))), true), null);
     } else {
@@ -376,7 +376,7 @@ function xaeT21aChkLenExpr(e: unknown, tpset: unknown): boolean {
 /** Recursively scans a newtype base type for any header type parameter used as a vector length index (message 17). */
 // local
 function xaeT21aChkNoLenParam(ty: unknown, tpset: unknown): boolean {
-  if ((!(pairp(ty) && al_truthy(xaeProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null))))) {
+  if ((!(pairp(ty) && al_truthy(xaeCaseProperP(ty)) && symbolp(head(ty)) && (!(head(ty) === null))))) {
     return true;
   } else {
     const hs = xaeUnbangTypeStr(head(ty));
@@ -407,7 +407,7 @@ function xaeT21aChkNoLenList(xs: unknown, tpset: unknown): boolean {
 /** Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`. */
 // local
 function xaeT21aDesugarOne(f: unknown): unknown {
-  if (((!al_truthy(xaeProperListP(f))) || (!pairp(tail(f))) || (!pairp(tail(tail(f)))))) {
+  if (((!al_truthy(xaeCaseProperP(f))) || (!pairp(tail(f))) || (!pairp(tail(tail(f)))))) {
     return xaeRaise("newtype: expected (newtype Name BaseType [field-name])");
   } else {
     const hdr = head(tail(f));
@@ -417,7 +417,7 @@ function xaeT21aDesugarOne(f: unknown): unknown {
     const _bt = (
       (al_truthy(xaeT21aValidTypeSymP(base)) ||
         (pairp(base) &&
-          al_truthy(xaeProperListP(base)) &&
+          al_truthy(xaeCaseProperP(base)) &&
           al_truthy(xaeT21aValidTypeSymP(head(base))) &&
           pairp(tail(base))))
         ? true
@@ -497,7 +497,7 @@ function xaeT21aParseMacrosImport(f: unknown): unknown {
     symbolp(head(tail(f))) &&
     (!(head(tail(f)) === null)) &&
     al_equal(stringDowncase(al_str(head(tail(f)))), "macros") &&
-    al_truthy(xaeProperListP(f)))) {
+    al_truthy(xaeCaseProperP(f)))) {
     return cons(true, xaeT21aFindAsAlias(tail(tail(f))));
   } else {
     return cons(null, null);
@@ -609,7 +609,7 @@ function xaeT21aDesugarScope(forms: unknown, maliases: unknown, hasMm: boolean, 
       (!(head(f) === null)) &&
       al_equal(stringDowncase(al_str(head(f))), "module") &&
       pairp(tail(f)) &&
-      al_truthy(xaeProperListP(f)))) {
+      al_truthy(xaeCaseProperP(f)))) {
       const [mbody, mfound] = xaeT21aDesugarScope(tail(tail(f)), mapPut(new Map(), "macros", true), hasMm, true, null, null);
       const mbody2 = ((al_truthy(mfound) && (!al_truthy(hasMm))) ? xaeT21aStripMacrosImports(mbody, null) : mbody);
       return xaeT21aDesugarScope(tail(forms), maliases, hasMm, inMod, cons(cons(head(f), cons(head(tail(f)), mbody2)), acc), (al_truthy(found) ? found : mfound));
@@ -802,7 +802,7 @@ function xaeT21aTaExp(ty: unknown, tpset: unknown, sub: unknown, inbody: boolean
     } else {
       return ty;
     }
-  } else if ((pairp(ty) && al_truthy(xaeProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
+  } else if ((pairp(ty) && al_truthy(xaeCaseProperP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
     const hs = stringDowncase(al_str(head(ty)));
     if ((al_equal(hs, "struct") || al_equal(hs, "quote"))) {
       return ty;
@@ -1405,7 +1405,7 @@ function xaeT21aChkDefs(forms: unknown, hm: unknown, smap: unknown): boolean {
     );
     if ((al_equal(hn, "__xa_mod_top") && pairp(tail(tail(f))))) {
       return xaeT21aChkDefs(cons(nth(2n, f), tail(forms)), hm, smap);
-    } else if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
+    } else if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
       return xaeT21aChkDefs(append(tail(f), tail(forms)), hm, smap);
     } else {
       const _c = xaeT21aChkNames(xaeT21aFormNames(hn, f, smap), hm);
@@ -1459,7 +1459,7 @@ function xaeT21aTopNames(forms: unknown, smap: unknown, acc: unknown, defsP: boo
     );
     if ((al_equal(hn, "__xa_mod_top") && pairp(tail(tail(f))))) {
       return xaeT21aTopNames(cons(nth(2n, f), tail(forms)), smap, acc, defsP);
-    } else if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
+    } else if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
       return xaeT21aTopNames(append(tail(f), tail(forms)), smap, acc, defsP);
     } else if ((al_equal(hn, "extern-c") && symbolp(head(tail(f))) && (!(head(tail(f)) === null)))) {
       return xaeT21aTopNames(tail(forms), smap, [cons(head(tail(f)), al_at(acc, 0n)), al_at(acc, 1n)], defsP);
@@ -1595,7 +1595,7 @@ export function xaeT21nUnalias(ty: unknown, smap: unknown, d: bigint): unknown {
     } else {
       return ty;
     }
-  } else if ((pairp(ty) && symbolp(head(ty)) && (!(head(ty) === null)) && al_truthy(xaeProperListP(ty)))) {
+  } else if ((pairp(ty) && symbolp(head(ty)) && (!(head(ty) === null)) && al_truthy(xaeCaseProperP(ty)))) {
     const a = xaeLookupAlias(stringDowncase(al_str(head(ty))), smap);
     if ((vecp(a) &&
       pairp(al_at(a, 0n)) &&
@@ -1874,7 +1874,7 @@ export function xaeT21nTop(f: unknown, cx: unknown): unknown {
   const h = xaeTopHead(f);
   if (al_truthy(xaeImplDefHeadP((pairp(f) ? head(f) : null)))) {
     return xaeT21nDef(f, cx);
-  } else if ((al_equal(h, "impl") && al_truthy(xaeProperListP(f)) && pairp(tail(f)))) {
+  } else if ((al_equal(h, "impl") && al_truthy(xaeCaseProperP(f)) && pairp(tail(f)))) {
     if (al_truthy(xaeT15ImplParFormP(tail(f)))) {
       return cons(
         head(f),
@@ -1884,7 +1884,7 @@ export function xaeT21nTop(f: unknown, cx: unknown): unknown {
       return cons(head(f), cons(head(tail(f)), xaeT21nItems(tail(tail(f)), cx, null)));
     }
   } else if ((al_equal(h, "__xa_mod_top") &&
-    al_truthy(xaeProperListP(f)) &&
+    al_truthy(xaeCaseProperP(f)) &&
     (xaeProperListLenLoop(f, 0n) === 3n))) {
     return [head(f), head(tail(f)), xaeT21nTop(nth(2n, f), cx)];
   } else if ((al_equal(h, "struct") ||
@@ -1921,7 +1921,7 @@ export function xaeT21nItems(items: unknown, cx: unknown, acc: unknown): unknown
  * abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
  */
 export function xaeT21nDef(f: unknown, cx0: unknown): unknown {
-  if ((!(al_truthy(xaeProperListP(f)) && (xaeProperListLenLoop(f, 0n) >= 3n)))) {
+  if ((!(al_truthy(xaeCaseProperP(f)) && (xaeProperListLenLoop(f, 0n) >= 3n)))) {
     return f;
   } else {
     const cx = [
@@ -2053,7 +2053,7 @@ export function xaeT21nAbsWhere(ws: unknown, bs: unknown, fs: unknown, eqs: unkn
     const isEq = (
       pairp(w)
         ? (
-          al_truthy(xaeProperListP(w))
+          al_truthy(xaeCaseProperP(w))
             ? (
               al_bool((xaeProperListLenLoop(w, 0n) === 3n)) &&
               (symbolp(head(w)) && (al_bool((!(head(w) === null))) && al_equal(al_str(head(w)), "=")))
@@ -2065,7 +2065,7 @@ export function xaeT21nAbsWhere(ws: unknown, bs: unknown, fs: unknown, eqs: unkn
     const ta = (
       ((!al_truthy(isEq)) &&
         pairp(w) &&
-        al_truthy(xaeProperListP(w)) &&
+        al_truthy(xaeCaseProperP(w)) &&
         symbolp(head(w)) &&
         (!(head(w) === null)))
         ? xaeT18bStripEffArgs(tail(w))
@@ -2194,7 +2194,7 @@ export function xaeT21nValuesTys(pty: unknown): unknown {
   if ((pty === null)) {
     return null;
   } else if ((pairp(pty) &&
-    al_truthy(xaeProperListP(pty)) &&
+    al_truthy(xaeCaseProperP(pty)) &&
     symbolp(head(pty)) &&
     al_equal(stringDowncase(al_str(head(pty))), "values"))) {
     return tail(pty);
@@ -2218,7 +2218,7 @@ export function xaeT21nBindEnv(ps: unknown, ptys: unknown, env: unknown, cx: unk
 
 /** Rewrites one expression (see T21A.6). */
 export function xaeT21nEx(e: unknown, env: unknown, cx: unknown): unknown {
-  if ((!(pairp(e) && al_truthy(xaeProperListP(e))))) {
+  if ((!(pairp(e) && al_truthy(xaeCaseProperP(e))))) {
     return e;
   } else if ((symbolp(head(e)) && (!(head(e) === null)))) {
     return xaeT21nForm(stringDowncase(al_str(head(e))), e, tail(e), env, cx);
@@ -2490,19 +2490,6 @@ export function xaeT21nSpMethodP(h: string, cx: unknown): boolean {
   return (al_bool((!(tr === null))) && (pairp(al_at(tr, 1n)) && al_bool((tail(al_at(tr, 1n)) === null))));
 }
 
-/** Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1. */
-export function xaeT21nSelfIdx(ptys: unknown, tp: string, i: bigint): bigint {
-  if ((!pairp(ptys))) {
-    return -1n;
-  } else if ((symbolp(head(ptys)) &&
-    (!(head(ptys) === null)) &&
-    al_equal(stringDowncase(al_str(head(ptys))), tp))) {
-    return i;
-  } else {
-    return xaeT21nSelfIdx(tail(ptys), tp, al_wrap((i + 1n)));
-  }
-}
-
 /**
  * Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
  * parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
@@ -2514,7 +2501,7 @@ export function xaeT21nTcall(e: unknown, args: unknown, env: unknown, cx: unknow
   const tp = stringDowncase(al_str(head(al_at(((al_at(t15, 1n)).get(tnm) ?? null), 1n))));
   const ptys = al_at(msig, 2n);
   const sargs = xaeT21nExs(args, env, cx, null);
-  const si = xaeT21nSelfIdx(ptys, tp, 0n);
+  const si = xaeT12FindTparamIdx(ptys, tp, 0n);
   if (((si < 0n) || (!(xaeProperListLenLoop(args, 0n) === xaeProperListLenLoop(ptys, 0n))))) {
     return cons(head(e), sargs);
   } else {
@@ -2586,7 +2573,7 @@ export function xaeT21nChkP(d: unknown, tn: string, cx: unknown): boolean {
   return (
     (!(d === null))
       ? (
-        al_truthy(al_or(xaeT21nMentP(d, al_at(cx, 1n)), () => xaeT21nOpenP(d, al_at(cx, 5n))))
+        al_truthy(al_or(xaeT21nMentP(d, al_at(cx, 1n)), () => xaeT21nMentP(d, al_at(cx, 5n))))
           ? (
             al_truthy(xaeT21nKnownTyP(d, tn, cx))
               ? al_bool((!(pairp(d) && al_eq(head(d), sym("dyn")))))
@@ -2608,7 +2595,7 @@ export function xaeT21nChkP(d: unknown, tn: string, cx: unknown): boolean {
  */
 export function xaeT21nKnownTyP(ty: unknown, tn: string, cx: unknown): boolean {
   if (pairp(ty)) {
-    return (symbolp(head(ty)) ? ((!(head(ty) === null)) ? xaeProperListP(ty) : null) : null);
+    return (symbolp(head(ty)) ? ((!(head(ty) === null)) ? xaeCaseProperP(ty) : null) : null);
   } else if ((symbolp(ty) && (!(ty === null)))) {
     const h = al_str(ty);
     return (
@@ -2706,7 +2693,7 @@ export function xaeT21nImplOkP(tn: string, ty: unknown, cx: unknown, d: bigint):
 export function xaeT21nTgBind(bi: unknown, ty: unknown, cx: unknown): unknown {
   const tg = head(al_at(bi, 1n));
   if ((pairp(tg) &&
-    al_truthy(xaeProperListP(ty)) &&
+    al_truthy(xaeCaseProperP(ty)) &&
     al_truthy(xaeT21nDistTpsP(tail(tg), al_at(bi, 3n), new Map())) &&
     (xaeProperListLenLoop(tail(tg), 0n) === xaeProperListLenLoop(tail(ty), 0n)))) {
     return [true, xaeT21nZip(tail(tg), tail(ty), new Map())];
@@ -2774,7 +2761,7 @@ export function xaeT21nWcsWalk(ws: unknown, bm: unknown, chk: unknown): boolean 
     const w = head(ws);
     const ta = (
       (pairp(w) &&
-        al_truthy(xaeProperListP(w)) &&
+        al_truthy(xaeCaseProperP(w)) &&
         symbolp(head(w)) &&
         (!(head(w) === null)) &&
         (!(al_equal(al_str(head(w)), "="))))
@@ -2931,7 +2918,7 @@ export function xaeT21nChkCalls(trs: unknown, d: unknown, cx: unknown): boolean 
 
 /** True when static type `d` mentions a type variable of the template being rewritten (context slot 6). */
 export function xaeT21nAbsMentP(d: unknown, cx: unknown): boolean {
-  return ((!(al_at(cx, 6n) === null)) ? xaeT21nOpenP(d, al_at(al_at(cx, 6n), 1n)) : null);
+  return ((!(al_at(cx, 6n) === null)) ? xaeT21nMentP(d, al_at(al_at(cx, 6n), 1n)) : null);
 }
 
 /**
@@ -2951,7 +2938,7 @@ export function xaeT21nChkEntail(tn: string, d0: unknown, cx: unknown): boolean 
     return true;
   } else if (symbolp(d)) {
     return xaeT21nEntTrs([tn], d, cx);
-  } else if ((!(symbolp(head(d)) && (!(head(d) === null)) && al_truthy(xaeProperListP(d))))) {
+  } else if ((!(symbolp(head(d)) && (!(head(d) === null)) && al_truthy(xaeCaseProperP(d))))) {
     return true;
   } else if (al_truthy(xaeT21nConcImplP(tn, al_str(head(d)), al_map_get_or(al_at(al_at(cx, 0n), 2n), tn, null)))) {
     return true;
@@ -3000,7 +2987,7 @@ export function xaeT21nEntTrs(trs: unknown, bt: unknown, cx: unknown): boolean {
  * binding is checked when the call runs.
  */
 export function xaeT21nEntOpen(trs: unknown, bt: unknown, cx: unknown): boolean {
-  return ((!(al_truthy(xaeT21nOpenP(bt, al_at(al_at(cx, 6n), 1n))))) ? true : xaeT21nEntTrs(trs, bt, cx));
+  return ((!(al_truthy(xaeT21nMentP(bt, al_at(al_at(cx, 6n), 1n))))) ? true : xaeT21nEntTrs(trs, bt, cx));
 }
 
 /**
@@ -3028,9 +3015,9 @@ export function xaeT21nEntailedP(tn: string, ty: unknown, cx: unknown, d: bigint
     return true;
   } else if ((symbolp(ty) && (!(ty === null)) && bs.has(al_str(ty)))) {
     return xaeEffMemberP(tn, (bs.get(al_str(ty)) ?? null));
-  } else if ((!(al_truthy(xaeT21nOpenP(ty, bs))))) {
+  } else if ((!(al_truthy(xaeT21nMentP(ty, bs))))) {
     return xaeT21nImplOkP(tn, ty, cx, 0n);
-  } else if ((pairp(ty) && symbolp(head(ty)) && (!(head(ty) === null)) && al_truthy(xaeProperListP(ty)))) {
+  } else if ((pairp(ty) && symbolp(head(ty)) && (!(head(ty) === null)) && al_truthy(xaeCaseProperP(ty)))) {
     const bi = ((al_at(cx, 3n)).get((tn + "|" + al_str(head(ty)))) ?? null);
     return (
       (!(bi === null))
@@ -3074,7 +3061,7 @@ export function xaeT21nEntAllP(trs: unknown, bt: unknown, cx: unknown, d: bigint
  * supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
  */
 export function xaeT21nChkOpenPack(sp: unknown, d: unknown, cx: unknown): boolean {
-  if (((!(al_truthy(xaeT21nOpenP(d, al_at(cx, 5n))))) ||
+  if (((!(al_truthy(xaeT21nMentP(d, al_at(cx, 5n))))) ||
     ((al_at(sp, 2n) === null) &&
       pairp(d) &&
       al_truthy(xaeT21nFreeImplsP(cons(al_at(sp, 0n), xaeT21nAllSups(al_at(sp, 0n), cx)), al_str(head(d)), cx))))) {
@@ -3113,17 +3100,6 @@ export function xaeT21nCsFreeP(cs: unknown): boolean {
     return al_bool((!pairp(tail(cs))));
   } else if ((symbolp(head(cs)) || (pairp(head(cs)) && (tail(head(cs)) === null)))) {
     return xaeT21nCsFreeP(tail(cs));
-  } else {
-    return null;
-  }
-}
-
-/** True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic). */
-export function xaeT21nOpenP(ty: unknown, tvs: unknown): boolean {
-  if ((symbolp(ty) && (!(ty === null)))) {
-    return al_bool(tvs.has(al_str(ty)));
-  } else if (pairp(ty)) {
-    return al_or(xaeT21nOpenP(head(ty), tvs), () => xaeT21nOpenP(tail(ty), tvs));
   } else {
     return null;
   }
@@ -3308,8 +3284,8 @@ export function xaeT21nGmatch1(p: unknown, a: unknown, tpset: unknown, smap: unk
     }
   } else if ((pairp(pn) &&
     pairp(a) &&
-    al_truthy(xaeProperListP(pn)) &&
-    al_truthy(xaeProperListP(a)) &&
+    al_truthy(xaeCaseProperP(pn)) &&
+    al_truthy(xaeCaseProperP(a)) &&
     symbolp(head(pn)) &&
     (!(head(pn) === null)) &&
     al_eq(head(pn), head(a)) &&
@@ -3358,7 +3334,7 @@ export function xaeT21nGconsP(bt: unknown, a: unknown, smap: unknown): boolean {
 
 /** Normalized type `ty` with every `(? any)` inside it read as `any`. */
 export function xaeT21nUnopt(ty: unknown): unknown {
-  if ((!(pairp(ty) && al_truthy(xaeProperListP(ty))))) {
+  if ((!(pairp(ty) && al_truthy(xaeCaseProperP(ty))))) {
     return ty;
   } else if ((symbolp(head(ty)) &&
     al_equal(al_str(head(ty)), "?") &&
@@ -3552,7 +3528,7 @@ export function xaeT21nPackTrSpecs(trs: unknown, d: unknown, cx: unknown, vis: u
       ((!(tr === null)) &&
         (!(bl === null)) &&
         (al_truthy(xaeT21nMentP(bl, al_at(cx, 1n))) || (al_at(cx, 1n)).has(hn)) &&
-        ((!(al_truthy(xaeT21nOpenP(bl, al_at(cx, 5n))) ||
+        ((!(al_truthy(xaeT21nMentP(bl, al_at(cx, 5n))) ||
             (al_truthy(xaeT21nAbsMentP(bl, cx)) && (!(al_truthy(xaeT21nMentP(bl, al_at(cx, 1n)))))))) ||
           al_truthy(xaeT21nCsFreeP(al_at(bi, 4n)))) &&
         al_truthy(xaeT21nPackCsOkP(al_at(bi, 4n), xaeT21nZip(al_at(bi, 0n), bl, new Map()), cx)))
@@ -3704,7 +3680,7 @@ export function xaeT21nSteps(steps: unknown, ct: unknown, env: unknown, cx: unkn
     return reverse(acc);
   } else {
     const s = head(steps);
-    const hd = ((symbolp(s) && (!(s === null))) ? s : ((pairp(s) && al_truthy(xaeProperListP(s)) && symbolp(head(s)) && (!(head(s) === null))) ? head(s) : null));
+    const hd = ((symbolp(s) && (!(s === null))) ? s : ((pairp(s) && al_truthy(xaeCaseProperP(s)) && symbolp(head(s)) && (!(head(s) === null))) ? head(s) : null));
     const h = ((hd === null) ? "" : stringDowncase(al_str(hd)));
     const sargs0 = (pairp(s) ? tail(s) : null);
     const sargs = (pairp(s) ? xaeT21nExs(sargs0, env, cx, null) : null);
@@ -3736,7 +3712,7 @@ export function xaeT21nStepTy(s: unknown, ct: unknown, env: unknown, cx: unknown
   const env2 = mapPut(env, xaeT21nThrName(), ct);
   if ((symbolp(s) && (!(s === null)))) {
     return xaeT21nTy([s, v], env2, cx);
-  } else if ((pairp(s) && al_truthy(xaeProperListP(s)) && symbolp(head(s)) && (!(head(s) === null)))) {
+  } else if ((pairp(s) && al_truthy(xaeCaseProperP(s)) && symbolp(head(s)) && (!(head(s) === null)))) {
     return xaeT21nTy(append(s, [v]), env2, cx);
   } else {
     return null;
@@ -3751,7 +3727,7 @@ export function xaeT21nStepCall(h: string, sargs0: unknown, ct: unknown, env: un
   const tp = stringDowncase(al_str(head(al_at(((al_at(t15, 1n)).get(tnm) ?? null), 1n))));
   const ptys = al_at(msig, 2n);
   const k = xaeProperListLenLoop(sargs0, 0n);
-  const si = xaeT21nSelfIdx(ptys, tp, 0n);
+  const si = xaeT12FindTparamIdx(ptys, tp, 0n);
   if (((si < 0n) || (!(al_wrap((k + 1n)) === xaeProperListLenLoop(ptys, 0n))))) {
     return cons(null, null);
   } else {
@@ -3812,23 +3788,12 @@ export function xaeT21nScan(stk: unknown, acc: unknown): unknown {
   }
 }
 
-/** Names of `ks` not yet in `done`. */
-export function xaeT21nNewKeys(ks: unknown, done: unknown, acc: unknown): unknown {
-  if ((!pairp(ks))) {
-    return reverse(acc);
-  } else if (done.has(head(ks))) {
-    return xaeT21nNewKeys(tail(ks), done, acc);
-  } else {
-    return xaeT21nNewKeys(tail(ks), done, cons(head(ks), acc));
-  }
-}
-
 /**
  * Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
  * compiler's monomorphization cap (16) fails with its diagnostic.
  */
 export function xaeT21nSpecs(todo: unknown, d: bigint, cx: unknown, done: unknown, acc: unknown): unknown {
-  const ks = xaeT21nNewKeys(mapKeys(todo), done, null);
+  const ks = xaeT12MissingSet(mapKeys(todo), done, null);
   if ((!pairp(ks))) {
     return reverse(acc);
   } else if ((d > 16n)) {

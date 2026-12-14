@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 53 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -534,7 +534,7 @@ export function xaeCapsScanForm(h: unknown, s: string, e: unknown, locals: unkno
     return xaeCapsScan(xaeCapsPushForms(xaeT12sBody(tail(tail(e))), xaeCapsParamNames(head(tail(e)), locals), rem), clenv, genv, al_wrap((n + 1n)), acc);
   } else if ((al_equal(s, "let") && pairp(tail(e)))) {
     const l2 = xaeCapsParamNames(head(tail(e)), locals);
-    return xaeCapsScan(xaeCapsPushInits(head(tail(e)), locals, xaeCapsPushForms(tail(tail(e)), l2, rem)), clenv, genv, al_wrap((n + 1n)), acc);
+    return xaeCapsScan(xaeT12ePushInits(head(tail(e)), locals, xaeCapsPushForms(tail(tail(e)), l2, rem)), clenv, genv, al_wrap((n + 1n)), acc);
   } else if ((al_equal(s, "let*") && pairp(tail(e)))) {
     const pr = xaeCapsPushLetstarInits(head(tail(e)), locals, rem);
     return xaeCapsScan(xaeCapsPushForms(tail(tail(e)), head(pr), tail(pr)), clenv, genv, al_wrap((n + 1n)), acc);
@@ -580,19 +580,6 @@ export function xaeCapsPushClauses(cls: unknown, locals: unknown, rem: unknown):
     return rem;
   } else {
     return xaeCapsPushClauses(tail(cls), locals, (pairp(head(cls)) ? xaeCapsPushForms(head(cls), locals, rem) : rem));
-  }
-}
-
-/** Pushes every binding initializer of a `let` binding list. */
-export function xaeCapsPushInits(bnds: unknown, locals: unknown, rem: unknown): unknown {
-  if ((!pairp(bnds))) {
-    return rem;
-  } else {
-    return xaeCapsPushInits(tail(bnds), locals, (
-      (pairp(head(bnds)) && pairp(tail(head(bnds))))
-        ? cons(cons(head(tail(head(bnds))), locals), rem)
-        : rem
-    ));
   }
 }
 

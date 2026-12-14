@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 194 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -476,11 +476,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xan_unify_list(auto ftys, auto aks, auto tp_set, auto bind);
-[[nodiscard]] AlVal xan_lookup_struct_field_op(auto sym, auto sstr, auto sn, auto srec, auto fields, auto idx);
 [[nodiscard]] AlVal xan_vc_eval_args_typed_loop(std::vector<AlVal> args, std::vector<AlVal> exp_ks, auto env, auto acc_brs, auto genv);
 [[nodiscard]] AlVal xan_vc_eval_args_step_k(auto arg, auto ek, auto env, auto brs, auto genv, auto acc);
 [[nodiscard]] AlVal xan_vc_rev_arg_brs(auto brs, auto acc);
-[[nodiscard]] AlVal xan_vc_eval_args_step(auto arg, auto env, auto brs, auto genv, auto acc);
 [[nodiscard]] AlVal xan_vc_append_arg_results(auto res_brs, auto prev_ids, auto prev_ks, auto acc);
 [[nodiscard]] AlVal xan_vc_eval_cond(auto expr, auto env, auto st, auto genv);
 [[nodiscard]] AlVal xan_vc_cond_and(auto args, auto env, auto tsts, auto fsts, auto genv);
@@ -935,37 +933,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Filter out provably dead (value, kind, state) evaluation branches using the kernel-gated refuter.
-[[nodiscard]] AlVal xan_vc_prune_branches(auto brs, auto acc) {
-  if (al_is_null(brs)) {
-    return al_cons(true, al_reverse(acc));
-  } else {
-    const auto br = al_head(brs);
-    const auto dr = xan_st_check_dead(al_at_c<2>(br));
-    if (al_eq(al_head(dr), al_sym("kernel-err"))) {
-      return al_cons(nullptr, al_tail(dr));
-    } else if (al_eq(al_head(dr), al_sym("dead"))) {
-      return xan_vc_prune_branches(al_tail(brs), acc);
-    } else {
-      return xan_vc_prune_branches(
-        al_tail(brs),
-        al_cons(std::vector<AlVal>{al_at_c<0>(br), al_at_c<1>(br), al_tail(dr)}, acc)
-      );
-    }
-  }
-}
-
-/// Does kind k occur in the kind list ks (exact `equal`, kinds may carry pattern or type text)?
-[[nodiscard]] AlVal xan_ev_kind_in_p(auto k, auto ks) {
-  if (al_is_null(ks)) {
-    return nullptr;
-  } else if (al_equal(k, al_head(ks))) {
-    return true;
-  } else {
-    return xan_ev_kind_in_p(k, al_tail(ks));
-  }
-}
-
 /// Are terms a and b provably equal on this path (identical ids, or a kernel-certified refutation of a != b)?
 [[nodiscard]] AlVal xan_ev_term_eq_p(auto st, auto a, auto b) {
   if (a == b) {
@@ -994,7 +961,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xan_ev_logged_p(auto st, auto ks, auto tids, auto evs) {
   if (al_is_null(evs)) {
     return nullptr;
-  } else if (al_truthy(xan_ev_kind_in_p(al_at_c<0>(al_head(evs)), ks)) &&
+  } else if (al_truthy(xan_type_member_p(al_at_c<0>(al_head(evs)), ks)) &&
     al_truthy(xan_ev_terms_eq_p(st, al_at_c<1>(al_head(evs)), tids))) {
     return true;
   } else {
@@ -1043,7 +1010,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xan_ev_int_seed(auto evs, auto acc) {
   if (al_is_null(evs)) {
     return acc;
-  } else if (al_truthy(xan_ev_kind_in_p(
+  } else if (al_truthy(xan_type_member_p(
     al_at_c<0>(al_head(evs)),
     al_list(al_sym("int"), al_sym("fix"), al_sym("raw"))
   ))) {
@@ -1433,19 +1400,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return al_at_c<4>(g);
 }
 
-/// Return the pure function call graph from the global VC environment.
-[[nodiscard]] AlVal xan_ge_cg(auto g) {
-  return al_at_c<5>(g);
-}
-
 /// Return the currently verified function name (or nil in contract/equiv contexts to disable self-IH).
 [[nodiscard]] AlVal xan_ge_cur_fn(auto g) {
   return al_at_c<6>(g);
-}
-
-/// Return the symbolic parameter term IDs of the currently verified function.
-[[nodiscard]] AlVal xan_ge_cur_pids(auto g) {
-  return al_at_c<7>(g);
 }
 
 /// Return the evaluated entry decreases-measure term IDs for the currently verified recursive function.
@@ -1746,52 +1703,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Lookup struct op kind: returns nil or (vec 'make sname) | (vec 'get sname fidx fty) | (vec 'with sname fidx fty)
-[[nodiscard]] AlVal xan_lookup_struct_op(auto sym, auto smap, auto snames) {
-  if (al_is_null(snames)) {
-    return nullptr;
-  } else {
-    const auto sn = al_head(snames);
-    const auto sstr = al_string_downcase(al_str(sn));
-    const auto srec = al_get(smap, sn);
-    const auto fields = al_at_c<1>(srec);
-    if (al_eq(sym, sym(al_cat("make-", sstr)))) {
-      return std::vector<AlVal>{al_sym("make"), sn, srec};
-    } else {
-      const auto fr = xan_lookup_struct_field_op(sym, sstr, sn, srec, fields, int64_t{0});
-      if (!al_is_null(fr)) {
-        return fr;
-      } else {
-        return xan_lookup_struct_op(sym, smap, al_tail(snames));
-      }
-    }
-  }
-}
-
-/// Match a symbol against a struct's generated field accessor (S-f) or updater (S-with-f) names.
-[[nodiscard]] AlVal xan_lookup_struct_field_op(auto sym, auto sstr, auto sn, auto srec, auto fields, auto idx) {
-  if (al_is_null(fields)) {
-    return nullptr;
-  } else {
-    const auto f = al_head(fields);
-    const auto fstr = al_string_downcase(al_str(al_head(f)));
-    if (al_eq(sym, sym(al_cat(sstr, "-", fstr)))) {
-      return std::vector<AlVal>{al_sym("get"), sn, srec, idx, al_tail(f)};
-    } else if (al_eq(sym, sym(al_cat(sstr, "-with-", fstr)))) {
-      return std::vector<AlVal>{al_sym("with"), sn, srec, idx, al_tail(f)};
-    } else {
-      return xan_lookup_struct_field_op(
-        sym,
-        sstr,
-        sn,
-        srec,
-        al_tail(fields),
-        al_fx_add(idx, int64_t{1})
-      );
-    }
-  }
-}
-
 /// Evaluate a list of argument expressions sequentially across branches
 /// Returns (cons t (list (vec arg-ids arg-kinds st))) | (cons nil err)
 /// Evaluate argument expressions with optional per-argument expected kinds (bidirectional inference)
@@ -1882,18 +1793,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return xan_vc_eval_args_typed(args, nullptr, env, st, genv);
 }
 
-/// Untyped-expectation sequential argument evaluator enforcing the 128-branch cap.
-[[nodiscard]] AlVal xan_vc_eval_args_loop(auto args, auto env, auto acc_brs, auto genv) {
-  if (al_is_null(args)) {
-    return al_cons(true, xan_vc_rev_arg_brs(acc_brs, nullptr));
-  } else {
-    return xan_let_ok(
-      (r(xan_vc_eval_args_step(al_head(args), env, acc_brs, genv, nullptr)))(),
-      al_if((xan_proper_list_len(r) > int64_t{128}), [&]() { return al_cons(nullptr, "Verification failed: branch explosion limit (128) exceeded"); }, [&]() { return xan_vc_eval_args_loop(al_tail(args), env, r, genv); })
-    );
-  }
-}
-
 /// Reverse accumulated per-branch argument ID and kind lists back into left-to-right argument order.
 [[nodiscard]] AlVal xan_vc_rev_arg_brs(auto brs, auto acc) {
   if (al_is_null(brs)) {
@@ -1903,19 +1802,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return xan_vc_rev_arg_brs(
       al_tail(brs),
       al_cons(std::vector<AlVal>{al_reverse(al_at_c<0>(b)), al_reverse(al_at_c<1>(b)), al_at_c<2>(b)}, acc)
-    );
-  }
-}
-
-/// Evaluate one argument expression without an expected kind across all current branches.
-[[nodiscard]] AlVal xan_vc_eval_args_step(auto arg, auto env, auto brs, auto genv, auto acc) {
-  if (al_is_null(brs)) {
-    return al_cons(true, al_reverse(acc));
-  } else {
-    const auto b = al_head(brs);
-    return xan_let_ok(
-      (er(xan_vc_eval(arg, env, al_at_c<2>(b), genv, nullptr)))(nacc(xan_vc_append_arg_results(er, al_at_c<0>(b), al_at_c<1>(b), acc))),
-      xan_vc_eval_args_step(arg, env, al_tail(brs), genv, nacc)
     );
   }
 }
@@ -2187,25 +2073,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Symbolically split states across short-circuiting (or ...), collecting surviving true and false path sets.
 [[nodiscard]] AlVal xan_vc_cond_or(auto args, auto env, auto tsts, auto fsts, auto genv) {
   return xan_vc_cond_or_ests(args, tsts, xan_vc_tag_env(env, fsts, nullptr), genv);
-}
-
-/// Evaluate a boolean predicate across a list of states and partition into true- and false-state lists.
-[[nodiscard]] AlVal xan_vc_cond_map_list(auto pred, auto env, auto sts, auto genv, auto tacc, auto facc) {
-  if (al_is_null(sts)) {
-    return al_cons(true, al_cons(al_reverse(tacc), al_reverse(facc)));
-  } else {
-    return xan_let_ok(
-      (r(xan_vc_eval_cond(pred, env, al_head(sts), genv)))(),
-      xan_vc_cond_map_list(
-        pred,
-        env,
-        al_tail(sts),
-        genv,
-        xan_rev_append(al_head(r), tacc),
-        xan_rev_append(al_tail(r), facc)
-      )
-    );
-  }
 }
 
 /// Evaluate a let/let* body as a boolean condition across each bound (env . state) branch.
@@ -3549,24 +3416,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return acc;
   } else {
     return xan_pow2_loop(al_fx_sub(k, int64_t{1}), (acc * int64_t{2}));
-  }
-}
-
-/// Prove every integer-typed argument in a call or constructor fits within its required runtime domain [lo, hi].
-[[nodiscard]] AlVal xan_vc_prove_int_args_range(auto aids, auto ks, auto lo, auto hi, auto st, auto desc) {
-  if (al_is_null(aids)) {
-    return al_cons(true, st);
-  } else {
-    const auto aid = al_head(aids);
-    const auto k = al_head(ks);
-    if (al_eq(k, al_sym("int"))) {
-      return xan_let_ok(
-        (r(xan_vc_prove_range(st, aid, lo, hi, desc)))(),
-        xan_vc_prove_int_args_range(al_tail(aids), al_tail(ks), lo, hi, r, desc)
-      );
-    } else {
-      return xan_vc_prove_int_args_range(al_tail(aids), al_tail(ks), lo, hi, st, desc);
-    }
   }
 }
 

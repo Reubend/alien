@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 120 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 119 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xae_t12s_nm/1, xae_t12s_hd/1, xae_t12s_tag/1, xae_t12s_wrap/2, xae_t12s_uniq/2, xae_t12s_subset_p/2, xae_t12s_len_slot/2, xae_t12s_vn_sty/5, xae_t12s_ety_sty/3, xae_t12s_ety_app/4, xae_t12s_subst/2, xae_t12s_sub_map/3, xae_t12s_resolve/4, xae_t12s_resolve_all/4, xae_t12s_decl_sty/3, xae_t12s_fmt_list/2, xae_t12s_pure_eff_p/1, xae_t12s_fmt/1, xae_t12s_len_disp/1, xae_t12s_vn_disp/2, xae_t12s_syms_disp/1, xae_t12s_syms_join/2, xae_t12s_disp/1, xae_t12s_sym_bad/2, xae_t12s_join/2, xae_t12s_has_var_p/1, xae_t12s_len_msg/2, xae_t12s_vn_arg/3, xae_t12s_ret_bad/2, xae_t12s_variadic_p/1, xae_t12s_param_stys/4, xae_t12s_ret_texpr/1, xae_t12s_ret_sty/3, xae_t12s_ret_contract_p/1, xae_t12s_sig/2, xae_t12s_def_head_p/1, xae_t12s_def_name/1, xae_t12s_count_defs/2, xae_t12s_count_variants/2, xae_t12s_collect/4, xae_t12s_cx_fn/1, xae_t12s_cx_tps/1, xae_t12s_cx_sigs/1, xae_t12s_cx_smap/1, xae_t12s_cx_counts/1, xae_t12s_cx_effmap/1, xae_t12s_call_sig/4, xae_t12s_bi_p/3, xae_t12s_lit_list_len/3, xae_t12s_fromlist_kind/1, xae_t12s_make_kind/1, xae_t12s_keeplen_kind/1, xae_t12s_packed_sty/4, xae_t12s_call_binds/5, xae_t12s_call_ret/4, xae_t12s_join_all/4, xae_t12s_last/1, xae_t12s_sty_form/4, xae_t12s_uncond_p/2, xae_t12s_cond_sty/4, xae_t12s_sty/3, xae_t12s_drop_mentioned/2, xae_t12s_dead/1, xae_t12s_dead_p/1, xae_t12s_mentions_local_p/2, xae_t12s_narrow_eq/3, xae_t12s_cmp_head_p/1, xae_t12s_inert_test_p/3, xae_t12s_narrow/4, xae_t12s_narrow_fold/4, xae_t12s_bind_param/3, xae_t12s_bind_def_params/3, xae_t12s_bind_def_loop/3, xae_t12s_bind_params/3, xae_t12s_bnd_ty/3, xae_t12s_bnd_name/1, xae_t12s_let_env/4, xae_t12s_let_env_loop/5, xae_t12s_bind_all_syms/2, xae_t12s_fail/2, xae_t12s_chk_args/8, xae_t12s_chk_send/3, xae_t12s_chk_call/4, xae_t12s_chk_bnd/3, xae_t12s_chk_tail/4, xae_t12s_chk_cond_tails/4, xae_t12s_chk_ret_one/4, xae_t12s_vecn_parse/1, xae_t12s_len_arg_p/1, xae_t12s_roles_push_args/2, xae_t12s_rec_roles_push/2, xae_t12s_roles_push/2, xae_t12s_roles_loop/4, xae_t12s_sig_types/3, xae_t12s_first_clash/2, xae_t12s_chk_roles/4, xae_t12s_walk_list/3, xae_t12s_body/1, xae_t12s_walk_def/3, xae_t12s_walk_lambda/3, xae_t12s_walk_bnds/5, xae_t12s_walk_let/4, xae_t12s_walk_par_let/3, xae_t12s_par_env/3, xae_t12s_walk_bind/3, xae_t12s_walk_if/3, xae_t12s_walk_cond/3, xae_t12s_walk_sc/4, xae_t12s_walk_case/3, xae_t12s_walk_arms/4, xae_t12s_walk_match/4, xae_t12s_opaque_p/1, xae_t12s_walk_form/4, xae_t12s_walk/3, xae_t12s_program/2]).
+-export([xae_t12s_nm/1, xae_t12s_hd/1, xae_t12s_tag/1, xae_t12s_wrap/2, xae_t12s_uniq/2, xae_t12s_subset_p/2, xae_t12s_len_slot/2, xae_t12s_vn_sty/5, xae_t12s_ety_sty/3, xae_t12s_ety_app/4, xae_t12s_subst/2, xae_t12s_sub_map/3, xae_t12s_resolve/4, xae_t12s_resolve_all/4, xae_t12s_decl_sty/3, xae_t12s_fmt_list/2, xae_t12s_pure_eff_p/1, xae_t12s_fmt/1, xae_t12s_len_disp/1, xae_t12s_vn_disp/2, xae_t12s_syms_disp/1, xae_t12s_syms_join/2, xae_t12s_disp/1, xae_t12s_sym_bad/2, xae_t12s_join/2, xae_t12s_has_var_p/1, xae_t12s_len_msg/2, xae_t12s_vn_arg/3, xae_t12s_ret_bad/2, xae_t12s_variadic_p/1, xae_t12s_param_stys/4, xae_t12s_ret_texpr/1, xae_t12s_ret_sty/3, xae_t12s_ret_contract_p/1, xae_t12s_sig/2, xae_t12s_def_head_p/1, xae_t12s_def_name/1, xae_t12s_count_defs/2, xae_t12s_count_variants/2, xae_t12s_collect/4, xae_t12s_cx_fn/1, xae_t12s_cx_tps/1, xae_t12s_cx_sigs/1, xae_t12s_cx_smap/1, xae_t12s_cx_counts/1, xae_t12s_cx_effmap/1, xae_t12s_call_sig/4, xae_t12s_bi_p/3, xae_t12s_lit_list_len/3, xae_t12s_fromlist_kind/1, xae_t12s_make_kind/1, xae_t12s_keeplen_kind/1, xae_t12s_packed_sty/4, xae_t12s_call_binds/5, xae_t12s_call_ret/4, xae_t12s_join_all/4, xae_t12s_last/1, xae_t12s_sty_form/4, xae_t12s_uncond_p/2, xae_t12s_cond_sty/4, xae_t12s_sty/3, xae_t12s_drop_mentioned/2, xae_t12s_dead/1, xae_t12s_dead_p/1, xae_t12s_mentions_local_p/2, xae_t12s_narrow_eq/3, xae_t12s_cmp_head_p/1, xae_t12s_inert_test_p/3, xae_t12s_narrow/4, xae_t12s_narrow_fold/4, xae_t12s_bind_param/3, xae_t12s_bind_def_params/3, xae_t12s_bind_def_loop/3, xae_t12s_bind_params/3, xae_t12s_bnd_ty/3, xae_t12s_bnd_name/1, xae_t12s_let_env/4, xae_t12s_let_env_loop/5, xae_t12s_bind_all_syms/2, xae_t12s_fail/2, xae_t12s_chk_args/8, xae_t12s_chk_send/3, xae_t12s_chk_call/4, xae_t12s_chk_bnd/3, xae_t12s_chk_tail/4, xae_t12s_chk_cond_tails/4, xae_t12s_chk_ret_one/4, xae_t12s_vecn_parse/1, xae_t12s_len_arg_p/1, xae_t12s_roles_push_args/2, xae_t12s_rec_roles_push/2, xae_t12s_roles_push/2, xae_t12s_roles_loop/4, xae_t12s_sig_types/3, xae_t12s_chk_roles/4, xae_t12s_walk_list/3, xae_t12s_body/1, xae_t12s_walk_def/3, xae_t12s_walk_lambda/3, xae_t12s_walk_bnds/5, xae_t12s_walk_let/4, xae_t12s_walk_par_let/3, xae_t12s_par_env/3, xae_t12s_walk_bind/3, xae_t12s_walk_if/3, xae_t12s_walk_cond/3, xae_t12s_walk_sc/4, xae_t12s_walk_case/3, xae_t12s_walk_arms/4, xae_t12s_walk_match/4, xae_t12s_opaque_p/1, xae_t12s_walk_form/4, xae_t12s_walk/3, xae_t12s_program/2]).
 
 %% Lowercase name of a non-nil symbol, or nil for every other value.
 xae_t12s_nm(X) ->
@@ -116,7 +116,7 @@ xae_t12s_ety_sty(Te, Smap, Tpset) ->
                 true -> nil;
                 false -> al_vec([syms, [S]])
             end;
-            false -> case (not ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_proper_list_p(Et)))) of
+            false -> case (not ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_case_proper_p(Et)))) of
                 true -> nil;
                 false -> xae_t12s_ety_app(Et, xae_t12s_hd(Et), Smap, Tpset)
             end
@@ -213,7 +213,7 @@ xae_t12s_resolve(Te, Smap, Tpset, Depth) ->
             end;
             false -> case ((is_list(Te) andalso Te =/= []) andalso
                 al_truthy(xae_t12s_nm(al_car(Te))) andalso
-                al_truthy(xae_proper_list_p(Te)) andalso
+                al_truthy(xae_case_proper_p(Te)) andalso
                 (not al_truthy(xae_sym_bang_p(al_car(Te))))) of
                 true -> S_1 = xae_t12s_nm(al_car(Te)),
                 Arec_1 = case maps:is_key(S_1, Tpset) of
@@ -295,7 +295,7 @@ xae_t12s_fmt(T0) ->
                         false -> S
                     end
             end;
-            false -> case (not ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xae_proper_list_p(T0)))) of
+            false -> case (not ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xae_case_proper_p(T0)))) of
                 true -> string:lowercase(xae_format_sexp(T0));
                 false -> case ((xae_t12s_hd(T0) =:= "fn") andalso
                     (xae_proper_list_len_loop(T0, 0) =:= 4) andalso
@@ -657,7 +657,7 @@ xae_t12s_collect(Forms, Smap, Counts, Acc) ->
         false ->
             F = al_car(Forms),
             Hn = xae_t12s_hd(F),
-            case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+            case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                 true -> xae_t12s_collect(al_cdr(Forms), Smap, Counts, xae_t12s_collect(al_cdr(F), Smap, Counts, Acc));
                 false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                     true -> xae_t12s_collect(al_cdr(Forms), Smap, Counts, xae_t12s_collect([al_nth(2, F)], Smap, Counts, Acc));
@@ -731,13 +731,13 @@ xae_t12s_lit_list_len(X, Env, Cx) ->
                 true -> Q = al_car(al_cdr(X)),
                 case (Q =:= nil orelse Q =:= []) of
                     true -> 0;
-                    false -> case ((is_list(Q) andalso Q =/= []) andalso al_truthy(xae_proper_list_p(Q))) of
+                    false -> case ((is_list(Q) andalso Q =/= []) andalso al_truthy(xae_case_proper_p(Q))) of
                         true -> xae_proper_list_len_loop(Q, 0);
                         false -> nil
                     end
                 end;
                 false -> case ((xae_t12s_hd(X) =:= "list") andalso
-                    al_truthy(xae_proper_list_p(X)) andalso
+                    al_truthy(xae_case_proper_p(X)) andalso
                     al_truthy(xae_t12s_bi_p("list", Env, Cx))) of
                     true -> xae_proper_list_len_loop(al_cdr(X), 0);
                     false -> nil
@@ -1580,7 +1580,7 @@ xae_t12s_chk_ret_one(E, Env, Cx, R) ->
 xae_t12s_vecn_parse(Typ) ->
     case (not ((is_list(Typ) andalso Typ =/= []) andalso
         al_truthy(xae_t12s_nm(al_car(Typ))) andalso
-        al_truthy(xae_proper_list_p(Typ)))) of
+        al_truthy(xae_case_proper_p(Typ)))) of
         true -> nil;
         false ->
             Raw = xae_t12s_nm(al_car(Typ)),
@@ -1628,7 +1628,7 @@ xae_t12s_rec_roles_push(Items, Rem) ->
         false -> case (xae_t12s_nm(al_car(Items)) =:= "&open") of
             true -> Rem;
             false -> case (al_pairp(al_car(Items)) andalso
-                al_truthy(xae_proper_list_p(al_car(Items))) andalso
+                al_truthy(xae_case_proper_p(al_car(Items))) andalso
                 al_pairp(al_cdr(al_car(Items)))) of
                 true -> xae_t12s_rec_roles_push(al_cdr(Items), al_cons([xae_t12s_last(al_car(Items))], Rem));
                 false -> xae_t12s_rec_roles_push(al_cdr(Items), Rem)
@@ -1651,7 +1651,7 @@ xae_t12s_roles_push(Typ, Rem) ->
             true -> Rem1;
             false -> al_cons([al_at(Pr, 1)], Rem1)
         end;
-        false -> case (not ((is_list(Typ) andalso Typ =/= []) andalso al_truthy(xae_proper_list_p(Typ)))) of
+        false -> case (not ((is_list(Typ) andalso Typ =/= []) andalso al_truthy(xae_case_proper_p(Typ)))) of
             true -> Rem;
             false -> case ((Hn =:= "record") orelse (Hn =:= "!record")) of
                 true -> xae_t12s_rec_roles_push(al_cdr(Typ), Rem);
@@ -1686,7 +1686,7 @@ xae_t12s_roles_loop(Stk, Tpset, Lens, Vals) ->
                         true -> xae_t12s_roles_loop(Rem, Tpset, Lens, al_put(Vals, S, true));
                         false -> xae_t12s_roles_loop(Rem, Tpset, Lens, Vals)
                     end;
-                    false -> case ((is_list(Typ) andalso Typ =/= []) andalso al_truthy(xae_proper_list_p(Typ))) of
+                    false -> case ((is_list(Typ) andalso Typ =/= []) andalso al_truthy(xae_case_proper_p(Typ))) of
                         true -> xae_t12s_roles_loop(xae_t12s_roles_push(Typ, Rem), Tpset, Lens, Vals);
                         false -> xae_t12s_roles_loop(Rem, Tpset, Lens, Vals)
                     end
@@ -1701,7 +1701,7 @@ xae_t12s_sig_types(Ps, Rest, Acc) ->
             al_cdr(Ps),
             Rest,
             case (al_pairp(al_car(Ps)) andalso
-                al_truthy(xae_proper_list_p(al_car(Ps))) andalso
+                al_truthy(xae_case_proper_p(al_car(Ps))) andalso
                 al_pairp(al_cdr(al_car(Ps)))) of
                 true -> al_cons([al_car(al_cdr(al_car(Ps)))], Acc);
                 false -> Acc
@@ -1716,16 +1716,6 @@ xae_t12s_sig_types(Ps, Rest, Acc) ->
         end
     end.
 
-%% First length parameter that is also a value type parameter, or nil.
-xae_t12s_first_clash(Lens, Vals) ->
-    case (not (is_list(Lens) andalso Lens =/= [])) of
-        true -> nil;
-        false -> case maps:is_key(al_car(Lens), Vals) of
-            true -> al_car(Lens);
-            false -> xae_t12s_first_clash(al_cdr(Lens), Vals)
-        end
-    end.
-
 %% Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
 %% compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
 % -spec xae_t12s_chk_roles(string(), any(), any(), any()) -> any().
@@ -1734,7 +1724,7 @@ xae_t12s_chk_roles(Fname, Tpset, Ps, Rest) ->
         true -> true;
         false ->
             {values, Lens, Vals} = xae_t12s_roles_loop(xae_t12s_sig_types(Ps, Rest, nil), Tpset, nil, #{}),
-            Bad = xae_t12s_first_clash(Lens, Vals),
+            Bad = xae_t12_hy_first_hit(Lens, Vals),
             case (Bad =:= nil orelse Bad =:= []) of
                 true -> true;
                 false -> xae_raise(("Type error in " ++ Fname ++ ": parameter " ++ Bad ++ " is used both as a vector length and as a value type; use two separate parameters"))

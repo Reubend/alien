@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 38 fns, 0 structs | 14 effectful]
+% [Alien pure view (erlang) | 36 fns, 0 structs | 12 effectful]
 -module(alien_mod).
--export([xac_compiler_modules/0, xac_fmt_allowed_key_p/1, xac_flag_for_key/2, xac_fmt_bad_key/2, xac_fmt_only_opt_err/1, xac_fmt_conflict_err/1, xac_non_compile_mode_p/1, xac_has_action_after_assemble/1, xac_source_output_conflict_err/1, xac_dispatch/3, xac_dispatch_build/3, xac_rc_snippets/0, xac_rc_must_parse_p/0, xac_rc_must_parse_loop/1, xac_rc_form_count_ok_p/0, xac_rc_same/2, xac_rc_check/1, xac_rc_check_all/2, xac_rc_corpus_path/0, xac_reader_self_test/0, xac_strict_types_conflict_err/1, xac_acr_rt_qos_entry/1, xac_acr_conflict_err/1, xac_daemon_like_mode/1, xac_daemon_dropped_flag/2, xac_daemon_flags_conflict_err/1, xac_no_typecheck_conflict_err/1, xac_output_mode_count/1, xac_first_mt_flag/1, xac_active_non_compile_flag/1, xac_mt_conflict_err/1, xa_cli_main/0]).
+-export([xac_compiler_modules/0, xac_fmt_allowed_key_p/1, xac_flag_for_key/2, xac_fmt_bad_key/2, xac_fmt_only_opt_err/1, xac_fmt_conflict_err/1, xac_non_compile_mode_p/1, xac_has_action_after_assemble/1, xac_source_output_conflict_err/1, xac_rc_snippets/0, xac_rc_must_parse_p/0, xac_rc_must_parse_loop/1, xac_rc_form_count_ok_p/0, xac_rc_same/2, xac_rc_check/1, xac_rc_check_all/2, xac_rc_corpus_path/0, xac_reader_self_test/0, xac_strict_types_conflict_err/1, xac_acr_rt_qos_entry/1, xac_acr_conflict_err/1, xac_daemon_like_mode/1, xac_daemon_dropped_flag/2, xac_daemon_flags_conflict_err/1, xac_no_typecheck_conflict_err/1, xac_output_mode_count/1, xac_first_mt_flag/1, xac_active_non_compile_flag/1, xac_mt_conflict_err/1, xa_cli_main/0]).
 
 %% Return the compiler module names in Makefile COMPILER_MODULES order for --assemble.
 % -spec xac_compiler_modules() -> xac_strlist().
@@ -534,12 +534,6 @@ xac_dispatch_st(Opts, SelfDir, T0, FileSt) ->
         end
     end.
 
-%% Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes.
-% !caps: (!io !fs !net !exec !try)
-% -spec xac_dispatch(xac_opts(), string(), integer()) -> integer().
-xac_dispatch(Opts, SelfDir, T0) ->
-    xac_dispatch_st(Opts, SelfDir, T0, nil).
-
 %% Dispatch parsed CLI options with optional cached sys-stat tuple for --file.
 % local
 % !caps: (!io !fs !net !exec !try)
@@ -606,12 +600,6 @@ xac_dispatch_build_st(Opts, SelfDir, T0, FileSt) ->
             end
         end
     end.
-
-%% Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler.
-% !caps: (!io !fs !net !exec !try)
-% -spec xac_dispatch_build(xac_opts(), string(), integer()) -> integer().
-xac_dispatch_build(Opts, SelfDir, T0) ->
-    xac_dispatch_build_st(Opts, SelfDir, T0, nil).
 
 %% Return embedded reader edge-case snippets (|...| escapes, quasiquote, BOM/NBSP/CR comments, shebang, malformed forms) for --reader-self-test.
 % -spec xac_rc_snippets() -> xac_strlist().

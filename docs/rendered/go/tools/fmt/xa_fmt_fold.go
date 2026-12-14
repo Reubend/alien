@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 153 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 package alien
 
@@ -3688,23 +3688,6 @@ func xafXformRetHdr(hdr any, bound any, flags any) (any, any) {
 	}
 }
 
-// Transform field type annotations inside a `struct` or `data` variant field list.
-// local
-func xafXformStructFields(fields any, bound any, flags any, acc any, anyChg any) (any, any) {
-	if (fields == nil) {
-		return anyChg, reverse(acc)
-	} else {
-		chg, it2 := xafXformTypedBinderItem(alHead(fields), bound, flags)
-		return xafXformStructFields(
-			alTail(fields),
-			bound,
-			flags,
-			alCons(it2, acc),
-			alOr(anyChg, func() any { return chg }),
-		)
-	}
-}
-
 // Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names.
 // local
 func xafXformStructForm(nd any, items any, bound any, flags any) (any, any) {
@@ -3732,7 +3715,7 @@ func xafXformStructForm(nd any, items any, bound any, flags any) (any, any) {
 			}())) {
 			f0It := alHead(fields)
 			f0Nd := xafItemNode(alHead(fields))
-			chg, fs2 := xafXformStructFields(alAt(f0Nd, 1), b1, flags, nil, nil)
+			chg, fs2 := xafXformTypedBindersLoop(alAt(f0Nd, 1), b1, flags, nil, nil)
 			return xafRetListIf(
 				chg,
 				[]any{
@@ -3744,7 +3727,7 @@ func xafXformStructForm(nd any, items any, bound any, flags any) (any, any) {
 				nd,
 			)
 		} else {
-			chg, fs2 := xafXformStructFields(fields, b1, flags, nil, nil)
+			chg, fs2 := xafXformTypedBindersLoop(fields, b1, flags, nil, nil)
 			return xafRetListIf(chg, alCons(alHead(items), alCons(alHead(alTail(items)), fs2)), alAt(nd, 2), nd)
 		}
 	}
@@ -3760,7 +3743,7 @@ func xafXformDataVariants(vars any, bound any, flags any, acc any, anyChg any) (
 		vnd := xafItemNode(it)
 		if (alEq(alAt(vnd, 0), alSym("list")) && pairp(alAt(vnd, 1)) && pairp(alTail(alAt(vnd, 1)))) {
 			xs := alAt(vnd, 1)
-			chg, fs2 := xafXformStructFields(alTail(xs), bound, flags, nil, nil)
+			chg, fs2 := xafXformTypedBindersLoop(alTail(xs), bound, flags, nil, nil)
 			it2 := func() any { if alTruthy(chg) { return xafItemWithNode(it, xafMkListNode(alCons(alHead(xs), fs2), alAt(vnd, 2))) }; return it }()
 			return xafXformDataVariants(
 				alTail(vars),

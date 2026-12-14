@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 113 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -964,10 +964,6 @@ def xao_check_cenv_pure_ctx(pvars: XaoSymList, cenv: XaoSymIntMap, rawtbl: XaoRa
             else:
                 return None
 
-# Verify cached purity of all concretized pattern variables required pure by a rewrite rule.
-def xao_check_cenv_pure(pvars: XaoSymList, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, impure_fns) -> bool:
-    return xao_check_cenv_pure_ctx(pvars, cenv, rawtbl, shadow, impure_fns, None)
-
 # Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`.
 def xao_check_cenv_reqs_ctx(reqs: XaoReqList, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap, tctx) -> bool:
     if (reqs is None):
@@ -987,10 +983,6 @@ def xao_check_cenv_reqs_ctx(reqs: XaoReqList, cenv: XaoSymIntMap, rawtbl: XaoRaw
                 return xao_check_cenv_reqs_ctx(tail(reqs), cenv, rawtbl, shadow, int_vars, tctx)
             else:
                 return None
-
-# Verify type and totality guards on the concrete expressions chosen for a matched rewrite.
-def xao_check_cenv_reqs(reqs: XaoReqList, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap) -> bool:
-    return xao_check_cenv_reqs_ctx(reqs, cenv, rawtbl, shadow, int_vars, None)
 
 # Concrete expression of every bound law variable of a concretized e-match.
 def xao_cenv_exprs(ks, cenv: XaoSymIntMap, rawtbl: XaoRawTable, acc):
@@ -1012,10 +1004,6 @@ def xao_cenv_has_non_int_ctx_p(ks, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shad
         else:
             return xao_cenv_has_non_int_ctx_p(tail(ks), cenv, rawtbl, shadow, int_vars, tctx)
 
-# Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-def xao_cenv_has_non_int_p(ks, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap) -> bool:
-    return xao_cenv_has_non_int_ctx_p(ks, cenv, rawtbl, shadow, int_vars, None)
-
 # Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`.
 def xao_cenv_has_nonfix_typed_ctx_p(ks, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap, tctx) -> bool:
     if (ks is None):
@@ -1027,10 +1015,6 @@ def xao_cenv_has_nonfix_typed_ctx_p(ks, cenv: XaoSymIntMap, rawtbl: XaoRawTable,
             return True
         else:
             return xao_cenv_has_nonfix_typed_ctx_p(tail(ks), cenv, rawtbl, shadow, int_vars, tctx)
-
-# Return true if any concretized e-match variable mentions an `int`- or `num`-typed value.
-def xao_cenv_has_nonfix_typed_p(ks, cenv: XaoSymIntMap, rawtbl: XaoRawTable, int_vars: XaoSymAnyMap) -> bool:
-    return xao_cenv_has_nonfix_typed_ctx_p(ks, cenv, rawtbl, {}, int_vars, None)
 
 # E-graph form of xao-law-type-ok-k-ctx-p on the match's concrete expressions under `tctx`, with the same
 # fail-closed T11 exact-int gate in front of the i64 guard.
@@ -1055,10 +1039,6 @@ def xao_match_type_ok_ctx_p(rname, repl, cenv: XaoSymIntMap, rawtbl: XaoRawTable
         )
     else:
         return True
-
-# E-graph form of xao-law-type-ok-k-p without extra effect/alias context.
-def xao_match_type_ok_p(rname, repl, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap, k) -> bool:
-    return xao_match_type_ok_ctx_p(rname, repl, cenv, rawtbl, shadow, int_vars, k, None)
 
 # Recursively intern substituted argument patterns into the e-graph.
 def xao_intern_subst_list(pats: list[Any], cenv: XaoSymIntMap, eg: list[Any], impure_fns, shadow: XaoShadowSet, acc: XaoIntList) -> tuple[XaoIntList, list[Any]]:
@@ -1139,10 +1119,6 @@ def xao_apply_one_match_ctx(m, node_cap, eg, impure_fns, shadow, int_vars, rctx,
                     edge = [nidl, nidr, sym("rule"), rname, dir]
                     return (True, xao_union_roots(rl, rr, edge, eg3))
 
-# Guard-check, concretize, intern, and union one e-match without extra effect/alias context.
-def xao_apply_one_match(m, node_cap, eg, impure_fns, shadow, int_vars, rctx):
-    return xao_apply_one_match_ctx(m, node_cap, eg, impure_fns, shadow, int_vars, rctx, None)
-
 # Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred.
 def xao_apply_matches_loop_ctx(matches, node_cap, eg, impure_fns, shadow, int_vars, rctx, tctx, chg):
     if (matches is None):
@@ -1150,10 +1126,6 @@ def xao_apply_matches_loop_ctx(matches, node_cap, eg, impure_fns, shadow, int_va
     else:
         schg, eg1 = xao_apply_one_match_ctx(head(matches), node_cap, eg, impure_fns, shadow, int_vars, rctx, tctx)
         return xao_apply_matches_loop_ctx(tail(matches), node_cap, eg1, impure_fns, shadow, int_vars, rctx, tctx, (chg if al_truthy(chg) else schg))
-
-# Apply a batch of tiered e-matches to the e-graph and report whether any union occurred.
-def xao_apply_matches_loop(matches, node_cap, eg, impure_fns, shadow, int_vars, rctx, chg):
-    return xao_apply_matches_loop_ctx(matches, node_cap, eg, impure_fns, shadow, int_vars, rctx, None, chg)
 
 # Safe constant folding pass inside e-graph saturation
 # Find an exact integer literal leaf node inside an e-class for constant folding.
@@ -1302,10 +1274,6 @@ def xao_sat_loop_ctx(eg, root_nid, law_idx, iter, max_iters, node_cap, impure_fn
         else:
             eg3 = xao_rebuild(eg2)
             return xao_sat_loop_ctx(eg3, root_nid, law_idx, al_wrap((iter + 1)), max_iters, node_cap, impure_fns, shadow, int_vars, rctx, tctx)
-
-# Drive equality saturation without extra effect/alias context.
-def xao_sat_loop(eg, root_nid, law_idx, iter, max_iters, node_cap, impure_fns, shadow, int_vars, rctx):
-    return xao_sat_loop_ctx(eg, root_nid, law_idx, iter, max_iters, node_cap, impure_fns, shadow, int_vars, rctx, None)
 
 # Cost model (scaled x10 so directional reduced tie-break +1 never alters real costs):
 #   leaf/constants: 10 (1)
@@ -1458,11 +1426,6 @@ def xao_flip_dir(dir: str) -> str:
         return sym("bwd")
     else:
         return sym("fwd")
-
-# Add a directed edge entry to the proof-graph adjacency map.
-def xao_add_adj(u: int, v: int, fwd_p: bool, edge: list[Any], adj: XaoAdjMap) -> XaoAdjMap:
-    old = al_map_get_or(adj, u, None)
-    return map_put(adj, u, cons([v, fwd_p, edge], old))
 
 # Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table.
 def xao_add_adj_lin(u: int, v: int, fwd_p: bool, edge: list[Any], adj: XaoUniqAdjMap) -> XaoUniqAdjMap:

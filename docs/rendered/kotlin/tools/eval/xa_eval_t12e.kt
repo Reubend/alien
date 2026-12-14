@@ -54,7 +54,7 @@ fun xaeT12eEffOf(x: Any?): Any? {
         xaeT12eCapNameP(nm) -> {
             return listOf(nm)
         }
-        (pairp(x) && xaeProperListP(x) != null && xaeT12eAllCapsP(x)) -> {
+        (pairp(x) && xaeCaseProperP(x) != null && xaeT12eAllCapsP(x)) -> {
             return xaeT12eCapNames(x, null)
         }
         else -> {
@@ -124,7 +124,7 @@ fun xaeT12eFieldTys(fs: Any?, acc: Any?): Any? {
             pairp(fs.first) &&
             xaeT12sNm(fs.first.first) != null &&
             pairp(fs.first.second) &&
-            xaeProperListP(fs.first) != null) -> {
+            xaeCaseProperP(fs.first) != null) -> {
             return xaeT12eFieldTys(fs.second, Pair(cadr(fs.first), acc))
         }
         else -> {
@@ -153,7 +153,7 @@ fun xaeT12eAddStruct(f: Any?, acc: Any?): Any? {
         nm == null -> {
             return acc
         }
-        (acc.containsKey(nm) || fs == "bad" || !(xaeProperListP(f) != null)) -> {
+        (acc.containsKey(nm) || fs == "bad" || !(xaeCaseProperP(f) != null)) -> {
             return (acc + (nm to "bad"))
         }
         else -> {
@@ -170,7 +170,7 @@ fun xaeT12eCollectStructs(forms: Any?, acc: Any?): Any? {
         val f = forms.first
         val hn = xaeT12sHd(f)
         when {
-            ((hn == "progn" || hn == "module") && xaeProperListP(f) != null) -> {
+            ((hn == "progn" || hn == "module") && xaeCaseProperP(f) != null) -> {
                 return xaeT12eCollectStructs(forms.second, xaeT12eCollectStructs(f.second, acc))
             }
             (hn == "__xa_mod_top" && xaeProperListLenLoop(f, 0L) >= 3L) -> {
@@ -273,7 +273,7 @@ fun xaeT12eLambdaSty(args: Any?, env: Any?, cx: Any?): Any? {
 // field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 fun xaeT12eFieldEffs(fty: Any?, ep: String, s: Any?): Any? {
     when {
-        !(pairp(fty) && xaeProperListP(fty) != null) -> {
+        !(pairp(fty) && xaeCaseProperP(fty) != null) -> {
             return null
         }
         ((xaeT12sHd(fty) == "fn" || xaeT12sHd(fty) == "function") &&
@@ -558,7 +558,7 @@ fun xaeT12eTopDefs(forms: Any?, acc: Any?): Any? {
         val f = forms.first
         val hn = xaeT12sHd(f)
         when {
-            ((hn == "progn" || hn == "module") && xaeProperListP(f) != null) -> {
+            ((hn == "progn" || hn == "module") && xaeCaseProperP(f) != null) -> {
                 return xaeT12eTopDefs(forms.second, xaeT12eTopDefs(f.second, acc))
             }
             (hn == "__xa_mod_top" && xaeProperListLenLoop(f, 0L) >= 3L) -> {
@@ -650,7 +650,7 @@ fun xaeT12eClaimP(te: Any?, tps: Any?, cx: Any?, depth: Long): Boolean {
                 return xaeT12eStructClaimP(xaeT12sNm(et), cx, depth)
             }
         }
-        !(pairp(et) && xaeProperListP(et) != null && xaeT12sNm(et.first) != null) -> {
+        !(pairp(et) && xaeCaseProperP(et) != null && xaeT12sNm(et.first) != null) -> {
             return null
         }
         tps.containsKey(xaeT12sHd(et)) -> {
@@ -766,7 +766,7 @@ fun xaeT12eOcc(stk: Any?, target: Any?, smap: Any?, depth: Long, acc: Any?): Any
                     if (xaeT12sNm(ty) == target) if (pol != null) Pair(true, acc.second) else Pair(acc.first, true) else acc
                 )
             }
-            !(pairp(ty) && xaeProperListP(ty) != null) -> {
+            !(pairp(ty) && xaeCaseProperP(ty) != null) -> {
                 return xaeT12eOcc(rem, target, smap, depth, acc)
             }
             hd == null -> {
@@ -841,7 +841,7 @@ fun xaeT12eNomPureBadP(te: Any?, tps: Any?, s: Any?, cx: Any?): Boolean {
     return (xaeT12sTag(s) == "nom" &&
         s[2] != null &&
         pairp(et) &&
-        xaeProperListP(et) != null &&
+        xaeCaseProperP(et) != null &&
         xaeProperListLenLoop(et, 0L) == 2L &&
         xaeT12sHd(et) == s[1] &&
         !tps.containsKey(s[1]) &&
@@ -854,7 +854,7 @@ fun xaeT12eNomPureBadP(te: Any?, tps: Any?, s: Any?, cx: Any?): Boolean {
 fun xaeT12eElemOf(te: Any?, tps: Any?, cx: Any?, hd: String): Any? {
     val et = xaeT12sResolve(te, xaeT12sCxSmap(cx), tps, 32L)
     if (pairp(et) &&
-        xaeProperListP(et) != null &&
+        xaeCaseProperP(et) != null &&
         xaeT12sHd(et) == hd &&
         pairp(et.second) &&
         (hd == "vec" || cddr(et) == null)) {
@@ -986,7 +986,7 @@ fun xaeT12eFlowBad(te: Any?, tps: Any?, s: Any?, cx: Any?, call: Boolean): Any? 
 fun xaeT12eFnEff(te: Any?, tps: Any?, cx: Any?): Any? {
     val et = xaeT12sResolve(te, xaeT12sCxSmap(cx), tps, 32L)
     if (pairp(et) &&
-        xaeProperListP(et) != null &&
+        xaeCaseProperP(et) != null &&
         (xaeT12sHd(et) == "fn" || xaeT12sHd(et) == "function") &&
         xaeProperListLenLoop(et, 0L) == 4L) {
         return xaeT12eEffOf(nth(3L, et))
@@ -1111,7 +1111,7 @@ fun xaeT12eChkFuncall(callee: String, f: Any?, args: Any?, env: Any?, cx: Any?):
 // Checks `(apply f a ... (list b ...))` whose spread argument is a literal list, as the call it spreads into.
 fun xaeT12eChkApply(f: Any?, rest: Any?, env: Any?, cx: Any?): Any? {
     val lst = xaeT12sLast(rest)
-    if (xaeT12sHd(lst) == "list" && !env.containsKey("list") && xaeProperListP(lst) != null) {
+    if (xaeT12sHd(lst) == "list" && !env.containsKey("list") && xaeCaseProperP(lst) != null) {
         return xaeT12eChkFuncall("apply", f, append(xaeT12eButlast(rest, null), lst.second), env, cx)
     } else {
         return true
@@ -1150,7 +1150,7 @@ fun xaeT12eSplitLamRet(rawret: Any?, smap: Any?, tpset: Any?): Any? {
             return Pair(if ((xaeT12RefineP(rawret, smap, tpset)) != null) rawret.first else rawret, xaeT12Conj(ps))
         }
         (pairp(rawret) &&
-            xaeProperListP(rawret) != null &&
+            xaeCaseProperP(rawret) != null &&
             xaeProperListLenLoop(rawret, 0L) == 2L &&
             rawret.first != null &&
             (xaeT12RetPredFormP(cadr(rawret), smap, tpset)) != null) -> {
@@ -1237,7 +1237,7 @@ fun xaeT12eWrapLamBody(ps: Any?, retPred: Any?, body: Any?, smap: Any?, tpset: A
 
 // Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 fun xaeT12eCtrParts(u: Any?, smap: Any?): Any? {
-    if (!(pairp(u) && xaeProperListP(u) != null && symbolp(u.first) && u.first != null)) {
+    if (!(pairp(u) && xaeCaseProperP(u) != null && symbolp(u.first) && u.first != null)) {
         return null
     } else {
         val h = stringDowncase(u.first.toString())
@@ -1553,7 +1553,7 @@ private fun xaeT12eWrRecv(c: Any?): Any? {
         c.first != null &&
         stringDowncase(c.first.toString()) == "progn" &&
         pairp(c.second) &&
-        xaeProperListP(c) != null) {
+        xaeCaseProperP(c) != null) {
         return xaeT12eWrRecv(reverse(c).first)
     } else {
         return c
@@ -1727,7 +1727,7 @@ fun xaeT12ePatRecItems(its: Any?, stk: Any?): Any? {
         return stk
     } else {
         val it = its.first
-        if (!(pairp(it) && xaeProperListP(it) != null)) {
+        if (!(pairp(it) && xaeCaseProperP(it) != null)) {
             return xaeT12ePatRecItems(its.second, stk)
         } else {
             val n = xaeProperListLenLoop(it, 0L)
@@ -1757,7 +1757,7 @@ private fun xaeT12ePatSlotsL(stk: Any?, acc: Any?): Any? {
     } else {
         val p = stk.first
         val rem = stk.second
-        if (!(pairp(p) && symbolp(p.first) && p.first != null && xaeProperListP(p) != null)) {
+        if (!(pairp(p) && symbolp(p.first) && p.first != null && xaeCaseProperP(p) != null)) {
             return xaeT12ePatSlotsL(rem, acc)
         } else {
             val hs = stringDowncase(p.first.toString())
@@ -1785,7 +1785,7 @@ private fun xaeT12ePatSlotsRec(its: Any?, rem: Any?, acc: Any?): Any? {
         return xaeT12ePatSlotsL(rem, acc)
     } else {
         val it = its.first
-        if (!(pairp(it) && xaeProperListP(it) != null)) {
+        if (!(pairp(it) && xaeCaseProperP(it) != null)) {
             return xaeT12ePatSlotsRec(its.second, rem, acc)
         } else {
             val n = xaeProperListLenLoop(it, 0L)
@@ -1892,7 +1892,7 @@ private fun xaeT12eWrShadowStk(stk: Any?, env: Any?): Any? {
                 hs == "record" -> {
                     return xaeT12eWrShadowStk(xaeT12ePatRecItems(p.second, stk.second), env)
                 }
-                (hs == ":" && xaeProperListP(p) != null && xaeProperListLenLoop(p, 0L) == 3L) -> {
+                (hs == ":" && xaeCaseProperP(p) != null && xaeProperListLenLoop(p, 0L) == 3L) -> {
                     return xaeT12eWrShadowStk(Pair(nth(1L, p), stk.second), env)
                 }
                 else -> {
@@ -1911,7 +1911,7 @@ private fun xaeT12eWrShadowStk(stk: Any?, env: Any?): Any? {
 
 // Rewrites record default expressions inside a pattern under outer scope `env`.
 private fun xaeT12eWrPat(pat: Any?, env: Any?, smap: Any?, tpset: Any?): Any? {
-    if (!(pairp(pat) && symbolp(pat.first) && pat.first != null && xaeProperListP(pat) != null)) {
+    if (!(pairp(pat) && symbolp(pat.first) && pat.first != null && xaeCaseProperP(pat) != null)) {
         return pat
     } else {
         val hs = stringDowncase(pat.first.toString())
@@ -1953,7 +1953,7 @@ private fun xaeT12eWrPatRec(its: Any?, env: Any?, smap: Any?, tpset: Any?, acc: 
         return xaeRevOnto(acc, its)
     } else {
         val it = its.first
-        if (!(pairp(it) && xaeProperListP(it) != null)) {
+        if (!(pairp(it) && xaeCaseProperP(it) != null)) {
             return xaeT12eWrPatRec(its.second, env, smap, tpset, Pair(it, acc))
         } else {
             val n = xaeProperListLenLoop(it, 0L)
@@ -2056,7 +2056,7 @@ private fun xaeT12eWrCls(cls: Any?, env: Any?, patP: Boolean, smap: Any?, tpset:
 
 // Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 private fun xaeT12eWrExpr(e: Any?, env: Any?, smap: Any?, tpset: Any?): Any? {
-    if (!(pairp(e) && xaeProperListP(e) != null)) {
+    if (!(pairp(e) && xaeCaseProperP(e) != null)) {
         return e
     } else {
         val hd = e.first

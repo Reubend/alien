@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 152 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -317,11 +317,6 @@ export function xarStblWithBoundsIn(stbl: unknown, env: unknown, tps: unknown, b
   }
 }
 
-/** Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active. */
-export function xarStblWithBounds(stbl: unknown, tps: unknown, bounds: unknown, tpset: unknown): unknown {
-  return xarStblWithBoundsIn(stbl, null, tps, bounds, tpset);
-}
-
 /** All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order. */
 export function xarCurBoundTvsIn(raw: string, env: unknown, stbl: unknown): unknown {
   if ((stbl === null)) {
@@ -341,11 +336,6 @@ export function xarCurBoundTvsIn(raw: string, env: unknown, stbl: unknown): unkn
   }
 }
 
-/** All rendered type parameters in scope whose bound declares a bare trait method, in declaration order. */
-export function xarCurBoundTvs(mlow: string, stbl: unknown): unknown {
-  return xarCurBoundTvsIn(mlow, null, stbl);
-}
-
 /** Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`. */
 export function xarCurBoundTvIn(raw: string, env: unknown, stbl: unknown): unknown {
   const tvs = xarCurBoundTvsIn(raw, env, stbl);
@@ -354,11 +344,6 @@ export function xarCurBoundTvIn(raw: string, env: unknown, stbl: unknown): unkno
   } else {
     return null;
   }
-}
-
-/** Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`. */
-export function xarCurBoundTv(mlow: string, stbl: unknown): unknown {
-  return xarCurBoundTvIn(mlow, null, stbl);
 }
 
 /**
@@ -991,11 +976,6 @@ export function xarRustCallBoundTvIn(raw: string, args: unknown, env: unknown, s
       return xarRustPickTvFromArgs(args, tpset, tvs, stbl);
     }
   }
-}
-
-/** Pick the Rust type parameter qualifying a bare trait-method call site without module context. */
-export function xarRustCallBoundTv(raw: string, args: unknown, stbl: unknown): unknown {
-  return xarRustCallBoundTvIn(raw, args, null, stbl);
 }
 
 /**
@@ -1696,11 +1676,6 @@ export function xarImplBaseRawIn(tkey: string, implMod: unknown, ty: unknown): s
   return (tstem + "-" + xarTyExprLabel(ty));
 }
 
-/** Dashed base name of one impl without module context (`ord-i64`). */
-export function xarImplBaseRaw(traitRaw: unknown, ty: unknown): string {
-  return (stringDowncase(traitRaw) + "-" + xarTyExprLabel(ty));
-}
-
 /**
  * Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
  * ordinary function renderers emit its body and targets without overloading keep distinct names.
@@ -1754,18 +1729,6 @@ export function xarImplRenamedMembersIn(f: unknown, tkey: string, implMod: unkno
   );
 }
 
-/** All renamed member definitions of an impl without module context. */
-export function xarImplRenamedMembers(f: unknown): unknown {
-  const [traw, ty] = xarImplHdr(f);
-  const base = xarImplBaseRaw(traw, ty);
-  return xarMapList(
-    xarImplMembers(f),
-    ((d) => {
-      return xarImplMemberRename(base, d, xarImplCons(f));
-    })
-  );
-}
-
 /**
  * Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
  * passes straight through.
@@ -1803,14 +1766,6 @@ export function xarMakeForwarderDefIn(mlow: string, tkey: string, rec: unknown):
   } else {
     return [sym("def"), stringToSymbol(mlow), params, call];
   }
-}
-
-/** Build a synthesized forwarder definition for a bare impl form without module context. */
-export function xarMakeForwarderDef(mlow: string, impl: unknown): unknown {
-  return xarMakeForwarderDefIn(mlow, (() => {
-    const [traw, _ty] = xarImplHdr(impl);
-    return stringDowncase(traw);
-  })(), [impl, null, new Map(), new Map()]);
 }
 
 /**
@@ -1892,13 +1847,6 @@ export function xarImplExpansionPartsIn(f: unknown, tkey: string, implMod: unkno
   return [mems, fwds];
 }
 
-/** Definitions one impl contributes to a target without module context. */
-export function xarImplExpansionDefs(f: unknown, stbl: unknown): unknown {
-  const [traw, _ty] = xarImplHdr(f);
-  const [mems, fwds] = xarImplExpansionPartsIn(f, stringDowncase(traw), null, stbl);
-  return xarAppendFast(mems, fwds);
-}
-
 /**
  * Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
  * tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
@@ -1925,11 +1873,6 @@ export function xarExpandImplFormsCtx(forms: unknown, modCtx: unknown, stbl: unk
 export function xarExpandImplFormsIn(forms: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
   const mctx = ((env === null) ? xarModCtxEmpty(null) : xarEnvToModCtx(env));
   return xarExpandImplFormsCtx(forms, mctx, stbl, acc);
-}
-
-/** Replace every `impl` block by the per-impl definitions it expands to without module context. */
-export function xarExpandImplForms(forms: unknown, acc: unknown): unknown {
-  return xarExpandImplFormsIn(forms, null, null, acc);
 }
 
 /**
@@ -2300,37 +2243,6 @@ export function xarImplDefaultStubLows(f: unknown): unknown {
 /** True when an impl member is a synthesized default stub rather than a user override. */
 export function xarImplMemberStubP(f: unknown, d: unknown): boolean {
   return xarStrInListP(stringDowncase(xarImplMemberName(d)), xarImplDefaultStubLows(f));
-}
-
-/**
- * True when a top-level form is a shared default function the desugaring synthesized (its name is
- * registered under `__synth_defs`), which annotations must never present as user source.
- */
-export function xarSynthDefP(f: unknown, stbl: unknown): boolean {
-  return (
-    pairp(f)
-      ? (
-        symbolp(head(f))
-          ? (
-            pairp(tail(f))
-              ? (
-                (!(stbl === null))
-                  ? (
-                    stbl.has("__synth_defs")
-                      ? (() => {
-                        const h = head(tail(f));
-                        return al_bool((stbl.get("__synth_defs") ?? null).has(stringDowncase(al_str((pairp(h) ? head(h) : h)))));
-                      })()
-                      : null
-                  )
-                  : null
-              )
-              : null
-          )
-          : null
-      )
-      : null
-  );
 }
 
 /** Lowercased shared default-function names a marked trait records. */

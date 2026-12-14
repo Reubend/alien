@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 66 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -191,34 +191,6 @@ func xalT21cLinShapeP(x any) bool {
 		(!(alEq(alHead(x), true))))
 }
 
-// True when a compound form is headed by a boolean predicate rather than a linear length operator.
-func xalT21cPredHeadP(p0 any) bool {
-	if (!(pairp(p0) && symbolp(alHead(p0)) && (!(alHead(p0) == nil)))) {
-		return nil
-	} else {
-		s := stringDowncase(alStr(alHead(p0)))
-		return (alEqual(s, "=") ||
-			alEqual(s, "<") ||
-			alEqual(s, ">") ||
-			alEqual(s, "<=") ||
-			alEqual(s, ">=") ||
-			alEqual(s, "fx=") ||
-			alEqual(s, "fx<") ||
-			alEqual(s, "fx>") ||
-			alEqual(s, "fx<=") ||
-			alEqual(s, "fx>=") ||
-			alEqual(s, "and") ||
-			alEqual(s, "or") ||
-			alEqual(s, "not") ||
-			alEqual(s, "eq") ||
-			alEqual(s, "equal") ||
-			alEqual(s, "null") ||
-			alEqual(s, "pairp") ||
-			alEqual(s, "vecp") ||
-			alEqual(s, "mapp"))
-	}
-}
-
 // Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation.
 func xalT21cC10(ctx string, reason string) struct{ Head bool; Tail any } {
 	return struct{ Head bool; Tail any }{Head: nil, Tail: alCat("Unmodelled length obligation in ", ctx, ": ", reason)}
@@ -230,32 +202,12 @@ func xalT21cInBoundP(v any, lim int64) bool {
 	return ((v >= (0 - lim)) && (v <= lim))
 }
 
-// Byte-wise < comparison for canonical variable ordering in linear length terms.
-// local
-func xalT21cStrLtLoop(a string, b string, i int64, na int64, nb int64) bool {
-	if (i >= na) {
-		return (nb > na)
-	} else if (i >= nb) {
-		return nil
-	} else {
-		ca := alAt(a, i)
-		cb := alAt(b, i)
-		if (ca < cb) {
-			return true
-		} else if (ca > cb) {
-			return nil
-		} else {
-			return xalT21cStrLtLoop(a, b, alWrap((i + 1)), na, nb)
-		}
-	}
-}
-
 // Compare two symbols by lowercased string name.
 // local
 func xalT21cSymLtP(a AlSym, b AlSym) bool {
 	sa := stringDowncase(alStr(a))
 	sb := stringDowncase(alStr(b))
-	return xalT21cStrLtLoop(sa, sb, 0, alLen(sa), alLen(sb))
+	return xalT12StrLtLoop(sa, sb, 0, alLen(sa), alLen(sb))
 }
 
 // Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds.
@@ -780,22 +732,10 @@ func xalT21cAddTermVars(ts any, acc []any) []any {
 func xalT21cCheckLvClashes(lvs any, types any, rawret any) *string {
 	if (lvs == nil) {
 		return nil
-	} else if alTruthy(xalT21cLvElemClashP(types, alHead(lvs), rawret)) {
+	} else if alTruthy(xalT12LenvarElemClash(types, alHead(lvs), rawret)) {
 		return alCat("Type error: header parameter ", alStr(alHead(lvs)), " is used as both a length variable and an element type variable")
 	} else {
 		return xalT21cCheckLvClashes(alTail(lvs), types, rawret)
-	}
-}
-
-// Check whether lv occurs outside top-level length slots in types or rawret.
-// local
-func xalT21cLvElemClashP(types any, lv any, rawret any) bool {
-	if (!pairp(types)) {
-		return xalT12TyNonlenMentionsP(rawret, lv)
-	} else if alTruthy(xalT12TyNonlenMentionsP(alHead(types), lv)) {
-		return true
-	} else {
-		return xalT21cLvElemClashP(alTail(types), lv, rawret)
 	}
 }
 

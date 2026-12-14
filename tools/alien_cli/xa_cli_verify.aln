@@ -1,4 +1,3 @@
-
 ;; Return the length of a proper list, or -1 if the list is dotted/improper.
 (def xac-proper-list-len-loop ((xs any) (acc i64)) -> i64
   (cond
@@ -148,38 +147,6 @@
       (if (null al)
         (xac-bind-imported-tkeys keys tm nil t t1)
         t1))))
-
-;; Collect struct/data/type-alias arities and imported type bindings across top-level and module forms.
-(def xac-collect-tdecls-loop ((forms (list any)) (cur-mod any) (tmap xac-StrIntMap) (mexps xac-Opts) (mtyps xac-ModTypeMap)) -> xac-StrIntMap
-  (if (null forms)
-    tmap
-    (let* ((f (car forms))
-           (rem (cdr forms)))
-      (if (not (and (pairp f) (symbolp (car f))))
-        (xac-collect-tdecls-loop rem cur-mod tmap mexps mtyps)
-        (let ((hn (string-downcase (str (car f)))))
-          (cond
-            ((and (equal hn "module") (pairp (cdr f)) (symbolp (cadr f)))
-             (let* ((mname (string-downcase (str (cadr f))))
-                    (in-tmap (xac-collect-tdecls-loop (cddr f) mname tmap mexps mtyps)))
-               (xac-collect-tdecls-loop rem cur-mod in-tmap mexps mtyps)))
-            ((and (or (equal hn "struct") (equal hn "defstruct") (equal hn "data") (equal hn "type"))
-                  (pairp (cdr f)))
-             (let ((nm (xac-type-hdr-name (cadr f))))
-               (if (null nm)
-                 (xac-collect-tdecls-loop rem cur-mod tmap mexps mtyps)
-                 (let* ((ar (xac-tparam-cnt (cadr f)))
-                        (t1 (if (null cur-mod)
-                              (put tmap nm ar)
-                              (put tmap (cat cur-mod "/" nm) ar)))
-                        (mt1 (if (null cur-mod)
-                               mtyps
-                               (put mtyps cur-mod (put (map-get-or mtyps cur-mod (map)) nm t)))))
-                   (xac-collect-tdecls-loop rem cur-mod t1 mexps mt1)))))
-            ((equal hn "import")
-             (xac-collect-tdecls-loop rem cur-mod
-               (xac-apply-imp-types f cur-mod tmap mexps mtyps) mexps mtyps))
-            (t (xac-collect-tdecls-loop rem cur-mod tmap mexps mtyps))))))))
 
 ;; Apply top-level (import ...) type bindings to build the effective type map for a scope.
 (def xac-resolve-imp-tmap-loop ((forms (list any)) (cur-mod any) (tmap xac-StrIntMap) (mexps xac-Opts) (mtyps xac-ModTypeMap)) -> xac-StrIntMap
@@ -431,10 +398,6 @@
           nil)
         (xac-split-contracts-has-ens-p (xac-skip-cap-spec after) nil)))
     nil))
-
-;; Check whether a function definition declares an ensures contract using no extra user type map.
-(def xac-defun-has-ensures-p ((f any)) -> bool
-  (xac-defun-has-ensures-with f (map)))
 
 ;; Test whether a top-level form is a Wave-T9C `(impl (Trait Type) (def m ...) ...)` declaration whose method
 ;; clauses hold ordinary def bodies the contract and spec scanners must still see.
@@ -2328,11 +2291,6 @@
                   (or (fx= ty 4096) (fx= ty 8192) (fx= ty 49152))))
          (cons "" st)
          (cons nil st))))))
-
-;; Returns the fd number string for fd-style paths, "" for other stream
-;; paths (FIFO, char device, socket), nil for ordinary paths.
-(def xac-stream-fd ((p str)) -> any (!fs-ro !try)
-  (car (xac-stream-fd-with-stat p)))
 
 ;; fd paths are read through /proc/<our pid>/fd/N (the child sees its own fds
 ;; on /dev/fd), everything is capped with head -c.

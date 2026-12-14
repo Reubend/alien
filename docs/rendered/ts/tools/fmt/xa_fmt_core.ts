@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 138 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -201,22 +201,6 @@ export function xafSpaces(n: bigint): string {
   }
 }
 
-/** Scan backward from a byte offset to the preceding newline to find its column. */
-export function xafLineColLoop(src: string, pos: bigint, i: bigint): bigint {
-  if ((i < 0n)) {
-    return pos;
-  } else if ((al_at(src, i) === 10n)) {
-    return al_wrap((pos - al_wrap((i + 1n))));
-  } else {
-    return xafLineColLoop(src, pos, al_wrap((i - 1n)));
-  }
-}
-
-/** Compute the 0-based source column of a token for span-preserving reindentation. */
-export function xafLineCol(src: string, pos: bigint): bigint {
-  return xafLineColLoop(src, pos, al_wrap((pos - 1n)));
-}
-
 /** Check whether a rendered fragment spans multiple lines to decide inline vs. block layout. */
 export function xafHasNl(s: string): boolean {
   return al_bool((bytesFindByte(s, 0n, 10n) >= 0n));
@@ -239,11 +223,6 @@ export function xafTrimRightLoop(s: string, i: bigint): string {
 /** Normalize captured comment text by removing trailing spaces, tabs, and CR. */
 export function xafTrimRight(s: string): string {
   return xafTrimRightLoop(s, al_len(s));
-}
-
-/** Locate the first newline byte in a string, or -1 if single-line. */
-export function xafFirstNlPos(s: string): bigint {
-  return bytesFindByte(s, 0n, 10n);
 }
 
 /**
@@ -740,31 +719,6 @@ function xafAttachNode(src: string, node: readonly unknown[], endPos: bigint, qu
     const wrapped = [sym("quote"), al_at(q, 0n), inner, al_at(q, 1n), endPos, al_at(q, 2n)];
     return xafAttachNode(src, wrapped, endPos, tail(quotes), al_at(q, 3n));
   }
-}
-
-/**
- * Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
- * dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
- * `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
- * the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
- * Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
- */
-export function xafBareDotItemP(it: unknown): unknown {
-  const nd = xafItemNode(it);
-  return (al_eq(al_at(nd, 0n), sym("atom")) && al_equal(al_at(nd, 1n), "."));
-}
-
-/** Check whether a reversed list's penultimate item is a bare `.` with at least one head element. */
-export function xafDotPenultP(ritems: unknown): unknown {
-  return (
-    pairp(ritems)
-      ? (
-        pairp(tail(ritems))
-          ? (pairp(tail(tail(ritems))) ? xafBareDotItemP(head(tail(ritems))) : null)
-          : null
-      )
-      : null
-  );
 }
 
 /** Fold any leading/EOL comments on the `.` separator into the dotted tail item so none are lost. */
@@ -1733,18 +1687,6 @@ export function xafCollectMacrosWithMods(items: unknown, acc: unknown): unknown 
   const b2e = ((al_len(evars) === 0n) ? b2 : mapPut(b2, "__xaf_evars__", evars));
   const b3 = xafAttachTypeMaps(items, mexports, b2e);
   return [b3, mmods, mexports];
-}
-
-/** Convenience wrapper returning the collected macro map and per-module macro table. */
-export function xafCollectMacrosWithMmods(items: unknown, acc: unknown): unknown {
-  const [b2, mmods, mexports] = xafCollectMacrosWithMods(items, acc);
-  return [b2, mmods];
-}
-
-/** Convenience wrapper returning only the collected macro/def visibility map. */
-export function xafCollectMacrosLoop(items: unknown, acc: unknown): unknown {
-  const [b2, mmods, mexports] = xafCollectMacrosWithMods(items, acc);
-  return b2;
 }
 
 /** Push the CST nodes of an item list onto an explicit traversal stack. */
@@ -2851,16 +2793,6 @@ export function xafBindLetBndsMap(bitems: unknown, bmap: unknown): unknown {
       const tag = (al_truthy(xafLhsIsUniqP(lhsNd, bmap)) ? sym("uniq") : true);
       return xafBindLetBndsMap(tail(bitems), mapPut(bmap, nm, tag));
     }
-  }
-}
-
-/** Record let-binding LHS names as shadowed in the lexical scope map. */
-export function xafBindBndsMap(bitems: unknown, bmap: unknown): unknown {
-  if ((bitems === null)) {
-    return bmap;
-  } else {
-    const nm = xafBndLhsSym(xafItemNode(head(bitems)));
-    return xafBindBndsMap(tail(bitems), ((nm === null) ? bmap : mapPut(bmap, nm, true)));
   }
 }
 

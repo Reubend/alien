@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 231 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 227 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -190,6 +190,7 @@ template <typename T> inline bool al_is_null(const T& x) {
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
+template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -608,7 +609,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 /// True when `texpr` is a `(dyn ...)` proper list form.
 [[nodiscard]] bool xae_t18b_dyn_form_p(auto texpr) {
   return (al_is_pair(texpr) &&
-    al_truthy(xae_proper_list_p(texpr)) &&
+    al_truthy(xae_case_proper_p(texpr)) &&
     al_is_sym(al_head(texpr)) &&
     (!al_is_null(al_head(texpr))) &&
     al_equal(al_string_downcase(al_str(al_head(texpr))), "dyn"));
@@ -868,16 +869,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Returns the `((super-name . super-eff-args) ...)` list of trait `tname` (or nil).
-[[nodiscard]] AlVal xae_t18b_trait_sup_effs(std::string tname, auto smap) {
-  const auto r = xae_t18b_trait_eff_rec(tname, smap);
-  if (al_is_null(r)) {
-    return nullptr;
-  } else {
-    return al_at_c<2>(r);
-  }
-}
-
 /// True when any element in normalized effect list `nf` is an effect variable (not a builtin capability).
 // local
 [[nodiscard]] bool xae_t18b_nf_has_var_p(auto nf) {
@@ -944,7 +935,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] bool xae_t18b_trait_has_eff_p(auto args) {
   return (al_is_pair(args) &&
     al_is_pair(al_head(args)) &&
-    al_truthy(xae_proper_list_p(al_head(args))) &&
+    al_truthy(xae_case_proper_p(al_head(args))) &&
     xae_t18b_list_has_eff_param_p(al_tail(al_head(args))));
 }
 
@@ -1000,7 +991,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return true;
   } else if (al_is_sym(eff)) {
     return xae_t18b_chk_method_eff_atom(eff, effset, mlow, tname);
-  } else if (al_is_pair(eff) && al_truthy(xae_proper_list_p(eff))) {
+  } else if (al_is_pair(eff) && al_truthy(xae_case_proper_p(eff))) {
     return xae_t18b_chk_method_eff_list(eff, effset, mlow, tname);
   } else {
     return al_truthy(xae_raise(al_cat("Trait error: method ", mlow, " of trait ", tname, " has a malformed effect clause")));
@@ -1071,7 +1062,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t18b_parse_trait_hdr(auto hdr, auto smap) {
   if ((!al_is_pair(hdr)) ||
-    (!al_truthy(xae_proper_list_p(hdr))) ||
+    (!al_truthy(xae_case_proper_p(hdr))) ||
     (!al_is_sym(al_head(hdr))) ||
     al_is_null(al_head(hdr)) ||
     (!al_is_pair(al_tail(hdr)))) {
@@ -1115,7 +1106,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         return al_truthy(xae_raise(al_cat("Type error: unknown effect ", low)));
       }
     }
-  } else if (al_is_pair(e) && al_truthy(xae_proper_list_p(e))) {
+  } else if (al_is_pair(e) && al_truthy(xae_case_proper_p(e))) {
     return xae_t18b_chk_eff_arg_list(e, effset, ctx);
   } else {
     return al_truthy(xae_raise(al_cat("Type error: invalid effect argument ", xae_format_sexp(e), " in ", ctx)));
@@ -1133,23 +1124,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Maps each supertrait type-argument symbol to its 0-based index in `tps`.
-// local
-[[nodiscard]] AlVal xae_t18b_super_idxs(auto args, auto tps, std::string sn, std::string tname, auto acc) {
-  if (!al_is_pair(args)) {
-    return al_reverse(acc);
-  } else {
-    const auto a = al_head(args);
-    const auto alow = al_if((al_is_sym(a) && (!al_is_null(a))), [&]() { return al_string_downcase(al_str(a)); }, [&]() { return ""; });
-    const auto idx = xae_str_index(alow, tps, int64_t{0});
-    if (idx < int64_t{0}) {
-      return xae_raise(al_cat("Trait error: supertrait ", sn, " of trait ", tname, " must be applied to type parameters of ", tname));
-    } else {
-      return xae_t18b_super_idxs(al_tail(args), tps, sn, tname, al_cons(idx, acc));
-    }
-  }
-}
-
 /// Parses `:super` entries that may carry trailing effect arguments into `(values sups smaps seffs)`.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t18b_parse_supers(auto es, std::string tname, auto tps, auto effset, auto smap, auto seen, auto nacc, auto macc, auto eacc) {
@@ -1158,7 +1132,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else {
     const auto e = al_head(es);
     if (!(al_is_pair(e) &&
-      al_truthy(xae_proper_list_p(e)) &&
+      al_truthy(xae_case_proper_p(e)) &&
       al_is_sym(al_head(e)) &&
       (!al_is_null(al_head(e))) &&
       al_is_pair(al_tail(e)))) {
@@ -1184,7 +1158,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
           return xae_raise(al_cat("Trait error: supertrait ", sn, " of trait ", tname, " expects at most ", al_str(want_e), " effect arguments, got ", al_str(got_e)));
         } else {
           [[maybe_unused]] const auto _ec = xae_t18b_chk_eff_arg_list(eargs, effset, al_cat("supertrait ", sn));
-          const auto idxs = xae_t18b_super_idxs(targs, tps, sn, tname, nullptr);
+          const auto idxs = xae_t15_super_arg_idxs(targs, tps, sn, tname, nullptr);
           const auto skey = al_cat(sn, ":", xae_format_sexp(idxs));
           const auto padded = xae_t18b_pad_effs(eargs, want_e);
           if (al_has(seen, skey)) {
@@ -1336,18 +1310,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// True when S-expression `x` contains a symbol whose lowercase spelling equals `ep`.
-// local
-[[nodiscard]] bool xae_t18b_sexp_has_ep_p(auto x, std::string ep) {
-  if (al_is_sym(x) && (!al_is_null(x))) {
-    return al_equal(al_string_downcase(al_str(x)), ep);
-  } else if (al_is_pair(x)) {
-    return (xae_t18b_sexp_has_ep_p(al_head(x), ep) || xae_t18b_sexp_has_ep_p(al_tail(x), ep));
-  } else {
-    return false;
-  }
-}
-
 /// True when any method in `ms` mentions effect parameter `ep` in its params, return type, or effect clause.
 // local
 [[nodiscard]] bool xae_t18b_ms_use_ep_p(auto ms, std::string ep) {
@@ -1355,9 +1317,17 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return false;
   } else if (al_truthy([&]() -> AlVal {
     const auto m = al_head(ms);
-    return (xae_t18b_sexp_has_ep_p(al_at_c<3>(m), ep) ||
-      xae_t18b_sexp_has_ep_p(al_at_c<2>(m), ep) ||
-      xae_t18b_sexp_has_ep_p(al_at_c<1>(m), ep));
+    return al_or(
+      xae_t12_mentions_p(al_at_c<3>(m), ep),
+      [&]() -> AlVal {
+        return al_or(
+          xae_t12_mentions_p(al_at_c<2>(m), ep),
+          [&]() -> AlVal {
+            return xae_t12_mentions_p(al_at_c<1>(m), ep);
+          }
+        );
+      }
+    );
   }())) {
     return true;
   } else {
@@ -1370,7 +1340,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] bool xae_t18b_seffs_use_ep_p(auto seffs, std::string ep) {
   if (!al_is_pair(seffs)) {
     return false;
-  } else if (xae_t18b_sexp_has_ep_p(al_tail(al_head(seffs)), ep)) {
+  } else if (al_truthy(xae_t12_mentions_p(al_tail(al_head(seffs)), ep))) {
     return true;
   } else {
     return xae_t18b_seffs_use_ep_p(al_tail(seffs), ep);
@@ -1396,7 +1366,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return xae_evar_mark(ty, pol, effps, acc);
   } else if (!al_is_pair(ty)) {
     return acc;
-  } else if (!al_truthy(xae_proper_list_p(ty))) {
+  } else if (!al_truthy(xae_case_proper_p(ty))) {
     return acc;
   } else if (xae_t18b_eff_arg_p(ty)) {
     return xae_t18b_evar_walk_list(ty, pol, effps, smap, acc);
@@ -1781,7 +1751,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 
 /// True when an `(impl ...)` form involves Wave-T18B effect traits, impl effect args, impl effect params, or `:where`.
 [[nodiscard]] bool xae_t18b_impl_needs_p(auto args, auto smap) {
-  if (!(al_is_pair(args) && al_truthy(xae_proper_list_p(args)))) {
+  if (!(al_is_pair(args) && al_truthy(xae_case_proper_p(args)))) {
     return false;
   } else {
     const auto isp = al_and(
@@ -1867,7 +1837,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     }
   } else if (!al_is_pair(texpr)) {
     return texpr;
-  } else if (!al_truthy(xae_proper_list_p(texpr))) {
+  } else if (!al_truthy(xae_case_proper_p(texpr))) {
     return texpr;
   } else if (xae_t18b_eff_arg_p(texpr)) {
     return xae_t18b_nf_to_sexp(xae_t18b_norm_eff(texpr, esub));
@@ -1934,7 +1904,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto c = al_head(wcons);
     if (al_eq(al_at_c<0>(c), al_sym("trait"))) {
       const auto [_ta, ea, _b] = xae_t18b_split_eff_args(al_at_c<2>(c));
-      if (xae_t18b_sexp_has_ep_p(ea, ep)) {
+      if (al_truthy(xae_t12_mentions_p(ea, ep))) {
         return true;
       } else {
         return xae_t18b_wcons_det_ep_p(al_tail(wcons), ep);
@@ -1953,7 +1923,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else {
     const auto d = al_head(dfs);
     if (!(al_is_pair(d) &&
-      al_truthy(xae_proper_list_p(d)) &&
+      al_truthy(xae_case_proper_p(d)) &&
       al_truthy(xae_impl_def_head_p(al_head(d))) &&
       al_is_pair(al_tail(d)) &&
       al_is_sym(al_head(al_tail(d))) &&
@@ -2102,7 +2072,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   const auto hdr = al_if(al_truthy(isp), [&]() { return al_head(al_tail(args)); }, [&]() { return al_head(args); });
   const auto items = al_if(al_truthy(isp), [&]() { return al_tail(al_tail(args)); }, [&]() { return al_tail(args); });
   if (!(al_is_pair(hdr) &&
-    al_truthy(xae_proper_list_p(hdr)) &&
+    al_truthy(xae_case_proper_p(hdr)) &&
     al_is_sym(al_head(hdr)) &&
     (!al_is_null(al_head(hdr))))) {
     return xae_raise("Impl error: expected (impl (Trait Type ...) ...)");
@@ -2179,7 +2149,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   [[maybe_unused]] const auto _dp = al_if(al_is_null(xae_lookup_impl(tname, key, smap)), [&]() { return true; }, [&]() { return xae_raise(al_cat("Impl error: duplicate impl of trait ", tname, " for ", key)); });
   const auto esub = xae_t18b_build_esub(eps, eargs, AlMap{});
   const auto neffs = xae_t18b_norm_eff_list(eargs, nullptr);
-  const auto [abs, dfs] = xae_t15_split_impl_items(items, nullptr, nullptr);
+  const auto [abs, dfs] = xae_t15_split_trait_items(items, nullptr, nullptr);
   const auto abinds = xae_t15_parse_impl_assocs(abs, trec, tname, key, AlMap{}, smap, AlMap{});
   const auto submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, AlMap{});
   const auto [tbl1, g1] = xae_t18b_install_impl_defs(
@@ -2241,7 +2211,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     [[maybe_unused]] const auto _dp = al_if(al_is_null(xae_lookup_impl(tname, key, smap)), [&]() { return true; }, [&]() { return xae_raise(al_cat("Impl error: duplicate impl of trait ", tname, " for ", key)); });
     [[maybe_unused]] const auto _cv = xae_impl_par_chk_cons(cns2, tname, key, smap);
     const auto esub = xae_t18b_build_esub(trait_eps, eargs, AlMap{});
-    const auto [abs, dfs] = xae_t15_split_impl_items(items, nullptr, nullptr);
+    const auto [abs, dfs] = xae_t15_split_trait_items(items, nullptr, nullptr);
     const auto abinds = xae_t15_parse_impl_assocs(abs, trec, tname, key, tpset, smap, AlMap{});
     const auto submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, AlMap{});
     const auto [tbl1, g1] = xae_t18b_install_impl_defs(
@@ -2300,13 +2270,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 // local
 [[nodiscard]] AlVal xae_t18b_parse_dyn_assoc(auto x, std::string tname) {
   if (al_is_pair(x) &&
-    al_truthy(xae_proper_list_p(x)) &&
+    al_truthy(xae_case_proper_p(x)) &&
     (xae_proper_list_len_loop(x, int64_t{0}) == int64_t{3}) &&
     al_is_sym(al_head(x)) &&
     (!al_is_null(al_head(x))) &&
     al_equal(al_string_downcase(al_str(al_head(x))), "=") &&
     al_is_pair(al_head(al_tail(x))) &&
-    al_truthy(xae_proper_list_p(al_head(al_tail(x)))) &&
+    al_truthy(xae_case_proper_p(al_head(al_tail(x)))) &&
     (xae_proper_list_len_loop(al_head(al_tail(x)), int64_t{0}) == int64_t{1}) &&
     al_is_sym(al_head(al_head(al_tail(x)))) &&
     (!al_is_null(al_head(al_head(al_tail(x)))))) {
@@ -2354,7 +2324,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_sym(spec) && (!al_is_null(spec))) {
     return std::vector<AlVal>{al_string_downcase(al_str(spec)), nullptr, nullptr};
   } else if (al_is_pair(spec) &&
-    al_truthy(xae_proper_list_p(spec)) &&
+    al_truthy(xae_case_proper_p(spec)) &&
     al_is_sym(al_head(spec)) &&
     (!al_is_null(al_head(spec)))) {
     const auto tname = al_string_downcase(al_str(al_head(spec)));
@@ -2370,7 +2340,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_sym(spec) && (!al_is_null(spec))) {
     return std::vector<AlVal>{al_string_downcase(al_str(spec)), nullptr, nullptr};
   } else if (al_is_pair(spec) &&
-    al_truthy(xae_proper_list_p(spec)) &&
+    al_truthy(xae_case_proper_p(spec)) &&
     al_is_sym(al_head(spec)) &&
     (!al_is_null(al_head(spec)))) {
     return xae_t18b_try_dyn_items(
@@ -2395,13 +2365,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     if ((!in_assoc) && xae_t18b_eff_arg_p(x)) {
       return xae_t18b_try_dyn_items(al_tail(xs), tname, al_cons(x, eacc), aacc, false);
     } else if (al_is_pair(x) &&
-      al_truthy(xae_proper_list_p(x)) &&
+      al_truthy(xae_case_proper_p(x)) &&
       (xae_proper_list_len_loop(x, int64_t{0}) == int64_t{3}) &&
       al_is_sym(al_head(x)) &&
       (!al_is_null(al_head(x))) &&
       al_equal(al_string_downcase(al_str(al_head(x))), "=") &&
       al_is_pair(al_head(al_tail(x))) &&
-      al_truthy(xae_proper_list_p(al_head(al_tail(x)))) &&
+      al_truthy(xae_case_proper_p(al_head(al_tail(x)))) &&
       (xae_proper_list_len_loop(al_head(al_tail(x)), int64_t{0}) == int64_t{1}) &&
       al_is_sym(al_head(al_head(al_tail(x)))) &&
       (!al_is_null(al_head(al_head(al_tail(x)))))) {
@@ -2525,7 +2495,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto spec = al_head(args);
     if (al_is_sym(spec)) {
       return std::make_tuple(texpr, int64_t{1}, budget);
-    } else if (!(al_is_pair(spec) && al_truthy(xae_proper_list_p(spec)) && al_is_sym(al_head(spec)))) {
+    } else if (!(al_is_pair(spec) && al_truthy(xae_case_proper_p(spec)) && al_is_sym(al_head(spec)))) {
       return std::make_tuple(texpr, int64_t{1}, budget);
     } else {
       const auto [nitems, sz, b1] = xae_t18b_expand_dyn_items(
@@ -2598,7 +2568,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_sym(spec) && (!al_is_null(spec))) {
     return xae_mod_rw_sym(spec, AlMap{}, nullptr, env);
   } else if (al_is_pair(spec) &&
-    al_truthy(xae_proper_list_p(spec)) &&
+    al_truthy(xae_case_proper_p(spec)) &&
     al_is_sym(al_head(spec)) &&
     (!al_is_null(al_head(spec)))) {
     return al_cons(xae_mod_rw_sym(al_head(spec), AlMap{}, nullptr, env), xae_t18b_mod_rw_dyn_items(al_tail(spec), tpset, env, nullptr));
@@ -2963,28 +2933,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       al_tail(abinds),
       al_put(acc, al_head(al_head(abinds)), al_tail(al_head(abinds)))
     );
-  }
-}
-
-/// Finds the first associated type in `amap` referenced inside type expression `texpr`, or nil.
-// local
-[[nodiscard]] AlVal xae_t18b_first_used_assoc(auto texpr, auto amap) {
-  if (al_is_sym(texpr) && (!al_is_null(texpr))) {
-    const auto low = al_string_downcase(al_str(texpr));
-    if (al_has(amap, low)) {
-      return low;
-    } else {
-      return nullptr;
-    }
-  } else if (al_is_pair(texpr)) {
-    const auto h = xae_t18b_first_used_assoc(al_head(texpr), amap);
-    if (!al_is_null(h)) {
-      return h;
-    } else {
-      return xae_t18b_first_used_assoc(al_tail(texpr), amap);
-    }
-  } else {
-    return nullptr;
   }
 }
 
@@ -3974,7 +3922,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else if (al_is_sym(e)) {
     return al_map_get_or(env, al_string_downcase(al_str(e)), nullptr);
   } else if (al_is_pair(e) &&
-    al_truthy(xae_proper_list_p(e)) &&
+    al_truthy(xae_case_proper_p(e)) &&
     al_is_sym(al_head(e)) &&
     (!al_is_null(al_head(e)))) {
     return xae_t18b_infer_call(al_string_downcase(al_str(al_head(e))), al_tail(e), env, tpset, ctx);
@@ -4011,7 +3959,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   } else {
     const auto cl = al_head(cls);
     const auto rem = al_tail(cls);
-    if (!(al_is_pair(cl) && al_truthy(xae_proper_list_p(cl)) && al_is_pair(al_tail(cl)))) {
+    if (!(al_is_pair(cl) && al_truthy(xae_case_proper_p(cl)) && al_is_pair(al_tail(cl)))) {
       return nullptr;
     } else {
       const auto ty = xae_t18b_infer_seq(al_tail(cl), env, tpset, ctx);
@@ -4045,7 +3993,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return first;
   } else {
     const auto cl = al_head(cls);
-    if (!(al_is_pair(cl) && al_truthy(xae_proper_list_p(cl)) && al_is_pair(al_tail(cl)))) {
+    if (!(al_is_pair(cl) && al_truthy(xae_case_proper_p(cl)) && al_is_pair(al_tail(cl)))) {
       return nullptr;
     } else {
       const auto env2 = xae_t18b_shadow_pat(al_head(cl), env);
@@ -4079,7 +4027,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return first;
   } else {
     const auto cl = al_head(cls);
-    if (!(al_is_pair(cl) && al_truthy(xae_proper_list_p(cl)) && al_is_pair(al_tail(cl)))) {
+    if (!(al_is_pair(cl) && al_truthy(xae_case_proper_p(cl)) && al_is_pair(al_tail(cl)))) {
       return nullptr;
     } else {
       const auto ty = xae_t18b_infer_seq(al_tail(cl), env, tpset, ctx);
@@ -4432,7 +4380,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto ctpset = xae_tparam_set(tps, AlMap{});
     const auto atys = xae_t18b_infer_list(args, env, tpset, ctx, nullptr);
     const auto [ok, b] = xae_t15_match_ty_list(ftys, atys, ctpset, al_at_c<0>(ctx), AlMap{});
-    if (al_truthy(ok) && al_truthy(xae_t15_all_tps_bound_p(tps, b))) {
+    if (al_truthy(ok) && al_truthy(xae_t12s_subset_map_p(tps, b))) {
       return al_cons(al_sym(sn), xae_t18b_lookup_tps(tps, b, nullptr));
     } else {
       return nullptr;
@@ -4478,7 +4426,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto ftpset = xae_tparam_set(tps, AlMap{});
     const auto atys = xae_t18b_infer_list(args, env, tpset, ctx, nullptr);
     const auto [ok, b] = xae_t15_match_ty_list(al_at_c<3>(sig), atys, ftpset, al_at_c<0>(ctx), AlMap{});
-    if (al_truthy(ok) && al_truthy(xae_t15_all_tps_bound_p(tps, b))) {
+    if (al_truthy(ok) && al_truthy(xae_t12s_subset_map_p(tps, b))) {
       return xae_t15_subst_many(rty, b);
     } else {
       return nullptr;
@@ -4995,7 +4943,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else {
       return true;
     }
-  } else if (!(al_is_pair(e) && al_truthy(xae_proper_list_p(e)))) {
+  } else if (!(al_is_pair(e) && al_truthy(xae_case_proper_p(e)))) {
     return true;
   } else {
     const auto hd = al_head(e);
@@ -5476,7 +5424,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   const auto ctpset = xae_tparam_set(tps, AlMap{});
   const auto atys = xae_t15_infer_arg_tys(args, env, ctx, nullptr);
   const auto [ok, b] = xae_t15_match_ty_list(ftys, atys, ctpset, al_at_c<0>(ctx), AlMap{});
-  if (al_truthy(ok) && al_truthy(xae_t15_all_tps_bound_p(tps, b))) {
+  if (al_truthy(ok) && al_truthy(xae_t12s_subset_map_p(tps, b))) {
     return al_cons(al_sym(sn), xae_t18b_lookup_tps(tps, b, nullptr));
   } else {
     return nullptr;

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 201 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 198 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -214,19 +214,6 @@ pub fn xan_gcd_loop(a: Val, b: Val) -> Val {
         a
     } else {
         xan_gcd_loop(b, al_mod(a, b))
-    }
-}
-
-/// Compute the non-negative exact BigInt greatest common divisor of two integers.
-pub fn xan_gcd(a: Val, b: Val) -> Val {
-    let aa = xan_abs(a);
-    let bb = xan_abs(b);
-    if (aa == 0) {
-        bb
-    } else if (bb == 0) {
-        aa
-    } else {
-        xan_gcd_loop(aa, bb)
     }
 }
 
@@ -3081,17 +3068,6 @@ pub fn xan_mod_rw_pat(pat: Val, cur_mod: Val, ldefs: Val, ltyps: Val, impenv: Va
     }
 }
 
-/// Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly.
-pub fn xan_find_last_dunder_loop(s: Val, i: Val, n: Val, last: Val) -> Val {
-    if (al_wrap((i + 1)) >= n) {
-        last
-    } else if ((al_at(s, i) == 95) && (al_at(s, al_wrap((i + 1))) == 95)) {
-        xan_find_last_dunder_loop(s, al_wrap((i + 2)), n, i)
-    } else {
-        xan_find_last_dunder_loop(s, al_wrap((i + 1)), n, last)
-    }
-}
-
 /// Rewrite a list of nested match sub-patterns while threading newly bound pattern variables.
 pub fn xan_mod_rw_pat_list(ps: Val, cur_mod: Val, ldefs: Val, ltyps: Val, impenv: Val, mods: Val, bnd: Val, acc: Val) -> Val {
     if ps.is_none() {
@@ -3835,7 +3811,7 @@ pub fn xan_mod_rw_impl(f: Val, cur_mod: Val, ldefs: Val, ltyps: Val, impenv: Val
         ((!al_truthy(&(parm))) || al_truthy(&(xan_proper_list_p(cons_ps)))))) {
         cons(None, "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)")
     } else {
-        let sw = xan_mod_split_impl_where(cons_ps, None);
+        let sw = xan_mod_where_split(cons_ps, None);
         let pre_ps = head(sw);
         let wtail = tail(sw);
         let tps = xan_mod_bind_syms(xan_mod_impl_tyvars(pre_ps, None), HashMap::new());
@@ -3866,18 +3842,6 @@ pub fn xan_mod_rw_impl(f: Val, cur_mod: Val, ldefs: Val, ltyps: Val, impenv: Val
                 ]
             )
         })
-    }
-}
-
-/// Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`.
-// local
-fn xan_mod_split_impl_where(ps: Val, acc: Val) -> Val {
-    if (!pairp(ps)) {
-        cons(reverse(acc), None)
-    } else if al_eq(head(ps), sym(":where")) {
-        cons(reverse(acc), ps)
-    } else {
-        xan_mod_split_impl_where(tail(ps), cons(head(ps), acc))
     }
 }
 
@@ -4154,8 +4118,8 @@ pub fn xan_mod_add_new_exports(ms: Val, exps: Val, acc: Val) -> Val {
     if ms.is_none() {
         acc
     } else {
-        xan_mod_add_new_exports(tail(ms), exps, if (al_truthy(&(xan_t9c_str_mem_p(head(ms), exps))) ||
-                al_truthy(&(xan_t9c_str_mem_p(head(ms), acc)))) {
+        xan_mod_add_new_exports(tail(ms), exps, if (al_truthy(&(xan_type_member_p(head(ms), exps))) ||
+                al_truthy(&(xan_type_member_p(head(ms), acc)))) {
             acc
         } else {
             cons(head(ms), acc)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 13 fns, 0 structs | 10 effectful]
+// [Alien pure view (cpp) | 11 fns, 0 structs | 9 effectful]
 // effects: sys-exec=8
 
 #include <any>
@@ -18,14 +18,6 @@
 #include <vector>
 
 // Alien C++20 lightweight runtime declarations
-struct AlSym {
-  std::string name;
-  bool operator==(const AlSym&) const = default;
-};
-template <> struct std::hash<AlSym> {
-  std::size_t operator()(const AlSym& s) const noexcept { return std::hash<std::string>{}(s.name); }
-};
-
 struct AlVal {
   enum class Kind : uint8_t { Nil, Bool, Int, F64, Str, Sym, Other } kind = Kind::Nil;
   int64_t iv = 0;
@@ -72,7 +64,6 @@ struct AlVal {
   operator int64_t() const { return kind == Kind::Int ? iv : (kind == Kind::F64 ? static_cast<int64_t>(fv) : 0); }
   explicit operator double() const { return kind == Kind::F64 ? fv : (kind == Kind::Int ? static_cast<double>(iv) : 0.0); }
   operator std::string() const { return sv; }
-  operator AlSym() const { return AlSym{sv}; }
   template <typename T> operator std::vector<T>() const { if (const auto* p = std::any_cast<std::vector<T>>(&ov)) return *p; return {}; }
   template <typename K, typename V> operator std::unordered_map<K, V>() const { if (const auto* p = std::any_cast<std::unordered_map<K, V>>(&ov)) return *p; return {}; }
   template <typename A, typename B> operator std::pair<A, B>() const { if (const auto* p = std::any_cast<std::pair<A, B>>(&ov)) return *p; return {}; }
@@ -160,9 +151,6 @@ template <> struct std::hash<AlVal> {
   }
 };
 
-using AlMap = std::unordered_map<AlVal, AlVal>;
-
-inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
 template <typename... Args> struct al_list_elem { using type = void; };
@@ -206,25 +194,6 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
 }
-template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
-  else if constexpr (std::is_same_v<DA, std::nullptr_t> || std::is_same_v<DB, std::nullptr_t>) {
-    if constexpr (std::is_same_v<DA, bool>) { (void)b; return !a; }
-    else if constexpr (std::is_same_v<DB, bool>) { (void)a; return !b; }
-    else if constexpr (requires { a.is_null(); }) { (void)b; return a.is_null(); }
-    else if constexpr (requires { b.is_null(); }) { (void)a; return b.is_null(); }
-    else if constexpr (requires { a.has_value(); }) { (void)b; return !a.has_value(); }
-    else if constexpr (requires { b.has_value(); }) { (void)a; return !b.has_value(); }
-    else { (void)a; (void)b; return false; }
-  } else if constexpr (std::is_same_v<DA, bool> && std::is_same_v<DB, bool>) return a == b;
-  else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
-  else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) return static_cast<double>(a) == static_cast<double>(b);
-  else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) return std::string_view(a) == std::string_view(b);
-  else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
-  else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
-  else { (void)a; (void)b; return false; }
-}
 template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -263,12 +232,6 @@ template <typename C> inline auto al_tail(const C& xs) {
     return D(it, xs.end());
   } else { (void)xs; return AlVal{}; }
 }
-template <typename T> inline bool al_is_vec(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (requires { x.size(); x.data(); } && !std::is_same_v<D, std::string>) { (void)x; return true; }
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_vec(*x);
-  else { (void)x; return false; }
-}
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -306,13 +269,6 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
     if (k < 0 || k >= n) throw std::out_of_range("al_at");
     return c[static_cast<std::size_t>(k)];
   } else { (void)c; (void)raw; return AlVal{}; }
-}
-template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { std::tuple_size<D>::value; }) {
-    if constexpr (I < std::tuple_size_v<D>) return std::get<I>(c);
-    else return AlVal{};
-  } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
 template <typename C, typename V> inline C al_vec_push(C c, const V& v) {
@@ -389,7 +345,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
 }
 inline AlVal al_print(const AlVal&) { return nullptr; }
-template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline AlVal al_write_file(const std::string&, const std::string&) { return nullptr; }
 inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
 inline int64_t al_sys_mkdir(const std::string&) { return 0; }
@@ -409,46 +364,10 @@ template <typename E> inline std::vector<E> al_vec_take(const std::vector<E>& v,
 template <typename E> inline std::vector<E> al_vec_drop(const std::vector<E>& v, int64_t k) { return al_vec_sub(v, k, static_cast<int64_t>(v.size())); }
 template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v) { return al_vec_sub(v, 1, static_cast<int64_t>(v.size())); }
 
-/// Render Alien source inside `xa-try`, returning `(values ok out-or-err)`.
-// local
-// effects: !try
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_t21_st_try_render(std::string src, std::string lang) {
-  const auto pres = xar_parse_lisp(src);
-  if (al_is_null(al_head(pres))) {
-    return std::make_tuple(nullptr, al_tail(pres));
-  } else {
-    const auto forms = al_tail(pres);
-    const auto tr = al_try([=]() -> AlVal {
-      if (al_equal(lang, "compact")) {
-        return xar_st_m_rcmp_src(src, forms, AlMap{});
-      } else {
-        return xar_st_m_rs(src, forms, lang, nullptr);
-      }
-    });
-    if (al_is_vec(tr) && al_eq(al_at_c<0>(tr), al_sym("ok"))) {
-      return std::make_tuple(true, al_str(al_at_c<1>(tr)));
-    } else {
-      return std::make_tuple(nullptr, al_str(al_if(al_is_vec(tr), [&]() { return al_at_c<1>(tr); }, [&]() { return tr; })));
-    }
-  }
-}
-
 /// Check that no internal `__xar_t21_vecop` marker leaked into rendered output.
 // local
 [[nodiscard]] bool xar_t21_st_clean_p(std::string out) {
   return ((al_len(out) > int64_t{0}) && (!(al_truthy(xar_str_contains_p(out, "__xar_t21_vecop")))));
-}
-
-/// Check every substring in `needles` appears in `hay`.
-// local
-[[nodiscard]] bool xar_t21_st_has_all(std::string hay, auto needles) {
-  if (al_is_null(needles)) {
-    return true;
-  } else if (al_truthy(xar_str_contains_p(hay, al_head(needles)))) {
-    return xar_t21_st_has_all(hay, al_tail(needles));
-  } else {
-    return false;
-  }
 }
 
 /// Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets.
@@ -462,19 +381,19 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
 // effects: !try
 [[nodiscard]] bool xar_t21_st_all_targets() {
   const auto src = xar_t21_st_fixture_src();
-  const auto [ok_py, py] = xar_t21_st_try_render(src, "py");
-  const auto [ok_js, js] = xar_t21_st_try_render(src, "js");
-  const auto [ok_ts, ts] = xar_t21_st_try_render(src, "ts");
-  const auto [ok_rs, rs] = xar_t21_st_try_render(src, "rust");
-  const auto [ok_go, go] = xar_t21_st_try_render(src, "go");
-  const auto [ok_cpp, cpp] = xar_t21_st_try_render(src, "cpp");
-  const auto [ok_erl, erl] = xar_t21_st_try_render(src, "erl");
-  const auto [ok_sw, sw] = xar_t21_st_try_render(src, "swift");
-  const auto [ok_kt, kt] = xar_t21_st_try_render(src, "kotlin");
-  const auto [ok_cmp, cmp] = xar_t21_st_try_render(src, "compact");
+  const auto [ok_py, py] = xar_t15_test_try_render(src, "py");
+  const auto [ok_js, js] = xar_t15_test_try_render(src, "js");
+  const auto [ok_ts, ts] = xar_t15_test_try_render(src, "ts");
+  const auto [ok_rs, rs] = xar_t15_test_try_render(src, "rust");
+  const auto [ok_go, go] = xar_t15_test_try_render(src, "go");
+  const auto [ok_cpp, cpp] = xar_t15_test_try_render(src, "cpp");
+  const auto [ok_erl, erl] = xar_t15_test_try_render(src, "erl");
+  const auto [ok_sw, sw] = xar_t15_test_try_render(src, "swift");
+  const auto [ok_kt, kt] = xar_t15_test_try_render(src, "kotlin");
+  const auto [ok_cmp, cmp] = xar_t15_test_try_render(src, "compact");
   return (al_truthy(ok_py) &&
     xar_t21_st_clean_p(py) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       py,
       sexp(
         "from typing import",
@@ -494,10 +413,10 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "al_vec_drop(",
         "al_vec_tail("
       )
-    ) &&
+    )) &&
     al_truthy(ok_js) &&
     xar_t21_st_clean_p(js) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       js,
       sexp(
         "alVecAppend(",
@@ -508,10 +427,10 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "alVecDrop(",
         "alVecTail("
       )
-    ) &&
+    )) &&
     al_truthy(ok_ts) &&
     xar_t21_st_clean_p(ts) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       ts,
       sexp(
         "/* len=(+ M N) */",
@@ -523,11 +442,11 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "alVecPush(",
         "alVecSub("
       )
-    ) &&
+    )) &&
     (!(al_truthy(xar_str_contains_p(ts, "function joinVec<")))) &&
     al_truthy(ok_rs) &&
     xar_t21_st_clean_p(rs) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       rs,
       sexp(
         "/* len=(+ M N) */",
@@ -544,11 +463,11 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "al_vec_drop(",
         "al_vec_tail("
       )
-    ) &&
+    )) &&
     (!(al_truthy(xar_str_contains_p(rs, "fn join_vec<")))) &&
     al_truthy(ok_go) &&
     xar_t21_st_clean_p(go) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       go,
       sexp(
         "/* len=(+ M N) */",
@@ -563,11 +482,11 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "alVecDrop(",
         "alVecTail("
       )
-    ) &&
+    )) &&
     (!(al_truthy(xar_str_contains_p(go, "func joinVec[")))) &&
     al_truthy(ok_cpp) &&
     xar_t21_st_clean_p(cpp) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       cpp,
       sexp(
         "/* len=(+ M N) */",
@@ -579,10 +498,10 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "al_vec_drop(",
         "al_vec_tail("
       )
-    ) &&
+    )) &&
     al_truthy(ok_erl) &&
     xar_t21_st_clean_p(erl) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       erl,
       sexp(
         "al_vec_append(",
@@ -597,10 +516,10 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "al_vec_drop(",
         "al_vec_tail("
       )
-    ) &&
+    )) &&
     al_truthy(ok_sw) &&
     xar_t21_st_clean_p(sw) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       sw,
       sexp(
         "/* len=(+ M N) */",
@@ -614,11 +533,11 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "alVecDrop(",
         "alVecTail("
       )
-    ) &&
+    )) &&
     (!(al_truthy(xar_str_contains_p(sw, "func joinVec<")))) &&
     al_truthy(ok_kt) &&
     xar_t21_st_clean_p(kt) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       kt,
       sexp(
         "/* len=(+ M N) */",
@@ -629,10 +548,10 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "alVecDrop(",
         "alVecTail("
       )
-    ) &&
+    )) &&
     (!(al_truthy(xar_str_contains_p(kt, "fun <M")))) &&
     al_truthy(ok_cmp) &&
-    xar_t21_st_has_all(
+    al_truthy(xar_t15_test_has_list(
       cmp,
       sexp(
         "(vec i64 (+ M N))",
@@ -644,14 +563,14 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
         "(vec-drop v k)",
         "(vec-tail v)"
       )
-    ));
+    )));
 }
 
 /// Execute rendered Python fixture and verify all six families, fresh results, and checked range/bounds/type traps.
 // local
 // effects: (!io !fs !exec !try)
 [[nodiscard]] bool xar_t21_st_run_py(auto td) {
-  const auto [ok, py] = xar_t21_st_try_render(xar_t21_st_fixture_src(), "py");
+  const auto [ok, py] = xar_t15_test_try_render(xar_t21_st_fixture_src(), "py");
   if (!al_truthy(ok)) {
     return false;
   } else {
@@ -675,7 +594,7 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
     (void)(xar_skip("node", "t21c js run", al_cat(td, "/x")));
     return true;
   } else {
-    const auto [ok, js] = xar_t21_st_try_render(xar_t21_st_fixture_src(), "js");
+    const auto [ok, js] = xar_t15_test_try_render(xar_t21_st_fixture_src(), "js");
     if (!al_truthy(ok)) {
       return false;
     } else {
@@ -704,7 +623,7 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
     (void)(xar_skip("go", "t21c go build+run", al_cat(td, "/x")));
     return true;
   } else {
-    const auto [ok, go] = xar_t21_st_try_render(xar_t21_st_fixture_src(), "go");
+    const auto [ok, go] = xar_t15_test_try_render(xar_t21_st_fixture_src(), "go");
     if (!al_truthy(ok)) {
       return false;
     } else {
@@ -739,7 +658,7 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
     (void)(xar_skip("g++", "t21c cpp build+run", al_cat(td, "/x")));
     return true;
   } else {
-    const auto [ok, cpp] = xar_t21_st_try_render(xar_t21_st_fixture_src(), "cpp");
+    const auto [ok, cpp] = xar_t15_test_try_render(xar_t21_st_fixture_src(), "cpp");
     if (!al_truthy(ok)) {
       return false;
     } else {
@@ -775,7 +694,7 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
     return true;
   } else {
     const auto lang = al_head(langs);
-    const auto [ok, msg] = xar_t21_st_try_render(src, lang);
+    const auto [ok, msg] = xar_t15_test_try_render(src, lang);
     const auto want = al_cat(expect_pfx, " is not supported in ", lang);
     if ((!al_truthy(ok)) && al_truthy(xar_str_contains_p(msg, want))) {
       return xar_t21_st_fail_closed_one(src, expect_pfx, al_tail(langs));
@@ -817,9 +736,9 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
     langs
   );
   const auto shadow_src = al_cat("(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n", "(def use-top ((a i64)) -> i64 (vec-push a 1))\n", "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n");
-  const auto [ok_sh_py, sh_py] = xar_t21_st_try_render(shadow_src, "py");
-  const auto [ok_sh_go, sh_go] = xar_t21_st_try_render(shadow_src, "go");
-  const auto [ok_cmp_unk, cmp_unk] = xar_t21_st_try_render("(def f (v) (vec-push v 1))\n", "compact");
+  const auto [ok_sh_py, sh_py] = xar_t15_test_try_render(shadow_src, "py");
+  const auto [ok_sh_go, sh_go] = xar_t15_test_try_render(shadow_src, "go");
+  const auto [ok_cmp_unk, cmp_unk] = xar_t15_test_try_render("(def f (v) (vec-push v 1))\n", "compact");
   return (al_truthy(ok_unk_p) &&
     al_truthy(ok_unk_a) &&
     al_truthy(ok_unk_s) &&
@@ -840,8 +759,8 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
 // effects: (!io !fs !exec !try)
 [[nodiscard]] bool xar_t21_st_run_opt_tools(auto td) {
   const auto src = xar_t21_st_fixture_src();
-  const auto [ok_ts, ts] = xar_t21_st_try_render(src, "ts");
-  const auto [ok_rs, rs] = xar_t21_st_try_render(src, "rust");
+  const auto [ok_ts, ts] = xar_t15_test_try_render(src, "ts");
+  const auto [ok_rs, rs] = xar_t15_test_try_render(src, "rust");
   const auto tsc = xar_which_cached("tsc", td);
   const auto ok_tsc = [&]() -> AlVal {
     if (al_equal(tsc, "")) {

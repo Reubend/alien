@@ -731,7 +731,7 @@
       (cond
         ((and (pairp f) (symbolp (car f)) (not (null (car f)))
               (equal (string-downcase (str (car f))) "progn")
-              (xae-proper-list-p f))
+              (xae-case-proper-p f))
          (xae-validate-top-types (cdr f) smap))
         ((and (pairp f) (symbolp (car f)) (not (null (car f)))
               (equal (string-downcase (str (car f))) "type"))
@@ -1011,7 +1011,7 @@
       (cond
         ((or (equal hd "requires") (equal hd "ensures") (equal hd "decreases"))
          (cond
-           ((not (xae-proper-list-p tail))
+           ((not (xae-case-proper-p tail))
             (xae-raise "Malformed expression: improper argument list"))
            ((equal hd "requires")
             (xae-split-contracts-loop (cdr forms) (xae-rev-append tail reqs-rev) ens-rev decs-rev))
@@ -1113,7 +1113,7 @@
           (xae-parse-params-with-reqs-loop (cdr xs) who smap tpset effset (cons (car p) pacc)
             (cons (nth 2 p) (xae-rev-append (xae-t12-preds-for (cadr p) smap tpset (car p)) racc))
             (fx+ idx 1)))
-         ((and (pairp p) (not (xae-proper-list-p p)))
+         ((and (pairp p) (not (xae-case-proper-p p)))
           (xae-raise "Malformed expression: improper argument list"))
          (t (xae-raise "Invalid parameter specification")))))
     (t (xae-raise "Malformed argument list"))))
@@ -1227,10 +1227,6 @@
 ;; Recognizes either union descriptor flavour so diagnostics can print a readable expected type.
 (def xae-union-pt-p (pt) -> bool
   (or (xae-or-pt-p pt) (xae-opt-pt-p pt)))
-
-;; Tests membership of a normalized descriptor in a member list by value equality (union deduplication).
-(def xae-pt-member-p (pt xs) -> bool
-  (and (pairp xs) (or (equal pt (car xs)) (xae-pt-member-p pt (cdr xs)))))
 
 ;; Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
 (def- xae-pt-dedup-seen (xs seen acc)
@@ -1957,7 +1953,7 @@
     (let* ((hinfo (xae-parse-type-hdr (car args) "Struct error"))
            (nstr (at hinfo 0))
            (_dchk (xae-chk-struct-redecl nstr (xae-genv-structs genv)))
-           (_pchk (if (xae-proper-list-p args) t (xae-raise "Struct error: malformed struct form")))
+           (_pchk (if (xae-case-proper-p args) t (xae-raise "Struct error: malformed struct form")))
            (ntparams (at hinfo 1))
            (tparams (at hinfo 2))
            (tpset (xae-tparam-set tparams (map)))
@@ -2030,7 +2026,7 @@
 (def xae-gslot-desc (texpr tparams)
   (cond
     ((and (symbolp texpr) (not (null texpr))) (xae-str-index (string-downcase (str texpr)) tparams 0))
-    ((and (pairp texpr) (xae-proper-list-p texpr) (symbolp (car texpr)) (not (null (car texpr))))
+    ((and (pairp texpr) (xae-case-proper-p texpr) (symbolp (car texpr)) (not (null (car texpr))))
      (let ((h (xae-unbang-type-str (car texpr)))
            (as (cdr texpr)))
        (cond
@@ -2123,7 +2119,7 @@
      (xae-raise (cat "Data error: too many variants (max 64) in " tstr)))
     (t
      (let ((v (car variants)))
-       (if (not (or (symbolp v) (and (pairp v) (xae-proper-list-p v) (symbolp (car v)))))
+       (if (not (or (symbolp v) (and (pairp v) (xae-case-proper-p v) (symbolp (car v)))))
          (xae-raise (cat "Data error: invalid variant spec in " tstr))
          (let ((vlow (string-downcase (str (if (symbolp v) v (car v))))))
            (if (or (equal vlow "nil") (equal vlow "t") (equal vlow "_")
@@ -2288,7 +2284,7 @@
     ((and (symbolp texpr) (not (null texpr)))
      (let ((low (string-downcase (str texpr))))
        (if (has submap low) (get submap low) texpr)))
-    ((and (pairp texpr) (xae-proper-list-p texpr) (symbolp (car texpr)) (not (null (car texpr))))
+    ((and (pairp texpr) (xae-case-proper-p texpr) (symbolp (car texpr)) (not (null (car texpr))))
      (let ((h (string-downcase (str (car texpr)))))
        (cond
          ((equal h "quote") texpr)
@@ -2318,7 +2314,7 @@
   (if (not (pairp args))
     (reverse acc)
     (let ((a (car args)))
-      (if (and (pairp a) (xae-proper-list-p a) (symbolp (car a)) (not (null (car a)))
+      (if (and (pairp a) (xae-case-proper-p a) (symbolp (car a)) (not (null (car a)))
                (xae-t15-kw-sym-p (string-downcase (str (car a)))))
         (let ((n (xae-proper-list-len-loop a 0)))
           (cond
@@ -2441,7 +2437,7 @@
        (if (and (vecp a) (not (pairp (at a 0))))
          (xae-t15-unwrap-opt-ty (at a 1) smap (fx+ d 1))
          nil)))
-    ((and (pairp ty) (xae-proper-list-p ty) (symbolp (car ty))
+    ((and (pairp ty) (xae-case-proper-p ty) (symbolp (car ty))
           (equal (string-downcase (str (car ty))) "?") (pairp (cdr ty)) (null (cddr ty)))
      (cadr ty))
     (t nil)))
@@ -2480,7 +2476,7 @@
     (if (not (null plain))
       plain
       (let ((gv (get smap (sym (cat "__t15_gvftys:" hn)))))
-        (if (or (null gv) (not (and (pairp scr-ty) (xae-proper-list-p scr-ty) (symbolp (car scr-ty)))))
+        (if (or (null gv) (not (and (pairp scr-ty) (xae-case-proper-p scr-ty) (symbolp (car scr-ty)))))
           nil
           (let ((tps (at gv 1)))
             (if (and (equal (string-downcase (str (car scr-ty))) (at gv 0))
@@ -2522,7 +2518,7 @@
                (not (null (get smap (sym (cat "__dvar:" s))))))
          env
          (put env s scr-ty))))
-    ((not (and (pairp pat) (xae-proper-list-p pat) (symbolp (car pat)) (not (null (car pat))))) env)
+    ((not (and (pairp pat) (xae-case-proper-p pat) (symbolp (car pat)) (not (null (car pat))))) env)
     (t
      (let ((hn (string-downcase (str (car pat))))
            (ps (cdr pat)))
@@ -2531,7 +2527,7 @@
          ((and (equal hn ":") (pairp ps) (pairp (cdr ps)))
           (xae-t15-bind-pat-ty (car ps) (cadr ps) env smap))
          ((and (equal hn "cons") (pairp ps) (pairp (cdr ps)) (null (cddr ps))
-               (pairp scr-ty) (xae-proper-list-p scr-ty) (symbolp (car scr-ty)))
+               (pairp scr-ty) (xae-case-proper-p scr-ty) (symbolp (car scr-ty)))
           (let ((sh (string-downcase (str (car scr-ty)))))
             (cond
               ((and (equal sh "pair") (pairp (cdr scr-ty)) (pairp (cddr scr-ty)))
@@ -2542,7 +2538,7 @@
                  (xae-t15-bind-pat-ty (car ps) (cadr scr-ty) env smap) smap))
               (t env))))
          ((and (or (equal hn "list") (equal hn "vec"))
-               (pairp scr-ty) (xae-proper-list-p scr-ty) (symbolp (car scr-ty))
+               (pairp scr-ty) (xae-case-proper-p scr-ty) (symbolp (car scr-ty))
                (pairp (cdr scr-ty)))
           (let ((sh (string-downcase (str (car scr-ty)))))
             (if (or (equal sh hn) (and (equal hn "vec") (equal sh "pvec")))
@@ -2566,7 +2562,7 @@
     nil
     (let ((cl (car cls))
           (rem (cdr cls)))
-      (if (not (and (pairp cl) (xae-proper-list-p cl) (pairp (cdr cl))))
+      (if (not (and (pairp cl) (xae-case-proper-p cl) (pairp (cdr cl))))
         nil
         (let ((ty (xae-t15-infer-seq-raw-ty (cdr cl) env ctx)))
           (cond
@@ -2589,7 +2585,7 @@
   (if (not (pairp cls))
     first
     (let ((cl (car cls)))
-      (if (not (and (pairp cl) (xae-proper-list-p cl) (pairp (cdr cl))))
+      (if (not (and (pairp cl) (xae-case-proper-p cl) (pairp (cdr cl))))
         nil
         (let* ((env2 (xae-t15-bind-pat-env (car cl) scr-ty env ctx))
                (ty (xae-t15-infer-seq-raw-ty (xae-t15-match-cl-body cl) env2 ctx)))
@@ -2631,7 +2627,7 @@
        (let* ((pty (xae-t15-infer-raw-ty (cadr args) env ctx))
               (ptys (cond
                       ((null pty) nil)
-                      ((and (pairp pty) (xae-proper-list-p pty) (symbolp (car pty))
+                      ((and (pairp pty) (xae-case-proper-p pty) (symbolp (car pty))
                             (equal (string-downcase (str (car pty))) "values"))
                        (cdr pty))
                       (t (list pty))))
@@ -2681,7 +2677,7 @@
                    (tpset (xae-tparam-set tps (map)))
                    (atys (xae-t15-infer-arg-tys args env ctx nil)))
               (bind (ok b1) (xae-t15-match-ty-list (at sig 2) atys tpset smap (map))
-                (if (and ok (not (null (at sig 3))) (xae-t15-all-tps-bound-p tps b1))
+                (if (and ok (not (null (at sig 3))) (xae-t12s-subset-map-p tps b1))
                   (xae-t15-subst-and-proj (at sig 3) b1 ctx 0)
                   nil)))))
          ((not (null msig))
@@ -2690,7 +2686,7 @@
                  (tpset (xae-tparam-set tps (map)))
                  (atys (xae-t15-infer-arg-tys args env ctx nil)))
             (bind (ok b1) (xae-t15-match-ty-list (at msig 2) atys tpset smap (map))
-              (if (and ok (not (null (at msig 3))) (xae-t15-all-tps-bound-p tps b1))
+              (if (and ok (not (null (at msig 3))) (xae-t12s-subset-map-p tps b1))
                 (xae-t15-subst-and-proj (at msig 3) b1 ctx 0)
                 nil))))
          ((not (null (get smap (sym (cat "__t15_ctor:" h)))))
@@ -2744,7 +2740,7 @@
        ((and (>= e -9223372036854775808) (<= e 9223372036854775807)) nil)
        (t 'int)))
     ((symbolp e) (get-or env (string-downcase (str e)) nil))
-    ((and (pairp e) (xae-proper-list-p e) (symbolp (car e)) (not (null (car e))))
+    ((and (pairp e) (xae-case-proper-p e) (symbolp (car e)) (not (null (car e))))
      (xae-t15-infer-call-raw-ty (string-downcase (str (car e))) (cdr e) env ctx))
     (t nil)))
 
@@ -2805,7 +2801,7 @@
           (let ((pr (xae-t15-parse-record p))
                 (ar (xae-t15-parse-record a)))
             (xae-t15-match-rec-fields (at pr 1) (xae-t15-rec-fmap-raw (at ar 1) (map)) tpset smap binds)))
-         ((and (pairp p) (pairp a) (xae-proper-list-p p) (xae-proper-list-p a)
+         ((and (pairp p) (pairp a) (xae-case-proper-p p) (xae-case-proper-p a)
                (fx= (xae-proper-list-len-loop p 0) (xae-proper-list-len-loop a 0))
                (symbolp (car p)) (symbolp (car a))
                (equal (string-downcase (str (car p))) (string-downcase (str (car a)))))

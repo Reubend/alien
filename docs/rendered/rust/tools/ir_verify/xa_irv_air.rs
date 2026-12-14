@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 170 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2784,11 +2784,6 @@ pub fn xav_air_h_val_op_p(op: String) -> bool {
             )
         )
     )
-}
-
-/// Return the memory base operand: the first argument after an optional leading (type T) form.
-pub fn xav_air_mem_base(args: Val) -> Val {
-    xav_air_nth_opnd(xav_air_after_ty(args), 0)
 }
 
 /// Tests whether an instruction carries a `(type ptr)` operand: a raw pointer stored to and reloaded from memory or

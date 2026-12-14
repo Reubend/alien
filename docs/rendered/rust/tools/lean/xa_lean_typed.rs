@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 150 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -442,11 +442,6 @@ pub fn xal_vec_idx_safe_p(vexpr: Val, iexpr: Val, vt: Val) -> Val {
     } else {
         None
     }
-}
-
-/// Alias delegating typed vector index bounds checking to `xal-vec-idx-safe-p`.
-pub fn xal_i64vec_idx_safe_p(vexpr: Val, iexpr: Val, vt: Val) -> Val {
-    xal_vec_idx_safe_p(vexpr, iexpr, vt)
 }
 
 /// Proves a `u8-vec-find` start offset satisfies `0 <= start <= len(v)` so it cannot trigger an OOB trap.
@@ -946,17 +941,6 @@ pub fn xal_int_arith_term(aop: Val, ks: Val, rs: Val) -> Val {
         concat("(", aop, " ", nth(0, rs), " ", nth(1, rs), ")")
     } else {
         xal_fold_infix(aop, tail(rs), head(rs))
-    }
-}
-
-/// Check that every operand kind is 'int or an unvalidated int.
-pub fn xal_int_kinds_loop(ks: Val) -> Val {
-    if ks.is_none() {
-        true
-    } else if (al_eq(head(ks), sym("int")) || al_truthy(&(xal_utd_int_p(head(ks))))) {
-        xal_int_kinds_loop(tail(ks))
-    } else {
-        None
     }
 }
 
@@ -3056,19 +3040,10 @@ pub fn xal_typed_or_dep(args: Val, vt: Val, tsigs: Val, tenv: Val) -> Val {
     }
 }
 
-/// Rebinds parallel `let` variables from temporary `__xal_pb_N` names after all initializers have been evaluated.
-pub fn xal_emit_par_let_rebinds(pnames: Val, tnames: Val, bstr: Val) -> Val {
-    if pnames.is_none() {
-        bstr
-    } else {
-        concat("(let ", head(pnames), " := ", head(tnames), "; ", xal_emit_par_let_rebinds(tail(pnames), tail(tnames), bstr), ")")
-    }
-}
-
 /// Evaluates parallel `let` initializers into sequential `__xal_pb_N` temps to preserve non-recursive scoping in Lean.
 pub fn xal_emit_par_let_temps(pnames: Val, vstrs: Val, bstr: Val, idx: Val, tnames: Val) -> Val {
     if vstrs.is_none() {
-        xal_emit_par_let_rebinds(pnames, reverse(tnames), bstr)
+        xal_typed_let_star_emit(pnames, reverse(tnames), bstr)
     } else {
         let tn = concat("__xal_pb_", idx.to_string());
         concat("(let ", tn, " := ", head(vstrs), "; ", xal_emit_par_let_temps(pnames, tail(vstrs), bstr, al_wrap((idx + 1)), cons(tn, tnames)), ")")
@@ -4049,25 +4024,6 @@ pub fn xal_typed_expr_core(expr: Val, vt: Val, tsigs: Val, tenv: Val, prop_ctx: 
         } else {
             xal_typed_expr_i64_vectors(hd, args, len_2, vt, tsigs, tenv, prop_ctx, expected_k, vmap, sop, smap, dmap)
         }
-    }
-}
-
-/// Contract Prop / Term Translator for <name>_spec theorem emission
-/// Maps integer arithmetic operators in contract clauses to Lean infix operators or `Int.fdiv`/`Int.fmod`.
-pub fn xal_contract_arith_op(op: Val) -> Val {
-    let __xar_case_k = op;
-    if __xar_case_k == sym("+") {
-        "+"
-    } else if __xar_case_k == sym("-") {
-        "-"
-    } else if __xar_case_k == sym("*") {
-        "*"
-    } else if __xar_case_k == sym("/") {
-        "Int.fdiv"
-    } else if __xar_case_k == sym("mod") {
-        "Int.fmod"
-    } else {
-        None
     }
 }
 

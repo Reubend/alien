@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 13 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 12 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -7,15 +7,6 @@ const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.descriptio
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
 const al_eq = (a, b) => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
-function al_equal(a, b) { // equal: structural (NaN != NaN even in shared containers); returns true or null
-  if (a === null || typeof a !== "object") return a === b ? true : null;
-  if (b === null || typeof b !== "object") return null;
-  if (Array.isArray(a) !== Array.isArray(b)) return null;
-  if (a instanceof Map && b instanceof Map) return (a.size === b.size && [...a].every(([k, v]) => b.has(k) && al_equal(k, k) === true && al_equal(v, b.get(k)) === true)) ? true : null;
-  if (a.constructor !== b.constructor) return null;
-  const ka = Object.keys(a), kb = Object.keys(b);
-  return (ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && al_equal(a[k], b[k]) === true)) ? true : null;
-}
 function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DCFF stands for the raw byte 0x80..0xFF
   const out = [];
   for (const ch of s) {
@@ -35,14 +26,6 @@ function al_at(v, i) { // at: string -> byte code; negative i counts from the en
   const k = i < 0 ? b.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
   return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
-}
-function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
-  if (v === null) return 0n;
-  return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
-}
-function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
-  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
-  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -237,19 +220,6 @@ function xalStT18aRejects(cases, n) {
   }
 }
 
-/** Insert theorem text before the namespace's closing `end <mod>` line. */
-// local
-/** @param {string} code @param {string} mod @param {string} thms @returns {string} */
-function xalStT18aInsert(code, mod, thms) {
-  const tail_2 = ("end " + mod + "\n");
-  if (((al_len(code) >= al_len(tail_2)) &&
-    al_equal(al_sub(code, al_wrap((al_len(code) - al_len(tail_2))), al_len(code)), tail_2))) {
-    return (al_sub(code, 0n, al_wrap((al_len(code) - al_len(tail_2)))) + thms + "\n" + tail_2);
-  } else {
-    return (code + "\n" + thms + "\n");
-  }
-}
-
 /** Write each kernel negative as its own Lean file; returns `(cons jobs keys)`. */
 // local
 /** @param {string} code @param {string} tmpDir @param {bigint} i @caps !fs */
@@ -259,7 +229,7 @@ function xalStT18aWriteNegs(negs, code, tmpDir, i, jobs, keys) {
   } else {
     const key = ("t18a_neg_" + al_str(i));
     const p = (tmpDir + "/" + key + ".lean");
-    writeFile(p, xalStT18aInsert(code, "T18aTest", head(negs)));
+    writeFile(p, xalStT15Insert(code, "T18aTest", head(negs)));
     return xalStT18aWriteNegs(tail(negs), code, tmpDir, al_wrap((i + 1n)), cons([key, p], jobs), cons(cons(key, p), keys));
   }
 }
@@ -281,7 +251,7 @@ function xalStPrepT18a(leanBin, tmpDir, usePre) {
       return [sym("done"), null, ("T18A positive suite failed to extract: " + code)];
     } else {
       const p = (tmpDir + "/t18a_patterns.lean");
-      const full = xalStT18aInsert(code, "T18aTest", xalStT18aPosThms());
+      const full = xalStT15Insert(code, "T18aTest", xalStT18aPosThms());
       const hasModel = (
         al_truthy(xalStrContainsP(code, "aIsFix61 __xal_m"))
           ? (

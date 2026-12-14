@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -532,7 +532,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xan_t9c_param_type(auto p);
 [[nodiscard]] AlVal xan_t9c_has_all_impls(auto tr_list, auto tylc, auto implset);
 [[nodiscard]] AlVal xan_t9c_solve(auto g, auto args, auto env, auto gt);
-[[nodiscard]] AlVal xan_t9c_str_mem_p(auto s, auto xs);
 [[nodiscard]] AlVal xan_t9c_tvs_of(auto e, auto tvenv, auto gt);
 [[nodiscard]] AlVal xan_t9c_poly_scalar_builtin_p(auto hlc);
 [[nodiscard]] AlVal xan_t9c_check_recv_args(auto ps, auto args, auto tvlc, auto rty, auto trlc, auto env, auto tvenv, auto cmap, auto gt, auto what);
@@ -1072,11 +1071,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Lowered record of every impl method, keyed by trait, type, and method.
 [[nodiscard]] AlVal xan_t9c_gt_implmeth(auto gt) {
   return al_at_c<3>(gt);
-}
-
-/// Concrete types implementing each trait, in declaration order.
-[[nodiscard]] AlVal xan_t9c_gt_impltypes(auto gt) {
-  return al_at_c<4>(gt);
 }
 
 /// Constrained generic records, keyed by canonical function name.
@@ -1673,7 +1667,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xan_t9c_super_add(auto trlc, auto traits, auto acc, auto fuel) {
   if (fuel <= int64_t{0}) {
     return acc;
-  } else if (al_truthy(xan_t9c_str_mem_p(trlc, acc))) {
+  } else if (al_truthy(xan_type_member_p(trlc, acc))) {
     return acc;
   } else if (!(al_has(traits, trlc))) {
     return al_cons(trlc, acc);
@@ -2114,7 +2108,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xan_t9c_tvs_all_used_p(auto tvs, auto tmpl) {
   if (al_is_null(tvs)) {
     return true;
-  } else if (!(al_truthy(xan_t9c_str_mem_p(xan_t9c_lc(al_head(tvs)), xan_t9c_ty_tvs(tmpl, tvs, nullptr))))) {
+  } else if (!(al_truthy(xan_type_member_p(xan_t9c_lc(al_head(tvs)), xan_t9c_ty_tvs(tmpl, tvs, nullptr))))) {
     return nullptr;
   } else {
     return xan_t9c_tvs_all_used_p(al_tail(tvs), tmpl);
@@ -3493,7 +3487,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xan_t9c_ty_tvs(auto ty, auto tvs, auto acc) {
   if (al_truthy(xan_name_sym_p(ty))) {
     if (al_truthy(xan_t9c_member_lc_p(ty, tvs)) &&
-      (!(al_truthy(xan_t9c_str_mem_p(xan_t9c_lc(ty), acc))))) {
+      (!(al_truthy(xan_type_member_p(xan_t9c_lc(ty), acc))))) {
       return al_cons(xan_t9c_lc(ty), acc);
     } else {
       return acc;
@@ -3905,22 +3899,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// String membership check used for trait-bound lists and type-variable tag sets.
-[[nodiscard]] AlVal xan_t9c_str_mem_p(auto s, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xan_t9c_str_mem_p(s, al_tail(xs));
-  }
-}
-
 /// Deduplicated union of two lowercase type-variable tag lists.
 [[nodiscard]] AlVal xan_t9c_tvs_union(auto a, auto b) {
   if (al_is_null(a)) {
     return b;
-  } else if (al_truthy(xan_t9c_str_mem_p(al_head(a), b))) {
+  } else if (al_truthy(xan_type_member_p(al_head(a), b))) {
     return xan_t9c_tvs_union(al_tail(a), b);
   } else {
     return xan_t9c_tvs_union(al_tail(a), al_cons(al_head(a), b));
@@ -4294,7 +4277,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xan_t9c_tvs_have_trait_p(auto tvs, auto trlc, auto cmap) {
   if (al_is_null(tvs)) {
     return true;
-  } else if (!(al_truthy(xan_t9c_str_mem_p(trlc, al_map_get_or(cmap, al_head(tvs), nullptr))))) {
+  } else if (!(al_truthy(xan_type_member_p(trlc, al_map_get_or(cmap, al_head(tvs), nullptr))))) {
     return nullptr;
   } else {
     return xan_t9c_tvs_have_trait_p(al_tail(tvs), trlc, cmap);
@@ -5149,20 +5132,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_fx_mul(acc, xan_proper_list_len(xan_t9c_intersect_types(al_head(trs), impltypes))),
       cap
     );
-  }
-}
-
-/// True when a program declares a module, in which case thread forms are left to the pipeline's own expansion
-/// pass so module binder hygiene is still checked against the real parameter scope.
-[[nodiscard]] AlVal xan_t9c_has_module_p(auto forms) {
-  if (al_is_null(forms)) {
-    return nullptr;
-  } else if (al_is_pair(al_head(forms)) &&
-    al_is_sym(al_head(al_head(forms))) &&
-    al_eq(al_head(al_head(forms)), al_sym("module"))) {
-    return true;
-  } else {
-    return xan_t9c_has_module_p(al_tail(forms));
   }
 }
 

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 60 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 59 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xan_t18_ref_container_app_p/3, xan_t18_expand_container_type/3, xan_t18_type_kind_container_elem/5, xan_t18_ref_container_elem_ref/1, xan_t18_ref_container_kind_p/1, xan_t18_container_widen_compat_p/2, xan_t18_prove_elem_ref/6, xan_t18_assume_elem_ref/4, xan_t18_prove_ref_implies/5, xan_t18_check_container_arg/6, xan_t18_check_container_args/7, xan_t18_check_container_ret/6, xan_t18_eval_cons_brs/4, xan_t18_eval_vec_ctor_ref/5, xan_t18_eval_vec_lit_ref/4, xan_t18_eval_vec_ref_br/5, xan_t18_eval_get_or_ref/4, xan_t18_eval_op/7, xan_t18_rec_follow_refine/3, xan_t18_rec_open_struct_fields/2, xan_t18_rec_open_lit_args/2, xan_t18_rec_ref_clauses/4, xan_t18_link_opt_smake/4, xan_t18_rec_coerce_open/4]).
 
@@ -1753,18 +1753,6 @@ xan_t18_rec_ref_preds(Ps, Head, Kacc, Hacc, Req, NonnilOpt, Subj, Acc) ->
             xan_t18_rec_ref_preds(al_cdr(Ps), Head, Kacc, Hacc, Req, NonnilOpt, Subj, al_cons([Head, G], Acc))
     end.
 
-%% Look up a field record by key name in a field list.
-% local
-% -spec xan_t18_rec_find_field(any(), string()) -> any().
-xan_t18_rec_find_field(Fs, K) ->
-    case (Fs =:= nil orelse Fs =:= []) of
-        true -> nil;
-        false -> case (al_at(al_car(Fs), 0) =:= K) of
-            true -> al_car(Fs);
-            false -> xan_t18_rec_find_field(al_cdr(Fs), K)
-        end
-    end.
-
 %% Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string.
 % local
 xan_t18_rec_proj_args(Dfs, SrcRi, Acc) ->
@@ -1778,7 +1766,7 @@ xan_t18_rec_proj_args(Dfs, SrcRi, Acc) ->
         false ->
             Df = al_car(Dfs),
             K = al_at(Df, 0),
-            Sf = xan_t18_rec_find_field(al_at(SrcRi, 2), K),
+            Sf = xan_t15_field_of_loop(al_at(SrcRi, 2), K),
             case (Sf =:= nil orelse Sf =:= []) of
                 true -> case al_truthy(al_at(Df, 1)) of
                     true -> ("Type error: record is missing required key " ++ K);

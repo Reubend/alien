@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 30 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <bit>
@@ -1167,17 +1167,9 @@ inline int64_t al_f16_narrow(double x) {
   return al_cat(xar_cpp_prelude_base_types(al_narrow<AlMap>(used)), xar_cpp_prelude_dynamic_value(al_narrow<AlMap>(used)), xar_cpp_prelude_value_helpers(al_narrow<AlMap>(used)), xar_cpp_prelude_arithmetic(al_narrow<AlMap>(used)), xar_cpp_prelude_list_and_scalar(al_narrow<AlMap>(used)), xar_cpp_prelude_sequences(al_narrow<AlMap>(used)), xar_cpp_prelude_maps(al_narrow<AlMap>(used)), xar_cpp_prelude_control(al_narrow<AlMap>(used)), xar_cpp_prelude_text_and_bytes(al_narrow<AlMap>(used)), xar_cpp_prelude_runtime(al_narrow<AlMap>(used)), xar_cpp_prelude_variants(al_narrow<AlMap>(used)));
 }
 
-/// Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`).
-[[nodiscard]] AlVal xar_cpp_ident_byte_p(auto c) {
-  return (((c >= int64_t{97}) && (c <= int64_t{122})) ||
-    ((c >= int64_t{65}) && (c <= int64_t{90})) ||
-    ((c >= int64_t{48}) && (c <= int64_t{57})) ||
-    (c == int64_t{95}));
-}
-
 /// Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 [[nodiscard]] AlVal xar_cpp_scan_ident_end(auto s, auto i, auto n) {
-  if ((i < n) && al_truthy(xar_cpp_ident_byte_p(al_at(s, i)))) {
+  if ((i < n) && al_truthy(xar_is_alnum_or_under(al_at(s, i)))) {
     return xar_cpp_scan_ident_end(s, al_fx_add(i, int64_t{1}), n);
   } else {
     return i;
@@ -1191,7 +1183,7 @@ inline int64_t al_f16_narrow(double x) {
     return acc;
   } else {
     const auto prev_ok = ((hit == int64_t{0}) ||
-      (!(al_truthy(xar_cpp_ident_byte_p(al_at(body, al_fx_sub(hit, int64_t{1})))))));
+      (!(al_truthy(xar_is_alnum_or_under(al_at(body, al_fx_sub(hit, int64_t{1})))))));
     const auto end = xar_cpp_scan_ident_end(body, al_fx_add(hit, int64_t{3}), n);
     const auto next_ok = al_and(
       (end < n),
@@ -1225,7 +1217,7 @@ inline int64_t al_f16_narrow(double x) {
     return acc;
   } else {
     const auto prev_ok = ((hit == int64_t{0}) ||
-      (!(al_truthy(xar_cpp_ident_byte_p(al_at(body, al_fx_sub(hit, int64_t{1})))))));
+      (!(al_truthy(xar_is_alnum_or_under(al_at(body, al_fx_sub(hit, int64_t{1})))))));
     const auto end = xar_cpp_scan_ident_end(body, al_fx_add(hit, int64_t{2}), n);
     const auto acc2 = [&]() -> AlVal {
       if (al_truthy(prev_ok)) {
@@ -1871,20 +1863,5 @@ inline int64_t al_f16_narrow(double x) {
     };
   }();
   return std::make_tuple(al_at_c<0>(r), al_at_c<1>(r), al_at_c<2>(r), al_at_c<3>(r), al_at_c<4>(r));
-}
-
-/// Render parsed Alien forms to C++20 without raw-source docblocks.
-[[nodiscard]] AlVal xar_render_cpp_program(auto forms, auto annotate, auto cases) {
-  return xar_render_cpp_program_full(forms, annotate, cases, AlMap{});
-}
-
-/// Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks.
-[[nodiscard]] AlVal xar_render_cpp_program_src(auto src, auto forms, auto annotate) {
-  return xar_render_cpp_program_full(
-    forms,
-    annotate,
-    xar_scan_decl_cases(src),
-    xar_scan_docblocks(src)
-  );
 }
 

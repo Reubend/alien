@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 113 fns, 0 structs | 11 effectful]
+# [Alien pure view (python) | 110 fns, 0 structs | 11 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -301,10 +301,6 @@ def xao_non_nil_sym_p(x) -> bool:
 # Verify that every element of a proper list is a symbol (used for law variable lists).
 def xao_all_symbols_p(xs) -> bool:
     return xao_proper_list_all_p(xs, symbolp)
-
-# Verify that every element of a proper list is a non-nil symbol (for function and type parameter headers).
-def xao_all_non_nil_syms_p(xs) -> bool:
-    return xao_proper_list_all_p(xs, xao_non_nil_sym_p)
 
 # Return true if a symbol is a valid effect parameter (!e, not a builtin cap, !pure, unique base, or containing '/').
 def xao_eparam_sym_p(x) -> bool:
@@ -1045,10 +1041,6 @@ def xao_enc_with_hint(x, check_sym):
     else:
         return x
 
-# Walk parsed S-expressions to wrap f64 atoms in (%f64 text) and escape colliding %f64 symbols.
-def xao_enc(x):
-    return xao_enc_with_hint(x, True)
-
 # Unquoted dotted code (a . b) is not a program the optimizer can walk: return the first offending form, else nil.
 def xao_proper_list_p(l):
     if (l is None):
@@ -1697,10 +1689,6 @@ def xao_check_thread_def_rest_with_eff(rest, tpset, epset, macros: Any):
         return xao_check_thread_list(rem1, macros)
     else:
         return err0
-
-# Validate ->> steps in a defun tail without enclosing effect parameters.
-def xao_check_thread_def_rest_with(rest, tpset, macros: Any):
-    return xao_check_thread_def_rest_with_eff(rest, tpset, None, macros)
 
 # Validate ->> steps across all top-level and module forms, skipping type/struct/data/import/export declarations
 # and the unevaluated arguments of calls to the known macros in `macros`.

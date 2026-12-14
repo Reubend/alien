@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 22 fns, 0 structs | 15 effectful]
+// [Alien pure view (ts) | 20 fns, 0 structs | 15 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -67,9 +67,9 @@ function xaoStT15Check(name: string, src: string, present: readonly string[], ab
   const pass = (
     al_truthy(al_at(r, 0n))
       ? (
-        al_truthy(xaoStT15AllInP(out, present))
+        al_truthy(xaoStT12AllInP(out, present))
           ? (
-            al_truthy(xaoStT15NoneInP(out, absent))
+            al_truthy(xaoStT12NoneInP(out, absent))
               ? (al_bool((al_at(r, 2n) === rc)) && al_bool((al_at(r, 3n) === vc)))
               : null
           )
@@ -89,30 +89,6 @@ function xaoStT15Check(name: string, src: string, present: readonly string[], ab
 /** @caps (!io !fs-ro !try) */
 function xaoStT15Chk(name: string, src: string, present: readonly string[], absent: readonly string[], rc: bigint, laws: unknown): boolean {
   return xaoStT15Check(name, src, present, absent, rc, rc, laws, null, true);
-}
-
-/** Every needle appears in the text. */
-// local
-function xaoStT15AllInP(txt: string, needles: readonly string[]): boolean {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xaoStrContainsP(txt, head(needles)))) {
-    return xaoStT15AllInP(txt, tail(needles));
-  } else {
-    return null;
-  }
-}
-
-/** No needle appears in the text. */
-// local
-function xaoStT15NoneInP(txt: string, needles: readonly string[]): boolean {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xaoStrContainsP(txt, head(needles)))) {
-    return null;
-  } else {
-    return xaoStT15NoneInP(txt, tail(needles));
-  }
 }
 
 /**

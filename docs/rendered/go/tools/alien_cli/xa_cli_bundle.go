@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 223 fns, 0 structs | 96 effectful]
+// [Alien pure view (go) | 214 fns, 0 structs | 89 effectful]
 // effects: sys-exec=5, io=2
 package alien
 
@@ -1516,13 +1516,6 @@ func xacMacroSourceInputSrc(opts XacOpts, runner any, srcPath string, bundle any
 	}
 }
 
-// Skip expansion when the source has no macro token. Report required reads as tagged errors so callers can clean up.
-// local
-// !caps: (!fs !exec !try)
-func xacMacroSourceInput(opts XacOpts, runner any, srcPath string, bundle any, required bool) XacTagged[any] {
-	return xacMacroSourceInputSrc(opts, runner, srcPath, bundle, required, nil)
-}
-
 // Opportunistically expand for compile/JIT using pre-read `pre-src` when available, avoiding env/file I/O on macro-free files.
 // local
 // !caps: (!fs !exec !try)
@@ -1947,16 +1940,6 @@ func xacFindImportPos(s string, start int64, n int64) int64 {
 	}
 }
 
-// Search only at a candidate i/I. Folding bit 5 matches ASCII case pairs without copying the source.
-func xacFindImportCase(s string, i int64, last int64, lead int64) bool {
-	p := bytesFindByte(s, i, lead)
-	return ((p >= 0) &&
-		(p <= last) &&
-		((((bytesU32At(s, p) & 3755991007) == 1330662729) &&
-				((bytesU32At(s, alWrap((p + 2))) & 3755991007) == 1414680400)) ||
-			alTruthy(xacFindImportCase(s, alWrap((p + 1)), last, lead))))
-}
-
 // Strictly O(n) string-body skipper retaining the next '"' position across non-quote escapes (\n, \\, etc.).
 // local
 func xacSkipStrBodyQ(s string, i int64, n int64, q int64) int64 {
@@ -2085,20 +2068,9 @@ func xacValidModNameP(name any) bool {
 	}
 }
 
-// Tail-recursively split a validated dotted module name on '.' into path segments.
-func xacSplitModSegsLoop(s string, i int64, n int64, start int64, acc XacStrlist) XacStrlist {
-	if (i >= n) {
-		return reverse(alCons(alSub(s, start, n), acc))
-	} else if (alAt(s, i) == 46) {
-		return xacSplitModSegsLoop(s, alWrap((i + 1)), n, alWrap((i + 1)), alCons(alSub(s, start, i), acc))
-	} else {
-		return xacSplitModSegsLoop(s, alWrap((i + 1)), n, start, acc)
-	}
-}
-
 // Split a module name like 'a.b.c' into relative directory/file segments.
 func xacSplitModSegs(name string) XacStrlist {
-	return xacSplitModSegsLoop(name, 0, alLen(name), 0, nil)
+	return xacSplitDotsLoop(name, 0, alLen(name), 0, nil)
 }
 
 // Test via sys-lstat whether a path (with trailing slashes stripped) is itself a symbolic link.
@@ -2460,24 +2432,6 @@ func xacFindModFilePrepped(modName string, entryR XacTagged[any], libR XacTagged
 	}
 }
 
-// Safely resolve a module under a trusted root via native sys-lstat, refusing symlinks at any ancestor or leaf and requiring a regular file.
-// !caps: (!fs-ro !try)
-func xacProbeModInRoot(root string, segs XacStrlist) XacTagged[any] {
-	return xacProbePreppedRoot(xacPrepModRoot(root), segs)
-}
-
-// Locate an imported module file by probing the entry directory first and optional --lib-dir second.
-// !caps: (!fs-ro !try)
-func xacFindModFile(modName string, entryDir string, libDir any) XacTagged[string] {
-	return xacFindModFilePrepped(
-		modName,
-		xacPrepModRoot(entryDir),
-		xacPrepModRoot(libDir),
-		entryDir,
-		libDir,
-	)
-}
-
 // Format a non-symbol (import ...) argument for security error reporting.
 func xacFormatBadModArg(arg any) string {
 	if stringp(arg) {
@@ -2611,13 +2565,6 @@ func xacMcEnabledBufP(eb any) bool {
 		(!(alEqual(xacEnvInBuf(eb, "ALIEN_NO_MOD_CACHE"), "1"))) &&
 		(!(alEqual(xacEnvInBuf(eb, "ALIEN_NO_DERIVED_CACHE"), "1"))) &&
 		(!(alEqual(xacEnvInBuf(eb, "ALIEN_SCRIPT_NO_CACHE"), "1"))))
-}
-
-// Return true when `--mod-cache` is not disabled by global or script cache bypass env vars.
-// local
-// !caps: (!fs-ro !exec !try)
-func xacMcEnabledP() bool {
-	return xacMcEnabledBufP(xacReadProcEnv())
 }
 
 // Build private user-owned candidate roots for bare `--mod-cache` (never falling back to world-shared `/tmp`).
@@ -2904,27 +2851,6 @@ func xacMcPruneFiles(names XacStrlist, acc XacStrlist) XacStrlist {
 	}
 }
 
-// Unlink excess `--mod-cache` files beyond the per-directory cap, never removing `keep`.
-// local
-// !caps: !fs
-func xacMcPruneLoop(dir string, files XacStrlist, keep string, excess int64) any {
-	if ((files == nil) || (excess <= 0)) {
-		return nil
-	} else {
-		p := xacPathJoin(dir, alHead(files))
-		rm := func() any {
-			if alEqual(p, keep) {
-				return 0
-			} else if alTruthy(sysUnlink(p)) {
-				return 1
-			} else {
-				return 0
-			}
-		}()
-		return xacMcPruneLoop(dir, alTail(files), keep, alWrap((excess - rm)))
-	}
-}
-
 // Best-effort bounded pruning of `--mod-cache` entries (cap 1024 entries) after publication.
 // !caps: (!fs !try)
 func xacMcPruneDir(dir string, keep string) any {
@@ -2934,7 +2860,7 @@ func xacMcPruneDir(dir string, keep string) any {
 			files := xacMcPruneFiles(names, nil)
 			n := alLen(files)
 			if (n > 1024) {
-				return xacMcPruneLoop(dir, files, keep, alWrap((n - 1024)))
+				return xacMacroPruneCompLoop(dir, files, keep, alWrap((n - 1024)))
 			} else {
 				return nil
 			}
@@ -3188,24 +3114,6 @@ func xacResolveDfsPrepped(stack []any, visiting XacStrset, active XacStrlist, vi
 	}
 }
 
-// Resolve dependencies in topological order, retaining each file's name, imports and single-module flag for Tier 1.
-// !caps: (!fs !exec !try)
-func xacResolveDfsLoop(stack []any, visiting XacStrset, active XacStrlist, visited XacStrset, cnt int64, orderedRev []any, entryDir string, libDir any, mcCtx any) XacResult[any] {
-	return xacResolveDfsPrepped(
-		stack,
-		visiting,
-		active,
-		visited,
-		cnt,
-		orderedRev,
-		entryDir,
-		libDir,
-		xacPrepModRoot(entryDir),
-		xacPrepModRoot(libDir),
-		mcCtx,
-	)
-}
-
 // Tail-recursively check whether output (with precomputed sys-stat tuple out-st) aliases any resolved module path.
 // !caps: (!fs-ro !exec !try)
 func xacModuleOutputAliasLoop(output any, outSt any, modules any) any {
@@ -3344,12 +3252,6 @@ func xacResolveEntryDepsEx(opts XacOpts, entryPath string, libOk bool) XacTagged
 	} else {
 		return r
 	}
-}
-
-// Resolve transitive external imports for an entry file, guarding --lib-dir and output aliasing.
-// !caps: (!fs !exec !try)
-func xacResolveEntryDeps(opts XacOpts, entryPath string) XacTagged[any] {
-	return xacResolveEntryDepsEx(opts, entryPath, nil)
 }
 
 // Concatenate ordered (path . source) module pairs with trailing newlines into a single bundle string,

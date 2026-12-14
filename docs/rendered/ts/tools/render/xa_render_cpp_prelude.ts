@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 30 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1254,20 +1254,9 @@ export function xarCppPreludeCode(used: unknown): unknown {
   return (xarCppPreludeBaseTypes(used) + xarCppPreludeDynamicValue(used) + xarCppPreludeValueHelpers(used) + xarCppPreludeArithmetic(used) + xarCppPreludeListAndScalar(used) + xarCppPreludeSequences(used) + xarCppPreludeMaps(used) + xarCppPreludeControl(used) + xarCppPreludeTextAndBytes(used) + xarCppPreludeRuntime(used) + xarCppPreludeVariants(used));
 }
 
-/** Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`). */
-export function xarCppIdentByteP(c: unknown): unknown {
-  return (
-    (al_bool((c >= 97n)) && al_bool((c <= 122n))) ||
-    (
-      (al_bool((c >= 65n)) && al_bool((c <= 90n))) ||
-      ((al_bool((c >= 48n)) && al_bool((c <= 57n))) || al_bool((c === 95n)))
-    )
-  );
-}
-
 /** Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`. */
 export function xarCppScanIdentEnd(s: unknown, i: unknown, n: unknown): unknown {
-  if (((i < n) && al_truthy(xarCppIdentByteP(al_at(s, i))))) {
+  if (((i < n) && al_truthy(xarIsAlnumOrUnder(al_at(s, i))))) {
     return xarCppScanIdentEnd(s, al_wrap((i + 1n)), n);
   } else {
     return i;
@@ -1282,7 +1271,7 @@ export function xarCppScanAlLoop(body: unknown, pos: unknown, n: unknown, hset: 
   } else {
     const prevOk = (
       al_bool((hit === 0n)) ||
-      al_bool((!(al_truthy(xarCppIdentByteP(al_at(body, al_wrap((hit - 1n))))))))
+      al_bool((!(al_truthy(xarIsAlnumOrUnder(al_at(body, al_wrap((hit - 1n))))))))
     );
     const end = xarCppScanIdentEnd(body, al_wrap((hit + 3n)), n);
     const nextOk = (
@@ -1317,7 +1306,7 @@ export function xarCppScanAltypesLoop(body: unknown, pos: unknown, n: unknown, t
   } else {
     const prevOk = (
       al_bool((hit === 0n)) ||
-      al_bool((!(al_truthy(xarCppIdentByteP(al_at(body, al_wrap((hit - 1n))))))))
+      al_bool((!(al_truthy(xarIsAlnumOrUnder(al_at(body, al_wrap((hit - 1n))))))))
     );
     const end = xarCppScanIdentEnd(body, al_wrap((hit + 2n)), n);
     const acc2 = (
@@ -2024,15 +2013,5 @@ export function xarRenderCppProgramFull(forms0: unknown, annotate: unknown, case
     return [out, al_at(stats, 0n), al_at(stats, 1n), al_at(stats, 2n), xarCountLines(out)];
   })();
   return [al_at(r, 0n), al_at(r, 1n), al_at(r, 2n), al_at(r, 3n), al_at(r, 4n)];
-}
-
-/** Render parsed Alien forms to C++20 without raw-source docblocks. */
-export function xarRenderCppProgram(forms: unknown, annotate: unknown, cases: unknown): unknown {
-  return xarRenderCppProgramFull(forms, annotate, cases, new Map());
-}
-
-/** Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks. */
-export function xarRenderCppProgramSrc(src: unknown, forms: unknown, annotate: unknown): unknown {
-  return xarRenderCppProgramFull(forms, annotate, xarScanDeclCases(src), xarScanDocblocks(src));
 }
 

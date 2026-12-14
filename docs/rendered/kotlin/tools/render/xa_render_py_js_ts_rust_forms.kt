@@ -416,7 +416,7 @@ fun xarEmitMvlet(vars: Any?, prod: Any?, lvl: Any?, env: Any?, stbl: Any?, lang:
         return Pair(env, xarEmitRetStr(pstr, "void", lvl, lang))
     } else {
         val (nms, tys, env2) = xarMvletBindLoop(vars, env, stbl, lang, null, null)
-        val hasTy = xarAnyNonnullP(tys)
+        val hasTy = xarAnyBoundsP(tys)
         val line = run {
             when {
                 lang == "py" -> {

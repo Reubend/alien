@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 20 fns, 0 structs | 12 effectful]
-// effects: sys-exec=7
+// [Alien pure view (rust) | 14 fns, 0 structs | 8 effectful]
+// effects: sys-exec=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,51 +14,6 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
-fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Render Alien source to one target, returning the rendered text or empty string on parse error.
-// local
-fn xar_t18b_test_render(src: String, lang: String) -> String {
-    let pres = xar_parse_lisp(src);
-    if head(pres).is_none() {
-        ""
-    } else {
-        let forms = tail(pres);
-        if (lang == "compact-src") {
-            xar_st_m_rcmp_src(src, forms, HashMap::new())
-        } else if (lang == "compact-ast") {
-            xar_st_m_rcmp(forms, "", HashMap::new())
-        } else {
-            xar_st_m_rs(src, forms, lang, None)
-        }
-    }
-}
-
-/// Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors.
-// local
-// !caps: !try
-fn xar_t18b_test_try_render(src: String, lang: String) -> Val {
-    let pres = xar_parse_lisp(src);
-    if head(pres).is_none() {
-        (None, tail(pres))
-    } else {
-        let forms = tail(pres);
-        let tr = xa_try(
-            (|| {
-                if (lang == "compact") {
-                    xar_st_m_rcmp_src(src, forms, HashMap::new())
-                } else {
-                    xar_st_m_rs(src, forms, lang, None)
-                }
-            })
-        );
-        if (vecp(tr) && al_eq(al_at(tr, 0), sym("ok"))) {
-            (true, (al_at(tr, 1)).to_string())
-        } else {
-            (None, (if vecp(tr) { al_at(tr, 1) } else { tr }).to_string())
-        }
-    }
-}
 
 /// Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code.
 // local
@@ -73,18 +28,6 @@ fn xar_t18b_test_clean_p(out: String) -> bool {
             "BangE",
             "bang_e"
         )
-    } else {
-        None
-    }
-}
-
-/// Check that every substring in `needles` appears in `hay`.
-// local
-fn xar_t18b_test_has_all(hay: String, needles: Val) -> bool {
-    if needles.is_none() {
-        true
-    } else if al_truthy(&(xar_str_contains_p(hay, head(needles)))) {
-        xar_t18b_test_has_all(hay, tail(needles))
     } else {
         None
     }
@@ -120,40 +63,6 @@ fn xar_t18b_test_run_rust(td: Val, stem: String, rs: String, tail_2: String, wan
     }
 }
 
-/// Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent).
-// local
-// !caps: (!io !fs !exec)
-fn xar_t18b_test_run_go(td: Val, tag: String, go_src: String, driver_body: String, want: String) -> bool {
-    let gob = xar_which_cached("go", concat(td, "/x"));
-    if (gob == "") {
-        xar_skip("go", concat(tag, " go build+run"), concat(td, "/x"));
-        true
-    } else {
-        let dir = xar_path_join(td, concat(tag, "_go"));
-        let _mk = sys_mkdir(dir);
-        let pkg_line = "package alien\n";
-        let pos = string_find(go_src, pkg_line, 0);
-        let view = if (pos >= 0) {
-            concat((&go_src[0..pos] /* approximate: byte-string sub, panics off a UTF-8 boundary */), "package main\n", (&go_src[al_wrap((pos + pkg_line.len()))..go_src.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */))
-        } else {
-            go_src
-        };
-        let drv = concat("package main\nimport \"fmt\"\nfunc main() {\n", driver_body, "\n}\n");
-        let _m = write_file(xar_path_join(dir, "go.mod"), concat("module ", tag, "\n\ngo 1.21\n"));
-        let _v = write_file(xar_path_join(dir, "view.go"), view);
-        let _d = write_file(xar_path_join(dir, "driver_main.go"), drv);
-        let sh = "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin";
-        let r = sys_exec(vec!["/bin/sh", "-c", sh, "_", gob, dir], "");
-        sys_exec(vec!["/bin/rm", "-rf", "--", dir], "");
-        if ((head(r) == 0) && (xar_trim(head(tail(r))) == want)) {
-            true
-        } else {
-            print(concat("  ", tag, " go run: rc=", head(r).to_string(), " out=", xar_trim(head(tail(r))), " err=", xar_trim(nth(2, r))));
-            None
-        }
-    }
-}
-
 /// Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent.
 // local
 // !caps: (!io !fs !exec)
@@ -171,51 +80,15 @@ fn xar_t18b_test_check_tsc(td: Val, stem: String, ts: String) -> bool {
     }
 }
 
-/// Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent.
-// local
-// !caps: (!io !fs !exec)
-fn xar_t18b_test_swift_tool(td: Val, stem: String, code: String) -> bool {
-    let swb = xar_which_cached("swiftc", td);
-    if (swb == "") {
-        xar_skip("swiftc", concat(stem, " swift syntax check"), concat(td, "/x"));
-        true
-    } else {
-        let p = xar_path_join(td, concat(stem, ".swift"));
-        let _w = write_file(p, code);
-        let r = sys_exec(vec![swb, "-parse", p], "");
-        xar_safe_unlink(p);
-        (head(r) == 0)
-    }
-}
-
-/// Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent.
-// local
-// !caps: (!io !fs !exec)
-fn xar_t18b_test_kotlin_tool(td: Val, stem: String, code: String) -> bool {
-    let ktb = xar_which_cached("kotlinc", td);
-    if (ktb == "") {
-        xar_skip("kotlinc", concat(stem, " kotlin syntax check"), concat(td, "/x"));
-        true
-    } else {
-        let p = xar_path_join(td, concat(stem, ".kt"));
-        let jar = xar_path_join(td, concat(stem, ".jar"));
-        let _w = write_file(p, code);
-        let r = sys_exec(vec![ktb, p, "-d", jar], "");
-        xar_safe_unlink(p);
-        xar_safe_unlink(jar);
-        (head(r) == 0)
-    }
-}
-
 /// Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent).
 // local
 // !caps: (!io !fs !exec)
 fn xar_t18b_test_check_sk(td: Val, stem: String, src: String, sw: String, kt: String) -> bool {
-    let sw2 = xar_t18b_test_render(src, "swift");
-    let kt2 = xar_t18b_test_render(src, "kotlin");
+    let sw2 = xar_t15_test_render(src, "swift");
+    let kt2 = xar_t15_test_render(src, "kotlin");
     let sw_ok = if (sw == sw2) {
         if al_truthy(&(xar_st_sk_balanced_p(sw))) {
-            xar_t18b_test_swift_tool(td, stem, sw)
+            xar_t15_test_swift_tool(td, stem, sw)
         } else {
             None
         }
@@ -224,7 +97,7 @@ fn xar_t18b_test_check_sk(td: Val, stem: String, src: String, sw: String, kt: St
     };
     let kt_ok = if (kt == kt2) {
         if al_truthy(&(xar_st_sk_balanced_p(kt))) {
-            xar_t18b_test_kotlin_tool(td, stem, kt)
+            xar_t15_test_kotlin_tool(td, stem, kt)
         } else {
             None
         }
@@ -237,14 +110,14 @@ fn xar_t18b_test_check_sk(td: Val, stem: String, src: String, sw: String, kt: St
 /// Verify compact-src and compact-ast both preserve all expected syntax substrings and re-parse cleanly.
 // local
 fn xar_t18b_test_check_compact(src: String, src_needles: Val, ast_needles: Val) -> bool {
-    let csrc = xar_t18b_test_render(src, "compact-src");
-    let cast = xar_t18b_test_render(src, "compact-ast");
+    let csrc = xar_t15_test_render(src, "compact-src");
+    let cast = xar_t15_test_render(src, "compact-ast");
     let p1 = xar_parse_lisp(csrc);
     let p2 = xar_parse_lisp(cast);
     if (!head(p1).is_none()) {
         if (!head(p2).is_none()) {
-            if al_truthy(&(xar_t18b_test_has_all(csrc, src_needles))) {
-                xar_t18b_test_has_all(cast, ast_needles)
+            if al_truthy(&(xar_t15_test_has_list(csrc, src_needles))) {
+                xar_t15_test_has_list(cast, ast_needles)
             } else {
                 None
             }
@@ -361,15 +234,15 @@ fn xar_t18b_test_eff_text_ok(py: String, js: String, ts: String, rs: String, go:
 // !caps: (!io !fs !exec)
 fn xar_t18b_test_eff_run(td: Val) -> bool {
     let src = xar_t18b_test_eff_src();
-    let py = xar_t18b_test_render(src, "py");
-    let js = xar_t18b_test_render(src, "js");
-    let ts = xar_t18b_test_render(src, "ts");
-    let rs = xar_t18b_test_render(src, "rust");
-    let go = xar_t18b_test_render(src, "go");
-    let erl = xar_t18b_test_render(src, "erl");
-    let cpp = xar_t18b_test_render(src, "cpp");
-    let sw = xar_t18b_test_render(src, "swift");
-    let kt = xar_t18b_test_render(src, "kotlin");
+    let py = xar_t15_test_render(src, "py");
+    let js = xar_t15_test_render(src, "js");
+    let ts = xar_t15_test_render(src, "ts");
+    let rs = xar_t15_test_render(src, "rust");
+    let go = xar_t15_test_render(src, "go");
+    let erl = xar_t15_test_render(src, "erl");
+    let cpp = xar_t15_test_render(src, "cpp");
+    let sw = xar_t15_test_render(src, "swift");
+    let kt = xar_t15_test_render(src, "kotlin");
     let want = "57";
     let py_shim = concat("make_fixed = Fixed; fixed_val = lambda x: x.val\n", "make_adder = Adder; adder_bias = lambda x: x.bias\n", "make_mult = Mult; mult_fac = lambda x: x.fac\n", "make_wrap = Wrap; wrap_inner = lambda x: x.inner\n", "print(run_eff())");
     let js_shim = concat("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n", "const makeAdder=(bias)=>new Adder(bias), adderBias=x=>x.bias;\n", "const makeMult=(fac)=>new Mult(fac), multFac=x=>x.fac;\n", "const makeWrap=(inner)=>new Wrap(inner), wrapInner=x=>x.inner;\n", "console.log(String(runEff()));");
@@ -382,7 +255,7 @@ fn xar_t18b_test_eff_run(td: Val) -> bool {
     let ok_ts = xar_st_run_ts(td, "t18b-eff-ts", ts, ts_shim, want);
     let ok_erl = xar_st_run_erl(td, "t18b-eff-erl", erl, "alien_mod:run_eff()", want);
     let ok_rs = xar_t18b_test_run_rust(td, "t18b_eff_rs", rs, rs_tail, want);
-    let ok_go = xar_t18b_test_run_go(td, "t18beff", go_with_acc, "fmt.Println(runEff())", want);
+    let ok_go = xar_t15_test_run_go(td, "t18beff", go_with_acc, "fmt.Println(runEff())", want);
     let ok_cpp = xar_st_run_cpp_one(td, "t18b_eff_cpp", cpp, cpp_tail, want);
     let ok_tsc = xar_t18b_test_check_tsc(td, "t18b_eff", ts);
     let ok_sk = xar_t18b_test_check_sk(td, "t18b_eff", src, sw, kt);
@@ -586,15 +459,15 @@ fn xar_t18b_test_dyn_text_ok(py: String, js: String, ts: String, rs: String, go:
 // !caps: (!io !fs !exec)
 fn xar_t18b_test_dyn_run(td: Val) -> bool {
     let src = xar_t18b_test_dyn_src();
-    let py = xar_t18b_test_render(src, "py");
-    let js = xar_t18b_test_render(src, "js");
-    let ts = xar_t18b_test_render(src, "ts");
-    let rs = xar_t18b_test_render(src, "rust");
-    let go = xar_t18b_test_render(src, "go");
-    let erl = xar_t18b_test_render(src, "erl");
-    let cpp = xar_t18b_test_render(src, "cpp");
-    let sw = xar_t18b_test_render(src, "swift");
-    let kt = xar_t18b_test_render(src, "kotlin");
+    let py = xar_t15_test_render(src, "py");
+    let js = xar_t15_test_render(src, "js");
+    let ts = xar_t15_test_render(src, "ts");
+    let rs = xar_t15_test_render(src, "rust");
+    let go = xar_t15_test_render(src, "go");
+    let erl = xar_t15_test_render(src, "erl");
+    let cpp = xar_t15_test_render(src, "cpp");
+    let sw = xar_t15_test_render(src, "swift");
+    let kt = xar_t15_test_render(src, "kotlin");
     let want_all = "380|18";
     let py_shim = concat("make_fixed = Fixed; fixed_val = lambda x: x.val\n", "make_bias = Bias; bias_bias = lambda x: x.bias\n", "make_boxed = Boxed; boxed_n = lambda x: x.n\n", "print(f\"{run_dyn()}|{run_vec()}\")");
     let js_shim = concat("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n", "const makeBias=(bias)=>new Bias(bias), biasBias=x=>x.bias;\n", "const makeBoxed=(n)=>new Boxed(n), boxedN=x=>x.n;\n", "console.log(String(runDyn()) + '|' + String(runVec()));");
@@ -607,7 +480,13 @@ fn xar_t18b_test_dyn_run(td: Val) -> bool {
     let ok_ts = xar_st_run_ts(td, "t18b-dyn-ts", ts, ts_shim, want_all);
     let ok_erl = xar_st_run_erl(td, "t18b-dyn-erl", erl, "{alien_mod:run_dyn(), alien_mod:run_vec()}", "{380,18}");
     let ok_rs = xar_t18b_test_run_rust(td, "t18b_dyn_rs", rs, rs_tail, want_all);
-    let ok_go = xar_t18b_test_run_go(td, "t18bdyn", go_with_acc, "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())", want_all);
+    let ok_go = xar_t15_test_run_go(
+        td,
+        "t18bdyn",
+        go_with_acc,
+        "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())",
+        want_all
+    );
     let ok_cpp = xar_st_run_cpp_one(td, "t18b_dyn_cpp", cpp, cpp_tail, want_all);
     let ok_tsc = xar_t18b_test_check_tsc(td, "t18b_dyn", ts);
     let ok_sk = xar_t18b_test_check_sk(td, "t18b_dyn", src, sw, kt);
@@ -686,7 +565,7 @@ fn xar_t18b_test_raises_all(src: String, langs: Val, needle: String) -> bool {
     if langs.is_none() {
         true
     } else {
-        let (ok, msg) = xar_t18b_test_try_render(src, head(langs));
+        let (ok, msg) = xar_t15_test_try_render(src, head(langs));
         if ((!al_truthy(&(ok))) && al_truthy(&(xar_str_contains_p(msg, needle)))) {
             xar_t18b_test_raises_all(src, tail(langs), needle)
         } else {
@@ -713,7 +592,7 @@ fn xar_t18b_test_diag_run() -> bool {
     let ok_o2 = xar_t18b_test_raises_all(o2_src, all9, "not object safe");
     let ok_o3 = xar_t18b_test_raises_all(o3_src, all9, "not object safe");
     let ok_o3_cmp = {
-        let (ok, _o) = xar_t18b_test_try_render(o3_src, "compact");
+        let (ok, _o) = xar_t15_test_try_render(o3_src, "compact");
         ok
     };
     let ok_assoc = xar_t18b_test_raises_all(assoc_src, all9, "must bind associated type");

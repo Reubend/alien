@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 217 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -961,11 +961,6 @@ func xalMnormCont(res any, kstk any) any {
 	}
 }
 
-// Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps.
-func xalFailVec4(msg any) any {
-	return []any{nil, msg, 0, 0}
-}
-
 // Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates.
 func xalCollectStkFromDefuns(defuns any, acc any) any {
 	if (defuns == nil) {
@@ -1227,11 +1222,6 @@ func xalTranslateEmitOpts(modName any, defuns any, tdeclsOrd any, laws any, defM
 			}
 		}
 	}
-}
-
-// Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude.
-func xalTranslateEmit(modName any, defuns any, tdeclsOrd any, laws any, defMap any, tenv any) any {
-	return xalTranslateEmitOpts(modName, defuns, tdeclsOrd, laws, defMap, tenv, nil, "")
 }
 
 // Test for a possible normalizer target before rebuilding ordinary programs. Dotted and quoted data can
@@ -2373,18 +2363,6 @@ func xalT9cFindMethod(ms []any, low string) any {
 		return alHead(ms)
 	} else {
 		return xalT9cFindMethod(alTail(ms), low)
-	}
-}
-
-// Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel.
-// local
-func xalT9cMissingMethod(ms []any, got map[string]bool) *string {
-	if (ms == nil) {
-		return nil
-	} else if alHas(got, stringDowncase(alStr(alAt(alHead(ms), 0)))) {
-		return xalT9cMissingMethod(alTail(ms), got)
-	} else {
-		return stringDowncase(alStr(alAt(alHead(ms), 0)))
 	}
 }
 

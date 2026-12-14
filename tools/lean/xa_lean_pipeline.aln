@@ -1,4 +1,3 @@
-
 ;; Rejects special forms and declarations from being used as thread-last (`->>`) pipeline steps.
 (def xal-thread-bad-head-p (hn)
   (or (equal hn "quote") (equal hn "__xa_vec_lit") (equal hn "if") (equal hn "cond")
@@ -478,9 +477,6 @@
               (xal-mnorm-cont (cons t cl) (cons (vec done rem t) (cdr kstk))))))
          (t
           (xal-mnorm-eval (car todo) (cons (vec done (cdr todo) nil) (cdr kstk)))))))))
-;; Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps.
-(def xal-fail-vec4 (msg) (vec nil msg 0 0))
-
 ;; Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates.
 (def xal-collect-stk-from-defuns (defuns acc)
   (if (null defuns)
@@ -656,10 +652,6 @@
                          (dcnt (xal-proper-list-len defuns))
                          (lcnt (xal-count-lines out)))
                     (vec t out dcnt lcnt))))))))))))))
-
-;; Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude.
-(def xal-translate-emit (mod-name defuns tdecls-ord laws def-map tenv)
-  (xal-translate-emit-opts mod-name defuns tdecls-ord laws def-map tenv nil ""))
 
 ;; Test for a possible normalizer target before rebuilding ordinary programs. Dotted and quoted data can
 ;; trigger the slow path, but no match/recv-match head that the rewriter could visit is missed.
@@ -1389,13 +1381,6 @@
     ((null ms) nil)
     ((equal (string-downcase (str (at (car ms) 0))) low) (car ms))
     (t (xal-t9c-find-method (cdr ms) low))))
-
-;; Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel.
-(def- xal-t9c-missing-method ((ms (list any)) (got (map str bool))) -> (? str)
-  (cond
-    ((null ms) nil)
-    ((has got (string-downcase (str (at (car ms) 0)))) (xal-t9c-missing-method (cdr ms) got))
-    (t (string-downcase (str (at (car ms) 0))))))
 
 ;; Splits an impl member def into its name, parameters, return type, own contracts and body forms.
 (def- xal-t9c-parse-member ((d any) (what str)) -> xal-ResPair

@@ -465,10 +465,6 @@
            (cons 'module (cons (cadr f) (xar-compact-forms-ctx-loop (cddr f) top-bound stbl (xar-mod-ctx-empty mpfx) nil)))))
         (t (xar-compact-expr-ctx f top-bound stbl mod-ctx))))))
 
-;; Canonicalize a top-level declaration without pre-seeded top-level shadow bindings.
-(def xar-compact-top-form-ctx (f stbl mod-ctx)
-  (xar-compact-top-form-ctx-b f (map) stbl mod-ctx))
-
 ;; Inner loop for `xar-compact-forms-ctx` carrying top-level shadow bindings across forms.
 (def xar-compact-forms-ctx-loop (forms top-bound stbl mod-ctx acc)
   (if (null forms)

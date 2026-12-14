@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 196 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 195 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xae_parse_type_alias_hdr/1, xae_split_mod_prefix_loop/3, xae_split_mod_prefix/1, xae_lookup_tdecl_arity/2, xae_lookup_tdecl_params/2, xae_lookup_alias/2, xae_alias_refs_list/4, xae_alias_refs_loop/4, xae_alias_check_dfs_list/4, xae_alias_check_dfs/4, xae_alias_check_all/3, xae_union_has_nonnil_p/1, xae_union_nonnil_members/2, xae_validate_union_members/4, xae_validate_union_members_shape/1, xae_validate_type_list/5, xae_validate_type_expr/6, xae_bind_tparam_sub/4, xae_expand_type_list_in/9, xae_subst_eff_list/3, xae_subst_eff/2, xae_alias_eff_item_ok_p/2, xae_alias_eff_list_ok_p/1, xae_alias_eff_syntax_p/1, xae_subst_fn_eff/2, xae_subst_eff_elems/3, xae_expand_type_in/6, xae_expand_type/5, xae_validate_and_expand_type_opts/5, xae_validate_and_expand_type/4, xae_validate_and_expand_ret_type/4, xae_chk_not_values_type/1, xae_validate_type_nobang/4, xae_validate_ret_type_nobang/4, xae_validate_qq_vec_types/7, xae_validate_qq_types/5, xae_validate_cond_types/4, xae_validate_let_bnds_types/4, xae_validate_case_types/4, xae_validate_match_types/5, xae_validate_exprs_types/4, xae_validate_expr_types/4, xae_validate_top_types/2, xae_unbang_type_str/1, xae_type_expr_list_p/3, xae_type_expr_p/3, xae_targ_list_p/3, xae_ret_mentions_result_loop/1, xae_ret_mentions_result_p/1, xae_ret_pred_head_p/1, xae_or_head_p/1, xae_or_members_type_p/3, xae_or_type_expr_p/3, xae_split_ret_refinement/3, xae_split_ret_refinement_tp/3, xae_cap_name_valid_p/1, xae_check_one_cap/2, xae_check_cap_list_loop/2, xae_check_cap_spec/2, xae_split_defun_cap/2, xae_rev_append/2, xae_split_contracts_loop/4, xae_rest_marker_p/1, xae_list_type_p/1, xae_validate_rest_type/6, xae_parse_rest_binder/6, xae_strip_param_types_loop/5, xae_strip_param_types/4, xae_parse_params_with_reqs_loop/8, xae_parse_lambda_bind_params_loop/8, xae_parse_lambda_params_rest/5, xae_parse_lambda_bind_params/5, xae_parse_params_with_reqs/5, xae_struct_pt/1, xae_norm_sym_type/1, xae_norm_sym_type_in/2, xae_str_pfx_p/2, xae_opt_inner_pt/1, xae_or_pt_p/1, xae_opt_pt_p/1, xae_union_pt_p/1, xae_pt_member_p/2, xae_pt_dedup/2, xae_pts_any_trivial_p/1, xae_union_add_member/3, xae_norm_union_members/5, xae_norm_union_type/3, xae_norm_opt_type/1, xae_norm_type/3, xae_values_type_p/1, xae_ret_marker/3, xae_norm_types_list/4, xae_lam_ret_marker/3, xae_fix64p/1, xae_parse_uint_loop/4, xae_raw_struct_kind/2, xae_raw_struct_fields_ok_p/4, xae_union_ok_p/3, xae_union_name/2, xae_type_expected_name/1, xae_type_ok_p/3, xae_t12_named_pt_p/1, xae_exact_num_pt_p/1, xae_check_ptypes/4, xae_check_lam_ptypes/4, xae_check_ret_values_arity/3, xae_mv_pt_p/1, xae_lam_pt_p/1, xae_check_mv_slots/5, xae_check_rets/4, xae_pt_trivial_p/1, xae_pt_remove/3, xae_eval_seq_rt_d/6, xae_norm_rest_ptype/3, xae_params_ptypes/3, xae_all_trivial_p/1, xae_field_texpr_p/3, xae_promotable_builtin_p/1, xae_rewrite_fields_type_promote/4, xae_promote_data_variants/4, xae_defstruct_raw_fields/3, xae_field_pts/3, xae_all_i64_pts_p/1, xae_all_f64_pts_p/1, xae_raw_i64_pts/1, xae_opt_pts/1, xae_collect_sym_strs/2, xae_filter_val_tparams/2, xae_smap_add_all_tparams/2, xae_implicit_tpset/1, xae_implicit_tpset_loop/3, xae_lr_key/1, xae_lr_tp_p/2, xae_tparam_set/2, xae_chk_reserved_name/1, xae_defstruct_fields_loop/9, xae_validate_fields/4, xae_chk_struct_redecl/2, xae_eval_defstruct/2, xae_str_index/3, xae_gslot_desc/2, xae_gslot_wrap/2, xae_gslot_descs_of/3, xae_gslot_descs/3, xae_gslot_variants/3, xae_data_hash_loop/4, xae_data_alloc_base_loop/3, xae_data_base_tag/2, xae_data_fields_loop/8, xae_data_precheck_loop/3, xae_data_validate_loop/7, xae_data_commit_loop/7, xae_eval_data/2, xae_eval_type/2, xae_t15_subst_and_proj/4, xae_t15_subst_proj_list/5, xae_t15_reg_data_form/2, xae_t15_unwrap_opt_ty/3, xae_t15_bind_some_env/3, xae_t15_bind_pat_env/4, xae_t15_infer_raw_ty/3, xae_t15_match_ty/5, xae_t15_match_ty_list/5, xae_t15_strip_bang_ty/1, xae_t15_has_open_ty_p/3, xae_t15_needs_guard_ty_p/3, xae_t15_list_needs_guard_p/3]).
+-export([xae_parse_type_alias_hdr/1, xae_split_mod_prefix_loop/3, xae_split_mod_prefix/1, xae_lookup_tdecl_arity/2, xae_lookup_tdecl_params/2, xae_lookup_alias/2, xae_alias_refs_list/4, xae_alias_refs_loop/4, xae_alias_check_dfs_list/4, xae_alias_check_dfs/4, xae_alias_check_all/3, xae_union_has_nonnil_p/1, xae_union_nonnil_members/2, xae_validate_union_members/4, xae_validate_union_members_shape/1, xae_validate_type_list/5, xae_validate_type_expr/6, xae_bind_tparam_sub/4, xae_expand_type_list_in/9, xae_subst_eff_list/3, xae_subst_eff/2, xae_alias_eff_item_ok_p/2, xae_alias_eff_list_ok_p/1, xae_alias_eff_syntax_p/1, xae_subst_fn_eff/2, xae_subst_eff_elems/3, xae_expand_type_in/6, xae_expand_type/5, xae_validate_and_expand_type_opts/5, xae_validate_and_expand_type/4, xae_validate_and_expand_ret_type/4, xae_chk_not_values_type/1, xae_validate_type_nobang/4, xae_validate_ret_type_nobang/4, xae_validate_qq_vec_types/7, xae_validate_qq_types/5, xae_validate_cond_types/4, xae_validate_let_bnds_types/4, xae_validate_case_types/4, xae_validate_match_types/5, xae_validate_exprs_types/4, xae_validate_expr_types/4, xae_validate_top_types/2, xae_unbang_type_str/1, xae_type_expr_list_p/3, xae_type_expr_p/3, xae_targ_list_p/3, xae_ret_mentions_result_loop/1, xae_ret_mentions_result_p/1, xae_ret_pred_head_p/1, xae_or_head_p/1, xae_or_members_type_p/3, xae_or_type_expr_p/3, xae_split_ret_refinement/3, xae_split_ret_refinement_tp/3, xae_cap_name_valid_p/1, xae_check_one_cap/2, xae_check_cap_list_loop/2, xae_check_cap_spec/2, xae_split_defun_cap/2, xae_rev_append/2, xae_split_contracts_loop/4, xae_rest_marker_p/1, xae_list_type_p/1, xae_validate_rest_type/6, xae_parse_rest_binder/6, xae_strip_param_types_loop/5, xae_strip_param_types/4, xae_parse_params_with_reqs_loop/8, xae_parse_lambda_bind_params_loop/8, xae_parse_lambda_params_rest/5, xae_parse_lambda_bind_params/5, xae_parse_params_with_reqs/5, xae_struct_pt/1, xae_norm_sym_type/1, xae_norm_sym_type_in/2, xae_str_pfx_p/2, xae_opt_inner_pt/1, xae_or_pt_p/1, xae_opt_pt_p/1, xae_union_pt_p/1, xae_pt_dedup/2, xae_pts_any_trivial_p/1, xae_union_add_member/3, xae_norm_union_members/5, xae_norm_union_type/3, xae_norm_opt_type/1, xae_norm_type/3, xae_values_type_p/1, xae_ret_marker/3, xae_norm_types_list/4, xae_lam_ret_marker/3, xae_fix64p/1, xae_parse_uint_loop/4, xae_raw_struct_kind/2, xae_raw_struct_fields_ok_p/4, xae_union_ok_p/3, xae_union_name/2, xae_type_expected_name/1, xae_type_ok_p/3, xae_t12_named_pt_p/1, xae_exact_num_pt_p/1, xae_check_ptypes/4, xae_check_lam_ptypes/4, xae_check_ret_values_arity/3, xae_mv_pt_p/1, xae_lam_pt_p/1, xae_check_mv_slots/5, xae_check_rets/4, xae_pt_trivial_p/1, xae_pt_remove/3, xae_eval_seq_rt_d/6, xae_norm_rest_ptype/3, xae_params_ptypes/3, xae_all_trivial_p/1, xae_field_texpr_p/3, xae_promotable_builtin_p/1, xae_rewrite_fields_type_promote/4, xae_promote_data_variants/4, xae_defstruct_raw_fields/3, xae_field_pts/3, xae_all_i64_pts_p/1, xae_all_f64_pts_p/1, xae_raw_i64_pts/1, xae_opt_pts/1, xae_collect_sym_strs/2, xae_filter_val_tparams/2, xae_smap_add_all_tparams/2, xae_implicit_tpset/1, xae_implicit_tpset_loop/3, xae_lr_key/1, xae_lr_tp_p/2, xae_tparam_set/2, xae_chk_reserved_name/1, xae_defstruct_fields_loop/9, xae_validate_fields/4, xae_chk_struct_redecl/2, xae_eval_defstruct/2, xae_str_index/3, xae_gslot_desc/2, xae_gslot_wrap/2, xae_gslot_descs_of/3, xae_gslot_descs/3, xae_gslot_variants/3, xae_data_hash_loop/4, xae_data_alloc_base_loop/3, xae_data_base_tag/2, xae_data_fields_loop/8, xae_data_precheck_loop/3, xae_data_validate_loop/7, xae_data_commit_loop/7, xae_eval_data/2, xae_eval_type/2, xae_t15_subst_and_proj/4, xae_t15_subst_proj_list/5, xae_t15_reg_data_form/2, xae_t15_unwrap_opt_ty/3, xae_t15_bind_some_env/3, xae_t15_bind_pat_env/4, xae_t15_infer_raw_ty/3, xae_t15_match_ty/5, xae_t15_match_ty_list/5, xae_t15_strip_bang_ty/1, xae_t15_has_open_ty_p/3, xae_t15_needs_guard_ty_p/3, xae_t15_list_needs_guard_p/3]).
 
 %% Parses a (type Alias ...) or (type (Alias tp1 ...) ...) header into #(name arity tparams), rejecting reserved or invalid names.
 xae_parse_type_alias_hdr(Hdr) ->
@@ -1160,7 +1160,7 @@ xae_validate_top_types(Forms, Smap) ->
                 is_atom(al_car(F)) andalso
                 (not al_null(al_car(F))) andalso
                 (string:lowercase(al_str(al_car(F))) =:= "progn") andalso
-                al_truthy(xae_proper_list_p(F))) of
+                al_truthy(xae_case_proper_p(F))) of
                 true -> xae_validate_top_types(al_cdr(F), Smap);
                 false -> case ((is_list(F) andalso F =/= []) andalso
                     is_atom(al_car(F)) andalso
@@ -1668,7 +1668,7 @@ xae_split_contracts_loop(Forms, ReqsRev, EnsRev, DecsRev) ->
             Hd = string:lowercase(al_str(al_car(al_car(Forms)))),
             Tail = al_cdr(al_car(Forms)),
             case ((Hd =:= "requires") orelse (Hd =:= "ensures") orelse (Hd =:= "decreases")) of
-                true -> case (not al_truthy(xae_proper_list_p(Tail))) of
+                true -> case (not al_truthy(xae_case_proper_p(Tail))) of
                     true -> xae_raise("Malformed expression: improper argument list");
                     false -> case (Hd =:= "requires") of
                         true -> xae_split_contracts_loop(al_cdr(Forms), xae_rev_append(Tail, ReqsRev), EnsRev, DecsRev);
@@ -1848,7 +1848,7 @@ xae_parse_params_with_reqs_loop(Xs, Who, Smap, Tpset, Effset, Pacc, Racc, Idx) -
                                 al_cons(al_nth(2, P), xae_rev_append(xae_t12_preds_for(al_car(al_cdr(P)), Smap, Tpset, al_car(P)), Racc)),
                                 al_wrap((Idx + 1))
                             );
-                            false -> case ((is_list(P) andalso P =/= []) andalso (not al_truthy(xae_proper_list_p(P)))) of
+                            false -> case ((is_list(P) andalso P =/= []) andalso (not al_truthy(xae_case_proper_p(P)))) of
                                 true -> xae_raise("Malformed expression: improper argument list");
                                 false -> xae_raise("Invalid parameter specification")
                             end
@@ -2061,19 +2061,6 @@ xae_union_pt_p(Pt) ->
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
             xae_opt_pt_p(Pt)
-    end.
-
-%% Tests membership of a normalized descriptor in a member list by value equality (union deduplication).
-% -spec xae_pt_member_p(any(), any()) -> boolean().
-xae_pt_member_p(Pt, Xs) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true ->
-            case (Pt =:= al_car(Xs)) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    xae_pt_member_p(Pt, al_cdr(Xs))
-            end;
-        false -> nil
     end.
 
 %% Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
@@ -3346,7 +3333,7 @@ xae_eval_defstruct(Args, Genv) ->
             false -> Hinfo = xae_parse_type_hdr(al_car(Args), "Struct error"),
             Nstr = al_at(Hinfo, 0),
             _Dchk = xae_chk_struct_redecl(Nstr, xae_genv_structs(Genv)),
-            _Pchk = case al_truthy(xae_proper_list_p(Args)) of
+            _Pchk = case al_truthy(xae_case_proper_p(Args)) of
                 true -> true;
                 false -> xae_raise("Struct error: malformed struct form")
             end,
@@ -3491,7 +3478,7 @@ xae_gslot_desc(Texpr, Tparams) ->
     case (is_atom(Texpr) andalso (not (Texpr =:= nil orelse Texpr =:= []))) of
         true -> xae_str_index(string:lowercase(al_str(Texpr)), Tparams, 0);
         false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso
-            al_truthy(xae_proper_list_p(Texpr)) andalso
+            al_truthy(xae_case_proper_p(Texpr)) andalso
             is_atom(al_car(Texpr)) andalso
             (not al_null(al_car(Texpr)))) of
             true -> H = xae_unbang_type_str(al_car(Texpr)),
@@ -3640,7 +3627,7 @@ xae_data_precheck_loop(Tstr, Variants, K) ->
                 false -> V = al_car(Variants),
                 case (not (is_atom(V) orelse
                     ((is_list(V) andalso V =/= []) andalso
-                        al_truthy(xae_proper_list_p(V)) andalso
+                        al_truthy(xae_case_proper_p(V)) andalso
                         is_atom(al_car(V))))) of
                     true -> xae_raise(("Data error: invalid variant spec in " ++ Tstr));
                     false ->
@@ -3919,7 +3906,7 @@ xae_t15_subst_and_proj(Texpr, Submap, Ctx, Depth) ->
                 false -> Texpr
             end;
             false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso
-                al_truthy(xae_proper_list_p(Texpr)) andalso
+                al_truthy(xae_case_proper_p(Texpr)) andalso
                 is_atom(al_car(Texpr)) andalso
                 (not al_null(al_car(Texpr)))) of
                 true -> H = string:lowercase(al_str(al_car(Texpr))),
@@ -3970,7 +3957,7 @@ xae_t15_subst_proj_rec_args(Args, Submap, Ctx, Depth, Acc) ->
         false ->
             A = al_car(Args),
             case ((is_list(A) andalso A =/= []) andalso
-                al_truthy(xae_proper_list_p(A)) andalso
+                al_truthy(xae_case_proper_p(A)) andalso
                 is_atom(al_car(A)) andalso
                 (not al_null(al_car(A))) andalso
                 al_truthy(xae_t15_kw_sym_p(string:lowercase(al_str(al_car(A)))))) of
@@ -4201,7 +4188,7 @@ xae_t15_unwrap_opt_ty(Ty, Smap, D) ->
                 false -> nil
             end;
             false -> case ((is_list(Ty) andalso Ty =/= []) andalso
-                al_truthy(xae_proper_list_p(Ty)) andalso
+                al_truthy(xae_case_proper_p(Ty)) andalso
                 is_atom(al_car(Ty)) andalso
                 (string:lowercase(al_str(al_car(Ty))) =:= "?") andalso
                 al_pairp(al_cdr(Ty)) andalso
@@ -4273,7 +4260,7 @@ xae_t15_match_variant_ftys(Hn, ScrTy, Smap) ->
             Gv = maps:get(al_sym(("__t15_gvftys:" ++ Hn)), Smap, nil),
             case ((Gv =:= nil orelse Gv =:= []) orelse
                 (not ((is_list(ScrTy) andalso ScrTy =/= []) andalso
-                    al_truthy(xae_proper_list_p(ScrTy)) andalso
+                    al_truthy(xae_case_proper_p(ScrTy)) andalso
                     is_atom(al_car(ScrTy))))) of
                 true -> nil;
                 false ->
@@ -4344,7 +4331,7 @@ xae_t15_bind_pat_ty(Pat, ScrTy, Env, Smap) ->
             false -> al_put(Env, S, ScrTy)
         end;
         false -> case (not ((is_list(Pat) andalso Pat =/= []) andalso
-            al_truthy(xae_proper_list_p(Pat)) andalso
+            al_truthy(xae_case_proper_p(Pat)) andalso
             is_atom(al_car(Pat)) andalso
             (not al_null(al_car(Pat))))) of
             true -> Env;
@@ -4359,7 +4346,7 @@ xae_t15_bind_pat_ty(Pat, ScrTy, Env, Smap) ->
                         al_pairp(al_cdr(Ps)) andalso
                         al_null(al_cdr(al_cdr(Ps))) andalso
                         (is_list(ScrTy) andalso ScrTy =/= []) andalso
-                        al_truthy(xae_proper_list_p(ScrTy)) andalso
+                        al_truthy(xae_case_proper_p(ScrTy)) andalso
                         is_atom(al_car(ScrTy))) of
                         true -> Sh = string:lowercase(al_str(al_car(ScrTy))),
                         case ((Sh =:= "pair") andalso al_pairp(al_cdr(ScrTy)) andalso al_pairp(al_cdr(al_cdr(ScrTy)))) of
@@ -4381,7 +4368,7 @@ xae_t15_bind_pat_ty(Pat, ScrTy, Env, Smap) ->
                         end;
                         false -> case (((Hn =:= "list") orelse (Hn =:= "vec")) andalso
                             (is_list(ScrTy) andalso ScrTy =/= []) andalso
-                            al_truthy(xae_proper_list_p(ScrTy)) andalso
+                            al_truthy(xae_case_proper_p(ScrTy)) andalso
                             is_atom(al_car(ScrTy)) andalso
                             al_pairp(al_cdr(ScrTy))) of
                             true -> Sh_1 = string:lowercase(al_str(al_car(ScrTy))),
@@ -4427,7 +4414,7 @@ xae_t15_infer_cond_raw_ty(Cls, Env, Ctx, First) ->
             Cl = al_car(Cls),
             Rem = al_cdr(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso
-                al_truthy(xae_proper_list_p(Cl)) andalso
+                al_truthy(xae_case_proper_p(Cl)) andalso
                 al_pairp(al_cdr(Cl)))) of
                 true -> nil;
                 false ->
@@ -4478,7 +4465,7 @@ xae_t15_infer_match_raw_ty(ScrTy, Cls, Env, Ctx, First) ->
         false ->
             Cl = al_car(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso
-                al_truthy(xae_proper_list_p(Cl)) andalso
+                al_truthy(xae_case_proper_p(Cl)) andalso
                 al_pairp(al_cdr(Cl)))) of
                 true -> nil;
                 false ->
@@ -4570,7 +4557,7 @@ xae_t15_infer_call_raw_ty(H, Args, Env, Ctx) ->
                                 Ptys = case (Pty =:= nil orelse Pty =:= []) of
                                     true -> nil;
                                     false -> case ((is_list(Pty) andalso Pty =/= []) andalso
-                                        al_truthy(xae_proper_list_p(Pty)) andalso
+                                        al_truthy(xae_case_proper_p(Pty)) andalso
                                         is_atom(al_car(Pty)) andalso
                                         (string:lowercase(al_str(al_car(Pty))) =:= "values")) of
                                         true -> al_cdr(Pty);
@@ -4667,7 +4654,7 @@ xae_t15_infer_call_raw_ty(H, Args, Env, Ctx) ->
                                                                             {values, Ok, B1} = xae_t15_match_ty_list(al_at(Sig, 2), Atys, Tpset, Smap, #{}),
                                                                             case (al_truthy(Ok) andalso
                                                                                 (not al_null(al_at(Sig, 3))) andalso
-                                                                                al_truthy(xae_t15_all_tps_bound_p(Tps, B1))) of
+                                                                                al_truthy(xae_t12s_subset_map_p(Tps, B1))) of
                                                                                 true -> xae_t15_subst_and_proj(al_at(Sig, 3), B1, Ctx, 0);
                                                                                 false -> nil
                                                                             end
@@ -4683,7 +4670,7 @@ xae_t15_infer_call_raw_ty(H, Args, Env, Ctx) ->
                                                                         {values, Ok_1, B1_1} = xae_t15_match_ty_list(al_at(Msig, 2), Atys_1, Tpset_1, Smap, #{}),
                                                                         case (al_truthy(Ok_1) andalso
                                                                             (not al_null(al_at(Msig, 3))) andalso
-                                                                            al_truthy(xae_t15_all_tps_bound_p(Tps_1, B1_1))) of
+                                                                            al_truthy(xae_t12s_subset_map_p(Tps_1, B1_1))) of
                                                                             true -> xae_t15_subst_and_proj(al_at(Msig, 3), B1_1, Ctx, 0);
                                                                             false -> nil
                                                                         end;
@@ -4833,7 +4820,7 @@ xae_t15_infer_raw_ty(E, Env, Ctx) ->
                         false -> case is_atom(E) of
                             true -> al_map_get_or(Env, string:lowercase(al_str(E)), nil);
                             false -> case ((is_list(E) andalso E =/= []) andalso
-                                al_truthy(xae_proper_list_p(E)) andalso
+                                al_truthy(xae_case_proper_p(E)) andalso
                                 is_atom(al_car(E)) andalso
                                 (not al_null(al_car(E)))) of
                                 true -> xae_t15_infer_call_raw_ty(string:lowercase(al_str(al_car(E))), al_cdr(E), Env, Ctx);
@@ -4931,8 +4918,8 @@ xae_t15_match_ty(Pat, Act, Tpset, Smap, Binds) ->
                         xae_t15_match_rec_fields(al_at(Pr, 1), xae_t15_rec_fmap_raw(al_at(Ar, 1), #{}), Tpset, Smap, Binds);
                         false -> case ((is_list(P) andalso P =/= []) andalso
                             (is_list(A) andalso A =/= []) andalso
-                            al_truthy(xae_proper_list_p(P)) andalso
-                            al_truthy(xae_proper_list_p(A)) andalso
+                            al_truthy(xae_case_proper_p(P)) andalso
+                            al_truthy(xae_case_proper_p(A)) andalso
                             (xae_proper_list_len_loop(P, 0) =:= xae_proper_list_len_loop(A, 0)) andalso
                             is_atom(al_car(P)) andalso
                             is_atom(al_car(A)) andalso

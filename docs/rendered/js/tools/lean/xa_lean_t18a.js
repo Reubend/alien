@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1511,23 +1511,6 @@ function xalT18aPrepClause(sr, nf, intVars, tenv, bvars) {
   );
   const arm = xalT18aWrapDflts(xalT18aDfltPresence(pat, "__xal_m", vmap, smap, null), ds, xalAvalWrapBindsRev(head(bres), inner), nf, intVars, tenv, bvars);
   return cons(((conds === null) ? null : xalAvalJoinPatConds(conds)), arm);
-}
-
-/**
- * Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
- * pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
- * default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
- */
-function xalT18aEmitClause(sr, rest, nf, intVars, tenv, bvars, isAdt) {
-  if (al_eq(al_at(sr, 1n), sym("__xt18a_end"))) {
-    return "(AVal.err \"Match failure\")";
-  } else {
-    const pr = xalT18aPrepClause(sr, nf, intVars, tenv, bvars);
-    const cstr = head(pr);
-    const arm = tail(pr);
-    const nextStr = xalEmitMatchClauses(rest, nf, intVars, tenv, bvars, isAdt);
-    return ("(let __xal_fall := fun (_ : Unit) => " + nextStr + "; " + ((cstr === null) ? arm : xalMatchPatTestAs(cstr, arm, nextStr, "__xal_fall ()")) + ")");
-  }
 }
 
 /**

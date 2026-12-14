@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3738,21 +3738,6 @@ func xavA64CgOrderCallers(cfgs []any, cfgm map[any]any) ([]any, map[any]any) {
 	return xavA64CgAppendRem(cfgs, done, ordRev), callers
 }
 
-// Enqueue callers `cs` that exist in `smap` and are not yet in `inq` onto FIFO tail `qb`.
-// local
-func xavA64WlPushNames(cs []any, smap map[any]any, qb []any, inq XaiStrSet) ([]any, XaiStrSet) {
-	if (cs == nil) {
-		return qb, inq
-	} else {
-		c := alHead(cs)
-		if (alHas(inq, c) || (!(alHas(smap, c)))) {
-			return xavA64WlPushNames(alTail(cs), smap, qb, inq)
-		} else {
-			return xavA64WlPushNames(alTail(cs), smap, alCons(c, qb), alPut(inq, c, true))
-		}
-	}
-}
-
 // Amortized-O(1) FIFO worklist computing entry argument masks (x0..x7) in callee-first order; fails closed to 255 on
 // fuel exhaustion.
 // local
@@ -3779,7 +3764,7 @@ func xavA64ArgWl(qf []any, qb []any, inq XaiStrSet, smap map[any]any, callers ma
 		if (nv == ov) {
 			return xavA64ArgWl(qf1, qb, inq1, smap, callers, masks, order, alWrap((fuel - 1)))
 		} else {
-			qb1, inq2 := xavA64WlPushNames(alMapGetOr(callers, nm, nil), smap, qb, inq1)
+			qb1, inq2 := xavA64SaWlEnq(alMapGetOr(callers, nm, nil), smap, qb, inq1)
 			return xavA64ArgWl(qf1, qb1, inq2, smap, callers, alPut(masks, nm, nv), order, alWrap((fuel - 1)))
 		}
 	}
@@ -3922,44 +3907,6 @@ func xavA64AllocRootsLoop(cfgs []any, env XaiStrSet, ext XaiStrIntMap, am XaiStr
 			func() any { if (e == nil) { return roots }; return alPut(roots, nm, e) }(),
 		)
 	}
-}
-
-// Environment roots `roots` (xav-a64-env-roots) plus every function of `cfgs` whose rt_alloc_clo under-declares the
-// arity or the captured slots of its closure body (xav-a64-alloc-first-err), mapped to the diagnostic suffix; reported
-// like a root once the function's own body verifies (xav-a64-verify-fns-loop). Reuses precomputed argument masks `am`
-// when non-nil, else computes them only for a dump with an rt_alloc_clo site.
-func xavA64AllocRootsWithAm(cfgs []any, env XaiStrSet, ext XaiStrIntMap, am any, strictP bool, roots any) map[any]any {
-	if (!(alTruthy(xavListFold(
-		func(acc bool, c any) bool {
-			return (alTruthy(acc) ||
-				(pairp(alTail(c)) &&
-					alTruthy(xavListFold(
-						func(a bool, x any) bool {
-							return (alTruthy(a) || alTruthy(fixnump(x)))
-						},
-						nil,
-						nth(8, alTail(c)),
-					))))
-		},
-		nil,
-		cfgs,
-	)))) {
-		return roots
-	} else {
-		return xavA64AllocRootsLoop(
-			cfgs,
-			env,
-			ext,
-			func() any { if (am == nil) { return xavA64ArgMasks(cfgs) }; return am }(),
-			strictP,
-			roots,
-		)
-	}
-}
-
-// Compatibility wrapper for `xav-a64-alloc-roots-with-am` computing argument masks lazily only when `rt_alloc_clo` is present.
-func xavA64AllocRoots(cfgs []any, env XaiStrSet, ext XaiStrIntMap, strictP bool, roots any) map[any]any {
-	return xavA64AllocRootsWithAm(cfgs, env, ext, nil, strictP, roots)
 }
 
 // Compute `(values roots am)` where `am` is the dump's entry argument-mask map when `rt_alloc_clo` is present, else nil.

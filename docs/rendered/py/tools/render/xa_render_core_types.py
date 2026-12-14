@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 206 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1184,14 +1184,6 @@ def xar_is_type_expr_ctx_p(ty, stbl, tpset, mod_ctx):
     else:
         return None
 
-# Convenience wrapper validating a type expression with local type parameters and no module context.
-def xar_is_type_expr_in_p(ty, stbl, tpset):
-    return xar_is_type_expr_ctx_p(ty, stbl, tpset, None)
-
-# Convenience wrapper validating a type expression against the top-level symbol table.
-def xar_is_type_expr_p(ty, stbl):
-    return xar_is_type_expr_ctx_p(ty, stbl, None, None)
-
 # Destructure a parameter or field item into `(values sym has-ty ty has-pred pred)` supporting `(x
 # T)` and `(x T pred)` refinements.
 def xar_split_typed_param(item):
@@ -1450,10 +1442,6 @@ def xar_render_type_list_in(tys, lang, kw, env, stbl, acc):
         return reverse(acc)
     else:
         return xar_render_type_list_in(tail(tys), lang, kw, env, stbl, cons(xar_render_type_in(head(tys), lang, kw, env, stbl), acc))
-
-# Render a list of Alien type expressions without a lexical/module scope environment.
-def xar_render_type_list(tys, lang, kw, stbl, acc):
-    return xar_render_type_list_in(tys, lang, kw, None, stbl, acc)
 
 # Synthesize positional TypeScript function-type parameter lists (`a0: T0, a1: T1`).
 def xar_ts_fn_args_loop(tys, idx, acc):
@@ -1735,10 +1723,6 @@ def xar_render_type_in(ty0, lang, kw, env, stbl):
     else:
         return xar_render_type_in(sym("any"), lang, kw, env, stbl)
 
-# Translate an Alien type expression into target syntax without an active module scope.
-def xar_render_type(ty, lang, kw, stbl):
-    return xar_render_type_in(ty, lang, kw, None, stbl)
-
 # Insert a list of generic type-parameter names into a lookup set.
 def xar_tparam_strs_to_set(tps: XarStrlist, m: XarStrset) -> XarStrset:
     if (tps is None):
@@ -1953,27 +1937,12 @@ def xar_cap_sym_valid_ev_p(x, evset):
         )
     )
 
-# Validate that every element of a capability list `(!io !fs ...)` is a valid static capability symbol.
-def xar_cap_list_valid_p(xs) -> bool:
-    return (xar_all_p(xs, xar_cap_sym_valid_p) if al_truthy(xar_proper_list_p(xs)) else None)
-
 # Validate that every element of a capability/effect list is a static capability or declared effect variable.
 def xar_cap_list_valid_ev_p(xs, evset) -> bool:
     return (
         xar_all_p(xs, (lambda x: xar_cap_sym_valid_ev_p(x, evset)))
         if al_truthy(xar_proper_list_p(xs))
         else None
-    )
-
-# Check whether a form is a valid static capability spec (`!cap` or non-empty proper list `(!cap ...)`).
-def xar_cap_spec_valid_p(c0):
-    return al_or(
-        xar_cap_sym_valid_p(c0),
-        lambda: (
-            (xar_cap_list_valid_p(c0) if al_truthy(xar_proper_list_p(c0)) else None)
-            if pairp(c0)
-            else None
-        )
     )
 
 # Check whether a form is a valid `def` capability/effect spec under the function's declared effect-variable set.
@@ -2030,11 +1999,6 @@ def xar_split_defun_cap_ev(rest, evset):
     else:
         return (None, None, rest)
 
-# Peel an optional static capability annotation (`!io` or `(!io !fs)`) from a function's header when
-# followed by a body.
-def xar_split_defun_cap(rest):
-    return xar_split_defun_cap_ev(rest, None)
-
 # Format a multi-capability spec list back into `(!a !b)` text for rendered doc comments.
 def xar_fmt_cap_spec_list(xs, acc):
     if (xs is None):
@@ -2068,15 +2032,6 @@ def xar_split_ret_refinement_tp(rawret, stbl, tpset, mod_ctx):
     else:
         return (rawret, None, None)
 
-# Split a refined return type `(T pred)` from a compound type expression (such as `(list i64)`) in
-# function signatures.
-def xar_split_ret_refinement_ctx(rawret, stbl, mod_ctx):
-    return xar_split_ret_refinement_tp(rawret, stbl, None, mod_ctx)
-
-# Top-level wrapper splitting a refined return type `(T pred)` without a module context.
-def xar_split_ret_refinement(rawret, stbl):
-    return xar_split_ret_refinement_ctx(rawret, stbl, None)
-
 # Peel an optional `-> RetType` annotation off the start of a function's body forms.
 def xar_split_defun_body(rest):
     if (pairp(rest) and
@@ -2094,16 +2049,6 @@ def xar_split_defun_parts_ev(rest, evset):
     has_cap, cap_spec, rem = xar_split_defun_cap_ev(after_ret, evset)
     reqs, ens, decs, body = xar_split_contracts_loop(rem, None, None, None)
     return (has_ret, ret_ty, has_cap, cap_spec, reqs, ens, decs, body)
-
-# Parse a function header's optional return type, static capability spec, contract clauses
-# (`requires`/`ensures`/`decreases`), and body.
-def xar_split_defun_parts_ex(rest):
-    return xar_split_defun_parts_ev(rest, None)
-
-# Parse a function's return type, contracts, and body while ignoring its capability annotation.
-def xar_split_defun_parts(rest):
-    has_ret, ret_ty, _hc, _cs, reqs, ens, decs, body = xar_split_defun_parts_ex(rest)
-    return (has_ret, ret_ty, reqs, ens, decs, body)
 
 # Push elements of a (possibly dotted) S-expression onto an explicit worklist stack for
 # tail-recursive traversal.
@@ -3060,15 +3005,6 @@ def xar_trait_pascal_in(traw: str, env, stbl, kw, lang: str) -> str:
             return ("crate::" + xar_fmt_mod_path(tmod, "rust", kw) + "::" + pbase)
     else:
         return pbase
-
-# Rendered trait name without module scope (falls back to raw spelling for external traits).
-def xar_trait_pascal(traw, stbl, kw) -> str:
-    tlow = string_downcase(traw)
-    hit = (None if (stbl is None) else stbl.get(("__trait_pascal_" + tlow)))
-    return xar_fix_ident_head(
-        (xar_pascal_loop(traw, 0, al_len(traw), True, None) if (hit is None) else hit),
-        kw
-    )
 
 # First pre-scan pass registering inline modules, exports, defs, `struct`/`data` headers, type
 # parameters, and ADT variants.

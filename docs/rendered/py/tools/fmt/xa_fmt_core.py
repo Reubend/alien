@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 138 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -168,19 +168,6 @@ def xaf_spaces(n: int) -> str:
     else:
         return xaf_spaces_loop(n, None)
 
-# Scan backward from a byte offset to the preceding newline to find its column.
-def xaf_line_col_loop(src: str, pos: int, i: int) -> int:
-    if (i < 0):
-        return pos
-    elif al_num_eq(al_at(src, i), 10):
-        return al_wrap((pos - al_wrap((i + 1))))
-    else:
-        return xaf_line_col_loop(src, pos, al_wrap((i - 1)))
-
-# Compute the 0-based source column of a token for span-preserving reindentation.
-def xaf_line_col(src: str, pos: int) -> int:
-    return xaf_line_col_loop(src, pos, al_wrap((pos - 1)))
-
 # Check whether a rendered fragment spans multiple lines to decide inline vs. block layout.
 def xaf_has_nl(s: str) -> bool:
     return al_bool((bytes_find_byte(s, 0, 10) >= 0))
@@ -199,10 +186,6 @@ def xaf_trim_right_loop(s: str, i: int) -> str:
 # Normalize captured comment text by removing trailing spaces, tabs, and CR.
 def xaf_trim_right(s: str) -> str:
     return xaf_trim_right_loop(s, al_len(s))
-
-# Locate the first newline byte in a string, or -1 if single-line.
-def xaf_first_nl_pos(s: str) -> int:
-    return bytes_find_byte(s, 0, 10)
 
 # Scanner state shared by every raw-text scanner below; it mirrors the builtin reader's tokenizer (parse-lisp) exactly.
 # Mode: nil = at a token start (after whitespace, a delimiter or a closed literal), 1 = inside a plain atom (a `|` there is an
@@ -605,27 +588,6 @@ def xaf_attach_node(src: str, node: list[Any], end_pos: int, quotes: list[list[A
         inner = xaf_mk_item(triv, node, "")
         wrapped = [sym("quote"), al_at(q, 0), inner, al_at(q, 1), end_pos, al_at(q, 2)]
         return xaf_attach_node(src, wrapped, end_pos, tail(quotes), al_at(q, 3))
-
-# Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
-# dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
-# `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
-# the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
-# Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
-def xaf_bare_dot_item_p(it):
-    nd = xaf_item_node(it)
-    return (al_eq(al_at(nd, 0), sym("atom")) and al_equal(al_at(nd, 1), "."))
-
-# Check whether a reversed list's penultimate item is a bare `.` with at least one head element.
-def xaf_dot_penult_p(ritems):
-    return (
-        (
-            (xaf_bare_dot_item_p(head(tail(ritems))) if pairp(tail(tail(ritems))) else None)
-            if pairp(tail(ritems))
-            else None
-        )
-        if pairp(ritems)
-        else None
-    )
 
 # Fold any leading/EOL comments on the `.` separator into the dotted tail item so none are lost.
 def xaf_merge_dot_tail(dot_it, tail_it):
@@ -1508,16 +1470,6 @@ def xaf_collect_macros_with_mods(items, acc):
     b2e = (b2 if al_num_eq(al_len(evars), 0) else map_put(b2, "__xaf_evars__", evars))
     b3 = xaf_attach_type_maps(items, mexports, b2e)
     return (b3, mmods, mexports)
-
-# Convenience wrapper returning the collected macro map and per-module macro table.
-def xaf_collect_macros_with_mmods(items, acc):
-    b2, mmods, mexports = xaf_collect_macros_with_mods(items, acc)
-    return (b2, mmods)
-
-# Convenience wrapper returning only the collected macro/def visibility map.
-def xaf_collect_macros_loop(items, acc):
-    b2, mmods, mexports = xaf_collect_macros_with_mods(items, acc)
-    return b2
 
 # Push the CST nodes of an item list onto an explicit traversal stack.
 def xaf_push_item_nodes(items, stk):
@@ -2504,14 +2456,6 @@ def xaf_bind_let_bnds_map(bitems, bmap):
             lhs_nd = xaf_item_node(head(al_at(bnd, 1)))
             tag = (sym("uniq") if al_truthy(xaf_lhs_is_uniq_p(lhs_nd, bmap)) else True)
             return xaf_bind_let_bnds_map(tail(bitems), map_put(bmap, nm, tag))
-
-# Record let-binding LHS names as shadowed in the lexical scope map.
-def xaf_bind_bnds_map(bitems, bmap):
-    if (bitems is None):
-        return bmap
-    else:
-        nm = xaf_bnd_lhs_sym(xaf_item_node(head(bitems)))
-        return xaf_bind_bnds_map(tail(bitems), (bmap if (nm is None) else map_put(bmap, nm, True)))
 
 # Filter blank-line entries out of trivia lists, retaining only actual comment entries.
 def xaf_strip_blank_triv(triv, acc):

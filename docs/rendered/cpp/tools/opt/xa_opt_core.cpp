@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 113 fns, 0 structs | 11 effectful]
+// [Alien pure view (cpp) | 110 fns, 0 structs | 11 effectful]
 
 #include <any>
 #include <cstddef>
@@ -911,11 +911,6 @@ template <typename A = AlVal>
   return xao_proper_list_all_p(xs, symbolp);
 }
 
-/// Verify that every element of a proper list is a non-nil symbol (for function and type parameter headers).
-[[nodiscard]] bool xao_all_non_nil_syms_p(auto xs) {
-  return xao_proper_list_all_p(xs, xao_non_nil_sym_p);
-}
-
 /// Return true if a symbol is a valid effect parameter (!e, not a builtin cap, !pure, unique base, or containing '/').
 [[nodiscard]] bool xao_eparam_sym_p(auto x) {
   return (xao_non_nil_sym_p(x) &&
@@ -1774,11 +1769,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Walk parsed S-expressions to wrap f64 atoms in (%f64 text) and escape colliding %f64 symbols.
-[[nodiscard]] AlVal xao_enc(auto x) {
-  return xao_enc_with_hint(x, true);
-}
-
 /// Unquoted dotted code (a . b) is not a program the optimizer can walk: return the first offending form, else nil.
 [[nodiscard]] AlVal xao_proper_list_p(auto l) {
   if (al_is_null(l)) {
@@ -2479,11 +2469,6 @@ template <typename A = AlVal>
   } else {
     return err0;
   }
-}
-
-/// Validate ->> steps in a defun tail without enclosing effect parameters.
-[[nodiscard]] AlVal xao_check_thread_def_rest_with(auto rest, auto tpset, AlVal macros) {
-  return xao_check_thread_def_rest_with_eff(rest, tpset, nullptr, macros);
 }
 
 /// Validate ->> steps across all top-level and module forms, skipping type/struct/data/import/export declarations

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 40 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 38 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xae_list_tail/2, xae_list_nth/2, xae_bind_names/2, xae_bind_name/1, xae_bind_one/2, xae_prepend_elems/2, xae_uses_push/3, xae_uses_clauses/4, xae_pat_vars/1, xae_uses_loop/2, xae_uses_let/4, xae_uses_let_inits/4, xae_uses_qq_elems/3, xae_uses_unquotes/3, xae_uses_steps/3, xae_uses_cond_clauses/3, xae_def_body/1, xae_eff_form_p/1, xae_bang_name_p/1, xae_param_names/2, xae_form_uses/2, xae_uses_specs/3, xae_uses_variant_specs/2, xae_trait_uses/2, xae_mod_impl_uses/2, xae_mod_body_uses/2, xae_mod_own_trait_methods/2, xae_mod_spec_head_set/3, xae_trait_elem_name/1, xae_kw_name_p/1, xae_mod_scope_binds/6, xae_mod_import_binds/5, xae_mod_scope_binds_all/3, xae_mod_trait_bind_hit/2, xae_mod_chk_scope_traits/2, xae_mod_chk_scope_binds/2, xae_mod_priv_hit/2, xae_mod_chk_all_privs_pre/2, xae_trait_chk_unqual_names/2, xae_mod_priv_of_fn/1]).
+-export([xae_list_tail/2, xae_list_nth/2, xae_bind_names/2, xae_bind_name/1, xae_bind_one/2, xae_uses_push/3, xae_uses_clauses/4, xae_pat_vars/1, xae_uses_loop/2, xae_uses_let/4, xae_uses_let_inits/4, xae_uses_qq_elems/3, xae_uses_unquotes/3, xae_uses_steps/3, xae_uses_cond_clauses/3, xae_def_body/1, xae_eff_form_p/1, xae_bang_name_p/1, xae_param_names/2, xae_form_uses/2, xae_uses_specs/3, xae_uses_variant_specs/2, xae_trait_uses/2, xae_mod_impl_uses/2, xae_mod_body_uses/2, xae_mod_own_trait_methods/2, xae_mod_spec_head_set/3, xae_trait_elem_name/1, xae_kw_name_p/1, xae_mod_scope_binds/6, xae_mod_import_binds/5, xae_mod_scope_binds_all/3, xae_mod_trait_bind_hit/2, xae_mod_chk_scope_binds/2, xae_mod_priv_hit/2, xae_mod_chk_all_privs_pre/2, xae_trait_chk_unqual_names/2, xae_mod_priv_of_fn/1]).
 
 %% Tail of `x` after `n` elements, or nil when the structure runs out (improper lists included).
 % -spec xae_list_tail(any(), integer()) -> any().
@@ -52,14 +52,6 @@ xae_bind_one(Nm, Bnd) ->
     case (Nm =:= nil orelse Nm =:= []) of
         true -> Bnd;
         false -> al_put(Bnd, string:lowercase(al_str(Nm)), true)
-    end.
-
-%% Prepends every element of a possibly improper list onto `acc`.
-% -spec xae_prepend_elems(any(), list(any())) -> list(any()).
-xae_prepend_elems(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> Acc;
-        false -> xae_prepend_elems(al_cdr(Xs), al_cons(al_car(Xs), Acc))
     end.
 
 %% Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
@@ -664,16 +656,6 @@ xae_mod_trait_bind_hit(Forms, Binds) ->
                 true -> xae_mod_trait_bind_hit(al_cdr(Forms), Binds);
                 false -> Hit
             end
-    end.
-
-%% A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
-%% takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
-%% `xa-mod-chk-scope-traits`): the binding would silently capture the call.
-% -spec xae_mod_chk_scope_traits(any(), #{string() => list()}) -> boolean().
-xae_mod_chk_scope_traits(Forms, Modmap) ->
-    case (al_len(Modmap) =:= 0) of
-        true -> true;
-        false -> xae_mod_chk_scope_binds(Forms, xae_mod_scope_binds_all(Forms, Modmap, #{}))
     end.
 
 %% Rejects any top-level trait of `forms`, written or emitted by a macro wave, whose method name a module-scope

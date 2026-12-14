@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 72 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1079,41 +1079,6 @@ function xalT18MapKeyKind(kty: unknown): unknown {
     } else {
       return null;
     }
-  }
-}
-
-/** Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification. */
-export function xalT18ChasePlainAlias(ty: unknown, forms: unknown, amap: unknown, depth: bigint): unknown {
-  if ((depth <= 0n)) {
-    return ty;
-  } else if ((!(symbolp(ty) && (!(ty === null))))) {
-    return ty;
-  } else if (amap.has(ty)) {
-    return ty;
-  } else {
-    const tgt = xalT18FindPlainAlias(ty, forms);
-    if ((tgt === null)) {
-      return ty;
-    } else {
-      return xalT18ChasePlainAlias(tgt, forms, amap, al_wrap((depth - 1n)));
-    }
-  }
-}
-
-/** Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil. */
-// local
-function xalT18FindPlainAlias(nm: unknown, forms: unknown): unknown {
-  if ((!pairp(forms))) {
-    return null;
-  } else if ((pairp(head(forms)) &&
-    al_truthy(xalProperListP(head(forms))) &&
-    (xalProperListLen(head(forms)) === 3n) &&
-    symbolp(head(head(forms))) &&
-    al_equal(stringDowncase(al_str(head(head(forms)))), "type") &&
-    al_eq(head(tail(head(forms))), nm))) {
-    return nth(2n, head(forms));
-  } else {
-    return xalT18FindPlainAlias(nm, tail(forms));
   }
 }
 

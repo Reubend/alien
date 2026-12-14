@@ -207,10 +207,6 @@
 (def xao-all-symbols-p (xs) -> bool
   (xao-proper-list-all-p xs symbolp))
 
-;; Verify that every element of a proper list is a non-nil symbol (for function and type parameter headers).
-(def xao-all-non-nil-syms-p (xs) -> bool
-  (xao-proper-list-all-p xs xao-non-nil-sym-p))
-
 ;; Return true if a symbol is a valid effect parameter (!e, not a builtin cap, !pure, unique base, or containing '/').
 (def xao-eparam-sym-p (x) -> bool
   (and (xao-non-nil-sym-p x)
@@ -744,10 +740,6 @@
     (xao-enc-core x)
     x))
 
-;; Walk parsed S-expressions to wrap f64 atoms in (%f64 text) and escape colliding %f64 symbols.
-(def xao-enc (x)
-  (xao-enc-with-hint x t))
-
 ;; Unquoted dotted code (a . b) is not a program the optimizer can walk: return the first offending form, else nil.
 (def xao-proper-list-p (l)
   (cond ((null l) t) ((pairp l) (xao-proper-list-p (cdr l))) (t nil)))
@@ -1113,10 +1105,6 @@
          (rem0 (if has-ret (cddr rest) rest))
          (rem1 (if (and (pairp rem0) (pairp (cdr rem0)) (xao-cap-slot-p (car rem0))) (cdr rem0) rem0)))
     (if (null err0) (xao-check-thread-list rem1 macros) err0)))
-
-;; Validate ->> steps in a defun tail without enclosing effect parameters.
-(def xao-check-thread-def-rest-with (rest tpset (macros any))
-  (xao-check-thread-def-rest-with-eff rest tpset nil macros))
 
 ;; Validate ->> steps across all top-level and module forms, skipping type/struct/data/import/export declarations
 ;; and the unevaluated arguments of calls to the known macros in `macros`.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 228 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 222 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -130,17 +130,17 @@ def xae_t15_impl_par_form_p(args) -> bool:
                                         if pairp(tail(y))
                                         else None
                                     )
-                                    if al_truthy(xae_proper_list_p(y))
+                                    if al_truthy(xae_case_proper_p(y))
                                     else None
                                 )
                                 if pairp(y)
                                 else None
                             )
                     )(head(tail(args)))
-                    if al_truthy(xae_proper_list_p(head(args)))
+                    if al_truthy(xae_case_proper_p(head(args)))
                     else None
                 )
-                if al_truthy(xae_proper_list_p(args))
+                if al_truthy(xae_case_proper_p(args))
                 else None
             )
             if pairp(tail(args))
@@ -153,7 +153,7 @@ def xae_t15_impl_par_form_p(args) -> bool:
 # Parses one constraint inside a `:where` tail: `(Trait T1 ... Tn)` or `(= (Assoc T1 ... Tn) T)`.
 # local
 def xae_t15_parse_where_one(c, nstr: str):
-    if (not (pairp(c) and al_truthy(xae_proper_list_p(c)) and symbolp(head(c)) and (not (head(c) is None)))):
+    if (not (pairp(c) and al_truthy(xae_case_proper_p(c)) and symbolp(head(c)) and (not (head(c) is None)))):
         return xae_raise(("Type error: malformed :where constraint " + xae_format_sexp(c) + " in " + nstr))
     else:
         hd = string_downcase(str(head(c)))
@@ -161,7 +161,7 @@ def xae_t15_parse_where_one(c, nstr: str):
         if al_equal(hd, "="):
             if (al_num_eq(n, 3) and
                 pairp(head(tail(c))) and
-                al_truthy(xae_proper_list_p(head(tail(c)))) and
+                al_truthy(xae_case_proper_p(head(tail(c)))) and
                 symbolp(head(head(tail(c)))) and
                 (not (head(head(tail(c))) is None)) and
                 pairp(tail(head(tail(c))))):
@@ -313,19 +313,19 @@ def xae_t15_chk_rec_depth(texpr, smap, tpset, depth: int) -> bool:
         elif al_truthy(xae_t12_quote_type_p(et)):
             return True
         elif (pairp(et) and
-            al_truthy(xae_proper_list_p(et)) and
+            al_truthy(xae_case_proper_p(et)) and
             symbolp(head(et)) and
             (not (head(et) is None)) and
             al_truthy((lambda hs: (al_equal(hs, "fn") or al_equal(hs, "function")))(string_downcase(str(head(et)))))):
             if (pairp(tail(et)) and pairp(tail(tail(et)))):
-                if (pairp(head(tail(et))) and al_truthy(xae_proper_list_p(head(tail(et))))):
+                if (pairp(head(tail(et))) and al_truthy(xae_case_proper_p(head(tail(et))))):
                     xae_t15_chk_list_depth(head(tail(et)), smap, tpset, depth)
                 else:
                     True
                 return xae_t15_chk_rec_depth(nth(2, et), smap, tpset, depth)
             else:
                 return True
-        elif (pairp(et) and al_truthy(xae_proper_list_p(et))):
+        elif (pairp(et) and al_truthy(xae_case_proper_p(et))):
             return xae_t15_chk_list_depth(tail(et), smap, tpset, depth)
         else:
             return True
@@ -393,7 +393,7 @@ def xae_t15_rec_args_shape_p(args) -> bool:
             )
         )
     elif (pairp(head(args)) and
-        al_truthy(xae_proper_list_p(head(args))) and
+        al_truthy(xae_case_proper_p(head(args))) and
         symbolp(head(head(args))) and
         (not (head(head(args)) is None)) and
         al_truthy(xae_t15_kw_sym_p(string_downcase(str(head(head(args))))))):
@@ -420,7 +420,7 @@ def xae_t15_alias_refs_rec_args(args, tpset, smap, acc):
         return acc
     else:
         a = head(args)
-        if (pairp(a) and al_truthy(xae_proper_list_p(a))):
+        if (pairp(a) and al_truthy(xae_case_proper_p(a))):
             n = xae_proper_list_len_loop(a, 0)
             if al_num_eq(n, 2):
                 return xae_t15_alias_refs_rec_args(tail(args), tpset, smap, xae_alias_refs_loop(head(tail(a)), tpset, smap, acc))
@@ -444,7 +444,7 @@ def xae_t15_expand_rec_args(args, smap, tpset, submap, visiting, budget, acc, sz
     else:
         a = head(args)
         if (pairp(a) and
-            al_truthy(xae_proper_list_p(a)) and
+            al_truthy(xae_case_proper_p(a)) and
             symbolp(head(a)) and
             (not (head(a) is None)) and
             al_truthy(xae_t15_kw_sym_p(string_downcase(str(head(a)))))):
@@ -621,7 +621,7 @@ def xae_t15_maybe_rec_p(texpr, smap, tpset) -> bool:
     elif (pairp(texpr) and
         symbolp(head(texpr)) and
         (not (head(texpr) is None)) and
-        al_truthy(xae_proper_list_p(texpr))):
+        al_truthy(xae_case_proper_p(texpr))):
         low = string_downcase(str(head(texpr)))
         arec = xae_lookup_alias(low, smap)
         return (
@@ -654,7 +654,7 @@ def xae_t15_rec_refine_preds(texpr, smap, tpset, to):
 # qualifies both bare `Elem` and `(Elem c)` projections to `m/Elem` inside and outside the module.
 def xae_t15_mod_add_trait_assocs(f, typmap):
     hdr = (head(tail(f)) if pairp(tail(f)) else None)
-    ar = (xae_t18b_hdr_tp_count(tail(hdr)) if (pairp(hdr) and al_truthy(xae_proper_list_p(hdr))) else 1)
+    ar = (xae_t18b_hdr_tp_count(tail(hdr)) if (pairp(hdr) and al_truthy(xae_case_proper_p(hdr))) else 1)
     items = (xae_trait_body_items(tail(tail(f))) if pairp(tail(f)) else None)
     return xae_t15_mod_add_assocs_loop(items, ar, typmap)
 
@@ -685,7 +685,7 @@ def xae_t15_mod_rw_rec_args(args, tpset, env, lex, acc):
         return reverse(acc)
     else:
         a = head(args)
-        if (pairp(a) and al_truthy(xae_proper_list_p(a))):
+        if (pairp(a) and al_truthy(xae_case_proper_p(a))):
             n = xae_proper_list_len_loop(a, 0)
             if al_num_eq(n, 2):
                 return xae_t15_mod_rw_rec_args(tail(args), tpset, env, lex, cons([head(a), xae_mod_rw_type_lex(head(tail(a)), tpset, env, lex)], acc))
@@ -700,7 +700,7 @@ def xae_t15_mod_rw_rec_args(args, tpset, env, lex, acc):
 
 # Rewrites a trait associated-type declaration `(:type Name Bound ...)` in module scope.
 def xae_t15_mod_rw_assoc_decl(m, curmod, env, tdisp: str):
-    if (not (al_truthy(xae_proper_list_p(m)) and
+    if (not (al_truthy(xae_case_proper_p(m)) and
         pairp(tail(m)) and
         symbolp(head(tail(m))) and
         (not (head(tail(m)) is None)))):
@@ -712,7 +712,7 @@ def xae_t15_mod_rw_assoc_decl(m, curmod, env, tdisp: str):
 
 # Rewrites an impl associated-type binding `(:type Name T)` in module scope.
 def xae_t15_mod_rw_assoc_bind(d, env):
-    if (not (al_truthy(xae_proper_list_p(d)) and
+    if (not (al_truthy(xae_case_proper_p(d)) and
         al_num_eq(xae_proper_list_len_loop(d, 0), 3) and
         symbolp(head(tail(d))) and
         (not (head(tail(d)) is None)))):
@@ -751,7 +751,7 @@ def xae_t15_mod_rw_where_list(cs, env, acc):
                             )
                         )
                 )(string_downcase(str(head(c))))
-                if (pairp(c) and al_truthy(xae_proper_list_p(c)) and symbolp(head(c)) and (not (head(c) is None)))
+                if (pairp(c) and al_truthy(xae_case_proper_p(c)) and symbolp(head(c)) and (not (head(c) is None)))
                 else c
             ),
             acc
@@ -799,7 +799,7 @@ def xae_t15_trait_needs_mp_p(args) -> bool:
         (
             (
                 al_bool((xae_proper_list_len_loop(hdr, 0) >= 3))
-                if al_truthy(xae_proper_list_p(hdr))
+                if al_truthy(xae_case_proper_p(hdr))
                 else None
             )
             if pairp(hdr)
@@ -810,7 +810,7 @@ def xae_t15_trait_needs_mp_p(args) -> bool:
 
 # True when an `(impl ...)` declaration must be handled by the Wave-T15 N-ary / associated-type impl evaluator.
 def xae_t15_impl_needs_mp_p(args, smap) -> bool:
-    if (not (pairp(args) and al_truthy(xae_proper_list_p(args)))):
+    if (not (pairp(args) and al_truthy(xae_case_proper_p(args)))):
         return None
     else:
         isp = (
@@ -830,7 +830,7 @@ def xae_t15_impl_needs_mp_p(args, smap) -> bool:
             (
                 (
                     al_bool((xae_proper_list_len_loop(hdr, 0) >= 3))
-                    if al_truthy(xae_proper_list_p(hdr))
+                    if al_truthy(xae_case_proper_p(hdr))
                     else None
                 )
                 if pairp(hdr)
@@ -960,7 +960,7 @@ def xae_t15_parse_trait_tparams(ps, tname: str, seen, acc):
 # local
 def xae_t15_parse_trait_hdr(hdr, smap):
     if ((not pairp(hdr)) or
-        (not al_truthy(xae_proper_list_p(hdr))) or
+        (not al_truthy(xae_case_proper_p(hdr))) or
         (not symbolp(head(hdr))) or
         (head(hdr) is None) or
         (not pairp(tail(hdr)))):
@@ -1005,7 +1005,7 @@ def xae_t15_parse_supers(es, tname: str, tps, smap, seen, nacc, macc):
     else:
         e = head(es)
         if (not (pairp(e) and
-            al_truthy(xae_proper_list_p(e)) and
+            al_truthy(xae_case_proper_p(e)) and
             symbolp(head(e)) and
             (not (head(e) is None)) and
             pairp(tail(e)))):
@@ -1046,7 +1046,7 @@ def xae_t15_parse_assocs(aes, tname: str, tps, tpset, smap, seen, acc):
         return reverse(acc)
     else:
         a = head(aes)
-        if (not (al_truthy(xae_proper_list_p(a)) and
+        if (not (al_truthy(xae_case_proper_p(a)) and
             pairp(tail(a)) and
             symbolp(head(tail(a))) and
             (not (head(tail(a)) is None)))):
@@ -1088,7 +1088,7 @@ def xae_t15_parse_assoc_bounds(bs, anm: str, tname: str, smap, acc):
 def xae_t15_expand_bare_assoc(texpr, amap, tps):
     if (symbolp(texpr) and (not (texpr is None)) and (string_downcase(str(texpr)) in amap)):
         return cons(texpr, xae_t15_syms_of_strs(tps, None))
-    elif (pairp(texpr) and al_truthy(xae_proper_list_p(texpr))):
+    elif (pairp(texpr) and al_truthy(xae_case_proper_p(texpr))):
         h = head(texpr)
         if (symbolp(h) and (not (h is None)) and (string_downcase(str(h)) in amap)):
             return cons(h, xae_t15_expand_bare_assoc_list(tail(texpr), amap, tps, None))
@@ -1331,16 +1331,6 @@ def xae_t15_tuple_key(tys) -> str:
     else:
         return ("(" + string_join(tys, " ") + ")")
 
-# Splits an impl's member forms into `(values assoc-bindings def-forms)`.
-# local
-def xae_t15_split_impl_items(items, bacc, dacc):
-    if (not pairp(items)):
-        return (reverse(bacc), reverse(dacc))
-    elif al_truthy(xae_t15_assoc_form_p(head(items))):
-        return xae_t15_split_impl_items(tail(items), cons(head(items), bacc), dacc)
-    else:
-        return xae_t15_split_impl_items(tail(items), bacc, cons(head(items), dacc))
-
 # True when `texpr` contains any `!`-prefixed uniqueness annotation (ignoring concrete effects in `(fn ... eff)`).
 # local
 def xae_t15_has_uniq_bang_p(texpr) -> bool:
@@ -1413,7 +1403,7 @@ def xae_t15_parse_impl_assocs(bs, trec, tname: str, key: str, tpset, smap, acc):
         return xae_t15_chk_all_assocs_bound(xae_t15_trec_assocs(trec), acc, tname, key)
     else:
         b = head(bs)
-        if (not (al_truthy(xae_proper_list_p(b)) and
+        if (not (al_truthy(xae_case_proper_p(b)) and
             al_num_eq(xae_proper_list_len_loop(b, 0), 3) and
             symbolp(head(tail(b))) and
             (not (head(tail(b)) is None)))):
@@ -1491,7 +1481,7 @@ def xae_t15_parse_pat_pos(p, tpset, tname: str, smap, seen):
             return ([sym("conc"), low], seen, True)
         else:
             return xae_raise(("Impl error: invalid target type " + low + " for trait " + tname))
-    elif (pairp(p) and al_truthy(xae_proper_list_p(p)) and symbolp(head(p)) and (not (head(p) is None))):
+    elif (pairp(p) and al_truthy(xae_case_proper_p(p)) and symbolp(head(p)) and (not (head(p) is None))):
         ctor = string_downcase(str(head(p)))
         if al_truthy(xae_t15_record_head_p(ctor)):
             return xae_raise("Impl error: a structural record type cannot be an impl target; wrap it in a struct")
@@ -1653,7 +1643,7 @@ def xae_t15_install_impl_defs(dfs, trec, tname: str, key: str, btp, abinds, genv
     else:
         d = head(dfs)
         if (not (pairp(d) and
-            al_truthy(xae_proper_list_p(d)) and
+            al_truthy(xae_case_proper_p(d)) and
             al_truthy(xae_impl_def_head_p(head(d))) and
             pairp(tail(d)) and
             symbolp(head(tail(d))) and
@@ -1748,7 +1738,7 @@ def xae_t15_eval_impl(args, genv):
     hdr = (head(tail(args)) if al_truthy(isp) else head(args))
     items = (tail(tail(args)) if al_truthy(isp) else tail(args))
     if (not (pairp(hdr) and
-        al_truthy(xae_proper_list_p(hdr)) and
+        al_truthy(xae_case_proper_p(hdr)) and
         symbolp(head(hdr)) and
         (not (head(hdr) is None)))):
         return xae_raise("Impl error: expected (impl (Trait Type ...) ...)")
@@ -1775,7 +1765,7 @@ def xae_t15_eval_impl_conc(targets, items, trec, tname: str, smap, genv):
     key = xae_t15_tuple_key(tys)
     pats = xae_t15_conc_pats(tys, None)
     _ov = xae_t15_chk_overlap(pats, xae_t15r_tgt_disp(targets), tname, smap)
-    abs_2, dfs = xae_t15_split_impl_items(items, None, None)
+    abs_2, dfs = xae_t15_split_trait_items(items, None, None)
     abinds = xae_t15_parse_impl_assocs(abs_2, trec, tname, key, {}, smap, {})
     submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, {})
     _sg = xae_t15r_chk_mp_sigs(dfs, trec, tname, xae_t15r_tgt_disp(targets), submap, {}, smap)
@@ -1811,7 +1801,7 @@ def xae_t15_eval_impl_par(tpdecls, targets, items, trec, tname: str, smap, genv)
         key = xae_t15_pat_key(pats, None)
         _ov = xae_t15_chk_overlap(pats, xae_t15r_tgt_disp(targets), tname, smap)
         _cv = xae_impl_par_chk_cons(cns, tname, key, smap)
-        abs_2, dfs = xae_t15_split_impl_items(items, None, None)
+        abs_2, dfs = xae_t15_split_trait_items(items, None, None)
         abinds = xae_t15_parse_impl_assocs(abs_2, trec, tname, xae_t15r_tgt_disp(targets), tpset, smap, {})
         submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, {})
         _sg = xae_t15r_chk_mp_sigs(dfs, trec, tname, xae_t15r_tgt_disp(targets), submap, tpset, smap)
@@ -1883,7 +1873,7 @@ def xae_t15_rt_pos_score(pat, v, smap) -> int:
     elif al_eq(k, sym("ctor")):
         c = al_at(pat, 1)
         if al_equal(c, "list"):
-            if ((v is None) or (pairp(v) and al_truthy(xae_proper_list_p(v)))):
+            if ((v is None) or (pairp(v) and al_truthy(xae_case_proper_p(v)))):
                 return 3
             else:
                 return -1
@@ -1942,30 +1932,6 @@ def xae_t15_rt_find_best(entries, tps, vmap, smap, best, best_sc: int):
             return xae_t15_rt_find_best(tail(entries), tps, vmap, smap, head(entries), sc)
         else:
             return xae_t15_rt_find_best(tail(entries), tps, vmap, smap, best, best_sc)
-
-# Validates `:where` constraints of a `def` header against declared traits and associated types in `smap`.
-def xae_t15_validate_where_cons(wcons, fname: str, tpset, smap) -> bool:
-    if (not pairp(wcons)):
-        return True
-    else:
-        c = head(wcons)
-        if al_eq(al_at(c, 0), sym("trait")):
-            tr = al_at(c, 1)
-            args = al_at(c, 2)
-            trec = xae_lookup_trait(tr, smap)
-            if (trec is None):
-                return xae_raise(("Type error: unknown trait " + tr + " in :where of " + fname))
-            elif (not al_num_eq(xae_proper_list_len_loop(args, 0), xae_proper_list_len_loop(xae_t15_trec_tps(trec), 0))):
-                return xae_raise(("Type error: trait " + tr + " expects " + str(xae_proper_list_len_loop(xae_t15_trec_tps(trec), 0)) + " type arguments, got " + str(xae_proper_list_len_loop(args, 0))))
-            else:
-                return xae_t15_validate_where_cons(tail(wcons), fname, tpset, smap)
-        else:
-            anm = al_at(c, 1)
-            arec = xae_t15_lookup_assoc(anm, smap)
-            if (arec is None):
-                return xae_raise(("Type error: unknown associated type " + anm + " in :where of " + fname))
-            else:
-                return xae_t15_validate_where_cons(tail(wcons), fname, tpset, smap)
 
 # Rejects any constrained generic header variable that appears only in `:where` or inside projection arguments.
 def xae_t15_chk_def_hdr_and_body(fname: str, tps, cns, wcons, params, has_ret, rawret, body, smap) -> bool:
@@ -2097,18 +2063,6 @@ def xae_t15_scan_trait_assocs(items, acc):
                 pairp(tail(it)) and
                 symbolp(head(tail(it))) and
                 (not (head(tail(it)) is None)))
-            else acc
-        ))
-
-# Lowercases a list of symbols into strings.
-# local
-def xae_t15_syms_low(xs, acc):
-    if (not pairp(xs)):
-        return reverse(acc)
-    else:
-        return xae_t15_syms_low(tail(xs), (
-            cons(string_downcase(str(head(xs))), acc)
-            if (symbolp(head(xs)) and (not (head(xs) is None)))
             else acc
         ))
 
@@ -2623,7 +2577,7 @@ def xae_t15_rec_expr_ty(e, env, want, ctx):
             return "int"
     elif symbolp(e):
         return al_map_get_or(env, string_downcase(str(e)), sym("any"))
-    elif (not (pairp(e) and al_truthy(xae_proper_list_p(e)) and symbolp(head(e)) and (not (head(e) is None)))):
+    elif (not (pairp(e) and al_truthy(xae_case_proper_p(e)) and symbolp(head(e)) and (not (head(e) is None)))):
         return sym("any")
     else:
         h = string_downcase(str(head(e)))
@@ -3280,7 +3234,7 @@ def xae_t15_canon_ty(t0):
                 (None if al_truthy(al_at(r, 0)) else ([sym("&open")] if (al_at(r, 2) is None) else [sym("&open"), string_to_symbol(al_at(r, 2))]))
             )
         )
-    elif (pairp(t0) and al_truthy(xae_proper_list_p(t0))):
+    elif (pairp(t0) and al_truthy(xae_case_proper_p(t0))):
         return xae_t15_canon_list(t0, None)
     else:
         return t0
@@ -3653,24 +3607,14 @@ def xae_t15_wcons_mentions_tp_p(wcons, tp: str) -> bool:
     elif al_truthy((
         lambda c:
             (
-                al_or(xae_t15_sexp_has_sym_p(al_at(c, 2), tp), lambda: xae_t15_sexp_has_sym_p(al_at(c, 3), tp))
+                al_or(xae_t12_mentions_p(al_at(c, 2), tp), lambda: xae_t12_mentions_p(al_at(c, 3), tp))
                 if al_eq(al_at(c, 0), sym("eq"))
-                else xae_t15_sexp_has_sym_p(al_at(c, 2), tp)
+                else xae_t12_mentions_p(al_at(c, 2), tp)
             )
     )(head(wcons))):
         return True
     else:
         return xae_t15_wcons_mentions_tp_p(tail(wcons), tp)
-
-# True when `x` contains a symbol matching lowercase `tp`.
-# local
-def xae_t15_sexp_has_sym_p(x, tp: str) -> bool:
-    if (symbolp(x) and (not (x is None))):
-        return al_equal(string_downcase(str(x)), tp)
-    elif pairp(x):
-        return al_or(xae_t15_sexp_has_sym_p(head(x), tp), lambda: xae_t15_sexp_has_sym_p(tail(x), tp))
-    else:
-        return None
 
 # Returns the first constrained type parameter in `tps` that `binds` leaves unbound, or nil.
 # local
@@ -3821,7 +3765,7 @@ def xae_t15_stamp_where_call(h: str, sig, args, env, want, scope, ctx):
                 )
                 raw_ctrs, body = xae_t15_split_raw_contracts(rem, None)
                 if (al_truthy(xae_t15_body_has_mp_call_p(body, ctx)) and
-                    (not al_truthy(xae_t15_body_calls_fn_p(body, h)))):
+                    (not al_truthy(xae_t12_mentions_p(body, h)))):
                     sps, _pns = xae_t15_guard_param_specs(ps, b2, tpset, ctx, None, 0, None, None)
                     benv = xae_t15_stamp_bind_params(sps, {})
                     cscope = xae_t15_subst_wcons_scope(wcons, b2, None)
@@ -3835,15 +3779,6 @@ def xae_t15_stamp_where_call(h: str, sig, args, env, want, scope, ctx):
                     return xae_t15_make_guard_call(gsps, has_ret, ret_sub, [cons(string_to_symbol(h), gpns)], sargs, tpset, smap)
                 else:
                     return cons(string_to_symbol(h), sargs)
-
-# True when every type parameter in `tps` has a concrete binding in `binds`.
-def xae_t15_all_tps_bound_p(tps, binds) -> bool:
-    if (not pairp(tps)):
-        return True
-    elif (head(tps) in binds):
-        return xae_t15_all_tps_bound_p(tail(tps), binds)
-    else:
-        return None
 
 # Substitutes concrete bindings into `:where` trait constraints for in-body scope resolution.
 # local
@@ -3882,19 +3817,6 @@ def xae_t15_body_has_mp_call_p(expr, ctx) -> bool:
     else:
         return None
 
-# True when `expr` calls `fnm` recursively.
-# local
-def xae_t15_body_calls_fn_p(expr, fnm: str) -> bool:
-    if (symbolp(expr) and (not (expr is None))):
-        return al_equal(string_downcase(str(expr)), fnm)
-    elif pairp(expr):
-        return al_or(
-            xae_t15_body_calls_fn_p(head(expr), fnm),
-            lambda: xae_t15_body_calls_fn_p(tail(expr), fnm)
-        )
-    else:
-        return None
-
 # Pairs parameter binder names from `ps` with evaluated argument expressions `sargs` into `let` bindings.
 # local
 def xae_t15_zip_let_bnds(ps, sargs, acc):
@@ -3908,7 +3830,7 @@ def xae_t15_zip_let_bnds(ps, sargs, acc):
 # Stamps expressions, threading `" ?want"` through `let`/`let*`, `bind`/`mv-let`, `if`, `cond`, `case`, `match`, `when`, `progn`, `cons`, `list`, `vec`, `values`, and calls.
 # local
 def xae_t15_stamp_expr(e, env, want, scope, ctx):
-    if (not (pairp(e) and al_truthy(xae_proper_list_p(e)) and symbolp(head(e)) and (not (head(e) is None)))):
+    if (not (pairp(e) and al_truthy(xae_case_proper_p(e)) and symbolp(head(e)) and (not (head(e) is None)))):
         return e
     else:
         h = string_downcase(str(head(e)))

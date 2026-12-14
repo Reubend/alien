@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 215 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 212 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1697,21 +1697,6 @@ fn xal_t18b_other_impl_p(tn: String, tup: Val, st: Val) -> bool {
     (!((member(format_sexp(tup), al_map_get_or(al_at(st, 5), tn, None))).is_none()))
 }
 
-/// Match a list of pattern types against concrete types over `vars`.
-// local
-fn xal_t18b_match_list(ps: Val, as_: Val, vars: Val, bm: Val, assocs: Val) -> Val {
-    if (!pairp(ps)) {
-        cons(true, bm)
-    } else {
-        let r = xal_t15_match(head(ps), head(as_), vars, bm, assocs);
-        if head(r).is_none() {
-            r
-        } else {
-            xal_t18b_match_list(tail(ps), tail(as_), vars, tail(r), assocs)
-        }
-    }
-}
-
 /// True when every variable in `vars` is bound in `bm`.
 // local
 fn xal_t18b_all_bound(vars: Val, bm: Val) -> bool {
@@ -1837,7 +1822,7 @@ fn xal_t18b_has_all_other(trs: Val, ty: Val, st: Val) -> bool {
 // local
 fn xal_t18b_pimpl_try(pi: Val, tup: Val, st: Val) -> Val {
     let vars = xal_t18b_map_car(al_at(pi, 1));
-    let m = xal_t18b_match_list(al_at(pi, 4), tup, vars, HashMap::new(), HashMap::new());
+    let m = xal_t15_match_list(al_at(pi, 4), tup, vars, HashMap::new(), HashMap::new());
     if (head(m).is_none() ||
         (!(al_truthy(&(xal_t18b_all_bound(vars, tail(m)))))) ||
         (!(al_truthy(&(xal_t18b_pimpl_shorthand_ok(al_at(pi, 1), tail(m), st)))))) {
@@ -2106,20 +2091,8 @@ fn xal_t18b_serve_loop(pis: Val, tup: Val, st: Val) -> Val {
 // local
 fn xal_t18b_parse_gen_hdr(hdr: Val) -> Val {
     let g = string_downcase(head(hdr).to_string());
-    let sw = xal_t18b_split_where(tail(hdr), None);
+    let sw = xal_t15_split_where(tail(hdr), None);
     xal_t18b_split_gen_pre(head(sw), g, None, None, (if al_eq(tail(sw), sym("none")) { None } else { tail(sw) }))
-}
-
-/// Split a list at `:where` into `(cons pre post)` (`'none` if absent).
-// local
-fn xal_t18b_split_where(xs: Val, acc: Val) -> Val {
-    if (!pairp(xs)) {
-        cons(reverse(acc), sym("none"))
-    } else if al_eq(head(xs), sym(":where")) {
-        cons(reverse(acc), tail(xs))
-    } else {
-        xal_t18b_split_where(tail(xs), cons(head(xs), acc))
-    }
 }
 
 /// Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars.
@@ -2266,7 +2239,7 @@ fn xal_t18b_ext_etrait(tr: Val, targs: Val, eargs: Val, tvars: Val, geps: Val, t
         acc
     } else {
         let inst = head(is);
-        let m = xal_t18b_match_list(targs, al_at(inst, 1), tvars, tm, HashMap::new());
+        let m = xal_t15_match_list(targs, al_at(inst, 1), tvars, tm, HashMap::new());
         if head(m).is_none() {
             xal_t18b_ext_etrait(tr, targs, eargs, tvars, geps, tm, em, imp, tail(is), acc)
         } else {
@@ -2816,7 +2789,7 @@ fn xal_t18b_wbad(msg: String, need: Val) -> Val {
 fn xal_t18b_res_method(tr: Val, mrec: Val, atys: Val, want: Val, st: Val) -> Val {
     let tps = al_at(tr, 1);
     let ptys = xal_t18b_param_tys(al_at(mrec, 1), None);
-    let m1 = xal_t18b_match_list(ptys, atys, tps, HashMap::new(), al_at(st, 6));
+    let m1 = xal_t15_match_list(ptys, atys, tps, HashMap::new(), al_at(st, 6));
     let m2 = if (al_truthy(&(head(m1))) && (!want.is_none()) && (!((al_at(mrec, 2)).is_none()))) {
         xal_t15_match(al_at(mrec, 2), want, tps, tail(m1), al_at(st, 6))
     } else {
@@ -2912,7 +2885,7 @@ fn xal_t18b_res_gen(gr: Val, atys: Val, want: Val, st: Val) -> Val {
     } else {
         None
     };
-    let m1 = xal_t18b_match_list(ptys, atys, al_at(gr, 1), HashMap::new(), al_at(st, 6));
+    let m1 = xal_t15_match_list(ptys, atys, al_at(gr, 1), HashMap::new(), al_at(st, 6));
     let m2 = if (al_truthy(&(head(m1))) && (!want.is_none()) && (!rt.is_none())) {
         xal_t15_match(rt, want, al_at(gr, 1), tail(m1), al_at(st, 6))
     } else {
@@ -3033,7 +3006,7 @@ fn xal_t18b_plain_ret(hd: Val, atys: Val, st: Val) -> Val {
         } else if tvs.is_none() {
             rt
         } else {
-            let m = xal_t18b_match_list(ptys, atys, tvs, HashMap::new(), HashMap::new());
+            let m = xal_t15_match_list(ptys, atys, tvs, HashMap::new(), HashMap::new());
             if al_truthy(&(head(m))) {
                 xal_t15_tsubst(rt, tail(m))
             } else {
@@ -3220,7 +3193,7 @@ fn xal_t18b_tw_lambda(e: Val, env: Val, st: Val) -> Val {
             vec![sym("lambda"), head(tail(e))]
         };
         let body = (if al_truthy(&(has_ret)) { tail(tail(tail(tail(e)))) } else { tail(tail(e)) });
-        let r = xal_t18b_tw_tails(body, xal_t18b_param_env(head(tail(e)), env), (if al_truthy(&(has_ret)) { nth(3, e) } else { None }), st, None, None);
+        let r = xal_t18b_tw_tails(body, xal_t15_param_env(head(tail(e)), env), (if al_truthy(&(has_ret)) { nth(3, e) } else { None }), st, None, None);
         if (al_at(r, 0)).is_none() {
             r
         } else {
@@ -3307,20 +3280,6 @@ fn xal_t18b_tw_cls(cls: Val, env: Val, want: Val, st: Val, acc: Val) -> Val {
     }
 }
 
-/// Bind declared parameter types into `env`.
-// local
-fn xal_t18b_param_env(ps: Val, env: Val) -> Val {
-    if (!pairp(ps)) {
-        env
-    } else if (symbolp(head(ps)) && (!head(ps).is_none())) {
-        xal_t18b_param_env(tail(ps), map_put(env, head(ps), sym("none")))
-    } else if (pairp(head(ps)) && symbolp(head(head(ps))) && pairp(tail(head(ps)))) {
-        xal_t18b_param_env(tail(ps), map_put(env, head(head(ps)), head(tail(head(ps)))))
-    } else {
-        xal_t18b_param_env(tail(ps), env)
-    }
-}
-
 /// Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
 /// contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
 /// declared result must match (a scalar name takes no type arguments, so no applied type is unwrapped here).
@@ -3394,7 +3353,7 @@ fn xal_t18b_tw_def(d: Val, st: Val) -> Val {
             None
         };
         let body = (if al_truthy(&(has_cap)) { tail(rest1) } else { rest1 });
-        let r = xal_t18b_tw_tails(body, xal_t18b_param_env(nth(2, d), HashMap::new()), xal_t18b_want_ret(rt), st, None, None);
+        let r = xal_t18b_tw_tails(body, xal_t15_param_env(nth(2, d), HashMap::new()), xal_t18b_want_ret(rt), st, None, None);
         if (al_at(r, 0)).is_none() {
             r
         } else {
@@ -3664,11 +3623,11 @@ fn xal_t18b_emit_forms(forms: Val, st: Val, reach: Val, dts: Val, has_roots: Val
         } else if ((!al_truthy(&(has_roots))) &&
             al_truthy(&(member(head(f), vec![sym("law"), sym("bidi-law"), sym("verify-theorem")]))) &&
             (xal_proper_list_len(f) == 5)) {
-            let rl = xal_t18b_tw(nth(3, f), xal_t18b_param_env(nth(2, f), HashMap::new()), None, st);
+            let rl = xal_t18b_tw(nth(3, f), xal_t15_param_env(nth(2, f), HashMap::new()), None, st);
             if (al_at(rl, 0)).is_none() {
                 rl
             } else {
-                let rr = xal_t18b_tw(nth(4, f), xal_t18b_param_env(nth(2, f), HashMap::new()), None, st);
+                let rr = xal_t18b_tw(nth(4, f), xal_t15_param_env(nth(2, f), HashMap::new()), None, st);
                 if (al_at(rr, 0)).is_none() {
                     rr
                 } else {
@@ -3799,7 +3758,13 @@ fn xal_t18b_pimpl_has_inst_p(pi: Val, is: Val) -> bool {
     if is.is_none() {
         None
     } else if (al_eq(al_at(head(is), 5), sym("param")) &&
-        al_truthy(&(head(xal_t18b_match_list(al_at(pi, 4), al_at(head(is), 1), xal_t18b_map_car(al_at(pi, 1)), HashMap::new(), HashMap::new()))))) {
+        al_truthy(&(head(xal_t15_match_list(
+            al_at(pi, 4),
+            al_at(head(is), 1),
+            xal_t18b_map_car(al_at(pi, 1)),
+            HashMap::new(),
+            HashMap::new()
+        ))))) {
         true
     } else {
         xal_t18b_pimpl_has_inst_p(pi, tail(is))

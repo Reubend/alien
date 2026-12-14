@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 347 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 344 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -231,24 +231,6 @@ func xarT15DefHeadP(x any) bool {
 			s := xarKeyBase(stringDowncase(alStr(x)))
 			return alOr(xarStrEq2(s, "def", "def-"), func() any { return xarStrEq2(s, "defun", "defun-local") })
 		}()))
-}
-
-// Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers.
-func xarT15ImplParams(f any) any {
-	if alTruthy(xarT15ParamImplP(f)) {
-		return xarMapList(
-			alHead(alTail(f)),
-			func(p any) any {
-				if pairp(p) {
-					return p
-				} else {
-					return []any{p}
-				}
-			},
-		)
-	} else {
-		return nil
-	}
 }
 
 // Distinguish parameterized headers from ordinary definition and associated-type entries.
@@ -722,36 +704,6 @@ func xarT15FormalTypes(ps any) any {
 func xarT15Return(xs any) any {
 	if (pairp(xs) && alEq(alHead(xs), alSym("->")) && pairp(alTail(xs))) {
 		return alHead(alTail(xs))
-	} else {
-		return nil
-	}
-}
-
-// Find a declaration header by method's unqualified source name.
-// local
-func xarT15MethodDecl(ds any, method string) any {
-	if (!pairp(ds)) {
-		return nil
-	} else if alEqual(xarT15BindKey(caar(ds)), method) {
-		return alHead(ds)
-	} else {
-		return xarT15MethodDecl(alTail(ds), method)
-	}
-}
-
-// Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records).
-func xarT15CallFormalTypes(info any, method any, env any, stbl any) any {
-	key := xarResolveTraitKeyEnv(alStr(alHead(info)), env, stbl)
-	tf := xarTraitFormOf(key, stbl)
-	d := xarT15MethodDecl(xarTraitMethods(tf), xarKeyBase(xarT15BindKey(method)))
-	vars := xarT15ZipBindings(xarT15TraitParams(tf), nth(2, info), map[any]any{})
-	if alTruthy(d) {
-		return xarMapList(
-			xarT15FormalTypes(alHead(alTail(d))),
-			func(ty any) any {
-				return xarT15Subst(ty, vars)
-			},
-		)
 	} else {
 		return nil
 	}

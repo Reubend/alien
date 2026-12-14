@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 127 fns, 0 structs | 8 effectful]
+// [Alien pure view (rust) | 126 fns, 0 structs | 8 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1328,20 +1328,7 @@ pub fn xal_xif_trait_methods_of(ms: XalStrlist, acc: Vec<Val>) -> Vec<Val> {
         } else {
             None
         };
-        xal_xif_trait_methods_of(tail(ms), (if (h == "__xa_trait_meta2") { xal_t15_trait2_members(f, acc) } else { (if (pairp(f) && (xal_list_len(f) == 5) && stringp(nth(1, f))) { xal_xif_trait_meth_names(nth(4, f), nth(1, f), acc) } else { acc }) }))
-    }
-}
-
-/// Pairs each method name of one trait record's method list with the trait name.
-pub fn xal_xif_trait_meth_names(ms: Val, tname: String, acc: Vec<Val>) -> Vec<Val> {
-    if (!pairp(ms)) {
-        acc
-    } else {
-        xal_xif_trait_meth_names(tail(ms), tname, if (pairp(head(ms)) && stringp(head(head(ms)))) {
-            cons(cons(head(head(ms)), tname), acc)
-        } else {
-            acc
-        })
+        xal_xif_trait_methods_of(tail(ms), (if (h == "__xa_trait_meta2") { xal_t15_trait2_members(f, acc) } else { (if (pairp(f) && (xal_list_len(f) == 5) && stringp(nth(1, f))) { xal_t15_assoc_names(nth(4, f), nth(1, f), acc) } else { acc }) }))
     }
 }
 

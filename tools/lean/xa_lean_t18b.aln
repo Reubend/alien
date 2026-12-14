@@ -880,13 +880,6 @@
 (def- xal-t18b-other-impl-p ((tn str) tup st) -> bool
   (not (null (member (format-sexp tup) (get-or (at st 5) tn nil)))))
 
-;; Match a list of pattern types against concrete types over `vars`.
-(def- xal-t18b-match-list (ps as vars bm assocs)
-  (if (not (pairp ps))
-    (cons t bm)
-    (let ((r (xal-t15-match (car ps) (car as) vars bm assocs)))
-      (if (null (car r)) r (xal-t18b-match-list (cdr ps) (cdr as) vars (cdr r) assocs)))))
-
 ;; True when every variable in `vars` is bound in `bm`.
 (def- xal-t18b-all-bound (vars bm) -> bool
   (cond ((null vars) t) ((has bm (car vars)) (xal-t18b-all-bound (cdr vars) bm)) (t nil)))
@@ -953,7 +946,7 @@
 ;; Try instantiating parameterized impl `pi` at concrete tuple `tup`; returns concrete instance vec or nil.
 (def- xal-t18b-pimpl-try (pi tup st)
   (let* ((vars (xal-t18b-map-car (at pi 1)))
-         (m (xal-t18b-match-list (at pi 4) tup vars (map) (map))))
+         (m (xal-t15-match-list (at pi 4) tup vars (map) (map))))
     (if (or (null (car m)) (not (xal-t18b-all-bound vars (cdr m)))
             (not (xal-t18b-pimpl-shorthand-ok (at pi 1) (cdr m) st)))
       nil
@@ -1088,15 +1081,8 @@
 ;; Split generic header `(g ... [:where c ...])` into `#(name tvars geps cs)`.
 (def- xal-t18b-parse-gen-hdr (hdr)
   (let* ((g (string-downcase (str (car hdr))))
-         (sw (xal-t18b-split-where (cdr hdr) nil)))
+         (sw (xal-t15-split-where (cdr hdr) nil)))
     (xal-t18b-split-gen-pre (car sw) g nil nil (if (eq (cdr sw) 'none) nil (cdr sw)))))
-
-;; Split a list at `:where` into `(cons pre post)` (`'none` if absent).
-(def- xal-t18b-split-where (xs acc)
-  (cond
-    ((not (pairp xs)) (cons (reverse acc) 'none))
-    ((eq (car xs) ':where) (cons (reverse acc) (cdr xs)))
-    (t (xal-t18b-split-where (cdr xs) (cons (car xs) acc)))))
 
 ;; Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars.
 (def- xal-t18b-split-gen-pre (ps (g str) tvs eps cs)
@@ -1186,7 +1172,7 @@
   (if (null is)
     acc
     (let* ((inst (car is))
-           (m (xal-t18b-match-list targs (at inst 1) tvars tm (map))))
+           (m (xal-t15-match-list targs (at inst 1) tvars tm (map))))
       (if (null (car m))
         (xal-t18b-ext-etrait tr targs eargs tvars geps tm em imp (cdr is) acc)
         (let ((er (xal-t18b-match-eff-args eargs (at inst 2) (at tr 2) (at tr 3) em geps (at tr 0) (xal-t18b-tuple-text (at inst 1)))))
@@ -1482,7 +1468,7 @@
 (def- xal-t18b-res-method (tr mrec atys want st)
   (let* ((tps (at tr 1))
          (ptys (xal-t18b-param-tys (at mrec 1) nil))
-         (m1 (xal-t18b-match-list ptys atys tps (map) (at st 6)))
+         (m1 (xal-t15-match-list ptys atys tps (map) (at st 6)))
          (m2 (if (and (car m1) (not (null want)) (not (null (at mrec 2)))) (xal-t15-match (at mrec 2) want tps (cdr m1) (at st 6)) m1)))
     (cond
       ((null (car m1)) (xal-t18b-wbad (cat "Type error: arguments of trait method " (at mrec 0) " do not match its declared types") nil))
@@ -1547,7 +1533,7 @@
          (ptys (xal-t18b-param-tys (nth 2 f) nil))
          (rest0 (cdr (cddr f)))
          (rt (if (and (pairp rest0) (xal-arrow-sym-p (car rest0)) (pairp (cdr rest0))) (cadr rest0) nil))
-         (m1 (xal-t18b-match-list ptys atys (at gr 1) (map) (at st 6)))
+         (m1 (xal-t15-match-list ptys atys (at gr 1) (map) (at st 6)))
          (m2 (if (and (car m1) (not (null want)) (not (null rt))) (xal-t15-match rt want (at gr 1) (cdr m1) (at st 6)) m1)))
     (cond
       ((not (and (car m1) (car m2)))
@@ -1615,7 +1601,7 @@
          (cond
            ((null rt) nil)
            ((null tvs) rt)
-           (t (let ((m (xal-t18b-match-list ptys atys tvs (map) (map))))
+           (t (let ((m (xal-t15-match-list ptys atys tvs (map) (map))))
                 (if (car m) (xal-t15-tsubst rt (cdr m)) nil))))))
       (t nil))))
 
@@ -1706,7 +1692,7 @@
     (let* ((has-ret (and (pairp (cddr e)) (xal-arrow-sym-p (nth 2 e)) (pairp (cdr (cddr e)))))
            (head (if has-ret (list 'lambda (cadr e) (nth 2 e) (nth 3 e)) (list 'lambda (cadr e))))
            (body (if has-ret (cdr (cdr (cddr e))) (cddr e)))
-           (r (xal-t18b-tw-tails body (xal-t18b-param-env (cadr e) env) (if has-ret (nth 3 e) nil) st nil nil)))
+           (r (xal-t18b-tw-tails body (xal-t15-param-env (cadr e) env) (if has-ret (nth 3 e) nil) st nil nil)))
       (if (null (at r 0)) r (xal-t18b-wok (xal-append-fast head (at r 1)) nil)))))
 
 ;; Rewrite `if`/`progn`/`when`/`unless`.
@@ -1744,15 +1730,6 @@
         (let ((r (xal-t18b-tw-tails cl env want st nil nil)))
           (if (null (at r 0)) r (xal-t18b-tw-cls (cdr cls) env want st (cons (at r 1) acc))))))))
 
-;; Bind declared parameter types into `env`.
-(def- xal-t18b-param-env (ps env)
-  (cond
-    ((not (pairp ps)) env)
-    ((and (symbolp (car ps)) (not (null (car ps)))) (xal-t18b-param-env (cdr ps) (put env (car ps) 'none)))
-    ((and (pairp (car ps)) (symbolp (car (car ps))) (pairp (cdr (car ps))))
-     (xal-t18b-param-env (cdr ps) (put env (car (car ps)) (cadr (car ps)))))
-    (t (xal-t18b-param-env (cdr ps) env))))
-
 ;; Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
 ;; contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
 ;; declared result must match (a scalar name takes no type arguments, so no applied type is unwrapped here).
@@ -1779,7 +1756,7 @@
            (rest1 (if has-ret (cddr rest0) rest0))
            (has-cap (and (pairp rest1) (xal-t15c-cap-form-p (car rest1)) (pairp (cdr rest1))))
            (body (if has-cap (cdr rest1) rest1))
-           (r (xal-t18b-tw-tails body (xal-t18b-param-env (nth 2 d) (map)) (xal-t18b-want-ret rt) st nil nil)))
+           (r (xal-t18b-tw-tails body (xal-t15-param-env (nth 2 d) (map)) (xal-t18b-want-ret rt) st nil nil)))
       (if (null (at r 0)) r
         (let* ((t1 (if has-cap (cons (car rest1) (at r 1)) (at r 1)))
                (t2 (if has-ret (cons (car rest0) (cons rt t1)) t1)))
@@ -1911,9 +1888,9 @@
              (let ((r (xal-t18b-tw-def f st)))
                (if (null (at r 0)) r (xal-t18b-emit-forms (cdr forms) st reach dts has-roots (cons (at r 1) acc)))))))
         ((and (not has-roots) (member (car f) '(law bidi-law verify-theorem)) (fx= (xal-proper-list-len f) 5))
-         (let ((rl (xal-t18b-tw (nth 3 f) (xal-t18b-param-env (nth 2 f) (map)) nil st)))
+         (let ((rl (xal-t18b-tw (nth 3 f) (xal-t15-param-env (nth 2 f) (map)) nil st)))
            (if (null (at rl 0)) rl
-             (let ((rr (xal-t18b-tw (nth 4 f) (xal-t18b-param-env (nth 2 f) (map)) nil st)))
+             (let ((rr (xal-t18b-tw (nth 4 f) (xal-t15-param-env (nth 2 f) (map)) nil st)))
                (if (null (at rr 0)) rr
                  (xal-t18b-emit-forms (cdr forms) st reach dts has-roots
                    (cons (list (car f) (cadr f) (nth 2 f) (at rl 1) (at rr 1)) acc)))))))
@@ -1983,7 +1960,7 @@
   (cond
     ((null is) nil)
     ((and (eq (at (car is) 5) 'param)
-          (car (xal-t18b-match-list (at pi 4) (at (car is) 1) (xal-t18b-map-car (at pi 1)) (map) (map))))
+          (car (xal-t15-match-list (at pi 4) (at (car is) 1) (xal-t18b-map-car (at pi 1)) (map) (map))))
      t)
     (t (xal-t18b-pimpl-has-inst-p pi (cdr is)))))
 

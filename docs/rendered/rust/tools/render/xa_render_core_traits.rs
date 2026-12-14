@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -268,11 +268,6 @@ pub fn xar_stbl_with_bounds_in(stbl: Val, env: Val, tps: Val, bounds: Val, tpset
     }
 }
 
-/// Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active.
-pub fn xar_stbl_with_bounds(stbl: Val, tps: Val, bounds: Val, tpset: Val) -> Val {
-    xar_stbl_with_bounds_in(stbl, None, tps, bounds, tpset)
-}
-
 /// All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order.
 pub fn xar_cur_bound_tvs_in(raw: String, env: Val, stbl: Val) -> Val {
     if stbl.is_none() {
@@ -292,11 +287,6 @@ pub fn xar_cur_bound_tvs_in(raw: String, env: Val, stbl: Val) -> Val {
     }
 }
 
-/// All rendered type parameters in scope whose bound declares a bare trait method, in declaration order.
-pub fn xar_cur_bound_tvs(mlow: String, stbl: Val) -> Val {
-    xar_cur_bound_tvs_in(mlow, None, stbl)
-}
-
 /// Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`.
 pub fn xar_cur_bound_tv_in(raw: String, env: Val, stbl: Val) -> Val {
     let tvs = xar_cur_bound_tvs_in(raw, env, stbl);
@@ -305,11 +295,6 @@ pub fn xar_cur_bound_tv_in(raw: String, env: Val, stbl: Val) -> Val {
     } else {
         None
     }
-}
-
-/// Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`.
-pub fn xar_cur_bound_tv(mlow: String, stbl: Val) -> Val {
-    xar_cur_bound_tv_in(mlow, None, stbl)
 }
 
 /// Record typed parameter raw type expressions into `acc`, clearing untyped names so shadowing stays
@@ -913,11 +898,6 @@ pub fn xar_rust_call_bound_tv_in(raw: String, args: Val, env: Val, stbl: Val) ->
             xar_rust_pick_tv_from_args(args, tpset, tvs, stbl)
         }
     }
-}
-
-/// Pick the Rust type parameter qualifying a bare trait-method call site without module context.
-pub fn xar_rust_call_bound_tv(raw: String, args: Val, stbl: Val) -> Val {
-    xar_rust_call_bound_tv_in(raw, args, None, stbl)
 }
 
 /// Prepare arguments for a Rust bound-qualified trait call: borrow `(fn ...)`-typed identifiers with
@@ -1600,11 +1580,6 @@ pub fn xar_impl_base_raw_in(tkey: String, impl_mod: Val, ty: Val) -> String {
     concat(tstem, "-", xar_ty_expr_label(ty))
 }
 
-/// Dashed base name of one impl without module context (`ord-i64`).
-pub fn xar_impl_base_raw(trait_raw: Val, ty: Val) -> String {
-    concat(string_downcase(trait_raw), "-", xar_ty_expr_label(ty))
-}
-
 /// Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
 /// ordinary function renderers emit its body and targets without overloading keep distinct names.
 /// A parameterized impl's constraints become the member's constrained generic header.
@@ -1654,18 +1629,6 @@ pub fn xar_impl_renamed_members_in(f: Val, tkey: String, impl_mod: Val) -> Val {
     )
 }
 
-/// All renamed member definitions of an impl without module context.
-pub fn xar_impl_renamed_members(f: Val) -> Val {
-    let (traw, ty) = xar_impl_hdr(f);
-    let base = xar_impl_base_raw(traw, ty);
-    xar_map_list(
-        xar_impl_members(f),
-        (|d| {
-            xar_impl_member_rename(base, d, xar_impl_cons(f))
-        })
-    )
-}
-
 /// Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
 /// passes straight through.
 pub fn xar_param_syms(params: Val, acc: Val) -> Val {
@@ -1699,14 +1662,6 @@ pub fn xar_make_forwarder_def_in(mlow: String, tkey: String, rec: Val) -> Val {
     } else {
         vec![sym("def"), string_to_symbol(mlow), params, call]
     }
-}
-
-/// Build a synthesized forwarder definition for a bare impl form without module context.
-pub fn xar_make_forwarder_def(mlow: String, impl_: Val) -> Val {
-    xar_make_forwarder_def_in(mlow, {
-        let (traw, _ty) = xar_impl_hdr(impl_);
-        string_downcase(traw)
-    }, vec![impl_, None, HashMap::new(), HashMap::new()])
 }
 
 /// Collect one synthesized forwarder per trait method that exactly one impl provides and that the
@@ -1783,13 +1738,6 @@ pub fn xar_impl_expansion_parts_in(f: Val, tkey: String, impl_mod: Val, stbl: Va
     (mems, fwds)
 }
 
-/// Definitions one impl contributes to a target without module context.
-pub fn xar_impl_expansion_defs(f: Val, stbl: Val) -> Val {
-    let (traw, _ty) = xar_impl_hdr(f);
-    let (mems, fwds) = xar_impl_expansion_parts_in(f, string_downcase(traw), None, stbl);
-    xar_append_fast(mems, fwds)
-}
-
 /// Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
 /// tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
 pub fn xar_expand_impl_forms_ctx(forms: Val, mod_ctx: Val, stbl: Val, acc: Val) -> Val {
@@ -1818,11 +1766,6 @@ pub fn xar_expand_impl_forms_ctx(forms: Val, mod_ctx: Val, stbl: Val, acc: Val) 
 pub fn xar_expand_impl_forms_in(forms: Val, env: Val, stbl: Val, acc: Val) -> Val {
     let mctx = (if env.is_none() { xar_mod_ctx_empty(None) } else { xar_env_to_mod_ctx(env) });
     xar_expand_impl_forms_ctx(forms, mctx, stbl, acc)
-}
-
-/// Replace every `impl` block by the per-impl definitions it expands to without module context.
-pub fn xar_expand_impl_forms(forms: Val, acc: Val) -> Val {
-    xar_expand_impl_forms_in(forms, None, None, acc)
 }
 
 /// Replace the trait's type variable by `ty` throughout a type expression, so a default method's
@@ -2177,35 +2120,6 @@ pub fn xar_impl_default_stub_lows(f: Val) -> Val {
 /// True when an impl member is a synthesized default stub rather than a user override.
 pub fn xar_impl_member_stub_p(f: Val, d: Val) -> bool {
     xar_str_in_list_p(string_downcase(xar_impl_member_name(d)), xar_impl_default_stub_lows(f))
-}
-
-/// True when a top-level form is a shared default function the desugaring synthesized (its name is
-/// registered under `__synth_defs`), which annotations must never present as user source.
-pub fn xar_synth_def_p(f: Val, stbl: Val) -> bool {
-    if pairp(f) {
-        if symbolp(head(f)) {
-            if pairp(tail(f)) {
-                if (!stbl.is_none()) {
-                    if stbl.contains_key("__synth_defs") {
-                        {
-                            let h = head(tail(f));
-                            stbl.get("__synth_defs").contains_key(string_downcase((if pairp(h) { head(h) } else { h }).to_string()))
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else {
-        None
-    }
 }
 
 /// Lowercased shared default-function names a marked trait records.

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 179 fns, 0 structs | 12 effectful]
+// [Alien pure view (js) | 178 fns, 0 structs | 12 effectful]
 // effects: spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -937,16 +937,6 @@ function xaeEqual(a, b) {
 function xaeBEqual(args, genv) {
   xaeArity2(args, "equal");
   return xaeEqualMode(head(args), head(tail(args)), xaeGenvPlainMapsP(genv));
-}
-
-/** Validates that all non-final arguments to append are proper lists. */
-function xaeAppendCheckPrefix(xs) {
-  if ((tail(xs) === null)) {
-    return true;
-  } else {
-    xaeCheckProperList(head(xs), "append");
-    return xaeAppendCheckPrefix(tail(xs));
-  }
 }
 
 /** Checks prefix arguments for >1030-arg append calls with compiled-runtime type error parity. */
@@ -2385,7 +2375,7 @@ function xaeModPrescanModExptyps(forms, acc) {
       al_equal(stringDowncase(al_str(head(f))), "module") &&
       pairp(tail(f)) &&
       symbolp(head(tail(f))) &&
-      al_truthy(xaeProperListP(f)))) {
+      al_truthy(xaeCaseProperP(f)))) {
       const mname = stringDowncase(al_str(head(tail(f))));
       if ((al_truthy(xaeModValidNameP(mname)) && (!acc.has(mname)))) {
         const body = tail(tail(f));
@@ -2419,7 +2409,7 @@ function xaeModScanImpOpts(opts, hasas, hasonly, onlyset) {
           return [true, null, new Map()];
         }
       } else if (al_equal(ks, ":only")) {
-        if ((pairp(tail(opts)) && al_truthy(xaeProperListP(head(tail(opts)))))) {
+        if ((pairp(tail(opts)) && al_truthy(xaeCaseProperP(head(tail(opts)))))) {
           return xaeModScanImpOpts(tail(tail(opts)), hasas, true, xaeModPrescanExpSyms(head(tail(opts)), onlyset));
         } else {
           return [true, null, new Map()];
@@ -2447,7 +2437,7 @@ function xaeModPutImpTypes(ks, exptyps, hasonly, onlyset, acc) {
 
 /** Updates a module body's field-type map when an unqualified `(import mod ...)` brings exported types in scope. */
 function xaeModScanImpTypes(impform, modExptyps, fieldTypes) {
-  if ((al_truthy(xaeProperListP(impform)) && pairp(tail(impform)) && symbolp(head(tail(impform))))) {
+  if ((al_truthy(xaeCaseProperP(impform)) && pairp(tail(impform)) && symbolp(head(tail(impform))))) {
     const tname = stringDowncase(al_str(head(tail(impform))));
     if ((!modExptyps.has(tname))) {
       return fieldTypes;
@@ -2558,7 +2548,7 @@ function xaeModScanBody(fieldTypes, modExptyps, body, mname, exps, defmap, typma
               ? xaeRaise(("Module error: struct name cannot contain '/': " + sname))
               : true
           );
-          const _pchk = (al_truthy(xaeProperListP(f)) ? true : xaeRaise("Struct error: malformed struct form"));
+          const _pchk = (al_truthy(xaeCaseProperP(f)) ? true : xaeRaise("Struct error: malformed struct form"));
           const tpset = xaeTparamSet(al_at(hinfo, 2n), new Map());
           const fields = xaeModRawStructFields(tail(tail(f)), tpset, mapMerge(fieldTypes, typmap));
           const _fchk = xaeModChkNoSlashNames(fields);
@@ -2779,7 +2769,7 @@ function xaeModCollectLoop(outerTypes, modExptyps, forms, modmap, topdefs, topty
               ? xaeRaise(("Module error: identifier cannot contain '/': " + sname))
               : true
           );
-          const _pchk = (al_truthy(xaeProperListP(f)) ? true : xaeRaise("Struct error: malformed struct form"));
+          const _pchk = (al_truthy(xaeCaseProperP(f)) ? true : xaeRaise("Struct error: malformed struct form"));
           return xaeModCollectLoop(outerTypes, modExptyps, tail(forms), modmap, topdefs, mapPut(toptypes, sname, ntparams), topadt);
         }
       } else if (al_equal(hn, "data")) {
@@ -3163,7 +3153,7 @@ function xaeModSubpatEval(pat, headp, env, pvars, baseLex) {
       const hn = stringDowncase(al_str(hd));
       if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
         return cons(pat, pvars);
-      } else if ((!al_truthy(xaeProperListP(tail(pat))))) {
+      } else if ((!al_truthy(xaeCaseProperP(tail(pat))))) {
         return xaeRaise((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
       } else if ((al_equal(hn, ":") && pairp(tail(pat)) && pairp(tail(tail(pat))))) {
         const r1 = xaeModSubpatEval(head(tail(pat)), null, env, pvars, baseLex);
@@ -3309,7 +3299,7 @@ function xaeModRwMatchCls(cls, isrecv, lex, env, acc) {
  * or dotted parameter list adds no names and keeps its tail, so the post-expansion validation rejects it like the compiler).
  */
 function xaeModRwParams(ps, lex, env) {
-  const nlex = (al_truthy(xaeProperListP(ps)) ? xaeModAddSymsLex(xaeModParamsBinders(ps, null), lex) : lex);
+  const nlex = (al_truthy(xaeCaseProperP(ps)) ? xaeModAddSymsLex(xaeModParamsBinders(ps, null), lex) : lex);
   return cons(xaeModRwParamsLoop(ps, nlex, env, null), nlex);
 }
 

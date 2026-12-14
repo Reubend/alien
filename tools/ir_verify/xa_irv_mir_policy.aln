@@ -506,10 +506,6 @@
     ((string-eq-at lbl 0 "xclo:") (not (has fn-entries (cat "xfn:" (sub lbl 5 (len lbl))))))
     (t nil)))
 
-;; Variadic `(rdi=argc, rsi=argv)` runtime helpers matching `xa-be-x64-rt-variadic-p`.
-(def xav-amir-rt-variadic-p ((lbl str)) -> bool
-  (xav-rt-variadic-name-p lbl))
-
 ;; True when any 8-byte aligned frame slot in `[lo, hi)` is tagged raw, uninitialized, or a dead call-clobbered spill.
 (def- xav-amir-staged-slots-bad-p ((rslots xai-rslots-map) (lo i64) (hi i64)) -> bool
   (cond
@@ -2178,14 +2174,6 @@
                 ((equal tgt "rt_f16_narrow_v") 8) (t 0)))
       (17 (if (or (equal tgt "rt_fma_soft_v2f64") (equal tgt "rt_fma_soft_v4f32")) 8 0))
       (else 0))))
-
-;; GPRs holding a closure that runtime routine `tgt` calls (audited against its AIR routine signature in
-;; src/xa_air_rt_w1_data_hamt_b.aln, xa_air_rt_w2_par*.aln, xa_acr_par.aln, xa_acr_runtime.aln and the M4b
-;; rt_b_xa_try trampoline): the thunk or function in rdi of rt_b_xa_try, rt_b_map_fold, rt_b_spawn, rt_acr_spawn,
-;; rt_b_pmap, rt_b_pmap_vec, rt_acr_pmap, rt_acr_pmap_vec, rt_b_future and rt_acr_future, and both closures (rdi, rsi)
-;; of rt_b_pfold and rt_acr_pfold; 0 for every other routine (closures inside heap lists are trusted heap words).
-(def- xav-amir-rt-clo-arg-mask (tgt) -> i64
-  (case (xav-amir-cfi-rt-kind tgt) (5 128) (6 192) (else 0)))
 
 ;; CFI and fuel sink check of `ins` in state `st` (before it; `jtbl-last` marks a verified jump-table dispatch): every
 ;; indirect call or jump (call-r, jmp-r, rt_tail_guard's r11) goes to a guarded closure's code word or a function

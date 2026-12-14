@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 136 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1131,11 +1131,6 @@ func xavAmirStrictCrossUnitLblP(lbl any, fnEntries XaiStrSet) bool {
 	} else {
 		return nil
 	}
-}
-
-// Variadic `(rdi=argc, rsi=argv)` runtime helpers matching `xa-be-x64-rt-variadic-p`.
-func xavAmirRtVariadicP(lbl string) bool {
-	return xavRtVariadicNameP(lbl)
 }
 
 // True when any 8-byte aligned frame slot in `[lo, hi)` is tagged raw, uninitialized, or a dead call-clobbered spill.
@@ -4364,24 +4359,6 @@ func xavAmirCfiRtKind(tgt any) int64 {
 		default:
 			return 0
 		}
-	}
-}
-
-// GPRs holding a closure that runtime routine `tgt` calls (audited against its AIR routine signature in
-// src/xa_air_rt_w1_data_hamt_b.aln, xa_air_rt_w2_par*.aln, xa_acr_par.aln, xa_acr_runtime.aln and the M4b
-// rt_b_xa_try trampoline): the thunk or function in rdi of rt_b_xa_try, rt_b_map_fold, rt_b_spawn, rt_acr_spawn,
-// rt_b_pmap, rt_b_pmap_vec, rt_acr_pmap, rt_acr_pmap_vec, rt_b_future and rt_acr_future, and both closures (rdi, rsi)
-// of rt_b_pfold and rt_acr_pfold; 0 for every other routine (closures inside heap lists are trusted heap words).
-// local
-func xavAmirRtCloArgMask(tgt any) int64 {
-	__xar_case_k := xavAmirCfiRtKind(tgt)
-	switch __xar_case_k {
-	case 5:
-		return 128
-	case 6:
-		return 192
-	default:
-		return 0
 	}
 }
 

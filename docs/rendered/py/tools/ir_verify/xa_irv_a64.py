@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 136 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 135 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4353,10 +4353,6 @@ def xav_a64_dup_entry_err(fents, seen: XaiStrSet, s_mode_p: bool) -> str | None:
             return ("duplicate AArch64 MIR function label: " + head(fe))
         else:
             return xav_a64_dup_entry_err(tail(fents), map_put(seen, head(fe), True), s_mode_p)
-
-# Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`.
-def xav_a64_verify_fn(fent: list[Any], fn_entries: XaiStrSet, strict_p: bool) -> tuple[bool, str, int]:
-    return xav_a64_verify_fn_cfg(fent, fn_entries, strict_p, None, None, [None, {}, None, None, [{}, {}, {}], {}, 1, None, True, [{}, 0, {}, {}, 0, {}, {}, {}, None], {}])
 
 # xav-a64-verify-fn with the function's liveness CFG `cfg` (xav-a64-x9-cfg, nil when absent): a CFG that exists already
 # passed the operand pre-check over the same instruction vector, so its vector, blocks and label maps are reused.

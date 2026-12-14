@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 116 fns, 0 structs | 13 effectful]
+# [Alien pure view (python) | 115 fns, 0 structs | 13 effectful]
 # effects: sys-exec=4
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -889,18 +889,6 @@ def xav_rslots_ov_eq_p(a: XaiRslotsOv, b: XaiRslotsOv) -> bool:
         return True
     else:
         return xav_rslots_ov_eq_loop(map_keys(a), a, b)
-
-# Merge two overflow HAMT rslots maps keeping `a` pointer-identical when unchanged.
-# local
-def xav_rslots_ov_merge(a: XaiRslotsOv, b: XaiRslotsOv) -> XaiRslotsOv:
-    if al_eq(a, b):
-        return a
-    elif al_num_eq(al_len(a), 0):
-        return xav_rslots_merge_right(map_keys(b), a, a, b)
-    elif al_num_eq(al_len(b), 0):
-        return xav_rslots_merge_left(map_keys(a), a, b)
-    else:
-        return xav_rslots_merge_right(map_keys(b), a, xav_rslots_merge_left(map_keys(a), a, b), b)
 
 # Fast O(1) equality for compact bit-packed `rslots` (1 instruction for <= 19-slot frames).
 def xav_rslots_eq_p(a: XaiRslotsMap, b: XaiRslotsMap) -> bool:

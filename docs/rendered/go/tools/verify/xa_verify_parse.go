@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 201 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 198 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -391,19 +391,6 @@ func xanGcdLoop(a any, b any) any {
 		return a
 	} else {
 		return xanGcdLoop(b, alMod(a, b))
-	}
-}
-
-// Compute the non-negative exact BigInt greatest common divisor of two integers.
-func xanGcd(a any, b any) any {
-	aa := xanAbs(a)
-	bb := xanAbs(b)
-	if (aa == 0) {
-		return bb
-	} else if (bb == 0) {
-		return aa
-	} else {
-		return xanGcdLoop(aa, bb)
 	}
 }
 
@@ -2964,17 +2951,6 @@ func xanModRwPat(pat any, curMod any, ldefs any, ltyps any, impenv any, mods any
 	}
 }
 
-// Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly.
-func xanFindLastDunderLoop(s any, i any, n any, last any) any {
-	if (alWrap((i + 1)) >= n) {
-		return last
-	} else if ((alAt(s, i) == 95) && (alAt(s, alWrap((i + 1))) == 95)) {
-		return xanFindLastDunderLoop(s, alWrap((i + 2)), n, i)
-	} else {
-		return xanFindLastDunderLoop(s, alWrap((i + 1)), n, last)
-	}
-}
-
 // Rewrite a list of nested match sub-patterns while threading newly bound pattern variables.
 func xanModRwPatList(ps any, curMod any, ldefs any, ltyps any, impenv any, mods any, bnd any, acc any) any {
 	if (ps == nil) {
@@ -4037,7 +4013,7 @@ func xanModRwImpl(f any, curMod any, ldefs any, ltyps any, impenv any, mods any)
 		((!alTruthy(parm)) || alTruthy(xanProperListP(consPs))))) {
 		return alCons(nil, "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)")
 	} else {
-		sw := xanModSplitImplWhere(consPs, nil)
+		sw := xanModWhereSplit(consPs, nil)
 		prePs := alHead(sw)
 		wtail := alTail(sw)
 		tps := xanModBindSyms(xanModImplTyvars(prePs, nil), map[any]any{})
@@ -4065,18 +4041,6 @@ func xanModRwImpl(f any, curMod any, ldefs any, ltyps any, impenv any, mods any)
 				return alCons(true, []any{alCons(alSym("impl"), func() any { if alTruthy(parm) { return alCons(cps, alCons(alCons(trn, tyr), dr)) }; return alCons(alCons(trn, tyr), dr) }())})
 			}(),
 		)
-	}
-}
-
-// Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`.
-// local
-func xanModSplitImplWhere(ps any, acc any) any {
-	if (!pairp(ps)) {
-		return alCons(reverse(acc), nil)
-	} else if alEq(alHead(ps), alSym(":where")) {
-		return alCons(reverse(acc), ps)
-	} else {
-		return xanModSplitImplWhere(alTail(ps), alCons(alHead(ps), acc))
 	}
 }
 
@@ -4428,7 +4392,7 @@ func xanModAddNewExports(ms any, exps any, acc any) any {
 		return xanModAddNewExports(
 			alTail(ms),
 			exps,
-			func() any { if (alTruthy(xanT9cStrMemP(alHead(ms), exps)) || alTruthy(xanT9cStrMemP(alHead(ms), acc))) { return acc }; return alCons(alHead(ms), acc) }(),
+			func() any { if (alTruthy(xanTypeMemberP(alHead(ms), exps)) || alTruthy(xanTypeMemberP(alHead(ms), acc))) { return acc }; return alCons(alHead(ms), acc) }(),
 		)
 	}
 }

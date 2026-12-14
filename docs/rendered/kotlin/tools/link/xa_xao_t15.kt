@@ -392,7 +392,7 @@ fun xalXifValidMeta2P(h: String, m: String, f: Any?): Boolean {
 fun xalT15Trait2Members(f: Any?, acc: List<Any?>): List<Any?> {
     val n = if (pairp(f)) xalListLen(f) else 0L
     if ((n == 8L || n == 9L) && stringp(nth(1L, f))) {
-        return xalT15AssocNames(nth(6L, f), nth(1L, f), xalXifTraitMethNames(nth(4L, f), nth(1L, f), acc))
+        return xalT15AssocNames(nth(6L, f), nth(1L, f), xalT15AssocNames(nth(4L, f), nth(1L, f), acc))
     } else {
         return acc
     }

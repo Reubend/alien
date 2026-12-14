@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 223 fns, 0 structs | 96 effectful]
+// [Alien pure view (cpp) | 214 fns, 0 structs | 89 effectful]
 // effects: sys-exec=5, io=2
 
 #include <any>
@@ -1924,13 +1924,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Skip expansion when the source has no macro token. Report required reads as tagged errors so callers can clean up.
-// local
-// effects: (!fs !exec !try)
-[[nodiscard]] XacTagged<AlVal> xac_macro_source_input(XacOpts opts, AlVal runner, std::string src_path, AlVal bundle, bool required) {
-  return xac_macro_source_input_src(opts, runner, src_path, bundle, required, nullptr);
-}
-
 /// Opportunistically expand for compile/JIT using pre-read `pre-src` when available, avoiding env/file I/O on macro-free files.
 // local
 // effects: (!fs !exec !try)
@@ -2373,16 +2366,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Search only at a candidate i/I. Folding bit 5 matches ASCII case pairs without copying the source.
-[[nodiscard]] bool xac_find_import_case(std::string s, int64_t i, int64_t last, int64_t lead) {
-  const auto p = al_bytes_find_byte(s, i, lead);
-  return ((p >= int64_t{0}) &&
-    (p <= last) &&
-    ((((al_bytes_u32_at(s, p) & int64_t{3755991007LL}) == int64_t{1330662729}) &&
-        ((al_bytes_u32_at(s, al_fx_add(p, int64_t{2})) & int64_t{3755991007LL}) == int64_t{1414680400})) ||
-      xac_find_import_case(s, al_fx_add(p, int64_t{1}), last, lead)));
-}
-
 /// Strictly O(n) string-body skipper retaining the next '"' position across non-quote escapes (\n, \\, etc.).
 // local
 [[nodiscard]] int64_t xac_skip_str_body_q(std::string s, int64_t i, int64_t n, int64_t q) {
@@ -2525,26 +2508,9 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Tail-recursively split a validated dotted module name on '.' into path segments.
-[[nodiscard]] XacStrlist xac_split_mod_segs_loop(std::string s, int64_t i, int64_t n, int64_t start, XacStrlist acc) {
-  if (i >= n) {
-    return al_reverse(al_cons(al_sub(s, start, n), acc));
-  } else if (al_at(s, i) == int64_t{46}) {
-    return xac_split_mod_segs_loop(
-      s,
-      al_fx_add(i, int64_t{1}),
-      n,
-      al_fx_add(i, int64_t{1}),
-      al_cons(al_sub(s, start, i), acc)
-    );
-  } else {
-    return xac_split_mod_segs_loop(s, al_fx_add(i, int64_t{1}), n, start, acc);
-  }
-}
-
 /// Split a module name like 'a.b.c' into relative directory/file segments.
 [[nodiscard]] XacStrlist xac_split_mod_segs(std::string name) {
-  return xac_split_mod_segs_loop(name, int64_t{0}, al_len(name), int64_t{0}, nullptr);
+  return xac_split_dots_loop(name, int64_t{0}, al_len(name), int64_t{0}, nullptr);
 }
 
 /// Test via sys-lstat whether a path (with trailing slashes stripped) is itself a symbolic link.
@@ -2909,24 +2875,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Safely resolve a module under a trusted root via native sys-lstat, refusing symlinks at any ancestor or leaf and requiring a regular file.
-// effects: (!fs-ro !try)
-[[nodiscard]] XacTagged<AlVal> xac_probe_mod_in_root(std::string root, XacStrlist segs) {
-  return xac_probe_prepped_root(xac_prep_mod_root(root), segs);
-}
-
-/// Locate an imported module file by probing the entry directory first and optional --lib-dir second.
-// effects: (!fs-ro !try)
-[[nodiscard]] XacTagged<std::string> xac_find_mod_file(std::string mod_name, std::string entry_dir, AlVal lib_dir) {
-  return xac_find_mod_file_prepped(
-    mod_name,
-    xac_prep_mod_root(entry_dir),
-    xac_prep_mod_root(lib_dir),
-    entry_dir,
-    lib_dir
-  );
-}
-
 /// Format a non-symbol (import ...) argument for security error reporting.
 [[nodiscard]] std::string xac_format_bad_mod_arg(AlVal arg) {
   if (al_is_str(arg)) {
@@ -3060,13 +3008,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     (!(al_equal(xac_env_in_buf(eb, "ALIEN_NO_MOD_CACHE"), "1"))) &&
     (!(al_equal(xac_env_in_buf(eb, "ALIEN_NO_DERIVED_CACHE"), "1"))) &&
     (!(al_equal(xac_env_in_buf(eb, "ALIEN_SCRIPT_NO_CACHE"), "1"))));
-}
-
-/// Return true when `--mod-cache` is not disabled by global or script cache bypass env vars.
-// local
-// effects: (!fs-ro !exec !try)
-[[nodiscard]] bool xac_mc_enabled_p() {
-  return xac_mc_enabled_buf_p(xac_read_proc_env());
 }
 
 /// Build private user-owned candidate roots for bare `--mod-cache` (never falling back to world-shared `/tmp`).
@@ -3368,27 +3309,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Unlink excess `--mod-cache` files beyond the per-directory cap, never removing `keep`.
-// local
-// effects: !fs
-[[nodiscard]] AlVal xac_mc_prune_loop(std::string dir, XacStrlist files, std::string keep, int64_t excess) {
-  if (al_is_null(files) || (excess <= int64_t{0})) {
-    return nullptr;
-  } else {
-    const auto p = xac_path_join(dir, al_head(files));
-    const auto rm = [&]() -> AlVal {
-      if (al_equal(p, keep)) {
-        return int64_t{0};
-      } else if (al_truthy(al_sys_unlink(p))) {
-        return int64_t{1};
-      } else {
-        return int64_t{0};
-      }
-    }();
-    return xac_mc_prune_loop(dir, al_tail(files), keep, al_fx_sub(excess, rm));
-  }
-}
-
 /// Best-effort bounded pruning of `--mod-cache` entries (cap 1024 entries) after publication.
 // effects: (!fs !try)
 [[nodiscard]] AlVal xac_mc_prune_dir(std::string dir, std::string keep) {
@@ -3397,7 +3317,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     const auto files = xac_mc_prune_files(names, nullptr);
     const auto n = al_len(files);
     if (n > int64_t{1024}) {
-      return xac_mc_prune_loop(dir, files, keep, al_fx_sub(n, int64_t{1024}));
+      return xac_macro_prune_comp_loop(dir, files, keep, al_fx_sub(n, int64_t{1024}));
     } else {
       return nullptr;
     }
@@ -3676,24 +3596,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Resolve dependencies in topological order, retaining each file's name, imports and single-module flag for Tier 1.
-// effects: (!fs !exec !try)
-[[nodiscard]] XacResult<AlVal> xac_resolve_dfs_loop(std::vector<AlVal> stack, XacStrset visiting, XacStrlist active, XacStrset visited, int64_t cnt, std::vector<AlVal> ordered_rev, std::string entry_dir, AlVal lib_dir, AlVal mc_ctx) {
-  return xac_resolve_dfs_prepped(
-    stack,
-    visiting,
-    active,
-    visited,
-    cnt,
-    ordered_rev,
-    entry_dir,
-    lib_dir,
-    xac_prep_mod_root(entry_dir),
-    xac_prep_mod_root(lib_dir),
-    mc_ctx
-  );
-}
-
 /// Tail-recursively check whether output (with precomputed sys-stat tuple out-st) aliases any resolved module path.
 // effects: (!fs-ro !exec !try)
 [[nodiscard]] AlVal xac_module_output_alias_loop(auto output, auto out_st, auto modules) {
@@ -3840,12 +3742,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   } else {
     return r;
   }
-}
-
-/// Resolve transitive external imports for an entry file, guarding --lib-dir and output aliasing.
-// effects: (!fs !exec !try)
-[[nodiscard]] XacTagged<AlVal> xac_resolve_entry_deps(XacOpts opts, std::string entry_path) {
-  return xac_resolve_entry_deps_ex(opts, entry_path, false);
 }
 
 /// Concatenate ordered (path . source) module pairs with trailing newlines into a single bundle string,

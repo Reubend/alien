@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 168 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1579,11 +1579,6 @@ function xanT12OptTypeRefineIn(ty, normAmap, tpSet) {
   }
 }
 
-/** Wrapper preserving the 2-argument signature for callers without `tp-set`. */
-function xanT12OptTypeRefine(ty, normAmap) {
-  return xanT12OptTypeRefineIn(ty, normAmap, null);
-}
-
 /** Wrap instantiated refinement predicates in a null guard `(or (null subj) ...)` for nullable `(? Alias)`. */
 function xanT12OptWrapFacts(fs, subj) {
   if ((fs === null)) {
@@ -1625,11 +1620,6 @@ function xanT12CheckRefinePosIn(ty, tmap, normAmap, tpSet, ctx, allowTop) {
       ("Refinement type alias in " + ctx + " where nothing discharges its predicate: " + al_str(ty))
     );
   }
-}
-
-/** Wrapper preserving the 4-argument signature for callers without `tmap` or `tp-set`. */
-function xanT12CheckRefinePos(ty, normAmap, ctx, allowTop) {
-  return xanT12CheckRefinePosIn(ty, null, normAmap, null, ctx, allowTop);
 }
 
 /**
@@ -1712,11 +1702,6 @@ function xanT12RefineParamFactsIn(ps, normAmap, tpSet, ctx, acc) {
   }
 }
 
-/** Wrapper preserving the 4-argument signature for callers without `tp-set`. */
-function xanT12RefineParamFacts(ps, normAmap, ctx, acc) {
-  return xanT12RefineParamFactsIn(ps, normAmap, null, ctx, acc);
-}
-
 /**
  * The implicit ensures a refined def return type (or nullable `(? Alias)`) contributes, skipping bound type
  * parameters in `tp-set`, so the result is PROVEN to satisfy the predicate instead of being assumed to.
@@ -1734,11 +1719,6 @@ function xanT12RefineRetEnsIn(ty, normAmap, tpSet, ctx) {
   } else {
     return cons(true, null);
   }
-}
-
-/** Wrapper preserving the 3-argument signature for callers without `tp-set`. */
-function xanT12RefineRetEns(ty, normAmap, ctx) {
-  return xanT12RefineRetEnsIn(ty, normAmap, null, ctx);
 }
 
 /**
@@ -2517,11 +2497,6 @@ function xanT12CheckEffCtorsLoop(defuns, sopmap, vmap, invAdts, invFns) {
 function xanT12CheckEffCtorsIn(defuns, sopmap, vmap, smap, dmap, tsigs) {
   const invSet = xanT14InvTypes(smap, dmap);
   return xanT12CheckEffCtorsLoop(defuns, sopmap, vmap, xanT12CollectInvAdts(defuns, smap, dmap, invSet), xanT12CollectInvFns(tsigs, invSet));
-}
-
-/** Wrapper preserving the 3-argument signature for callers without `smap`, `dmap`, or `tsigs`. */
-function xanT12CheckEffCtors(defuns, sopmap, vmap) {
-  return xanT12CheckEffCtorsLoop(defuns, sopmap, vmap, new Map(), new Map());
 }
 
 /** Does a raw alias target mention any refinement alias name anywhere inside it? */

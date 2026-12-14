@@ -1,5 +1,5 @@
-# [Alien pure view (python) | 57 fns, 0 structs | 28 effectful]
-# effects: sys-exec=15
+# [Alien pure view (python) | 54 fns, 0 structs | 27 effectful]
+# effects: sys-exec=14
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -38,21 +38,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Render Alien source to one target, returning empty string if parsing fails.
-# local
-def xar_t18_st_render(src: str, lang: str) -> str:
-    pres = xar_parse_lisp(src)
-    if (head(pres) is None):
-        return ""
-    else:
-        forms = tail(pres)
-        if al_equal(lang, "compact-src"):
-            return xar_st_m_rcmp_src(src, forms, {})
-        elif al_equal(lang, "compact-ast"):
-            return xar_st_m_rcmp(forms, "", {})
-        else:
-            return xar_st_m_rs(src, forms, lang, None)
 
 # Render Alien source inside `xa-try`, returning `(values ok output-or-error)`.
 # local
@@ -95,16 +80,6 @@ def xar_t18_st_no_markers_p(out: str) -> bool:
         if (al_len(out) > 0)
         else None
     )
-
-# Check that every substring in `needles` occurs in `hay`.
-# local
-def xar_t18_st_has_list(hay: str, needles) -> bool:
-    if (needles is None):
-        return True
-    elif al_truthy(xar_str_contains_p(hay, head(needles))):
-        return xar_t18_st_has_list(hay, tail(needles))
-    else:
-        return None
 
 # Verify a fail-closed diagnostic uses the exact Section 10.2 unsupported-construct format for `lang`.
 # local
@@ -177,26 +152,6 @@ def xar_t18_st_run_py(td, label: str, py: str, tail_2: str, want: str, is312: bo
         else:
             print(("  " + label + " py: rc=" + str(head(r)) + " got=" + got + " want=" + want + " err=" + xar_trim(nth(2, r))))
             return None
-
-# Type-check rendered TypeScript with `tsc --noEmit --strict` when installed, else emit `[SKIP]`.
-# local
-# !caps: (!io !fs !exec)
-def xar_t18_st_check_tsc(td, stem: str, ts: str):
-    tsc = xar_which_cached("tsc", td)
-    if al_equal(tsc, ""):
-        xar_skip("tsc", (stem + " tsc --noEmit --strict"), (td + "/x"))
-        return (True, "SKIPPED")
-    else:
-        tp = xar_path_join(td, (stem + "_strict.ts"))
-        _w = write_file(tp, ts)
-        r = sys_exec([tsc, "--noEmit", "--strict", "--target", "ES2022", "--module", "ES2022", tp], "")
-        err = xar_trim((nth(1, r) + " " + nth(2, r)))
-        xar_safe_unlink(tp)
-        if al_num_eq(head(r), 0):
-            return (True, "")
-        else:
-            print(("  " + stem + " tsc: " + err))
-            return (None, err)
 
 # Compile and execute the typed Swift view, or report the underlying tool is absent.
 # local
@@ -333,10 +288,10 @@ def xar_t18_st_sec7_erl_expr() -> str:
 def xar_t18_st_sec7_dyn(td, is312: bool) -> bool:
     src = xar_t18_st_sec7_src()
     esrc = xar_t18_st_sec7_erl_src()
-    py = xar_t18_st_render(src, "py")
-    js = xar_t18_st_render(src, "js")
-    ts = xar_t18_st_render(src, "ts")
-    erl = xar_t18_st_render(esrc, "erl")
+    py = xar_t15_test_render(src, "py")
+    js = xar_t15_test_render(src, "js")
+    ts = xar_t15_test_render(src, "ts")
+    erl = xar_t15_test_render(esrc, "erl")
     py_want = "5003|10|4|0|7|3|2|mf|mf|1|True|True|True|8|-1|[1, 3]|True"
     js_want = "5003|10|4|0|7|3|2|mf|mf|1|true|true|true|8|-1|1,3|true"
     erl_want = "{5003,10,4,0,7,2,mf,mf,1,no,nil,no,8,-1,[1,3],none}"
@@ -354,7 +309,7 @@ def xar_t18_st_sec7_dyn(td, is312: bool) -> bool:
     ok_ts = xar_st_run_ts(td, "t18_sec7_ts", ts, xar_t18_st_sec7_js_drv(True), js_want)
     ok_erl = xar_st_run_erl(td, "t18-sec7-erl", erl, xar_t18_st_sec7_erl_expr(), erl_want)
     ef_ok, ef_msg = xar_t18_st_try_render(src, "erl")
-    tsc_ok, tsc_err = xar_t18_st_check_tsc(td, "t18_sec7", ts)
+    tsc_ok, tsc_err = xar_t15_test_check_tsc(td, "t18_sec7", ts)
     erl_fc = (
         xar_str_contains_p(ef_msg, "render: type pattern str is not supported in erl")
         if (not al_truthy(ef_ok))
@@ -432,10 +387,10 @@ def xar_t18_st_sem_erl_expr() -> str:
 # !caps: (!io !fs !exec)
 def xar_t18_st_adt_mix_dyn(td) -> bool:
     src = xar_t18_st_adt_mix_src()
-    py = xar_t18_st_render(src, "py")
-    js = xar_t18_st_render(src, "js")
-    ts = xar_t18_st_render(src, "ts")
-    erl = xar_t18_st_render(src, "erl")
+    py = xar_t15_test_render(src, "py")
+    js = xar_t15_test_render(src, "js")
+    ts = xar_t15_test_render(src, "ts")
+    erl = xar_t15_test_render(src, "erl")
     py_drv = ("def _mf(fn):\n" + "    try: fn(); return 'noerr'\n" + "    except Exception as e: return 'mf' if 'Match failure' in str(e) else str(e)\n" + "print(f'{adt_mix(None)}|{adt_mix(mk_aa(5))}|{adt_mix(mk_bb(7))}|{_mf(lambda: adt_mix(99))}|'" + "f'{adt_mix_p(None)}|{adt_mix_p(mk_pp(5))}|{_mf(lambda: adt_mix_p(99))}')\n")
     js_drv = ("function _mf(fn) { try { fn(); return 'noerr'; } catch (e) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n" + "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n))," + " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n")
     ts_drv = ("function _mf(fn: () => unknown): string { try { fn(); return 'noerr'; } catch (e: any) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n" + "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n))," + " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n")
@@ -475,10 +430,10 @@ def xar_t18_st_adt_mix_dyn(td) -> bool:
 # !caps: (!io !fs !exec)
 def xar_t18_st_sem_dyn(td, is312: bool) -> bool:
     src = xar_t18_st_sem_src()
-    py = xar_t18_st_render(src, "py")
-    js = xar_t18_st_render(src, "js")
-    ts = xar_t18_st_render(src, "ts")
-    erl = xar_t18_st_render(src, "erl")
+    py = xar_t15_test_render(src, "py")
+    js = xar_t15_test_render(src, "js")
+    ts = xar_t15_test_render(src, "ts")
+    erl = xar_t15_test_render(src, "erl")
     nom = (
         (
             (xar_t18_st_no_markers_p(erl) if al_truthy(xar_t18_st_no_markers_p(ts)) else None)
@@ -660,8 +615,8 @@ def xar_t18_st_native_review_src() -> str:
 # !caps: (!io !fs !exec)
 def xar_t18_st_native_review(td) -> bool:
     src = xar_t18_st_native_review_src()
-    go_out = xar_t18_st_render(src, "go")
-    rs_out = xar_t18_st_render(src, "rust")
+    go_out = xar_t15_test_render(src, "go")
+    rs_out = xar_t15_test_render(src, "rust")
     header = "use std::collections::HashMap;\npub type Symbol = &'static str;\nfn sym(s: &'static str) -> Symbol { s }\n"
     tail_2 = ("fn main() { println!(\"{}|{}|{}|{}|{}|{}|{}|{}\", " + "test_map(HashMap::new()), test_map(HashMap::from([(\":a\", 7)])), " + "test_opt_map(HashMap::from([(\":a\", None)])), test_opt_map(HashMap::from([(\":a\", Some(7))])), " + "test_multi(Some(1), 2), test_multi(None, 2), test_literal(Some(1)), test_literal(None)); }")
     driver = ("one, seven := int64(1), int64(7)\n" + "fmt.Printf(\"%d|%d|%d|%d|%d|%d|%d|%d\\n\", " + "testMap(map[AlSym]int64{}), testMap(map[AlSym]int64{alSym(\":a\"): 7}), " + "testOptMap(map[AlSym]*int64{alSym(\":a\"): nil}), testOptMap(map[AlSym]*int64{alSym(\":a\"): &seven}), " + "testMulti(&one, 2), testMulti(nil, 2), testLiteral(&one), testLiteral(nil))")
@@ -753,11 +708,11 @@ def xar_t18_st_diag_all(src: str, langs, needle: str) -> bool:
 def xar_t18_st_check_compact() -> bool:
     s7 = xar_t18_st_sec7_src()
     ss = xar_t18_st_sem_src()
-    c7s = xar_t18_st_render(s7, "compact-src")
-    c7a = xar_t18_st_render(s7, "compact-ast")
-    c7s2 = xar_t18_st_render(c7s, "compact-src")
-    css = xar_t18_st_render(ss, "compact-src")
-    csa = xar_t18_st_render(ss, "compact-ast")
+    c7s = xar_t15_test_render(s7, "compact-src")
+    c7a = xar_t15_test_render(s7, "compact-ast")
+    c7s2 = xar_t15_test_render(c7s, "compact-src")
+    css = xar_t15_test_render(ss, "compact-src")
+    csa = xar_t15_test_render(ss, "compact-ast")
     p7s = xar_parse_lisp(c7s)
     p7a = xar_parse_lisp(c7a)
     p7std = xa_std_parse_lisp(c7s)
@@ -777,25 +732,31 @@ def xar_t18_st_check_compact() -> bool:
                                                 (
                                                     (
                                                         (
-                                                            xar_t18_st_has_list(csa, ["(when-some", "(when-match"])
-                                                            if al_truthy(xar_t18_st_has_list(c7a, ["(record", "(: n i64)", "(: s str)", "(if-match", "(if-some"]))
+                                                            xar_t15_test_has_list(csa, ["(when-some", "(when-match"])
+                                                            if al_truthy(xar_t15_test_has_list(c7a, ["(record", "(: n i64)", "(: s str)", "(if-match", "(if-some"]))
                                                             else None
                                                         )
-                                                        if al_truthy(xar_t18_st_has_list(css, [
-                                                            "(record (:host) (:port p) &open)",
-                                                            "(when-some ((x a) ((y i64) (+ x b))) (+ x y))",
-                                                            "(when-match (record (:k (: n i64)) &open) v (+ n 1))"
-                                                        ]))
+                                                        if al_truthy(xar_t15_test_has_list(
+                                                            css,
+                                                            [
+                                                                "(record (:host) (:port p) &open)",
+                                                                "(when-some ((x a) ((y i64) (+ x b))) (+ x y))",
+                                                                "(when-match (record (:k (: n i64)) &open) v (+ n 1))"
+                                                            ]
+                                                        ))
                                                         else None
                                                     )
-                                                    if al_truthy(xar_t18_st_has_list(c7s, [
-                                                        "(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))",
-                                                        "(: n i64)",
-                                                        "(: s str)",
-                                                        "(record (:path p) &open)",
-                                                        "(if-match (record (:a (: x i64)) &open) v (* x 2) -1)",
-                                                        "(if-some ((x a) (y (+ x b))) (list x y) 'none)"
-                                                    ]))
+                                                    if al_truthy(xar_t15_test_has_list(
+                                                        c7s,
+                                                        [
+                                                            "(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))",
+                                                            "(: n i64)",
+                                                            "(: s str)",
+                                                            "(record (:path p) &open)",
+                                                            "(if-match (record (:a (: x i64)) &open) v (* x 2) -1)",
+                                                            "(if-some ((x a) (y (+ x b))) (list x y) 'none)"
+                                                        ]
+                                                    ))
                                                     else None
                                                 )
                                                 if (not (head(psa) is None))
@@ -944,9 +905,9 @@ def xar_t18_st_review_src() -> str:
 # !caps: (!io !fs !exec)
 def xar_t18_st_review_run(td, is312: bool) -> bool:
     src = xar_t18_st_review_src()
-    py = xar_t18_st_render(src, "py")
-    js = xar_t18_st_render(src, "js")
-    erl = xar_t18_st_render(src, "erl")
+    py = xar_t15_test_render(src, "py")
+    js = xar_t15_test_render(src, "js")
+    erl = xar_t15_test_render(src, "erl")
     p = xar_t18_st_run_py(td, "t18-review-py", py, "print(driver())", "[9, 7, 11, 22, 0, 7, 0, 42, 0, 0, 1]", is312)
     j = xar_st_run_js(
         td,

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 347 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 344 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 from typing import TypeVar
 " + string_join(all_tvs = TypeVar("" + string_join(all_tvs")
@@ -74,13 +74,6 @@ def xar_t15_def_head_p(x) -> bool:
         if symbolp(x)
         else None
     )
-
-# Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers.
-def xar_t15_impl_params(f):
-    if al_truthy(xar_t15_param_impl_p(f)):
-        return xar_map_list(head(tail(f)), (lambda p: (p if pairp(p) else [p])))
-    else:
-        return None
 
 # Distinguish parameterized headers from ordinary definition and associated-type entries.
 def xar_t15_param_impl_p(f) -> bool:
@@ -486,27 +479,6 @@ def xar_t15_formal_types(ps):
 def xar_t15_return(xs):
     if (pairp(xs) and al_eq(head(xs), sym("->")) and pairp(tail(xs))):
         return head(tail(xs))
-    else:
-        return None
-
-# Find a declaration header by method's unqualified source name.
-# local
-def xar_t15_method_decl(ds, method: str):
-    if (not pairp(ds)):
-        return None
-    elif al_equal(xar_t15_bind_key(caar(ds)), method):
-        return head(ds)
-    else:
-        return xar_t15_method_decl(tail(ds), method)
-
-# Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records).
-def xar_t15_call_formal_types(info, method, env, stbl):
-    key = xar_resolve_trait_key_env(str(head(info)), env, stbl)
-    tf = xar_trait_form_of(key, stbl)
-    d = xar_t15_method_decl(xar_trait_methods(tf), xar_key_base(xar_t15_bind_key(method)))
-    vars = xar_t15_zip_bindings(xar_t15_trait_params(tf), nth(2, info), {})
-    if al_truthy(d):
-        return xar_map_list(xar_t15_formal_types(head(tail(d))), (lambda ty: xar_t15_subst(ty, vars)))
     else:
         return None
 

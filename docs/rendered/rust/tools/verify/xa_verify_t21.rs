@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 282 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 280 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -146,15 +146,6 @@ pub fn xat21_smem_p(s: String, xs: Val) -> bool {
         true
     } else {
         xat21_smem_p(s, tail(xs))
-    }
-}
-
-/// Add a string to a list unless present, keeping first-seen order (the list is built reversed).
-pub fn xat21_sadd(s: String, xs: Val) -> Val {
-    if al_truthy(&(xat21_smem_p(s, xs))) {
-        xs
-    } else {
-        cons(s, xs)
     }
 }
 
@@ -614,11 +605,6 @@ pub fn xat21_collect_b(forms: Val, st: Val) -> Val {
         let ir = (if al_truthy(&(xat21_form_p(f, "impl"))) { xat21_parse_impl(f, al_at(st, 0)) } else { None });
         xat21_collect_b(tail(forms), (if ir.is_none() { st } else { map_put(st, 1, cons(ir, al_at(st, 1))) }))
     }
-}
-
-/// Declaration table of a flattened program.
-pub fn xat21_collect(forms: Val) -> Val {
-    xat21_collect_nt(forms, HashMap::new())
 }
 
 /// Declaration table of a flattened program whose 0-arity aliases named in `nts` are nominal newtypes: they keep

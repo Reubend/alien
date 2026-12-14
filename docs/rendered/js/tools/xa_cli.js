@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 38 fns, 0 structs | 14 effectful]
+// [Alien pure view (js) | 36 fns, 0 structs | 12 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -558,12 +558,6 @@ function xacDispatchSt(opts, selfDir, t0, fileSt) {
   }
 }
 
-/** Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes. */
-/** @param {XacOpts} opts @param {string} selfDir @param {bigint} t0 @caps (!io !fs !net !exec !try) @returns {bigint} */
-function xacDispatch(opts, selfDir, t0) {
-  return xacDispatchSt(opts, selfDir, t0, null);
-}
-
 /** Dispatch parsed CLI options with optional cached sys-stat tuple for --file. */
 // local
 /** @param {XacOpts} opts @param {string} selfDir @param {bigint} t0 @param {unknown} fileSt @caps (!io !fs !net !exec !try) @returns {bigint} */
@@ -613,12 +607,6 @@ function xacDispatchBuildSt(opts, selfDir, t0, fileSt) {
   } else {
     return xacDoCompileSt(opts, selfDir, t0, fileSt);
   }
-}
-
-/** Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler. */
-/** @param {XacOpts} opts @param {string} selfDir @param {bigint} t0 @caps (!io !fs !net !exec !try) @returns {bigint} */
-function xacDispatchBuild(opts, selfDir, t0) {
-  return xacDispatchBuildSt(opts, selfDir, t0, null);
 }
 
 /** Return embedded reader edge-case snippets (|...| escapes, quasiquote, BOM/NBSP/CR comments, shebang, malformed forms) for --reader-self-test. */

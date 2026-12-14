@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 189 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2372,17 +2372,6 @@ def xav_a64_csp_stale_tok_p(x, vt: dict[Any, Any], raw: dict[Any, Any]) -> bool:
     else:
         return xav_a64_csp_val_tok_p(x, vt, raw)
 
-# Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
-# internal forward and backward branches.
-# local
-def xav_a64_csp_cold_lbls(v: list[Any], k: int, ce: int, m: dict[Any, Any]) -> dict[Any, Any]:
-    if (k >= ce):
-        return m
-    elif al_eq(head(al_at(v, k)), sym("lbl")):
-        return xav_a64_csp_cold_lbls(v, al_wrap((k + 1)), ce, map_put(m, xav_i1(al_at(v, k)), k))
-    else:
-        return xav_a64_csp_cold_lbls(v, al_wrap((k + 1)), ce, m)
-
 # Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
 # at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
 # fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -2446,7 +2435,7 @@ def xav_a64_csp_cold_watch(v: list[Any], cm_cold: dict[Any, Any], bid: int, idx:
         if (res_live is None):
             return w
         else:
-            return xav_a64_csp_cold_exits(v, ce, xav_a64_csp_cold_lbls(v, al_wrap((j + 1)), ce, {}), [al_wrap((j + 1))], {}, res_live, w)
+            return xav_a64_csp_cold_exits(v, ce, xav_a64_csp_lbl_map(v, al_wrap((j + 1)), ce, {}), [al_wrap((j + 1))], {}, res_live, w)
 
 # True when canonical root `rt` is read by some AIR instruction in `iv[p, ni)`.
 # local
@@ -2571,58 +2560,6 @@ def xav_a64_csp_bad_sel_clob(o1: list[Any], r0: list[Any], v: list[Any], cfg: li
         return xav_a64_csp_bad_sel_clob_ins(o1, r0, al_at(v, k), ch, gcs)
     else:
         return r0
-
-# Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
-# exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
-# local
-def xav_a64_csp_const_phis(af: list[Any], cm: dict[Any, Any]) -> dict[Any, Any]:
-    pm = xav_a64_csp_in_edges_map(al_at(af, 7), 0, al_at(af, 6), {})
-    return xav_a64_csp_const_phis_sweep(af, pm, xav_a64_csp_const_phis_sweep(af, pm, cm, 0, al_at(af, 6)), 0, al_at(af, 6))
-
-# One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`.
-# local
-def xav_a64_csp_const_phis_sweep(af: list[Any], pm: dict[Any, Any], cm: dict[Any, Any], bi: int, nb: int) -> dict[Any, Any]:
-    if (bi >= nb):
-        return cm
-    else:
-        ps = al_at(al_at(al_at(af, 10), bi), 2)
-        ies = al_map_get_or(pm, bi, None)
-        return xav_a64_csp_const_phis_sweep(af, pm, (cm if ((ps is None) or (ies is None)) else xav_a64_csp_const_blk_phis(ies, cm, ps, 0)), al_wrap((bi + 1)), nb)
-
-# Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
-# map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
-# local
-def xav_a64_csp_const_blk_phis(ies: list[Any], cm: dict[Any, Any], ps: list[Any], pi: int) -> dict[Any, Any]:
-    if (ps is None):
-        return cm
-    else:
-        pnm = head(head(ps))
-        cm1 = (
-            cm
-            if (pnm in cm)
-            else (
-                lambda kw:
-                    (map_put(cm, pnm, kw) if al_truthy(fixnump(kw)) else cm)
-            )(xav_list_fold(
-                    (lambda acc, as_: (
-                        sym("bad")
-                        if al_eq(acc, sym("bad"))
-                        else (
-                            lambda a:
-                                (
-                                    lambda an:
-                                        (
-                                            lambda v:
-                                                (acc if al_equal(an, pnm) else (sym("bad") if (not al_truthy(fixnump(v))) else (v if al_eq(acc, sym("none")) else (acc if al_num_eq(acc, v) else sym("bad")))))
-                                        )((al_map_get_or(cm, an, None) if symbolp(a) else None))
-                                )((str(a) if symbolp(a) else ""))
-                        )((nth(pi, as_) if (pairp(as_) and (pi < xav_list_len(as_))) else None))
-                    )),
-                    sym("none"),
-                    ies
-                ))
-        )
-        return xav_a64_csp_const_blk_phis(ies, cm1, tail(ps), al_wrap((pi + 1)))
 
 # Exact tagged machine word of a constant AIR instruction `pi` (`(h.const (i N))` -> `N << 3`, `nil` -> `7`, `t` ->
 # `15`), or `t` for any other constant.

@@ -1,5 +1,5 @@
-# [Alien pure view (python) | 141 fns, 0 structs | 36 effectful]
-# effects: sys-exec=10, spawn=2
+# [Alien pure view (python) | 138 fns, 0 structs | 34 effectful]
+# effects: sys-exec=10, spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -872,43 +872,6 @@ def xal_cache_dir_access_err(cache_dir: str):
         return ("Cannot access XAO cache directory (permission denied): " + cache_dir)
     else:
         return None
-
-# Run the independent filesystem preflight while the coordinator hashes compiler bytes.
-# local
-# !caps: (!fs-ro !exec !actors !try)
-def xal_preflight_worker(parent: Pid, cache_dir: str, out_elf: str):
-    res = xa_try(
-        (lambda : (
-            lambda status, dir, key, secret, stage:
-                [status, dir, key, secret, stage]
-        )(*(xal_preflight_build(cache_dir, out_elf))))
-    )
-    return send(parent, [sym("xal-preflight"), self(), res])
-
-# Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
-# Serial/one-worker builds and small compiler files keep the cheaper sequential path.
-# local
-# !caps: (!fs-ro !exec !actors !try)
-def xal_preflight_and_key(cache_dir: str, out_elf: str, target: str, tc_mode: str, bytes: str, workers: int):
-    if ((not al_num_eq(workers, 1)) and (al_len(bytes) >= 4194304)):
-        worker = spawn(xal_preflight_worker, [self(), cache_dir, out_elf])
-        comp_key = xal_compiler_cache_key_tc(target, tc_mode, bytes)
-        r = (
-            lambda __xar_m:
-                (
-                    (lambda pid, result: result)(__xar_m[1], __xar_m[2])
-                    if ((isinstance(__xar_m, list) and len(__xar_m) == 3 and al_equal(__xar_m[0], sym("xal-preflight")) and True and True) and (lambda pid, result: al_equal(pid, worker))(__xar_m[1], __xar_m[2]))
-                    else None
-                )
-        )(recv())
-        if al_eq(al_at(r, 0), sym("ok")):
-            p = al_at(r, 1)
-            return (al_at(p, 0), al_at(p, 1), al_at(p, 2), al_at(p, 3), al_at(p, 4), comp_key)
-        else:
-            raise RuntimeError(al_at(r, 1))
-    else:
-        pstat, pdir, kp, sec, sinfo = xal_preflight_build(cache_dir, out_elf)
-        return (pstat, pdir, kp, sec, sinfo, None)
 
 # Encode typechecking, verification, float contraction, `-O2`, `--acr`/`--acr-coop`, and AArch64 LSE into the cache key.
 def xal_compiler_build_mode_ex(tc_mode: str, verify_ir: bool, fpc: str, o2: bool, acr_mode: str, a64_lse: str) -> str:
@@ -2695,26 +2658,14 @@ def xal_build_ext_target_manifest(target: str, manifest_path: str, out_path: str
 def xal_dbg_mode_p(tc_mode: str) -> bool:
     return al_bool((string_find(tc_mode, "+dbg", 0) >= 0))
 
-# Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid.
-# local
-def xal_dbg_hex_val(c: int) -> int:
-    if ((c >= 48) and (c <= 57)):
-        return al_wrap((c - 48))
-    elif ((c >= 97) and (c <= 102)):
-        return al_wrap((c - 87))
-    elif ((c >= 65) and (c <= 70)):
-        return al_wrap((c - 55))
-    else:
-        return -1
-
 # Decode a hex-encoded byte string `s` from `i` to `n`.
 # local
 def xal_dbg_hex_decode(s: str, i: int, n: int, acc: XalStrlist) -> str:
     if (al_wrap((i + 1)) >= n):
         return bytes_concat(reverse(acc))
     else:
-        hi = xal_dbg_hex_val(al_at(s, i))
-        lo = xal_dbg_hex_val(al_at(s, al_wrap((i + 1))))
+        hi = xal_hex_nib(al_at(s, i))
+        lo = xal_hex_nib(al_at(s, al_wrap((i + 1))))
         if ((hi < 0) or (lo < 0)):
             return bytes_concat(reverse(acc))
         else:

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -695,11 +695,6 @@ pub fn xar_compact_top_form_ctx_b(f: Val, top_bound: Val, stbl: Val, mod_ctx: Va
             xar_compact_expr_ctx(f, top_bound, stbl, mod_ctx)
         }
     }
-}
-
-/// Canonicalize a top-level declaration without pre-seeded top-level shadow bindings.
-pub fn xar_compact_top_form_ctx(f: Val, stbl: Val, mod_ctx: Val) -> Val {
-    xar_compact_top_form_ctx_b(f, HashMap::new(), stbl, mod_ctx)
 }
 
 /// Inner loop for `xar-compact-forms-ctx` carrying top-level shadow bindings across forms.

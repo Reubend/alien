@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 225 fns, 0 structs | 23 effectful]
+// [Alien pure view (cpp) | 221 fns, 0 structs | 22 effectful]
 // effects: sys-exec=1, io=4
 
 #include <any>
@@ -597,7 +597,6 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
 [[nodiscard]] AlVal xae_smv_walk_bnd_inits(auto bnds, auto ctx);
 [[nodiscard]] AlVal xae_smv_walk_qq(auto e, int64_t depth, auto ctx);
 [[nodiscard]] AlVal xae_smv_lambda_body(auto args);
-[[nodiscard]] AlVal xae_smv_push_any(auto xs, auto stk);
 [[nodiscard]] AlVal xae_smv_param_names(auto ps, auto acc);
 [[nodiscard]] AlVal xae_smv_bnd_names(auto bnds, auto acc);
 [[nodiscard]] AlVal xae_smv_cls_pat_syms(auto cls, auto acc);
@@ -632,7 +631,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       if (al_is_pair(f) &&
         al_is_sym(al_head(f)) &&
         al_is_pair(al_tail(f)) &&
-        al_truthy(xae_proper_list_p(f))) {
+        al_truthy(xae_case_proper_p(f))) {
         return al_string_downcase(al_str(al_head(f)));
       } else {
         return "";
@@ -679,7 +678,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   if (al_is_pair(f) &&
     al_is_sym(al_head(f)) &&
     al_is_pair(al_tail(f)) &&
-    al_truthy(xae_proper_list_p(f))) {
+    al_truthy(xae_case_proper_p(f))) {
     const auto hn = al_string_downcase(al_str(al_head(f)));
     const auto hdr = xae_smv_type_hdr(al_head(al_tail(f)));
     if (al_is_null(hdr)) {
@@ -704,7 +703,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     al_is_sym(al_head(hdr)) &&
     (!al_is_null(al_head(hdr))) &&
     al_is_pair(al_tail(hdr)) &&
-    al_truthy(xae_proper_list_p(hdr))) {
+    al_truthy(xae_case_proper_p(hdr))) {
     return al_cons(al_string_downcase(al_str(al_head(hdr))), al_reverse(xae_collect_sym_strs(al_tail(hdr), nullptr)));
   } else {
     return nullptr;
@@ -781,7 +780,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     } else if (al_is_pair(v) &&
       al_is_sym(al_head(v)) &&
       (!al_is_null(al_head(v))) &&
-      al_truthy(xae_proper_list_p(v))) {
+      al_truthy(xae_case_proper_p(v))) {
       const auto raws = xae_smv_raw_ftypes(al_tail(v), sub, tbl, nullptr);
       if (al_eq(raws, al_sym("bad"))) {
         return al_sym("bad");
@@ -921,7 +920,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   } else if (al_is_pair(te) &&
     al_is_sym(al_head(te)) &&
     (!al_is_null(al_head(te))) &&
-    al_truthy(xae_proper_list_p(te))) {
+    al_truthy(xae_case_proper_p(te))) {
     const auto hs = al_string_downcase(al_str(al_head(te)));
     const auto ent = al_get(tbl, al_cat("t:", hs));
     if (al_equal(hs, "struct") || al_equal(hs, "fn")) {
@@ -1033,7 +1032,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       const auto p = al_head(stk);
       const auto rem = al_tail(stk);
       const auto hn = al_string_downcase(al_str(al_head(p)));
-      if (!al_truthy(xae_proper_list_p(al_tail(p)))) {
+      if (!al_truthy(xae_case_proper_p(al_tail(p)))) {
         return xae_raise((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
       } else if (al_equal(hn, "quote")) {
         if (al_is_pair(al_tail(p)) && al_is_null(al_tail(al_tail(p)))) {
@@ -1198,7 +1197,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
 [[nodiscard]] AlVal xae_smv_check_or_list(auto ors, auto allow_adt, auto tbl) {
   if (al_is_null(ors)) {
     return true;
-  } else if (al_is_null(al_head(ors)) || (!al_truthy(xae_proper_list_p(al_head(ors))))) {
+  } else if (al_is_null(al_head(ors)) || (!al_truthy(xae_case_proper_p(al_head(ors))))) {
     return xae_raise("Match error: invalid or-pattern");
   } else {
     const auto alts = al_head(ors);
@@ -1276,7 +1275,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     const auto hn = al_string_downcase(al_str(al_head(pat)));
     if (al_equal(hn, "or")) {
       return xae_smv_detect_pat(
-        al_append(al_if(al_truthy(xae_proper_list_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }), al_tail(stk)),
+        al_append(al_if(al_truthy(xae_case_proper_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }), al_tail(stk)),
         tbl
       );
     } else {
@@ -1339,7 +1338,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       return true;
     } else {
       return xae_smv_any_adt_pat(
-        al_append(al_if(al_truthy(xae_proper_list_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }), al_tail(stk)),
+        al_append(al_if(al_truthy(xae_case_proper_p(al_tail(pat))), [&]() { return al_tail(pat); }, [&]() { return nullptr; }), al_tail(stk)),
         tbl
       );
     }
@@ -1418,7 +1417,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     } else if (al_is_pair(p) && al_is_sym(al_head(p))) {
       const auto hn = al_string_downcase(al_str(al_head(p)));
       const auto fargs = al_tail(p);
-      if (!al_truthy(xae_proper_list_p(fargs))) {
+      if (!al_truthy(xae_case_proper_p(fargs))) {
         return xae_raise("Match error: invalid pattern list in data match");
       } else if (al_equal(hn, "or")) {
         if (al_is_null(fargs)) {
@@ -1510,7 +1509,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     } else if (al_is_pair(pat) && al_is_sym(al_head(pat))) {
       const auto hn = al_string_downcase(al_str(al_head(pat)));
       const auto fargs = al_tail(pat);
-      if (!al_truthy(xae_proper_list_p(fargs))) {
+      if (!al_truthy(xae_case_proper_p(fargs))) {
         return xae_raise("Match error: invalid pattern list in data match");
       } else if (al_equal(hn, "or")) {
         if (al_is_null(fargs)) {
@@ -1663,7 +1662,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
 [[nodiscard]] AlVal xae_smv_subst(auto rt, auto tps, auto targs) {
   if (al_is_sym(rt) && (!al_is_null(rt))) {
     return xae_smv_targ_for(al_string_downcase(al_str(rt)), rt, tps, targs);
-  } else if (al_is_pair(rt) && al_is_pair(al_tail(rt)) && al_truthy(xae_proper_list_p(rt))) {
+  } else if (al_is_pair(rt) && al_is_pair(al_tail(rt)) && al_truthy(xae_case_proper_p(rt))) {
     return al_cons(al_head(rt), xae_smv_domains(al_tail(rt), tps, targs));
   } else {
     return rt;
@@ -1701,7 +1700,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   } else if (al_is_pair(rt) &&
     al_is_sym(al_head(rt)) &&
     (!al_is_null(al_head(rt))) &&
-    al_truthy(xae_proper_list_p(rt))) {
+    al_truthy(xae_case_proper_p(rt))) {
     const auto d = al_get(tbl, al_cat("d:", al_string_downcase(al_str(al_head(rt)))));
     if (al_is_null(d)) {
       return nullptr;
@@ -2311,7 +2310,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     }
   } else if (!al_is_pair(cls)) {
     return xae_raise("Malformed recv-match: improper argument list");
-  } else if ((!al_is_pair(al_head(cls))) || (!al_truthy(xae_proper_list_p(al_head(cls))))) {
+  } else if ((!al_is_pair(al_head(cls))) || (!al_truthy(xae_case_proper_p(al_head(cls))))) {
     return xae_raise("recv-match: invalid clause");
   } else if (al_truthy(seen_after)) {
     return xae_raise("recv-match: :after clause must be last");
@@ -2683,7 +2682,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       return xae_smv_binders(al_tail(stk), acc);
     } else {
       return xae_smv_binders(
-        xae_smv_push_any(e, al_tail(stk)),
+        xae_xat_pat_push(e, al_tail(stk)),
         [&]() -> AlVal {
           if (!al_is_pair(args)) {
             return acc;
@@ -2716,17 +2715,6 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         }()
       );
     }
-  }
-}
-
-/// Pushes every element of a list, an improper tail included, onto a worklist (xa-mod-push-any).
-[[nodiscard]] AlVal xae_smv_push_any(auto xs, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else if (al_is_pair(xs)) {
-    return xae_smv_push_any(al_tail(xs), al_cons(al_head(xs), stk));
-  } else {
-    return al_cons(xs, stk);
   }
 }
 
@@ -2870,7 +2858,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
 [[nodiscard]] AlVal xae_smv_def(auto f, auto tbl) {
   if (al_is_pair(al_tail(f)) &&
     al_is_pair(al_tail(al_tail(f))) &&
-    al_truthy(xae_proper_list_p(f))) {
+    al_truthy(xae_case_proper_p(f))) {
     const auto hinfo = al_if(al_is_pair(al_head(al_tail(f))), [&]() { return xae_parse_fn_hdr(al_head(al_tail(f))); }, [&]() { return nullptr; });
     const auto fntps = al_if(al_is_null(hinfo), [&]() { return AlMap{}; }, [&]() { return al_at_c<2>(hinfo); });
     const auto params = al_nth(int64_t{2}, f);
@@ -2976,37 +2964,6 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
 /// every top-level form before anything is evaluated.
 [[nodiscard]] AlVal xae_smv_program(auto forms, auto smap) {
   return xae_smv_top(forms, xae_smv_table(forms, smap));
-}
-
-/// A closed CLI program can only obtain a raw wrapper by constructing one, by receiving a wire value,
-/// or by evaluating dynamically supplied code. Scan expanded code and its first-class builtin references;
-/// any internal builtin alias is conservatively treated as a possible ingress.
-// local
-[[nodiscard]] bool xae_plain_map_program_p(std::vector<AlVal> stk) {
-  if (al_list_empty(stk)) {
-    return true;
-  } else {
-    const auto x = al_head(stk);
-    const auto rest = al_tail(stk);
-    if (al_is_pair(x)) {
-      return xae_plain_map_program_p(al_cons(al_head(x), al_cons(al_tail(x), rest)));
-    } else if (al_is_vec(x)) {
-      return xae_plain_map_program_p(xae_push_vec_work(x, al_fx_sub(al_len(x), int64_t{1}), rest));
-    } else if (al_is_sym(x)) {
-      const auto xar_case_k = x;
-      if (al_equal(xar_case_k, al_sym("struct")) || al_equal(xar_case_k, al_sym("defstruct")) || al_equal(xar_case_k, al_sym("recv")) || al_equal(xar_case_k, al_sym("recv-timeout")) || al_equal(xar_case_k, al_sym("recv-match")) || al_equal(xar_case_k, al_sym("xa-jit-call"))) {
-        return false;
-      } else {
-        const auto name = al_str(x);
-        return ((!((al_len(name) >= int64_t{2}) &&
-            (al_at_c<0>(name) == int64_t{95}) &&
-            (al_at_c<1>(name) == int64_t{95}))) &&
-          xae_plain_map_program_p(rest));
-      }
-    } else {
-      return xae_plain_map_program_p(rest);
-    }
-  }
 }
 
 /// Strips an internal `(__xa_mod_top mod form)` ownership wrapper when present, returning the inner form.
@@ -3268,16 +3225,6 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-/// Checks the pattern of every clause of a `match` / `recv-match`.
-[[nodiscard]] bool xae_xat_chk_clauses(auto cls) {
-  if (!al_is_pair(cls)) {
-    return true;
-  } else {
-    [[maybe_unused]] const auto _p = (al_is_pair(al_head(cls)) ? xae_xat_chk_pat(al_list(al_head(al_head(cls)))) : true);
-    return xae_xat_chk_clauses(al_tail(cls));
-  }
-}
-
 /// Pushes the initializer expressions of `let`-style bindings onto a worklist.
 [[nodiscard]] AlVal xae_xat_bnd_inits(auto bs, auto stk) {
   if (!al_is_pair(bs)) {
@@ -3329,7 +3276,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       return xae_xat_chk_locals(rem);
     } else {
       const auto h = xae_top_head(f);
-      const auto args = al_if(al_truthy(xae_proper_list_p(f)), [&]() { return al_tail(f); }, [&]() { return nullptr; });
+      const auto args = al_if(al_truthy(xae_case_proper_p(f)), [&]() { return al_tail(f); }, [&]() { return nullptr; });
       if (al_equal(h, "quote") || al_equal(h, "quasiquote")) {
         return xae_xat_chk_locals(rem);
       } else if (al_equal(h, "let") || al_equal(h, "let*") || al_equal(h, "par-let")) {
@@ -3353,7 +3300,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       } else if (al_equal(h, "recv-match")) {
         return xae_xat_chk_locals(xae_xat_cls_exprs(args, rem));
       } else {
-        return xae_xat_chk_locals(al_append(al_if(al_truthy(xae_proper_list_p(f)), [&]() { return f; }, [&]() { return nullptr; }), rem));
+        return xae_xat_chk_locals(al_append(al_if(al_truthy(xae_case_proper_p(f)), [&]() { return f; }, [&]() { return nullptr; }), rem));
       }
     }
   }
@@ -3535,7 +3482,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   );
   const auto eval_forms = al_if(al_truthy(xae_genv_ctr(genv)), [&]() { return xae_t12e_wr_program(al_at_c<0>(ntr), smap1); }, [&]() { return al_at_c<0>(ntr); });
   const auto g2 = al_if(al_eq(al_at_c<17>(genv), al_sym("check-maps")), [&]() { return al_put(g1, int64_t{17}, al_sym("plain-maps")); }, [&]() { return g1; });
-  const auto [v, ng] = xae_eval_forms_loop(xae_trait_order(eval_forms), g2, nullptr);
+  const auto [v, ng] = xae_eval_top_progn(xae_trait_order(eval_forms), g2, nullptr);
   const auto smap2 = xae_genv_structs(ng);
   (void)(xae_impl_chk_pending(
     al_reverse(al_map_get_or(smap2, al_sym("__xat_pending_sup"), nullptr)),
@@ -3589,57 +3536,57 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_135 = []() -> int {
+[[maybe_unused]] static const int xar_init_132 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_argv, "sys-argv", _bangio, sys_argv));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_136 = []() -> int {
+[[maybe_unused]] static const int xar_init_133 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_stat, "sys-stat", _bangfs_ro, sys_stat, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_137 = []() -> int {
+[[maybe_unused]] static const int xar_init_134 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_lstat, "sys-lstat", _bangfs_ro, sys_lstat, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_138 = []() -> int {
+[[maybe_unused]] static const int xar_init_135 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_readlink, "sys-readlink", _bangfs_ro, sys_readlink, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_139 = []() -> int {
+[[maybe_unused]] static const int xar_init_136 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_getcwd, "sys-getcwd", _bangfs_ro, sys_getcwd));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_140 = []() -> int {
+[[maybe_unused]] static const int xar_init_137 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_mkdir, "sys-mkdir", _bangfs, sys_mkdir, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_141 = []() -> int {
+[[maybe_unused]] static const int xar_init_138 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_rename, "sys-rename", _bangfs, sys_rename, str, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_142 = []() -> int {
+[[maybe_unused]] static const int xar_init_139 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_unlink, "sys-unlink", _bangfs, sys_unlink, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_143 = []() -> int {
+[[maybe_unused]] static const int xar_init_140 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_time_ns, "sys-time-ns", _bangio, sys_time_ns));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_144 = []() -> int {
+[[maybe_unused]] static const int xar_init_141 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_wall_seconds, "sys-wall-seconds", _bangio, sys_wall_seconds));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_145 = []() -> int {
+[[maybe_unused]] static const int xar_init_142 = []() -> int {
   (void)(xae_def_b_cap(xae_b_sys_readdir, "sys-readdir", _bangfs_ro, sys_readdir, str));
   return 0;
 }();
@@ -3735,7 +3682,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_154 = []() -> int {
+[[maybe_unused]] static const int xar_init_151 = []() -> int {
   (void)(xae_def_b(xae_b_futurep, "futurep", xae_futurep, any));
   return 0;
 }();
@@ -3775,19 +3722,6 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   const auto [mapped, ng1] = xae_apply_task_nt(fn, al_list(el), genv);
   const auto [nacc, ng2] = xae_apply_task_nt(combine, al_list(acc, mapped), ng1);
   return std::make_tuple(nacc, ng2);
-}
-
-/// Folds a proper list left-to-right with xae-pfold-step under the task barrier.
-// effects: (!io !fs !net !exec !actors !jit !try)
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_pfold_list_loop(auto fn, auto combine, auto xs, auto acc, auto genv) {
-  if (al_is_null(xs)) {
-    return std::make_tuple(acc, genv);
-  } else if (al_is_pair(xs)) {
-    const auto [nacc, ng] = xae_pfold_step(fn, combine, al_head(xs), acc, genv);
-    return xae_pfold_list_loop(fn, combine, al_tail(xs), nacc, ng);
-  } else {
-    return xae_raise("pfold expects proper list");
-  }
 }
 
 /// Reads element i from a generic or packed typed vector (vec, i64, f64, f32, i32, u8) for pfold.
@@ -4018,7 +3952,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_173 = []() -> int {
+[[maybe_unused]] static const int xar_init_169 = []() -> int {
   (void)(xae_def_b_bytes_at(xae_b_bytes_i64_at, "bytes-i64-at", int64_t{8}, bytes_i64_at));
   return 0;
 }();
@@ -4046,27 +3980,27 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_175 = []() -> int {
+[[maybe_unused]] static const int xar_init_171 = []() -> int {
   (void)(xae_def_b(xae_b_slicep, "slicep", slicep, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_176 = []() -> int {
+[[maybe_unused]] static const int xar_init_172 = []() -> int {
   (void)(xae_def_b(xae_b_slice_len, "slice-len", len, slice));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_177 = []() -> int {
+[[maybe_unused]] static const int xar_init_173 = []() -> int {
   (void)(xae_def_b_ref(xae_b_slice_ref, "slice-ref", slice, cidx, len, at));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_178 = []() -> int {
+[[maybe_unused]] static const int xar_init_174 = []() -> int {
   (void)(xae_def_b(xae_b_slice_to_string, "slice-to-string", str, slice));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_179 = []() -> int {
+[[maybe_unused]] static const int xar_init_175 = []() -> int {
   (void)(xae_def_b(xae_b_slice_to_symbol, "slice-to-symbol", sym, slice));
   return 0;
 }();
@@ -4226,7 +4160,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_192 = []() -> int {
+[[maybe_unused]] static const int xar_init_188 = []() -> int {
   (void)(xae_def_b(xae_b_f64_vecp, "f64-vecp", f64_vecp, any));
   return 0;
 }();
@@ -4238,17 +4172,17 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return al_f64_vec_from_list(xs);
 }
 
-[[maybe_unused]] static const int xar_init_194 = []() -> int {
+[[maybe_unused]] static const int xar_init_190 = []() -> int {
   (void)(xae_def_b(xae_b_f64_vec_len, "f64-vec-len", f64_vec_len, f64vec));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_195 = []() -> int {
+[[maybe_unused]] static const int xar_init_191 = []() -> int {
   (void)(xae_def_b_ref(xae_b_f64_vec_ref, "f64-vec-ref", f64vec, cidx, f64_vec_len, f64_vec_ref));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_196 = []() -> int {
+[[maybe_unused]] static const int xar_init_192 = []() -> int {
   (void)(xae_def_b_set(
     xae_b_f64_vec_set,
     "f64-vec-set",
@@ -4260,27 +4194,27 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_197 = []() -> int {
+[[maybe_unused]] static const int xar_init_193 = []() -> int {
   (void)(xae_def_b_veclen2(xae_b_f64_vec_dot, "f64-vec-dot", f64vec, f64_vec_len, f64_vec_dot));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_198 = []() -> int {
+[[maybe_unused]] static const int xar_init_194 = []() -> int {
   (void)(xae_def_b_veclen2(xae_b_f64_vec_add, "f64-vec-add", f64vec, f64_vec_len, f64_vec_add));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_199 = []() -> int {
+[[maybe_unused]] static const int xar_init_195 = []() -> int {
   (void)(xae_def_b_veclen2(xae_b_f64_vec_mul, "f64-vec-mul", f64vec, f64_vec_len, f64_vec_mul));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_200 = []() -> int {
+[[maybe_unused]] static const int xar_init_196 = []() -> int {
   (void)(xae_def_b(xae_b_f64_vec_scale, "f64-vec-scale", f64_vec_scale, f64vec, f64));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_201 = []() -> int {
+[[maybe_unused]] static const int xar_init_197 = []() -> int {
   (void)(xae_def_b(xae_b_f64_vec_sum, "f64-vec-sum", f64_vec_sum, f64vec));
   return 0;
 }();
@@ -4328,12 +4262,12 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_206 = []() -> int {
+[[maybe_unused]] static const int xar_init_202 = []() -> int {
   (void)(xae_def_b(xae_b_i64_vecp, "i64-vecp", i64_vecp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_207 = []() -> int {
+[[maybe_unused]] static const int xar_init_203 = []() -> int {
   (void)(xae_def_b(xae_b_i64_vec_len, "i64-vec-len", i64_vec_len, i64vec));
   return 0;
 }();
@@ -4357,7 +4291,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return al_i64_vec_from_list(xs);
 }
 
-[[maybe_unused]] static const int xar_init_210 = []() -> int {
+[[maybe_unused]] static const int xar_init_206 = []() -> int {
   (void)(xae_def_b_ref(xae_b_i64_vec_ref, "i64-vec-ref", i64vec, cidx, i64_vec_len, i64_vec_ref));
   return 0;
 }();
@@ -4377,7 +4311,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_212 = []() -> int {
+[[maybe_unused]] static const int xar_init_208 = []() -> int {
   (void)(xae_def_b(xae_b_i64_vec_sum, "i64-vec-sum", i64_vec_sum, i64vec));
   return 0;
 }();
@@ -4477,12 +4411,12 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_221 = []() -> int {
+[[maybe_unused]] static const int xar_init_217 = []() -> int {
   (void)(xae_def_b(xae_b_f32_vecp, "f32-vecp", f32_vecp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_222 = []() -> int {
+[[maybe_unused]] static const int xar_init_218 = []() -> int {
   (void)(xae_def_b(xae_b_f32_vec_len, "f32-vec-len", f32_vec_len, f32vec));
   return 0;
 }();
@@ -4506,12 +4440,12 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return al_f32_vec_from_list(xs);
 }
 
-[[maybe_unused]] static const int xar_init_225 = []() -> int {
+[[maybe_unused]] static const int xar_init_221 = []() -> int {
   (void)(xae_def_b_ref(xae_b_f32_vec_ref, "f32-vec-ref", f32vec, cidx, f32_vec_len, f32_vec_ref));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_226 = []() -> int {
+[[maybe_unused]] static const int xar_init_222 = []() -> int {
   (void)(xae_def_b_set(
     xae_b_f32_vec_set,
     "f32-vec-set",
@@ -4523,32 +4457,32 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_227 = []() -> int {
+[[maybe_unused]] static const int xar_init_223 = []() -> int {
   (void)(xae_def_b_veclen2(xae_b_f32_vec_dot, "f32-vec-dot", f32vec, f32_vec_len, f32_vec_dot));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_228 = []() -> int {
+[[maybe_unused]] static const int xar_init_224 = []() -> int {
   (void)(xae_def_b_veclen2(xae_b_f32_vec_add, "f32-vec-add", f32vec, f32_vec_len, f32_vec_add));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_229 = []() -> int {
+[[maybe_unused]] static const int xar_init_225 = []() -> int {
   (void)(xae_def_b(xae_b_f32_vec_scale, "f32-vec-scale", f32_vec_scale, f32vec, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_230 = []() -> int {
+[[maybe_unused]] static const int xar_init_226 = []() -> int {
   (void)(xae_def_b(xae_b_f32_vec_sum, "f32-vec-sum", f32_vec_sum, f32vec));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_231 = []() -> int {
+[[maybe_unused]] static const int xar_init_227 = []() -> int {
   (void)(xae_def_b(xae_b_i32_vecp, "i32-vecp", i32_vecp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_232 = []() -> int {
+[[maybe_unused]] static const int xar_init_228 = []() -> int {
   (void)(xae_def_b(xae_b_i32_vec_len, "i32-vec-len", i32_vec_len, i32vec));
   return 0;
 }();
@@ -4572,17 +4506,17 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return al_i32_vec_from_list(xs);
 }
 
-[[maybe_unused]] static const int xar_init_235 = []() -> int {
+[[maybe_unused]] static const int xar_init_231 = []() -> int {
   (void)(xae_def_b_ref(xae_b_i32_vec_ref, "i32-vec-ref", i32vec, cidx, i32_vec_len, i32_vec_ref));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_236 = []() -> int {
+[[maybe_unused]] static const int xar_init_232 = []() -> int {
   (void)(xae_def_b_set(xae_b_i32_vec_set, "i32-vec-set", i32vec, i32, i32_vec_len, i32_vec_set));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_237 = []() -> int {
+[[maybe_unused]] static const int xar_init_233 = []() -> int {
   (void)(xae_def_b_veclen2(xae_b_i32_vec_add, "i32-vec-add", i32vec, i32_vec_len, i32_vec_add));
   return 0;
 }();
@@ -4614,17 +4548,17 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_240 = []() -> int {
+[[maybe_unused]] static const int xar_init_236 = []() -> int {
   (void)(xae_def_b(xae_b_i32_vec_sum, "i32-vec-sum", i32_vec_sum, i32vec));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_241 = []() -> int {
+[[maybe_unused]] static const int xar_init_237 = []() -> int {
   (void)(xae_def_b(xae_b_u8_vecp, "u8-vecp", u8_vecp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_242 = []() -> int {
+[[maybe_unused]] static const int xar_init_238 = []() -> int {
   (void)(xae_def_b(xae_b_u8_vec_len, "u8-vec-len", u8_vec_len, u8vec));
   return 0;
 }();
@@ -4648,12 +4582,12 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   return al_u8_vec_from_list(xs);
 }
 
-[[maybe_unused]] static const int xar_init_245 = []() -> int {
+[[maybe_unused]] static const int xar_init_241 = []() -> int {
   (void)(xae_def_b_ref(xae_b_u8_vec_ref, "u8-vec-ref", u8vec, cidx, u8_vec_len, u8_vec_ref));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_246 = []() -> int {
+[[maybe_unused]] static const int xar_init_242 = []() -> int {
   (void)(xae_def_b_set(xae_b_u8_vec_set, "u8-vec-set", u8vec, u8, u8_vec_len, u8_vec_set));
   return 0;
 }();
@@ -4758,7 +4692,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_253 = []() -> int {
+[[maybe_unused]] static const int xar_init_249 = []() -> int {
   (void)(xae_def_b(xae_b_u8_vec_sum, "u8-vec-sum", u8_vec_sum, u8vec));
   return 0;
 }();
@@ -4773,57 +4707,57 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_255 = []() -> int {
+[[maybe_unused]] static const int xar_init_251 = []() -> int {
   (void)(xae_def_b(xae_b_f64_to_int, "f64->int", f64_to_int, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_256 = []() -> int {
+[[maybe_unused]] static const int xar_init_252 = []() -> int {
   (void)(xae_def_b(xae_b_f64_to_str, "f64->str", f64_to_str, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_257 = []() -> int {
+[[maybe_unused]] static const int xar_init_253 = []() -> int {
   (void)(xae_def_b(xae_b_f64p, "f64p", f64p, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_258 = []() -> int {
+[[maybe_unused]] static const int xar_init_254 = []() -> int {
   (void)(xae_def_b(xae_b_f64_add, "f64+", f64_plus_, f64num, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_259 = []() -> int {
+[[maybe_unused]] static const int xar_init_255 = []() -> int {
   (void)(xae_def_b(xae_b_f64_sub, "f64-", f64_, f64num, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_260 = []() -> int {
+[[maybe_unused]] static const int xar_init_256 = []() -> int {
   (void)(xae_def_b(xae_b_f64_mul, "f64*", f64_star_, f64num, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_261 = []() -> int {
+[[maybe_unused]] static const int xar_init_257 = []() -> int {
   (void)(xae_def_b(xae_b_f64_div, "f64/", f64_div_, f64num, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_262 = []() -> int {
+[[maybe_unused]] static const int xar_init_258 = []() -> int {
   (void)(xae_def_b(xae_b_f64sqrt, "f64sqrt", f64sqrt, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_263 = []() -> int {
+[[maybe_unused]] static const int xar_init_259 = []() -> int {
   (void)(xae_def_b(xae_b_f64_lt, "f64<", f64_lt_, f64num, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_264 = []() -> int {
+[[maybe_unused]] static const int xar_init_260 = []() -> int {
   (void)(xae_def_b(xae_b_f64_gt, "f64>", f64_gt_, f64num, f64num));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_265 = []() -> int {
+[[maybe_unused]] static const int xar_init_261 = []() -> int {
   (void)(xae_def_b(xae_b_f64_eq, "f64=", f64_eq_, f64num, f64num));
   return 0;
 }();
@@ -4837,32 +4771,32 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
-[[maybe_unused]] static const int xar_init_267 = []() -> int {
+[[maybe_unused]] static const int xar_init_263 = []() -> int {
   (void)(xae_def_b(xae_b_pvec_empty, "pvec-empty", pvec_empty));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_268 = []() -> int {
+[[maybe_unused]] static const int xar_init_264 = []() -> int {
   (void)(xae_def_b(xae_b_pvecp, "pvecp", pvecp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_269 = []() -> int {
+[[maybe_unused]] static const int xar_init_265 = []() -> int {
   (void)(xae_def_b(xae_b_pvec_len, "pvec-len", pvec_len, pvec));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_270 = []() -> int {
+[[maybe_unused]] static const int xar_init_266 = []() -> int {
   (void)(xae_def_b_ref(xae_b_pvec_ref, "pvec-ref", pvec, idx, pvec_len, pvec_ref));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_271 = []() -> int {
+[[maybe_unused]] static const int xar_init_267 = []() -> int {
   (void)(xae_def_b_set(xae_b_pvec_set, "pvec-set", pvec, any, pvec_len, pvec_set));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_272 = []() -> int {
+[[maybe_unused]] static const int xar_init_268 = []() -> int {
   (void)(xae_def_b(xae_b_pvec_push, "pvec-push", pvec_push, pvec, any));
   return 0;
 }();

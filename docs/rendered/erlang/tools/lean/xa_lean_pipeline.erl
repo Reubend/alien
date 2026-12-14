@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 220 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 217 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_thread_bad_head_p/1, xal_has_thread_loop/1, xal_thread_used_loop/2, xal_thread_fresh/2, xal_thread_apply_step/2, xal_thread_build_letstar/5, xal_thread_expand_list/4, xal_thread_expand_bnds/4, xal_thread_expand_cond/4, xal_thread_expand_case/4, xal_thread_expand_match/4, xal_thread_expand_expr/3, xal_thread_expand_params/4, xal_thread_expand_rest/3, xal_thread_expand_top_loop/4, xal_expand_thread_forms/1, xal_fail_mv4/1, xal_pat_has_or_p/1, xal_pats_have_or_p/1, xal_pat_disj_count/1, xal_pat_disj_count_sum/2, xal_pat_disj_count_prod/2, xal_pat_disjuncts/1, xal_pat_disjuncts_alts/2, xal_pat_combos/1, xal_pat_combos_each/3, xal_cons_each/2, xal_mnorm_pat/1, xal_mnorm_clauses/2, xal_mnorm_match_form/1, xal_mnorm_eval/2, xal_mnorm_cont/2, xal_fail_vec4/1, xal_collect_stk_from_defuns/2, xal_collect_stk_from_laws/2, xal_translate_validate/5, xal_collect_req_names/3, xal_find_req_mention/2, xal_check_untyped_req_calls/3, xal_translate_emit_opts/8, xal_translate_emit/6, xal_roots_prune/2, xal_translate_program_opts/3, xal_translate_program_roots/4, xal_translate_program/2, xal_t9c_precheck_raw/1]).
+-export([xal_thread_bad_head_p/1, xal_has_thread_loop/1, xal_thread_used_loop/2, xal_thread_fresh/2, xal_thread_apply_step/2, xal_thread_build_letstar/5, xal_thread_expand_list/4, xal_thread_expand_bnds/4, xal_thread_expand_cond/4, xal_thread_expand_case/4, xal_thread_expand_match/4, xal_thread_expand_expr/3, xal_thread_expand_params/4, xal_thread_expand_rest/3, xal_thread_expand_top_loop/4, xal_expand_thread_forms/1, xal_fail_mv4/1, xal_pat_has_or_p/1, xal_pats_have_or_p/1, xal_pat_disj_count/1, xal_pat_disj_count_sum/2, xal_pat_disj_count_prod/2, xal_pat_disjuncts/1, xal_pat_disjuncts_alts/2, xal_pat_combos/1, xal_pat_combos_each/3, xal_cons_each/2, xal_mnorm_pat/1, xal_mnorm_clauses/2, xal_mnorm_match_form/1, xal_mnorm_eval/2, xal_mnorm_cont/2, xal_collect_stk_from_defuns/2, xal_collect_stk_from_laws/2, xal_translate_validate/5, xal_collect_req_names/3, xal_find_req_mention/2, xal_check_untyped_req_calls/3, xal_translate_emit_opts/8, xal_roots_prune/2, xal_translate_program_opts/3, xal_translate_program_roots/4, xal_translate_program/2, xal_t9c_precheck_raw/1]).
 
 %% Rejects special forms and declarations from being used as thread-last (`->>`) pipeline steps.
 xal_thread_bad_head_p(Hn) ->
@@ -724,10 +724,6 @@ xal_mnorm_cont(Res, Kstk) ->
         end
     end.
 
-%% Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps.
-xal_fail_vec4(Msg) ->
-    al_vec([nil, Msg, 0, 0]).
-
 %% Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates.
 xal_collect_stk_from_defuns(Defuns, Acc) ->
     case (Defuns =:= nil orelse Defuns =:= []) of
@@ -970,10 +966,6 @@ xal_translate_emit_opts(ModName, Defuns, TdeclsOrd, Laws, DefMap, Tenv, UsePre, 
                     end
             end
     end.
-
-%% Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude.
-xal_translate_emit(ModName, Defuns, TdeclsOrd, Laws, DefMap, Tenv) ->
-    xal_translate_emit_opts(ModName, Defuns, TdeclsOrd, Laws, DefMap, Tenv, nil, "").
 
 %% Test for a possible normalizer target before rebuilding ordinary programs. Dotted and quoted data can
 %% trigger the slow path, but no match/recv-match head that the rewriter could visit is missed.
@@ -2241,18 +2233,6 @@ xal_t9c_find_method(Ms, Low) ->
         false -> case (string:lowercase(al_str(al_at(al_car(Ms), 0))) =:= Low) of
             true -> al_car(Ms);
             false -> xal_t9c_find_method(al_cdr(Ms), Low)
-        end
-    end.
-
-%% Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel.
-% local
-% -spec xal_t9c_missing_method(list(any()), #{string() => boolean()}) -> string() | nil.
-xal_t9c_missing_method(Ms, Got) ->
-    case (Ms =:= nil orelse Ms =:= []) of
-        true -> nil;
-        false -> case maps:is_key(string:lowercase(al_str(al_at(al_car(Ms), 0))), Got) of
-            true -> xal_t9c_missing_method(al_cdr(Ms), Got);
-            false -> string:lowercase(al_str(al_at(al_car(Ms), 0)))
         end
     end.
 

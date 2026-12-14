@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 113 fns, 0 structs | 11 effectful]
+// [Alien pure view (ts) | 110 fns, 0 structs | 11 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -346,11 +346,6 @@ export function xaoNonNilSymP(x: unknown): boolean {
 /** Verify that every element of a proper list is a symbol (used for law variable lists). */
 export function xaoAllSymbolsP(xs: unknown): boolean {
   return xaoProperListAllP(xs, symbolp);
-}
-
-/** Verify that every element of a proper list is a non-nil symbol (for function and type parameter headers). */
-export function xaoAllNonNilSymsP(xs: unknown): boolean {
-  return xaoProperListAllP(xs, xaoNonNilSymP);
 }
 
 /** Return true if a symbol is a valid effect parameter (!e, not a builtin cap, !pure, unique base, or containing '/'). */
@@ -1249,11 +1244,6 @@ export function xaoEncWithHint(x: unknown, checkSym: unknown): unknown {
   }
 }
 
-/** Walk parsed S-expressions to wrap f64 atoms in (%f64 text) and escape colliding %f64 symbols. */
-export function xaoEnc(x: unknown): unknown {
-  return xaoEncWithHint(x, true);
-}
-
 /** Unquoted dotted code (a . b) is not a program the optimizer can walk: return the first offending form, else nil. */
 export function xaoProperListP(l: unknown): unknown {
   if ((l === null)) {
@@ -2008,11 +1998,6 @@ export function xaoCheckThreadDefRestWithEff(rest: unknown, tpset: unknown, epse
   } else {
     return err0;
   }
-}
-
-/** Validate ->> steps in a defun tail without enclosing effect parameters. */
-export function xaoCheckThreadDefRestWith(rest: unknown, tpset: unknown, macros: unknown): unknown {
-  return xaoCheckThreadDefRestWithEff(rest, tpset, null, macros);
 }
 
 /**

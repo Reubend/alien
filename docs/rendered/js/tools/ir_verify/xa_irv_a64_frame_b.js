@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 151 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4021,13 +4021,6 @@ function xavA64GcRegTagP(r, rr) {
 /** @param {bigint} r @param {bigint} nfx @returns {boolean} */
 function xavA64GcRegNfxP(r, nfx) {
   return (al_bool((r >= 0n)) && (al_bool((r < 31n)) && al_bool((!((nfx & xavBit(r)) === 0n)))));
-}
-
-/** True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`). */
-// local
-/** @param {bigint} r @param {bigint} rr @param {bigint} nfx @returns {boolean} */
-function xavA64GcRegFxcandP(r, rr, nfx) {
-  return (al_truthy(xavA64GcRegTagP(r, rr)) ? al_bool((!(al_truthy(xavA64GcRegNfxP(r, nfx))))) : null);
 }
 
 /** Set or clear bit `r` (0..30) in bitmask `m`. */

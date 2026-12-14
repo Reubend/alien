@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 69 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 66 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -71,59 +71,6 @@ def xal_t21c_lin_shape_p(x: Any) -> bool:
         else None
     )
 
-# True when a compound form is headed by a boolean predicate rather than a linear length operator.
-def xal_t21c_pred_head_p(p0: Any) -> bool:
-    if (not (pairp(p0) and symbolp(head(p0)) and (not (head(p0) is None)))):
-        return None
-    else:
-        s = string_downcase(str(head(p0)))
-        return (
-            al_equal(s, "=") or
-            (
-                al_equal(s, "<") or
-                (
-                    al_equal(s, ">") or
-                    (
-                        al_equal(s, "<=") or
-                        (
-                            al_equal(s, ">=") or
-                            (
-                                al_equal(s, "fx=") or
-                                (
-                                    al_equal(s, "fx<") or
-                                    (
-                                        al_equal(s, "fx>") or
-                                        (
-                                            al_equal(s, "fx<=") or
-                                            (
-                                                al_equal(s, "fx>=") or
-                                                (
-                                                    al_equal(s, "and") or
-                                                    (
-                                                        al_equal(s, "or") or
-                                                        (
-                                                            al_equal(s, "not") or
-                                                            (
-                                                                al_equal(s, "eq") or
-                                                                (
-                                                                    al_equal(s, "equal") or
-                                                                    (al_equal(s, "null") or (al_equal(s, "pairp") or (al_equal(s, "vecp") or al_equal(s, "mapp"))))
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-
 # Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation.
 def xal_t21c_c10(ctx: str, reason: str) -> tuple[bool, Any]:
     return cons(None, ("Unmodelled length obligation in " + ctx + ": " + reason))
@@ -133,29 +80,12 @@ def xal_t21c_c10(ctx: str, reason: str) -> tuple[bool, Any]:
 def xal_t21c_in_bound_p(v: Any, lim: int) -> bool:
     return (al_bool((v >= (0 - lim))) and al_bool((v <= lim)))
 
-# Byte-wise < comparison for canonical variable ordering in linear length terms.
-# local
-def xal_t21c_str_lt_loop(a: str, b: str, i: int, na: int, nb: int) -> bool:
-    if (i >= na):
-        return al_bool((nb > na))
-    elif (i >= nb):
-        return None
-    else:
-        ca = al_at(a, i)
-        cb = al_at(b, i)
-        if (ca < cb):
-            return True
-        elif (ca > cb):
-            return None
-        else:
-            return xal_t21c_str_lt_loop(a, b, al_wrap((i + 1)), na, nb)
-
 # Compare two symbols by lowercased string name.
 # local
 def xal_t21c_sym_lt_p(a: str, b: str) -> bool:
     sa = string_downcase(str(a))
     sb = string_downcase(str(b))
-    return xal_t21c_str_lt_loop(sa, sb, 0, al_len(sa), al_len(sb))
+    return xal_t12_str_lt_loop(sa, sb, 0, al_len(sa), al_len(sb))
 
 # Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds.
 # local
@@ -603,20 +533,10 @@ def xal_t21c_add_term_vars(ts: Any, acc: list[Any]) -> list[Any]:
 def xal_t21c_check_lv_clashes(lvs: Any, types: Any, rawret: Any) -> str | None:
     if (lvs is None):
         return None
-    elif al_truthy(xal_t21c_lv_elem_clash_p(types, head(lvs), rawret)):
+    elif al_truthy(xal_t12_lenvar_elem_clash(types, head(lvs), rawret)):
         return ("Type error: header parameter " + str(head(lvs)) + " is used as both a length variable and an element type variable")
     else:
         return xal_t21c_check_lv_clashes(tail(lvs), types, rawret)
-
-# Check whether lv occurs outside top-level length slots in types or rawret.
-# local
-def xal_t21c_lv_elem_clash_p(types: Any, lv: Any, rawret: Any) -> bool:
-    if (not pairp(types)):
-        return xal_t12_ty_nonlen_mentions_p(rawret, lv)
-    elif al_truthy(xal_t12_ty_nonlen_mentions_p(head(types), lv)):
-        return True
-    else:
-        return xal_t21c_lv_elem_clash_p(tail(types), lv, rawret)
 
 # Count how many parameter length entries mention variable v.
 # local

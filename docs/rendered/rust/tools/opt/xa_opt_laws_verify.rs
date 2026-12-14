@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1281,11 +1281,6 @@ pub fn xao_check_env_pure_ctx(pvars: Val, env: Val, impure_fns: Val, shadow: Val
     }
 }
 
-/// Verify that every matched variable requiring purity bound a pure expression.
-pub fn xao_check_env_pure(pvars: Val, env: Val, impure_fns: Val, shadow: Val) -> Val {
-    xao_check_env_pure_ctx(pvars, env, impure_fns, shadow, None)
-}
-
 /// Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`.
 pub fn xao_check_env_reqs_ctx(reqs: Val, env: Val, shadow: Val, int_vars: Val, tctx: Val) -> Val {
     if reqs.is_none() {
@@ -1302,11 +1297,6 @@ pub fn xao_check_env_reqs_ctx(reqs: Val, env: Val, shadow: Val, int_vars: Val, t
             None
         }
     }
-}
-
-/// Verify that every matched variable satisfies its law's type and totality guard requirements.
-pub fn xao_check_env_reqs(reqs: Val, env: Val, shadow: Val, int_vars: Val) -> Val {
-    xao_check_env_reqs_ctx(reqs, env, shadow, int_vars, None)
 }
 
 /// Built-in laws whose result is statically narrower than the redex: the compiler types and/or forms, car/cdr of a
@@ -2466,11 +2456,6 @@ pub fn xao_expr_has_nonfix_typed_p(e: Val, int_vars: XaoSymAnyMap) -> bool {
     xao_expr_has_nonfix_typed_ctx_p(e, HashMap::new(), int_vars, None)
 }
 
-/// Return true if an expression mentions any value of declared static type `num`/`number`.
-pub fn xao_expr_has_num_typed_p(e: Val, int_vars: XaoSymAnyMap) -> bool {
-    xao_expr_has_num_typed_ctx_p(e, HashMap::new(), int_vars, None)
-}
-
 /// Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions.
 pub fn xao_expr_taint_kind_ctx(e: Val, shadow: Val, int_vars: XaoSymAnyMap, tctx: Val) -> Val {
     if (!(al_truthy(&(xao_expr_has_nonfix_typed_ctx_p(e, shadow, int_vars, tctx))))) {
@@ -2546,11 +2531,6 @@ pub fn xao_env_has_nonfix_typed_ctx_p(ks: Val, env: Val, shadow: Val, int_vars: 
     }
 }
 
-/// Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value.
-pub fn xao_env_has_nonfix_typed_p(ks: Val, env: Val, int_vars: XaoSymAnyMap) -> bool {
-    xao_env_has_nonfix_typed_ctx_p(ks, env, HashMap::new(), int_vars, None)
-}
-
 /// Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value.
 pub fn xao_law_exact_int_blocked_ctx_p(rname: Val, ks: Val, env: Val, shadow: Val, int_vars: XaoSymAnyMap, tctx: Val) -> bool {
     if (!al_truthy(&(xao_exact_int_safe_law_p(rname)))) {
@@ -2558,12 +2538,6 @@ pub fn xao_law_exact_int_blocked_ctx_p(rname: Val, ks: Val, env: Val, shadow: Va
     } else {
         None
     }
-}
-
-/// Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
-/// operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
-pub fn xao_law_exact_int_blocked_p(rname: Val, ks: Val, env: Val, int_vars: XaoSymAnyMap) -> bool {
-    xao_law_exact_int_blocked_ctx_p(rname, ks, env, HashMap::new(), int_vars, None)
 }
 
 /// Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist.
@@ -2846,11 +2820,6 @@ pub fn xao_env_has_non_int_ctx_p(ks: Val, env: Val, shadow: Val, int_vars: XaoSy
     }
 }
 
-/// Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-pub fn xao_env_has_non_int_p(ks: Val, env: Val, shadow: Val, int_vars: XaoSymAnyMap) -> bool {
-    xao_env_has_non_int_ctx_p(ks, env, shadow, int_vars, None)
-}
-
 /// Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
 /// `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
 pub fn xao_law_type_ok_k_ctx_p(rname: Val, env: Val, res: Val, shadow: Val, int_vars: XaoSymAnyMap, k: Val, tctx: Val) -> bool {
@@ -2886,11 +2855,6 @@ pub fn xao_law_type_ok_k_ctx_p(rname: Val, env: Val, res: Val, shadow: Val, int_
     } else {
         true
     }
-}
-
-/// Static-type guard for one law instance (default empty type context).
-pub fn xao_law_type_ok_k_p(rname: Val, env: Val, res: Val, shadow: Val, int_vars: XaoSymAnyMap, k: Val) -> bool {
-    xao_law_type_ok_k_ctx_p(rname, env, res, shadow, int_vars, k, None)
 }
 
 /// Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards.
@@ -2959,11 +2923,6 @@ pub fn xao_verify_root_step_k_ctx(sub_from: Val, sub_to: Val, rule_name: Val, di
     }
 }
 
-/// Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context.
-pub fn xao_verify_root_step_k(sub_from: Val, sub_to: Val, rule_name: Val, dir: Val, law_map: Val, impure_fns: Val, shadow: Val, int_vars: Val, k: Val) -> Val {
-    xao_verify_root_step_k_ctx(sub_from, sub_to, rule_name, dir, law_map, impure_fns, shadow, int_vars, k, None)
-}
-
 /// Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
 /// or (cons t (cons a b)) if exactly 1 diff.
 pub fn xao_find_single_diff_loop(xs: Val, ys: Val, found: Val) -> Val {
@@ -2981,35 +2940,6 @@ pub fn xao_find_single_diff_loop(xs: Val, ys: Val, found: Val) -> Val {
         None
     } else {
         xao_find_single_diff_loop(tail(xs), tail(ys), cons(head(xs), head(ys)))
-    }
-}
-
-/// Find the unique differing binding RHS between two structurally identical let binding lists.
-pub fn xao_find_single_bind_diff(b1: Val, b2: Val, found: Val) -> Val {
-    if (b1.is_none() && b2.is_none()) {
-        if found.is_none() {
-            None
-        } else {
-            cons(true, found)
-        }
-    } else if ((!pairp(b1)) || (!pairp(b2))) {
-        None
-    } else {
-        let p1 = head(b1);
-        let p2 = head(b2);
-        if (!(pairp(p1) &&
-            pairp(p2) &&
-            al_truthy(&(xao_list_len_eq(p1, 2))) &&
-            al_truthy(&(xao_list_len_eq(p2, 2))) &&
-            (head(p1) == head(p2)))) {
-            None
-        } else if (head(tail(p1)) == head(tail(p2))) {
-            xao_find_single_bind_diff(tail(b1), tail(b2), found)
-        } else if (!found.is_none()) {
-            None
-        } else {
-            xao_find_single_bind_diff(tail(b1), tail(b2), cons(head(tail(p1)), head(tail(p2))))
-        }
     }
 }
 
@@ -3066,19 +2996,9 @@ pub fn xao_bind_update_intvars_into_ctx(b: Val, shadow: Val, eval_iv: Val, targe
     }
 }
 
-/// Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context.
-pub fn xao_bind_update_intvars_into(b: Val, shadow: Val, eval_iv: Val, target_iv: Val) -> Val {
-    xao_bind_update_intvars_into_ctx(b, shadow, eval_iv, target_iv, None)
-}
-
 /// Update an integer/list type environment in place from one let* binding under `tctx`.
 pub fn xao_bind_update_intvars_ctx(b: Val, shadow: Val, iv: Val, tctx: Val) -> Val {
     xao_bind_update_intvars_into_ctx(b, shadow, iv, iv, tctx)
-}
-
-/// Update an integer/list type environment in place from one let* binding.
-pub fn xao_bind_update_intvars(b: Val, shadow: Val, iv: Val) -> Val {
-    xao_bind_update_intvars_into_ctx(b, shadow, iv, iv, None)
 }
 
 /// Extend shadow and type environments for a parallel let/par-let body under `tctx`.
@@ -3092,28 +3012,6 @@ pub fn xao_let_update_envs_ctx(binds: Val, shadow: Val, iv: Val, bsh: Val, biv: 
             xao_let_update_envs_ctx(tail(binds), shadow, iv, bsh, biv, tctx)
         } else {
             xao_let_update_envs_ctx(tail(binds), shadow, iv, map_put(bsh, vs, true), xao_bind_update_intvars_into_ctx(b, shadow, iv, biv, tctx), tctx)
-        }
-    }
-}
-
-/// Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope.
-pub fn xao_let_update_envs(binds: Val, shadow: Val, iv: Val, bsh: Val, biv: Val) -> Val {
-    xao_let_update_envs_ctx(binds, shadow, iv, bsh, biv, None)
-}
-
-/// Advance shadow and type environments through sequential let* bindings up to a target binding.
-pub fn xao_letstar_step_envs(binds: Val, target_b: Val, shadow: Val, iv: Val) -> Val {
-    if binds.is_none() {
-        (shadow, iv)
-    } else {
-        let b = head(binds);
-        let vs = xao_bind_var_sym(b);
-        if (b == target_b) {
-            (shadow, iv)
-        } else {
-            let sh1 = (if vs.is_none() { shadow } else { map_put(shadow, vs, true) });
-            let iv1 = xao_bind_update_intvars(b, shadow, iv);
-            xao_letstar_step_envs(tail(binds), target_b, sh1, iv1)
         }
     }
 }
@@ -3210,11 +3108,6 @@ pub fn xao_find_letstar_bind_diff_ctx(b1: Val, b2: Val, shadow: Val, iv: Val, mu
     }
 }
 
-/// Find the single differing let* binding RHS without extra effect/alias context.
-pub fn xao_find_letstar_bind_diff(b1: Val, b2: Val, shadow: Val, iv: Val, muts: Val, found: Val) -> Val {
-    xao_find_letstar_bind_diff_ctx(b1, b2, shadow, iv, muts, found, None)
-}
-
 /// Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`.
 pub fn xao_letstar_final_envs_ctx(binds: Val, shadow: Val, iv: Val, muts: Val, tctx: Val) -> Val {
     if binds.is_none() {
@@ -3231,11 +3124,6 @@ pub fn xao_letstar_final_envs_ctx(binds: Val, shadow: Val, iv: Val, muts: Val, t
         let iv1 = xao_intvars_del_mut_syms(muts, xao_bind_update_intvars_ctx(b, shadow, iv0, tctx));
         xao_letstar_final_envs_ctx(tail(binds), sh1, iv1, muts, tctx)
     }
-}
-
-/// Compute the shadow and type environments active in a let* body after all sequential bindings.
-pub fn xao_letstar_final_envs(binds: Val, shadow: Val, iv: Val, muts: Val) -> Val {
-    xao_letstar_final_envs_ctx(binds, shadow, iv, muts, None)
 }
 
 /// Collect all variables mutated by setq inside the RHS expressions of a binding list.
@@ -3676,11 +3564,6 @@ pub fn xao_verify_one_step_ctx(from: Val, to: Val, rule_name: Val, dir: Val, law
     xao_verify_one_step_ctx_eff(from, to, rule_name, dir, law_map, impure_fns, shadow, int_vars, None)
 }
 
-/// Verify a single equational rewrite step under empty lexical shadow and type environments.
-pub fn xao_verify_one_step(from: Val, to: Val, rule_name: Val, dir: Val, law_map: Val, impure_fns: Val) -> Val {
-    xao_verify_one_step_ctx_eff(from, to, rule_name, dir, law_map, impure_fns, HashMap::new(), HashMap::new(), None)
-}
-
 /// Replay and verify a sequential chain of proof steps from source expression to target expression.
 pub fn xao_verify_chain_loop(cur: Val, target: Val, steps: Val, law_map: Val, impure_fns: Val, shadow: Val, int_vars: Val) -> Val {
     xao_verify_chain_loop_k_ctx(cur, target, steps, law_map, impure_fns, shadow, int_vars, None, None)
@@ -3721,11 +3604,6 @@ pub fn xao_verify_rewrite_ctx(orig_expr: Val, opt_expr: Val, proof_steps: Val, l
         let law_map = xao_build_law_map(laws);
         xao_verify_chain_loop(orig_expr, opt_expr, proof_steps, law_map, impure_fns, shadow, int_vars)
     }
-}
-
-/// Independently verify an equational proof certificate with an interprocedural impure-function map.
-pub fn xao_verify_rewrite_with(orig_expr: Val, opt_expr: Val, proof_steps: Val, laws: Val, impure_fns: Val) -> Val {
-    xao_verify_rewrite_ctx(orig_expr, opt_expr, proof_steps, laws, impure_fns, HashMap::new(), HashMap::new())
 }
 
 /// Independently verify an equational proof certificate under default empty environments.

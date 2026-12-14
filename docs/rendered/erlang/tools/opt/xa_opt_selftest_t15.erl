@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 22 fns, 0 structs | 15 effectful]
+% [Alien pure view (erlang) | 20 fns, 0 structs | 15 effectful]
 -module(alien_mod).
 -export([xao_st_test_t15/1]).
 
@@ -35,9 +35,9 @@ xao_st_t15_check(Name, Src, Present, Absent, Rc, Vc, Laws, Rlc, Litget) ->
     Out = al_at(R, 1),
     Pass = case al_truthy(al_at(R, 0)) of
         true ->
-            case al_truthy(xao_st_t15_all_in_p(Out, Present)) of
+            case al_truthy(xao_st_t12_all_in_p(Out, Present)) of
                 true ->
-                    case al_truthy(xao_st_t15_none_in_p(Out, Absent)) of
+                    case al_truthy(xao_st_t12_none_in_p(Out, Absent)) of
                         true ->
                             ((al_at(R, 2) =:= Rc) andalso (al_at(R, 3) =:= Vc));
                         false -> nil
@@ -58,30 +58,6 @@ xao_st_t15_check(Name, Src, Present, Absent, Rc, Vc, Laws, Rlc, Litget) ->
 % -spec xao_st_t15_chk(string(), string(), list(string()), list(string()), integer(), any()) -> boolean().
 xao_st_t15_chk(Name, Src, Present, Absent, Rc, Laws) ->
     xao_st_t15_check(Name, Src, Present, Absent, Rc, Rc, Laws, nil, true).
-
-%% Every needle appears in the text.
-% local
-% -spec xao_st_t15_all_in_p(string(), list(string())) -> boolean().
-xao_st_t15_all_in_p(Txt, Needles) ->
-    case (Needles =:= nil orelse Needles =:= []) of
-        true -> true;
-        false -> case al_truthy(xao_str_contains_p(Txt, al_car(Needles))) of
-            true -> xao_st_t15_all_in_p(Txt, al_cdr(Needles));
-            false -> nil
-        end
-    end.
-
-%% No needle appears in the text.
-% local
-% -spec xao_st_t15_none_in_p(string(), list(string())) -> boolean().
-xao_st_t15_none_in_p(Txt, Needles) ->
-    case (Needles =:= nil orelse Needles =:= []) of
-        true -> true;
-        false -> case al_truthy(xao_str_contains_p(Txt, al_car(Needles))) of
-            true -> nil;
-            false -> xao_st_t15_none_in_p(Txt, al_cdr(Needles))
-        end
-    end.
 
 %% The builtin laws plus one trusted custom law, `(- (+ x 1) 1) -> x`, which is wrong for floats: it fires on
 %% untyped values and must never fire on an `int`/`num`-tainted operand.

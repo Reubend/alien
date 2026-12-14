@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -90,20 +90,6 @@ fn xav_a64_csp_path(p: Val) -> String {
         s
     } else {
         ""
-    }
-}
-
-/// True for a fixnum list of length `k`.
-// local
-fn xav_a64_csp_fx_list_p(xs: Val, k: i64) -> bool {
-    if (k == 0) {
-        xs.is_none()
-    } else if (!pairp(xs)) {
-        None
-    } else if (!al_truthy(&(fixnump(head(xs))))) {
-        None
-    } else {
-        xav_a64_csp_fx_list_p(tail(xs), al_wrap((k - 1)))
     }
 }
 
@@ -2646,12 +2632,6 @@ fn xav_a64_csp_tok_add(x: Val, nm: Val) -> Val {
     } else {
         cons(sym("w"), nm)
     }
-}
-
-/// True when tokens `a` and `b` share a value name.
-// local
-fn xav_a64_csp_same_val_p(a: Val, b: Val) -> bool {
-    pairp(xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b)))
 }
 
 /// `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged.

@@ -263,11 +263,6 @@
             (cat "/** Default methods of " tname ": an impl omitting one forwards here. */\n"
               "const " (xar-t11-fresh (cat tname "Defaults") stbl) " = Object.freeze({ " ents " });\n\n")))))))
 
-;; Identifier-safe label of an impl's concrete type (`i64`, `point`, `list_i64`), the stem that keeps
-;; several impls of one trait distinct in every target namespace.
-(def xar-impl-ty-label (ty) -> str
-  (xar-label-ident (xar-ty-expr-label ty)))
-
 ;; Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 (def xar-impl-label-in ((tkey str) (tname str) ty env stbl kw (lang str)) -> str
   (let* ((tmod (xar-trait-key-mod tkey stbl))
@@ -373,12 +368,6 @@
     m
     (xar-impl-tpset-loop (cdr cs) (cdr tvars) (put m (string-downcase (str (car (car cs)))) (car tvars)))))
 
-;; Rendered name of one per-impl function in a target, resolved through the active scope so a trait
-;; inside an inline module gets the same flattened module prefix its definitions carry.
-(def xar-impl-fn-name ((raw str) env stbl lang kw) -> str
-  (let ((cm (if (null env) nil (xar-env-curmod env))))
-    (xar-impl-fn-name-for raw cm cm lang kw)))
-
 ;; Pair every impl member with its canonical per-impl function name in `env` for the impl dictionary.
 (def xar-impl-member-names-in (f (tkey str) env lang kw) -> xar-StrList
   (bind (_traw ty) (xar-impl-hdr f)
@@ -411,28 +400,12 @@
     (xar-impl-obj-entries (cdr tbl)
       (cons (cat (car (car tbl)) ": " (cdr (car tbl))) acc))))
 
-;; True when `f` is the last registered impl of its trait, the point at which the monomorphic
-;; forwarders covering every impl can be emitted.
-(def xar-impl-is-last-p (f impls) -> bool
-  (cond
-    ((null impls) t)
-    ((null (cdr impls)) (equal f (car impls)))
-    (t (xar-impl-is-last-p f (cdr impls)))))
-
 ;; True when every byte of a rendered type name is identifier-safe, the condition for using it in a
 ;; generated `isinstance` or `instanceof` test.
 (def xar-ident-like-p ((s str)) -> bool
   (and (fx> (len s) 0)
        (equal s (xar-label-ident s))
        (not (and (fx>= (at s 0) 48) (fx<= (at s 0) 57)))))
-
-;; Clone the identifier arguments of a Rust call that goes through a trait bound: an Alien value
-;; stays usable after it is passed, while Rust would move it out of the caller.
-(def xar-rust-clone-bound-args (vals (acc xar-StrList)) -> xar-StrList
-  (if (null vals)
-    (reverse acc)
-    (xar-rust-clone-bound-args (cdr vals)
-      (cons (if (xar-ident-like-p (car vals)) (cat (car vals) ".clone()") (car vals)) acc))))
 
 ;; Head label of a concrete impl type (`i64`, `list`, `point`), the part a runtime test keys on.
 (def xar-ty-head-label (ty) -> str
@@ -1547,10 +1520,6 @@
          (rm (xar-seed-def-names-loop forms (xar-env-rmap env) lang kw (xar-env-curmod env))))
     (vec rm u1 kw (xar-env-curmod env) (xar-env-aliases env) (xar-env-unqual env))))
 
-;; Populate a scope environment's `used` set and builtin-shadowing `rmap` without a symbol table.
-(def xar-env-seed-top-defs (forms0 env lang)
-  (xar-env-seed-top-defs-in forms0 env nil lang))
-
 ;; Decide whether a parsed declaration form accepts an attached docblock (`def*`, `struct`, `defstruct`, `data`, `type`, `module`, `defmacro`).
 (def xar-docblock-form-p (f)
   (if (and (pairp f) (symbolp (car f)))
@@ -1796,16 +1765,6 @@
          (taken0 (xar-ts-seed-top-taken forms kw stbl (map))))
     (bind (stbl2 _t) (xar-ts-prescan-imports-loop forms kw stbl taken0)
       stbl2)))
-
-;; Top-level wrapper rendering a `(module ...)` form with an empty scope environment (hoisting
-;; external TypeScript ES imports above `export namespace`).
-(def xar-render-module (form stbl lang annotate)
-  (let* ((stbl1 (if (equal lang "ts") (xar-ts-prescan-imports (list form) stbl) stbl))
-         (body (xar-render-module-env form (xar-env-empty-s lang stbl1) stbl1 lang annotate (map) "")))
-    (if (equal lang "ts")
-      (bind (hoisted _seen) (xar-ts-hoist-mod-imports (cddr form) stbl1 annotate (map) nil)
-        (cat hoisted body))
-      body)))
 
 ;; Map an Alien FFI boundary type name to its sanitized Rust C-ABI type string.
 (def xar-ffi-rust-ty ((tname str) kw) -> str

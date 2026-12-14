@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 271 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 267 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1209,7 +1209,7 @@ func xaeT12CaseKeys(cls any, acc any, dflt any) (any, any) {
 					return (alEqual(s, "else") || alEqual(s, "t"))
 				}())) {
 				return xaeT12CaseKeys(alTail(cls), acc, true)
-			} else if (pairp(chd) && alTruthy(xaeProperListP(chd))) {
+			} else if (pairp(chd) && alTruthy(xaeCaseProperP(chd))) {
 				return xaeT12CaseKeys(alTail(cls), xaeRevAppend(chd, acc), dflt)
 			} else if (chd == nil) {
 				return xaeT12CaseKeys(alTail(cls), acc, dflt)
@@ -1507,7 +1507,7 @@ func xaeT12CollectFsigs(forms any, acc any) any {
 			return xaeT12CollectFsigs(alTail(forms), acc)
 		} else {
 			hn := stringDowncase(alStr(alHead(f)))
-			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 				return xaeT12CollectFsigs(alTail(forms), xaeT12CollectFsigs(alTail(f), acc))
 			} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 				return xaeT12CollectFsigs(alTail(forms), xaeT12CollectFsigs([]any{nth(2, f)}, acc))
@@ -1867,32 +1867,6 @@ func xaeT12Walk(e any, env any, noms any, smap any, fsigs any) any {
 	}
 }
 
-// True when one field spec declares a refinement invariant, descending through grouped field lists and `data`
-// variant specs.
-func xaeT12FieldRefinedP(sp any, smap any) any {
-	if (!pairp(sp)) {
-		return nil
-	} else if (symbolp(alHead(sp)) &&
-		(!(alHead(sp) == nil)) &&
-		pairp(alTail(sp)) &&
-		(alTail(alTail(sp)) == nil)) {
-		return (!(xaeT12RefineOf(alHead(alTail(sp)), smap, map[any]any{}) == nil))
-	} else {
-		return xaeT12AnyRefinedFieldP(sp, smap)
-	}
-}
-
-// True when any element of a field or variant list declares a refinement invariant.
-func xaeT12AnyRefinedFieldP(xs any, smap any) bool {
-	if (!pairp(xs)) {
-		return nil
-	} else if alTruthy(xaeT12FieldRefinedP(alHead(xs), smap)) {
-		return true
-	} else {
-		return xaeT12AnyRefinedFieldP(alTail(xs), smap)
-	}
-}
-
 // Collects the lowercase names of every declared struct and ADT: the Wave-T12 struct-write seal is
 // unconditional, so a `vec-set` into any value whose static type is a declared `struct` or `data` type is
 // rejected here exactly as the compiler, `alien-verify` and `alien-lean` reject it, whether or not the
@@ -1906,7 +1880,7 @@ func xaeT12CollectNoms(forms any, acc any, smap any) any {
 			return xaeT12CollectNoms(alTail(forms), acc, smap)
 		} else {
 			hn := stringDowncase(alStr(alHead(f)))
-			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 				return xaeT12CollectNoms(alTail(forms), xaeT12CollectNoms(alTail(f), acc, smap), smap)
 			} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 				return xaeT12CollectNoms(alTail(forms), xaeT12CollectNoms([]any{nth(2, f)}, acc, smap), smap)
@@ -2185,7 +2159,7 @@ func xaeT12CollectVars(forms any, smap any) any {
 		return xaeT12CollectVars(
 			alTail(forms),
 			func() any {
-				if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && alTruthy(xaeProperListP(f))) {
+				if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && alTruthy(xaeCaseProperP(f))) {
 					hn := stringDowncase(alStr(alHead(f)))
 					if (alEqual(hn, "progn") || alEqual(hn, "module")) {
 						return xaeT12CollectVars(alTail(f), smap)
@@ -2235,7 +2209,7 @@ func xaeT12FvPatNames(stk any, smap any, sc any) any {
 			return xaeT12FvPatNames(alTail(stk), smap, sc)
 		} else if alEqual(hs, "record") {
 			return xaeT12FvPatNames(xaeT12ePatRecItems(alTail(p), alTail(stk)), smap, sc)
-		} else if (alEqual(hs, ":") && alTruthy(xaeProperListP(p)) && (xaeProperListLenLoop(p, 0) == 3)) {
+		} else if (alEqual(hs, ":") && alTruthy(xaeCaseProperP(p)) && (xaeProperListLenLoop(p, 0) == 3)) {
 			return xaeT12FvPatNames(alCons(nth(1, p), alTail(stk)), smap, sc)
 		} else {
 			return xaeT12FvPatNames(xaeT12PushElems(alTail(p), alTail(stk)), smap, sc)
@@ -2348,7 +2322,7 @@ func xaeT12FvPushSpec(texpr any, sc any, smap any, stk any) any {
 // `(vec E)`, `(vec E N)`, `(pvec E)`, `(map K V)` and the unique `(!vec E)`, `(!vec E N)`, `(!map K V)`, unless the
 // unit declares a type of that head; nil for any other type. Mirrors the compiler's `xa-ref-ctr-elems`.
 func xaeT12CtrElems(u any, smap any) any {
-	if (!(pairp(u) && alTruthy(xaeProperListP(u)) && symbolp(alHead(u)) && (!(alHead(u) == nil)))) {
+	if (!(pairp(u) && alTruthy(xaeCaseProperP(u)) && symbolp(alHead(u)) && (!(alHead(u) == nil)))) {
 		return nil
 	} else {
 		h := stringDowncase(alStr(alHead(u)))
@@ -2393,7 +2367,7 @@ func xaeT12LenIdxP(x any) bool {
 	return (alTruthy(integerp(x)) ||
 		(symbolp(x) && (!(x == nil))) ||
 		(pairp(x) &&
-			alTruthy(xaeProperListP(x)) &&
+			alTruthy(xaeCaseProperP(x)) &&
 			symbolp(alHead(x)) &&
 			(!(alHead(x) == nil)) &&
 			(alEqual(alStr(alHead(x)), "+") ||
@@ -2431,7 +2405,7 @@ func xaeT12RecTypes(items any, stk any) any {
 	if (!pairp(items)) {
 		return stk
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaeProperListP(alHead(items))) &&
+		alTruthy(xaeCaseProperP(alHead(items))) &&
 		(xaeProperListLenLoop(alHead(items), 0) >= 2)) {
 		return xaeT12RecTypes(alTail(items), alCons(alHead(reverse(alHead(items))), stk))
 	} else {
@@ -2545,7 +2519,7 @@ func xaeT12FvPushLamRefs(ps any, rest any, sc any, smap any, stk any) any {
 		if (rr == nil) {
 			return stk
 		} else if (pairp(rr) &&
-			alTruthy(xaeProperListP(rr)) &&
+			alTruthy(xaeCaseProperP(rr)) &&
 			(xaeProperListLenLoop(rr, 0) == 2) &&
 			(pairp(alHead(rr)) ||
 				(symbolp(alHead(rr)) &&
@@ -2718,7 +2692,7 @@ func xaeT12FvScan(stk any, bsym any, ctx any, hs any, smap any, n int64) any {
 			return xaeRaise(alCat("Type error: refinement predicate in ", alCat(ctx, alCat(" references free variable ", alCat(alStr(e), alCat("; only the binder ", alCat(alStr(bsym), " and function names may appear")))))))
 		} else if (!pairp(e)) {
 			return xaeT12FvScan(rem, bsym, ctx, hs, smap, alWrap((n + 1)))
-		} else if (!alTruthy(xaeProperListP(e))) {
+		} else if (!alTruthy(xaeCaseProperP(e))) {
 			return xaeT12FvScan(rem, bsym, ctx, hs, smap, alWrap((n + 1)))
 		} else if (!symbolp(alHead(e))) {
 			return xaeT12FvScan(xaeT12FvPushBody(e, sc, rem), bsym, ctx, hs, smap, alWrap((n + 1)))
@@ -2780,7 +2754,7 @@ func xaeT12ChkAliasFv(f any, smap any, bans any, mode int64) any {
 				return ""
 			}
 		}()
-		tpset := func() any { if (pairp(hdr) && alTruthy(xaeProperListP(hdr))) { return xaeTparamSet(alTail(hdr), map[any]any{}) }; return map[any]any{} }()
+		tpset := func() any { if (pairp(hdr) && alTruthy(xaeCaseProperP(hdr))) { return xaeTparamSet(alTail(hdr), map[any]any{}) }; return map[any]any{} }()
 		rec := xaeT15RecordFormP(tgt)
 		ctr := alAnd((!alTruthy(rec)), func() any { return xaeT12CtrFormP(tgt, smap) })
 		hit := func() any {
@@ -2847,7 +2821,7 @@ func xaeT12TypeForms(forms any, acc any) any {
 		return acc
 	} else {
 		f := alHead(forms)
-		if (!(pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && alTruthy(xaeProperListP(f)))) {
+		if (!(pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && alTruthy(xaeCaseProperP(f)))) {
 			return xaeT12TypeForms(alTail(forms), acc)
 		} else {
 			hn := stringDowncase(alStr(alHead(f)))
@@ -3044,7 +3018,7 @@ func xaeT12CollectRefAliases(forms any, smap any, acc any) any {
 			return xaeT12CollectRefAliases(alTail(forms), smap, acc)
 		} else {
 			hn := stringDowncase(alStr(alHead(f)))
-			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 				return xaeT12CollectRefAliases(alTail(forms), smap, xaeT12CollectRefAliases(alTail(f), smap, acc))
 			} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 				return xaeT12CollectRefAliases(
@@ -3072,7 +3046,7 @@ func xaeT12ChkAliases(forms any, smap any, bans any, mode int64) any {
 		f := alHead(forms)
 		if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil))) {
 			hn := stringDowncase(alStr(alHead(f)))
-			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeProperListP(f))) {
+			if ((alEqual(hn, "progn") || alEqual(hn, "module")) && alTruthy(xaeCaseProperP(f))) {
 				xaeT12ChkAliases(alTail(f), smap, bans, mode)
 			} else if (alEqual(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0) >= 3)) {
 				xaeT12ChkAliases([]any{nth(2, f)}, smap, bans, mode)
@@ -3598,7 +3572,7 @@ func xaeT12HyProgram(forms any, smap any, ctps any) any {
 		return true
 	} else {
 		f := alHead(forms)
-		if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && alTruthy(xaeProperListP(f))) {
+		if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && alTruthy(xaeCaseProperP(f))) {
 			hn := stringDowncase(alStr(alHead(f)))
 			if (alEqual(hn, "progn") || alEqual(hn, "module")) {
 				xaeT12HyProgram(alTail(f), smap, ctps)
@@ -3661,15 +3635,15 @@ func xaeT12TpChkLoop(stk any, smap any, tps any) any {
 		} else if ((m >= 1) && alTruthy(xaeT15RecordFormP(x))) {
 			return xaeT12TpChkLoop(xaeT12RecPush(alTail(x), rem), smap, tps)
 		} else if ((m == 2) && alTruthy(xaeT12ValuesTypeP(x))) {
-			return xaeT12TpChkLoop(xaeT12TpPush(alTail(x), 1, rem), smap, tps)
+			return xaeT12TpChkLoop(xaeT12QqPushElems(alTail(x), 1, rem), smap, tps)
 		} else if (((m == 2) || (m == 3)) &&
 			(xaeProperListLenLoop(x, 0) == 2) &&
-			alTruthy(xaeProperListP(x)) &&
+			alTruthy(xaeCaseProperP(x)) &&
 			(!(alTail(xaeSplitRetRefinementTp(x, smap, tps)) == nil))) {
 			return xaeT12TpChkLoop(alCons(alCons(alHead(x), 1), rem), smap, tps)
 		} else if alTruthy(xaeT12FnTypeP(x)) {
 			return xaeT12TpChkLoop(
-				xaeT12TpPush(alHead(alTail(x)), 0, xaeT12TpPush(alTail(alTail(x)), 0, rem)),
+				xaeT12QqPushElems(alHead(alTail(x)), 0, xaeT12QqPushElems(alTail(alTail(x)), 0, rem)),
 				smap,
 				tps,
 			)
@@ -3685,7 +3659,7 @@ func xaeT12TpChkLoop(stk any, smap any, tps any) any {
 				alEqual(stringDowncase(alStr(alHead(x))), "quote"))) {
 			return xaeT12TpChkLoop(rem, smap, tps)
 		} else {
-			return xaeT12TpChkLoop(xaeT12TpPush(x, 0, rem), smap, tps)
+			return xaeT12TpChkLoop(xaeT12QqPushElems(x, 0, rem), smap, tps)
 		}
 	}
 }
@@ -3716,28 +3690,17 @@ func xaeT12TpPushElems(es any, stk any) any {
 	}
 }
 
-// Pushes every element of a (possibly dotted) list onto the `(node . mode)` worklist under `mode`.
-func xaeT12TpPush(xs any, mode int64, stk any) any {
-	if pairp(xs) {
-		return xaeT12TpPush(alTail(xs), mode, alCons(alCons(alHead(xs), mode), stk))
-	} else if (xs == nil) {
-		return stk
-	} else {
-		return alCons(alCons(xs, mode), stk)
-	}
-}
-
 // Pushes the type of every `(:k T)` / `(:k :opt T)` field of a record's items onto the `(node . mode)` worklist as a
 // mode-1 position; an `&open` row and any malformed item push nothing (the record validator reports those).
 func xaeT12RecPush(items any, stk any) any {
 	if (!pairp(items)) {
 		return stk
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaeProperListP(alHead(items))) &&
+		alTruthy(xaeCaseProperP(alHead(items))) &&
 		(xaeProperListLenLoop(alHead(items), 0) == 2)) {
 		return xaeT12RecPush(alTail(items), alCons(alCons(alHead(alTail(alHead(items))), 1), stk))
 	} else if (pairp(alHead(items)) &&
-		alTruthy(xaeProperListP(alHead(items))) &&
+		alTruthy(xaeCaseProperP(alHead(items))) &&
 		(xaeProperListLenLoop(alHead(items), 0) == 3)) {
 		return xaeT12RecPush(alTail(items), alCons(alCons(nth(2, alHead(items)), 1), stk))
 	} else {
@@ -4037,7 +4000,7 @@ func xaeT12ScPush(x any, hs string, env any, stk any, smap any) any {
 	} else if alEqual(hs, "recv-match") {
 		return xaeT12ScPushCls(alTail(x), env, stk, smap)
 	} else if alEqual(hs, "case") {
-		return alCons(alCons(xaeT12NthOr(1, x), env), xaeT12ScPushCase(xaeT12Tail(2, x), env, stk))
+		return alCons(alCons(xaeT12NthOr(1, x), env), xaeT12ScPushInits(xaeT12Tail(2, x), env, stk))
 	} else {
 		return xaeT12ScPushList(x, env, stk)
 	}
@@ -4386,17 +4349,6 @@ func xaeT12ScPushCls(cls any, env any, stk any, smap any) any {
 	}
 }
 
-// Pushes the bodies of `case` clauses under the outer scope, skipping their datum keys.
-func xaeT12ScPushCase(cls any, env any, stk any) any {
-	if (!pairp(cls)) {
-		return stk
-	} else if pairp(alHead(cls)) {
-		return xaeT12ScPushCase(alTail(cls), env, xaeT12ScPushList(alTail(alHead(cls)), env, stk))
-	} else {
-		return xaeT12ScPushCase(alTail(cls), env, stk)
-	}
-}
-
 // Pushes a trait's members: a default `(def m ...)` as a declaration of its own and a required method's code
 // (`xae-t12-sc-push-sig`), skipping a `:super <spec>` clause.
 func xaeT12ScPushTrait(ms any, env any, stk any, smap any) any {
@@ -4736,7 +4688,7 @@ func xaeT12RecalName(u any, smap any, tpset any) string {
 		if (symbolp(u) && (!(u == nil))) {
 			return u
 		} else if (pairp(u) &&
-			alTruthy(xaeProperListP(u)) &&
+			alTruthy(xaeCaseProperP(u)) &&
 			symbolp(alHead(u)) &&
 			(!(alHead(u) == nil)) &&
 			(!alTruthy(xaeT15RecordFormP(u)))) {
@@ -4840,7 +4792,7 @@ func xaeModRwTypeLex(texpr any, tpset any, env any, lex any) any {
 // type the module rewrite env sees. Mirrors the compiler's `xa-mod-ctr-type-p`.
 func xaeT12ModCtrP(texpr any, tpset any, env any) bool {
 	return (pairp(texpr) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		symbolp(alHead(texpr)) &&
 		(!(alHead(texpr) == nil)) &&
 		alTruthy(func() any {
@@ -4936,7 +4888,7 @@ func xaeT12AnyRefineP(us any, smap any, tpset any) bool {
 // True for the nullable `(? T)` and multi-value `(values T ...)` type wrappers, as proper lists.
 func xaeT12WrapTypeP(texpr any) bool {
 	return (pairp(texpr) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		pairp(alTail(texpr)) &&
 		(alTruthy(xaeT12OptTypeP(texpr)) || alTruthy(xaeT12ValuesTypeP(texpr))))
 }
@@ -4988,14 +4940,14 @@ func xaeT12ModRwFieldTail(sp any, env any) any {
 // compiler's `xa-mtp-rtype`.
 func xaeMtpRwRtype(texpr any, mlex any, env any, sc any) any {
 	if (pairp(texpr) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		alTruthy(xaeMtpHoleP(alHead(texpr))) &&
 		alTruthy(xaeT12MtpNoHoleTailP(alTail(texpr)))) {
 		return alCons(xaeMtpHole(alHead(texpr), mlex, env), xaeMtpRwHoleItems(alTail(texpr), mlex, env, sc, nil))
 	} else if (alTruthy(xaeT12WrapTypeP(texpr)) && alTruthy(xaeT12MtpNoHoleTailP(alTail(texpr)))) {
 		return alCons(alHead(texpr), xaeMtpRwWrapTypes(alTail(texpr), mlex, env, sc, nil))
 	} else if (alTruthy(xaeT15RecordFormP(texpr)) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		alTruthy(xaeT12MtpNoHoleTailP(alTail(texpr)))) {
 		return alCons(alHead(texpr), xaeMtpRwRecItems(alTail(texpr), mlex, env, sc, nil))
 	} else if (alTruthy(xaeT12ModCtrP(texpr, xaeModEnvTpset(env), env)) &&
@@ -5024,7 +4976,7 @@ func xaeMtpRwHoleItems(items any, mlex any, env any, sc any, acc any) any {
 			sc,
 			alCons(func() any {
 				if (pairp(a) &&
-					alTruthy(xaeProperListP(a)) &&
+					alTruthy(xaeCaseProperP(a)) &&
 					symbolp(alHead(a)) &&
 					(!(alHead(a) == nil)) &&
 					alTruthy(xaeT15KwSymP(alStr(alHead(a))))) {
@@ -5045,7 +4997,7 @@ func xaeMtpRwRecItems(items any, mlex any, env any, sc any, acc any) any {
 		return reverse(acc)
 	} else {
 		a := alHead(items)
-		n := func() any { if (pairp(a) && (!alTruthy(xaeMtpHoleP(a))) && alTruthy(xaeProperListP(a))) { return xaeProperListLenLoop(a, 0) }; return 0 }()
+		n := func() any { if (pairp(a) && (!alTruthy(xaeMtpHoleP(a))) && alTruthy(xaeCaseProperP(a))) { return xaeProperListLenLoop(a, 0) }; return 0 }()
 		return xaeMtpRwRecItems(
 			alTail(items),
 			mlex,

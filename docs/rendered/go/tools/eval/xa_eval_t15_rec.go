@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 62 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -303,7 +303,7 @@ func xaeT15rContOf(ty any, smap any) any {
 func xaeT15rPairProj(h string, cty any, smap any) any {
 	et := xaeT15rUnalias(cty, smap)
 	if (pairp(et) &&
-		alTruthy(xaeProperListP(et)) &&
+		alTruthy(xaeCaseProperP(et)) &&
 		symbolp(alHead(et)) &&
 		(!(alHead(et) == nil)) &&
 		alEqual(xaeUnbangTypeStr(alHead(et)), "pair") &&
@@ -334,7 +334,7 @@ func xaeT15rTupleProj(h string, cty any, idx any, smap any) any {
 	} else {
 		et := xaeT15rUnalias(cty, smap)
 		if (pairp(et) &&
-			alTruthy(xaeProperListP(et)) &&
+			alTruthy(xaeCaseProperP(et)) &&
 			symbolp(alHead(et)) &&
 			(!(alHead(et) == nil)) &&
 			alEqual(xaeUnbangTypeStr(alHead(et)), "tuple")) {
@@ -426,7 +426,7 @@ func xaeT15rMapRecRead(h string, args any, env any, ctx any) any {
 				}
 			}
 		} else if (pairp(cty) &&
-			alTruthy(xaeProperListP(cty)) &&
+			alTruthy(xaeCaseProperP(cty)) &&
 			symbolp(alHead(cty)) &&
 			(!(alHead(cty) == nil)) &&
 			alEqual(xaeUnbangTypeStr(alHead(cty)), "map") &&
@@ -684,21 +684,6 @@ func xaeT15rStaticProj(h string, st any, dfltNil any) any {
 	}
 }
 
-// Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
-// skipped here and reported by the impl's own validation.
-// local
-func xaeT15rIvars(xs any, acc any) any {
-	if (!pairp(xs)) {
-		return acc
-	} else if (symbolp(alHead(xs)) && (!(alHead(xs) == nil))) {
-		return xaeT15rIvars(alTail(xs), alPut(acc, stringDowncase(alStr(alHead(xs))), true))
-	} else if (pairp(alHead(xs)) && symbolp(alHead(alHead(xs))) && (!(alHead(alHead(xs)) == nil))) {
-		return xaeT15rIvars(alTail(xs), alPut(acc, stringDowncase(alStr(alHead(alHead(xs)))), true))
-	} else {
-		return xaeT15rIvars(alTail(xs), acc)
-	}
-}
-
 // Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
 // variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
 // local
@@ -706,7 +691,7 @@ func xaeT15rAliasHead(ty any, ivs any, smap any, d int64) any {
 	hd := func() any {
 		if (symbolp(ty) && (!(ty == nil))) {
 			return ty
-		} else if (pairp(ty) && alTruthy(xaeProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
+		} else if (pairp(ty) && alTruthy(xaeCaseProperP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
 			return alHead(ty)
 		} else {
 			return nil
@@ -747,8 +732,8 @@ func xaeT15rChkRecTargets(args any, smap any) any {
 			return nil
 		}
 	}()
-	ivs := func() any { if alTruthy(isp) { return xaeT15rIvars(alHead(args), map[any]any{}) }; return map[any]any{} }()
-	if (pairp(hdr) && alTruthy(xaeProperListP(hdr))) {
+	ivs := func() any { if alTruthy(isp) { return xaeT12HdrTps(alHead(args), map[any]any{}) }; return map[any]any{} }()
+	if (pairp(hdr) && alTruthy(xaeCaseProperP(hdr))) {
 		xaeT15rChkRecLoop(alTail(hdr), ivs, smap)
 		return args
 	} else {
@@ -780,7 +765,7 @@ func xaeT15rCtxIvs(ctx any, tpdecls any) any {
 			alAt(ctx, 2),
 			alAt(ctx, 3),
 			alAt(ctx, 4),
-			xaeT15rIvars(tpdecls, map[any]any{}),
+			xaeT12HdrTps(tpdecls, map[any]any{}),
 		}
 	}
 }
@@ -828,7 +813,7 @@ func xaeT15rChkRigidRet(want any, body any, env any, tpset any, ctx any) bool {
 // local binding named `else` is in scope, which makes an `(else ...)` clause an ordinary test.
 // local
 func xaeT15rRigidTail(e any, renv any, tpset any, ctx any, d int64, eb any) any {
-	h := func() any { if (pairp(e) && alTruthy(xaeProperListP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) { return stringDowncase(alStr(alHead(e))) }; return "" }()
+	h := func() any { if (pairp(e) && alTruthy(xaeCaseProperP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) { return stringDowncase(alStr(alHead(e))) }; return "" }()
 	if (d > 64) {
 		return nil
 	} else if (alEqual(h, "progn") && pairp(alTail(e))) {
@@ -1017,7 +1002,7 @@ func xaeT15rChkMissing(ks any, aCl any, aFm any, eFm any) bool {
 // `vec` length, or a constructor head that is neither builtin nor declared (`(i64 str)`, `(Foo i64)`). A `fn`
 // parameter list is a list of types. Uniqueness annotations and plain symbols are left to the regular validation.
 func xaeT15rChkBinding(x any, whole any, smap any) bool {
-	h := func() any { if (pairp(x) && alTruthy(xaeProperListP(x)) && symbolp(alHead(x)) && (!(alHead(x) == nil))) { return stringDowncase(alStr(alHead(x))) }; return "" }()
+	h := func() any { if (pairp(x) && alTruthy(xaeCaseProperP(x)) && symbolp(alHead(x)) && (!(alHead(x) == nil))) { return stringDowncase(alStr(alHead(x))) }; return "" }()
 	if (symbolp(x) && alTruthy(xaeEffSymShapeP(x))) {
 		base := xaeUnbangTypeStr(x)
 		if (alEqual(base, "pure") || alTruthy(xaeCapNameValidP(base))) {
@@ -1171,7 +1156,7 @@ func xaeT15rChkBindingDyn(spec any, whole any, smap any) bool {
 			return true
 		}
 	} else if (pairp(spec) &&
-		alTruthy(xaeProperListP(spec)) &&
+		alTruthy(xaeCaseProperP(spec)) &&
 		symbolp(alHead(spec)) &&
 		(!(alHead(spec) == nil))) {
 		tn := stringDowncase(alStr(alHead(spec)))
@@ -1193,7 +1178,7 @@ func xaeT15rChkBindingDynArgs(xs any, whole any, smap any) bool {
 	} else {
 		a := alHead(xs)
 		if (pairp(a) &&
-			alTruthy(xaeProperListP(a)) &&
+			alTruthy(xaeCaseProperP(a)) &&
 			(xaeProperListLenLoop(a, 0) == 3) &&
 			symbolp(alHead(a)) &&
 			(!(alHead(a) == nil)) &&
@@ -1259,7 +1244,7 @@ func xaeT15rChkMpSigs(dfs any, trec any, tname string, disp string, submap any, 
 		d := alHead(dfs)
 		rec := func() any {
 			if (pairp(d) &&
-				alTruthy(xaeProperListP(d)) &&
+				alTruthy(xaeCaseProperP(d)) &&
 				pairp(alTail(d)) &&
 				symbolp(alHead(alTail(d))) &&
 				(!(alHead(alTail(d)) == nil))) {

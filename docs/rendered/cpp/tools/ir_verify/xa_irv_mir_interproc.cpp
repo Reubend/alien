@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 223 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4639,21 +4639,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return std::make_tuple(xav_a64_cg_append_rem(cfgs, done, ord_rev), callers);
 }
 
-/// Enqueue callers `cs` that exist in `smap` and are not yet in `inq` onto FIFO tail `qb`.
-// local
-[[nodiscard]] std::tuple<std::vector<AlVal>, XaiStrSet> xav_a64_wl_push_names(std::vector<AlVal> cs, AlMap smap, std::vector<AlVal> qb, XaiStrSet inq) {
-  if (al_list_empty(cs)) {
-    return std::make_tuple(qb, inq);
-  } else {
-    const auto c = al_head(cs);
-    if (al_has(inq, c) || (!(al_has(smap, c)))) {
-      return xav_a64_wl_push_names(al_tail(cs), smap, qb, inq);
-    } else {
-      return xav_a64_wl_push_names(al_tail(cs), smap, al_cons(c, qb), al_put(inq, c, true));
-    }
-  }
-}
-
 /// Amortized-O(1) FIFO worklist computing entry argument masks (x0..x7) in callee-first order; fails closed to 255 on
 /// fuel exhaustion.
 // local
@@ -4686,12 +4671,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (nv == ov) {
       return xav_a64_arg_wl(qf1, qb, inq1, smap, callers, masks, order, al_fx_sub(fuel, int64_t{1}));
     } else {
-      const auto [qb1, inq2] = xav_a64_wl_push_names(
-        al_narrow<std::vector<AlVal>>(al_map_get_or(callers, nm, nullptr)),
-        smap,
-        qb,
-        inq1
-      );
+      const auto [qb1, inq2] = xav_a64_sa_wl_enq(al_map_get_or(callers, nm, nullptr), smap, qb, inq1);
       return xav_a64_arg_wl(
         qf1,
         qb1,
@@ -4856,44 +4836,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_if(al_is_null(e), [&]() { return roots; }, [&]() { return al_put(roots, nm, e); })
     );
   }
-}
-
-/// Environment roots `roots` (xav-a64-env-roots) plus every function of `cfgs` whose rt_alloc_clo under-declares the
-/// arity or the captured slots of its closure body (xav-a64-alloc-first-err), mapped to the diagnostic suffix; reported
-/// like a root once the function's own body verifies (xav-a64-verify-fns-loop). Reuses precomputed argument masks `am`
-/// when non-nil, else computes them only for a dump with an rt_alloc_clo site.
-[[nodiscard]] AlMap xav_a64_alloc_roots_with_am(std::vector<AlVal> cfgs, XaiStrSet env, XaiStrIntMap ext, AlVal am, bool strict_p, auto roots) {
-  if (!(al_truthy(xav_list_fold(
-    [=](bool acc, auto c) -> bool {
-      return (acc ||
-        (al_is_pair(al_tail(c)) &&
-          al_truthy(xav_list_fold(
-            [=](bool a, auto x) -> bool {
-              return (a || al_truthy(fixnump(x)));
-            },
-            nullptr,
-            al_nth(int64_t{8}, al_tail(c))
-          ))));
-    },
-    nullptr,
-    cfgs
-  )))) {
-    return al_narrow<AlMap>(roots);
-  } else {
-    return xav_a64_alloc_roots_loop(
-      cfgs,
-      env,
-      ext,
-      al_if(al_is_null(am), [&]() { return xav_a64_arg_masks(cfgs); }, [&]() { return am; }),
-      strict_p,
-      roots
-    );
-  }
-}
-
-/// Compatibility wrapper for `xav-a64-alloc-roots-with-am` computing argument masks lazily only when `rt_alloc_clo` is present.
-[[nodiscard]] AlMap xav_a64_alloc_roots(std::vector<AlVal> cfgs, XaiStrSet env, XaiStrIntMap ext, bool strict_p, auto roots) {
-  return xav_a64_alloc_roots_with_am(cfgs, env, ext, nullptr, strict_p, roots);
 }
 
 /// Compute `(values roots am)` where `am` is the dump's entry argument-mask map when `rt_alloc_clo` is present, else nil.

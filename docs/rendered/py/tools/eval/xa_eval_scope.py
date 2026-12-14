@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 40 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 38 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -71,13 +71,6 @@ def xae_bind_one(nm, bnd: XaeStrSet) -> XaeStrSet:
         return bnd
     else:
         return map_put(bnd, string_downcase(str(nm)), True)
-
-# Prepends every element of a possibly improper list onto `acc`.
-def xae_prepend_elems(xs, acc: list[Any]) -> list[Any]:
-    if (not pairp(xs)):
-        return acc
-    else:
-        return xae_prepend_elems(tail(xs), cons(head(xs), acc))
 
 # Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 def xae_uses_push(xs, bnd: XaeStrSet, stk: list[Any]) -> list[Any]:
@@ -453,15 +446,6 @@ def xae_mod_trait_bind_hit(forms, binds: XaeStrMap) -> Any:
             return xae_mod_trait_bind_hit(tail(forms), binds)
         else:
             return hit
-
-# A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
-# takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
-# `xa-mod-chk-scope-traits`): the binding would silently capture the call.
-def xae_mod_chk_scope_traits(forms, modmap: dict[str, list[Any]]) -> bool:
-    if al_num_eq(al_len(modmap), 0):
-        return True
-    else:
-        return xae_mod_chk_scope_binds(forms, xae_mod_scope_binds_all(forms, modmap, {}))
 
 # Rejects any top-level trait of `forms`, written or emitted by a macro wave, whose method name a module-scope
 # binding of `binds` takes and calls.

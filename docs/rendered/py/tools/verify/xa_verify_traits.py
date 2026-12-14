@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 232 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -436,10 +436,6 @@ def xan_t9c_gt_implset(gt):
 # Lowered record of every impl method, keyed by trait, type, and method.
 def xan_t9c_gt_implmeth(gt):
     return al_at(gt, 3)
-
-# Concrete types implementing each trait, in declaration order.
-def xan_t9c_gt_impltypes(gt):
-    return al_at(gt, 4)
 
 # Constrained generic records, keyed by canonical function name.
 def xan_t9c_gt_gmap(gt):
@@ -967,7 +963,7 @@ def xan_t9c_parse_supers(sv, traits, tvlc, tname):
 def xan_t9c_super_add(trlc, traits, acc, fuel):
     if (fuel <= 0):
         return acc
-    elif al_truthy(xan_t9c_str_mem_p(trlc, acc)):
+    elif al_truthy(xan_type_member_p(trlc, acc)):
         return acc
     elif (not (trlc in traits)):
         return cons(trlc, acc)
@@ -1309,7 +1305,7 @@ def xan_t9c_pimpl_form_p(f):
 def xan_t9c_tvs_all_used_p(tvs, tmpl):
     if (tvs is None):
         return True
-    elif (not al_truthy(xan_t9c_str_mem_p(xan_t9c_lc(head(tvs)), xan_t9c_ty_tvs(tmpl, tvs, None)))):
+    elif (not al_truthy(xan_type_member_p(xan_t9c_lc(head(tvs)), xan_t9c_ty_tvs(tmpl, tvs, None)))):
         return None
     else:
         return xan_t9c_tvs_all_used_p(tail(tvs), tmpl)
@@ -2306,7 +2302,7 @@ def xan_t9c_sig_ret(sig, args, env, gt):
 def xan_t9c_ty_tvs(ty, tvs, acc):
     if al_truthy(xan_name_sym_p(ty)):
         if (al_truthy(xan_t9c_member_lc_p(ty, tvs)) and
-            (not al_truthy(xan_t9c_str_mem_p(xan_t9c_lc(ty), acc)))):
+            (not al_truthy(xan_type_member_p(xan_t9c_lc(ty), acc)))):
             return cons(xan_t9c_lc(ty), acc)
         else:
             return acc
@@ -2574,20 +2570,11 @@ def xan_t9c_rw_items(es, env, tvenv, cmap, gt, ctx, acc):
             xan_t9c_rw_items(tail(es), env, tvenv, cmap, gt, ctx, cons(x, acc))
         )
 
-# String membership check used for trait-bound lists and type-variable tag sets.
-def xan_t9c_str_mem_p(s, xs):
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xan_t9c_str_mem_p(s, tail(xs))
-
 # Deduplicated union of two lowercase type-variable tag lists.
 def xan_t9c_tvs_union(a, b):
     if (a is None):
         return b
-    elif al_truthy(xan_t9c_str_mem_p(head(a), b)):
+    elif al_truthy(xan_type_member_p(head(a), b)):
         return xan_t9c_tvs_union(tail(a), b)
     else:
         return xan_t9c_tvs_union(tail(a), cons(head(a), b))
@@ -2819,7 +2806,7 @@ def xan_t9c_poly_scalar_builtin_p(hlc):
 def xan_t9c_tvs_have_trait_p(tvs, trlc, cmap):
     if (tvs is None):
         return True
-    elif (not al_truthy(xan_t9c_str_mem_p(trlc, al_map_get_or(cmap, head(tvs), None)))):
+    elif (not al_truthy(xan_type_member_p(trlc, al_map_get_or(cmap, head(tvs), None)))):
         return None
     else:
         return xan_t9c_tvs_have_trait_p(tail(tvs), trlc, cmap)
@@ -3384,16 +3371,6 @@ def xan_t9c_tuple_count(trs, impltypes, acc, cap):
         return acc
     else:
         return xan_t9c_tuple_count(tail(trs), impltypes, al_wrap((acc * xan_proper_list_len(xan_t9c_intersect_types(head(trs), impltypes)))), cap)
-
-# True when a program declares a module, in which case thread forms are left to the pipeline's own expansion
-# pass so module binder hygiene is still checked against the real parameter scope.
-def xan_t9c_has_module_p(forms):
-    if (forms is None):
-        return None
-    elif (pairp(head(forms)) and symbolp(head(head(forms))) and al_eq(head(head(forms)), sym("module"))):
-        return True
-    else:
-        return xan_t9c_has_module_p(tail(forms))
 
 # Stable partition putting every trait declaration ahead of the rest of the program. Module flattening
 # hoists whole modules above the top level, so without this a module's impl or constrained generic could be

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 77 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 75 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xaf_count_lead_spaces/3, xaf_reindent_lines/6, xaf_reindent_span/5, xaf_emit_triv/3, xaf_emit_close/3, xaf_emit_item_body/3, xaf_emit_lines_loop/4, xaf_emit_let_bnds/5, xaf_try_emit_item_single/5, xaf_try_emit_inline_args/5, xaf_try_emit_single/4, xaf_emit_cond_clause/3, xaf_emit_cond_clauses/4, xaf_find_last_slash/2, xaf_base_sym_name/1, xaf_emit_inline_args/4, xaf_emit_defun_hdr/4, xaf_emit_trait_impl/6, xaf_emit_node/3, xaf_emit_top_loop/3, xaf_emit_checked/4, xaf_ref_parse/1, xaf_bar_escape_atom/4, xaf_guard_lead_shebang/2, xaf_format_checked/2, xaf_checked_out/2, xaf_ind_same_forms_p/2, xaf_indent_normalize/1, xaf_format_source/2]).
+-export([xaf_count_lead_spaces/3, xaf_reindent_lines/6, xaf_reindent_span/5, xaf_emit_triv/3, xaf_emit_close/3, xaf_emit_item_body/3, xaf_emit_lines_loop/4, xaf_emit_let_bnds/5, xaf_try_emit_item_single/5, xaf_try_emit_inline_args/5, xaf_try_emit_single/4, xaf_emit_cond_clause/3, xaf_emit_cond_clauses/4, xaf_find_last_slash/2, xaf_base_sym_name/1, xaf_emit_defun_hdr/4, xaf_emit_trait_impl/6, xaf_emit_node/3, xaf_emit_top_loop/3, xaf_emit_checked/4, xaf_ref_parse/1, xaf_bar_escape_atom/4, xaf_guard_lead_shebang/2, xaf_checked_out/2, xaf_ind_same_forms_p/2, xaf_indent_normalize/1, xaf_format_source/2]).
 
 %% Scan string literal state across [i, end)
 %% Tail-recursive counter for leading ASCII spaces on a line.
@@ -675,21 +675,6 @@ xaf_base_sym_name(Hn) ->
             case (Sl < 0) of
                 true -> Hn;
                 false -> al_sub(Hn, al_wrap((Sl + 1)), al_len(Hn))
-            end
-    end.
-
-%% Try rendering call arguments onto one line; return nil if any argument has comments or newlines.
-xaf_emit_inline_args(Src, Items, Col, Acc) ->
-    case (Items =:= nil orelse Items =:= []) of
-        true -> bytes_concat(lists:reverse(Acc));
-        false ->
-            It = al_car(Items),
-            Tr = xaf_item_triv(It),
-            Eol = xaf_item_eol(It),
-            S = xaf_emit_node(Src, xaf_item_node(It), Col),
-            case ((not (Tr =:= nil orelse Tr =:= [])) orelse (al_len(Eol) > 0) orelse al_truthy(xaf_has_nl(S))) of
-                true -> nil;
-                false -> xaf_emit_inline_args(Src, al_cdr(Items), ((Col + 1) + al_len(S)), al_cons((" " ++ S), Acc))
             end
     end.
 
@@ -1841,15 +1826,6 @@ xaf_format_parsed(Src, Flags, Items, Trail) ->
                 true -> {values, true, nil, Src};
                 false -> xaf_emit_checked(Src, SbPfx, Items2_1, Trail)
             end
-    end.
-
-%% Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string.
-% -spec xaf_format_checked(string(), list()) -> any().
-xaf_format_checked(Src, Flags) ->
-    {values, Ok, Items, Trail} = xaf_parse_cst(Src),
-    case (Ok =:= nil orelse Ok =:= []) of
-        true -> {values, nil, ("internal reader disagreement (parse-lisp accepts this source): " ++ Items), nil};
-        false -> xaf_format_parsed(Src, Flags, Items, Trail)
     end.
 
 %% Re-run formatting up to `rem` times on rewritten output so any Wave-T12 type shifted past 88 cols

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 196 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4469,33 +4469,6 @@ function xavTier2VerifyBound(arch, fent, imap, afn, v2P, hasLmod, lblToAir) {
             }
           }
         }
-      }
-    }
-  }
-}
-
-/**
- * Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
- * argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
- */
-/** @param {readonly unknown[]} fent @returns {[boolean, string]} */
-function xavA64Tier2Check(fent, imap, cfg, lmod) {
-  const afns = xavT2LmodFuncs(lmod);
-  const hasLmod = pairp(afns);
-  if ((!al_truthy(hasLmod))) {
-    return xavTier2VerifyBound("a64", fent, imap, null, null, null, new Map());
-  } else {
-    const [okA, msgA] = xavT2CheckAirAbiMod(lmod);
-    if ((!al_truthy(okA))) {
-      return [null, msgA];
-    } else {
-      const fnName = ((pairp(fent) && stringp(nth(0n, fent))) ? nth(0n, fent) : "?");
-      const fmap = xavT2AirFnMap(afns, new Map());
-      const [okB, msgB, afn] = xavT2BindOneAirFn(fent, fnName, fmap, null, true);
-      if ((!al_truthy(okB))) {
-        return [null, msgB];
-      } else {
-        return xavTier2VerifyBound("a64", fent, imap, afn, null, true, new Map());
       }
     }
   }

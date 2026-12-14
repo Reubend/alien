@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 40 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 39 fns, 0 structs | 8 effectful]
 
 #include <any>
 #include <cstddef>
@@ -940,25 +940,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
       }
     }
   }
-}
-
-/// Resolve (import ...) declarations recursively across entry-dir and --lib-dir roots, returning macros, unresolved flag, exports, leaked top shadows, external strict flag, and visited paths.
-// effects: (!fs-ro !try)
-[[nodiscard]] std::tuple<XaoSymSet, bool, XaoModExports, XaoShadowSet, bool, XaoStrSet> xao_mg_import_loop(std::vector<AlVal> imps, std::vector<AlVal> forms, XaoStrList search_roots, XaoSymSet m, bool unres, XaoModExports mod_exps, XaoShadowSet ext_top, bool ext_strict, XaoStrSet visited) {
-  const auto [m1, u1, me1, et1, es1, vis1, _mt1, _pc1] = xao_mg_import_loop_t(
-    imps,
-    forms,
-    search_roots,
-    m,
-    unres,
-    mod_exps,
-    ext_top,
-    ext_strict,
-    visited,
-    AlMap{},
-    AlMap{}
-  );
-  return std::make_tuple(m1, al_truthy(u1), me1, et1, al_truthy(es1), vis1);
 }
 
 /// Stack-walk an expression to detect any list headed by a known macro name. Quoted data is walked too: `(quote ...)`

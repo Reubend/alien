@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 151 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3624,16 +3624,6 @@ fn xav_a64_gc_reg_tag_p(r: i64, rr: i64) -> bool {
 // local
 fn xav_a64_gc_reg_nfx_p(r: i64, nfx: i64) -> bool {
     ((r >= 0) && ((r < 31) && (!((nfx & xav_bit(r)) == 0))))
-}
-
-/// True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`).
-// local
-fn xav_a64_gc_reg_fxcand_p(r: i64, rr: i64, nfx: i64) -> bool {
-    if al_truthy(&(xav_a64_gc_reg_tag_p(r, rr))) {
-        (!(al_truthy(&(xav_a64_gc_reg_nfx_p(r, nfx)))))
-    } else {
-        None
-    }
 }
 
 /// Set or clear bit `r` (0..30) in bitmask `m`.

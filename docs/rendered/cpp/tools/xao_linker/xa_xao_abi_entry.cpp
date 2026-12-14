@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 55 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 52 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1328,22 +1328,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
-/// `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
-/// the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
-[[nodiscard]] AlVal xa_xao_ae_rel_diag(std::string sym, int64_t oi, std::vector<AlVal> obj, std::vector<AlVal> ctx) {
-  const auto [err, _lc] = xa_xao_ae_rel_diag_cached(sym, oi, obj, ctx, {});
-  return err;
-}
-
-/// Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
-/// its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
-/// it must carry the emitter descriptor of the alias.
-[[nodiscard]] AlVal xa_xao_ae_provider_diag(std::string sym, int64_t owner, std::vector<AlVal> ctx) {
-  const auto [err, _lc] = xa_xao_ae_provider_diag_cached(sym, owner, ctx, {});
-  return err;
-}
-
 /// Linked object with index `oi` among `iobjs`, else nil.
 [[nodiscard]] AlVal xa_xao_ae_obj_at(std::vector<XalIdxobjpair> iobjs, int64_t oi) {
   if (al_list_empty(iobjs)) {
@@ -1628,13 +1612,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// Vet the `abi-entry` records of one XIF1 interface text before it is parsed.
 [[nodiscard]] bool xa_xao_abi_entry_check(std::string text) {
   return xa_xao_abi_entry_check_at(text, int64_t{0});
-}
-
-/// True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
-/// or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
-/// alias owners `owners` (alias -> defining object index).
-[[nodiscard]] bool xa_xao_abi_entry_rel_ok_p(std::string sym, int64_t oi, std::vector<AlVal> obj, std::vector<XalIdxobjpair> iobjs, bool is_a64, XalIntmap owners) {
-  return al_is_null(xa_xao_ae_rel_diag(sym, oi, obj, std::vector<AlVal>{iobjs, is_a64, owners}));
 }
 
 /// `(vec owners err)` after recording every `__air_w_*` definition of the packed `[u32 off, u32 slen, sym]*` table

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 51 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 50 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cmath>
@@ -740,7 +740,7 @@ inline double al_f64_trunc(double x) { return std::trunc(x); }
   } else {
     const auto fa = al_head(fatoms);
     const auto base = xar_erl_var_base(fa);
-    const auto vn = al_if(al_has(used, base), [&]() { return xar_erl_fresh_var_loop(base, int64_t{1}, used); }, [&]() { return base; });
+    const auto vn = al_if(al_has(used, base), [&]() { return xar_ts_fresh_imp_id(base, int64_t{1}, used); }, [&]() { return base; });
     return xar_erl_struct_ctor_args(
       al_tail(fatoms),
       al_put(used, vn, true),
@@ -2393,10 +2393,5 @@ inline double al_f64_trunc(double x) { return std::trunc(x); }
     return std::vector<AlVal>{out, df, st, ef, xar_count_lines(out)};
   }();
   return std::make_tuple(al_at_c<0>(r), al_at_c<1>(r), al_at_c<2>(r), al_at_c<3>(r), al_at_c<4>(r));
-}
-
-/// Render parsed Alien forms to Erlang without raw-source docblocks.
-[[nodiscard]] AlVal xar_render_erl_program(auto forms, auto annotate, auto cases) {
-  return xar_render_erl_program_docs(forms, annotate, cases, AlMap{});
 }
 

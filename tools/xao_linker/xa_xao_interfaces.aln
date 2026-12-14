@@ -800,20 +800,13 @@
   (xal-manifest-key-loop fstats (list "xpl2" (xal-sig-scanner-ver) comp-key)))
 
 ;;; Binary Plan Cache (_plan_v2.bin, magic "XPL2")
-;; Pack a list of strings as u32-length-prefixed binary records for the XPL2 plan file.
-(def xal-pack-str-list ((xs xal-StrList) (acc xal-StrList)) -> str
-  (if (null xs)
-    (bytes-concat (reverse acc))
-    (let ((s (car xs)))
-      (xal-pack-str-list (cdr xs) (cons s (cons (bytes-u32 (len s)) acc))))))
-
 ;; Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin).
 (def xal-save-plan ((key str) (plan-path str) (mkey str) (include-stdlib bool) (all-x2-paths xal-StrList)) -> bool (!io !fs)
   (let* ((hdr (list (bytes-u32 (xal-list-len all-x2-paths))
                     (bytes-u32 (if include-stdlib 1 0))
                     mkey
                     "XPL2"))
-         (blob (xal-pack-str-list all-x2-paths hdr)))
+         (blob (xal-pack-syms-loop all-x2-paths hdr)))
     (xal-atomic-write-auth key blob plan-path 420 "plan")))
 
 ;; Check whether a decoded cache path string contains an embedded NUL byte.
@@ -1385,21 +1378,6 @@
      (xal-xif-hdr-tparam-list-p (cdr xs)))
     (t nil)))
 
-;; True when the worklist holds no symbol in the reserved `__xa_` namespace, no improper tail, and at most 4096
-;; nodes: a serialized refinement predicate may only name user code and builtins (float and vector literals are data).
-(def- xal-xif-mark-clean-p ((stk list) (n i64)) -> bool
-  (cond
-    ((null stk) t)
-    ((fx> n 4096) nil)
-    ((pairp (car stk))
-     (if (xal-xif-proper-list-p (car stk))
-       (xal-xif-mark-clean-p (append (car stk) (cdr stk)) (fx+ n 1))
-       nil))
-    ((and (symbolp (car stk)) (not (null (car stk)))
-       (let ((s (string-downcase (str (car stk))))) (and (fx>= (len s) 5) (equal (sub s 0 5) "__xa_"))))
-     nil)
-    (t (xal-xif-mark-clean-p (cdr stk) (fx+ n 1)))))
-
 ;; True for a refinement binder symbol, exactly as the compiler's `xa-ref-binder-sym-p`: not nil, `t`, `_`, a keyword,
 ;; a `!` effect token or a module-qualified `a/b` name (the reserved `__xa_` space is rejected by the clean check).
 (def- xal-xif-binder-p (b) -> bool
@@ -1480,7 +1458,7 @@
 ;; carries a refinement inside.
 (def- xal-xif-ref-mark-p (m) -> bool
   (and (pairp m) (xal-xif-proper-list-p m) (symbolp (car m)) (pairp (cdr m))
-    (xal-xif-mark-clean-p (list m) 0)
+    (xal-t21a-clean-p (list m) 0)
     (let ((h (string-downcase (str (car m)))))
       (cond
         ((equal h "refine") (xal-xif-levels-p (cdr m)))

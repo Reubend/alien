@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 66 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -438,7 +438,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] bool xal_t21c_coeffs_nonneg_p(AlVal ts);
 [[nodiscard]] bool xal_t21c_nested_len_list(AlVal xs, AlVal tparams);
 [[nodiscard]] std::vector<AlVal> xal_t21c_add_term_vars(AlVal ts, std::vector<AlVal> acc);
-[[nodiscard]] bool xal_t21c_lv_elem_clash_p(AlVal types, AlVal lv, AlVal rawret);
 [[nodiscard]] AlVal xal_t21c_find_self_anchor_loop(AlVal pents, AlVal v);
 
 /// Surface parse node cap per linear length expression (Wave-T21 Section 4.2).
@@ -475,34 +474,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     (!(al_eq(al_head(x), true))));
 }
 
-/// True when a compound form is headed by a boolean predicate rather than a linear length operator.
-[[nodiscard]] bool xal_t21c_pred_head_p(AlVal p0) {
-  if (!(al_is_pair(p0) && al_is_sym(al_head(p0)) && (!al_is_null(al_head(p0))))) {
-    return false;
-  } else {
-    const auto s = al_string_downcase(al_str(al_head(p0)));
-    return (al_equal(s, "=") ||
-      al_equal(s, "<") ||
-      al_equal(s, ">") ||
-      al_equal(s, "<=") ||
-      al_equal(s, ">=") ||
-      al_equal(s, "fx=") ||
-      al_equal(s, "fx<") ||
-      al_equal(s, "fx>") ||
-      al_equal(s, "fx<=") ||
-      al_equal(s, "fx>=") ||
-      al_equal(s, "and") ||
-      al_equal(s, "or") ||
-      al_equal(s, "not") ||
-      al_equal(s, "eq") ||
-      al_equal(s, "equal") ||
-      al_equal(s, "null") ||
-      al_equal(s, "pairp") ||
-      al_equal(s, "vecp") ||
-      al_equal(s, "mapp"));
-  }
-}
-
 /// Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation.
 [[nodiscard]] std::pair<bool, AlVal> xal_t21c_c10(std::string ctx, std::string reason) {
   return std::pair<bool, AlVal>{nullptr, al_cat("Unmodelled length obligation in ", ctx, ": ", reason)};
@@ -514,32 +485,12 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return ((v >= (int64_t{0} - lim)) && (v <= lim));
 }
 
-/// Byte-wise < comparison for canonical variable ordering in linear length terms.
-// local
-[[nodiscard]] bool xal_t21c_str_lt_loop(std::string a, std::string b, int64_t i, int64_t na, int64_t nb) {
-  if (i >= na) {
-    return (nb > na);
-  } else if (i >= nb) {
-    return false;
-  } else {
-    const auto ca = al_at(a, i);
-    const auto cb = al_at(b, i);
-    if (ca < cb) {
-      return true;
-    } else if (ca > cb) {
-      return false;
-    } else {
-      return xal_t21c_str_lt_loop(a, b, al_fx_add(i, int64_t{1}), na, nb);
-    }
-  }
-}
-
 /// Compare two symbols by lowercased string name.
 // local
 [[nodiscard]] bool xal_t21c_sym_lt_p(AlSym a, AlSym b) {
   const auto sa = al_string_downcase(al_str(a));
   const auto sb = al_string_downcase(al_str(b));
-  return xal_t21c_str_lt_loop(sa, sb, int64_t{0}, al_len(sa), al_len(sb));
+  return al_truthy(xal_t12_str_lt_loop(sa, sb, int64_t{0}, al_len(sa), al_len(sb)));
 }
 
 /// Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds.
@@ -1090,22 +1041,10 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] std::optional<std::string> xal_t21c_check_lv_clashes(AlVal lvs, AlVal types, AlVal rawret) {
   if (al_is_null(lvs)) {
     return std::nullopt;
-  } else if (xal_t21c_lv_elem_clash_p(types, al_head(lvs), rawret)) {
+  } else if (al_truthy(xal_t12_lenvar_elem_clash(types, al_head(lvs), rawret))) {
     return al_cat("Type error: header parameter ", al_str(al_head(lvs)), " is used as both a length variable and an element type variable");
   } else {
     return xal_t21c_check_lv_clashes(al_tail(lvs), types, rawret);
-  }
-}
-
-/// Check whether lv occurs outside top-level length slots in types or rawret.
-// local
-[[nodiscard]] bool xal_t21c_lv_elem_clash_p(AlVal types, AlVal lv, AlVal rawret) {
-  if (!al_is_pair(types)) {
-    return al_truthy(xal_t12_ty_nonlen_mentions_p(rawret, lv));
-  } else if (al_truthy(xal_t12_ty_nonlen_mentions_p(al_head(types), lv))) {
-    return true;
-  } else {
-    return xal_t21c_lv_elem_clash_p(al_tail(types), lv, rawret);
   }
 }
 

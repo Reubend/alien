@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 51 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 50 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_erl_render_decreases/4, xar_erl_fmt_spec_params/2, xar_erl_has_any_type_p/1, xar_erl_render_defun/7, xar_erl_struct_field_pairs/3, xar_erl_pair_cdrs/2, xar_erl_struct_ctor_args/4, xar_erl_struct_field_helpers/8, xar_erl_render_struct/5, xar_erl_data_var_type/4, xar_erl_data_field_types/5, xar_erl_data_variants_types/5, xar_erl_tparams_vars/2, xar_erl_render_data/5, xar_erl_prim_type_p/1, xar_erl_builtin_type_set/0, xar_erl_tparams_dup_p/2, xar_erl_tvar_used_list_p/2, xar_erl_tvar_used_p/2, xar_erl_alias_tparams_vars/3, xar_erl_type_safe_list_p/5, xar_erl_type_safe_p/5, xar_erl_collect_type_aliases_loop/8, xar_erl_filter_safe_once/5, xar_erl_compute_safe_types/3, xar_erl_finalize_safe_types/4, xar_erl_render_type_alias/6, xar_erl_env_apply_import/3, xar_erl_render_forms_loop/12, xar_erl_helpers_used/1, xar_erl_render_helpers/1, xar_erl_trait_ptys/5, xar_erl_trait_callbacks/6, xar_erl_render_trait/5, xar_erl_trait_supers_note/3, xar_erl_trait_defaults_note/3, xar_erl_vec_elem_guard/3, xar_erl_impl_resolve_tkey/3, xar_erl_adt_tag_checks/4, xar_erl_struct_key_atom/3, xar_erl_type_guard/4, xar_erl_split_guarded/6, xar_erl_order_impls/4, xar_erl_param_vars/2, xar_erl_dispatch_clauses/10, xar_erl_trait_dispatchers/6, xar_erl_render_impl_defs/5, xar_erl_stub_def_p/2, xar_erl_render_impl/5, xar_render_erl_program_docs/4, xar_render_erl_program/3]).
+-export([xar_erl_render_decreases/4, xar_erl_fmt_spec_params/2, xar_erl_has_any_type_p/1, xar_erl_render_defun/7, xar_erl_struct_field_pairs/3, xar_erl_pair_cdrs/2, xar_erl_struct_ctor_args/4, xar_erl_struct_field_helpers/8, xar_erl_render_struct/5, xar_erl_data_var_type/4, xar_erl_data_field_types/5, xar_erl_data_variants_types/5, xar_erl_tparams_vars/2, xar_erl_render_data/5, xar_erl_prim_type_p/1, xar_erl_builtin_type_set/0, xar_erl_tparams_dup_p/2, xar_erl_tvar_used_list_p/2, xar_erl_tvar_used_p/2, xar_erl_alias_tparams_vars/3, xar_erl_type_safe_list_p/5, xar_erl_type_safe_p/5, xar_erl_collect_type_aliases_loop/8, xar_erl_filter_safe_once/5, xar_erl_compute_safe_types/3, xar_erl_finalize_safe_types/4, xar_erl_render_type_alias/6, xar_erl_env_apply_import/3, xar_erl_render_forms_loop/12, xar_erl_helpers_used/1, xar_erl_render_helpers/1, xar_erl_trait_ptys/5, xar_erl_trait_callbacks/6, xar_erl_render_trait/5, xar_erl_trait_supers_note/3, xar_erl_trait_defaults_note/3, xar_erl_vec_elem_guard/3, xar_erl_impl_resolve_tkey/3, xar_erl_adt_tag_checks/4, xar_erl_struct_key_atom/3, xar_erl_type_guard/4, xar_erl_split_guarded/6, xar_erl_order_impls/4, xar_erl_param_vars/2, xar_erl_dispatch_clauses/10, xar_erl_trait_dispatchers/6, xar_erl_render_impl_defs/5, xar_erl_stub_def_p/2, xar_erl_render_impl/5, xar_render_erl_program_docs/4]).
 
 %% Render termination `(decreases ...)` measures as indented `% decreases:` comments inside Erlang function bodies.
 xar_erl_render_decreases(Decs, Env, Stbl, Acc) ->
@@ -205,7 +205,7 @@ xar_erl_struct_ctor_args(Fatoms, Used, AccV, AccP) ->
             Fa = al_car(Fatoms),
             Base = xar_erl_var_base(Fa),
             Vn = case maps:is_key(Base, Used) of
-                true -> xar_erl_fresh_var_loop(Base, 1, Used);
+                true -> xar_ts_fresh_imp_id(Base, 1, Used);
                 false -> Base
             end,
             xar_erl_struct_ctor_args(
@@ -1915,10 +1915,6 @@ end ++ ExpTypeLine ++ "\n"),
         al_vec([Out, Df, St, Ef, xar_count_lines(Out)])
     end,
     {values, al_at(R, 0), al_at(R, 1), al_at(R, 2), al_at(R, 3), al_at(R, 4)}.
-
-%% Render parsed Alien forms to Erlang without raw-source docblocks.
-xar_render_erl_program(Forms, Annotate, Cases) ->
-    xar_render_erl_program_docs(Forms, Annotate, Cases, #{}).
 
 %% Alien semantics helpers
 

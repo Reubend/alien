@@ -200,7 +200,7 @@
 (def xal-t15-trait2-members (f (acc (list any))) -> (list any)
   (let ((n (if (pairp f) (xal-list-len f) 0)))
     (if (and (or (fx= n 8) (fx= n 9)) (stringp (nth 1 f)))
-      (xal-t15-assoc-names (nth 6 f) (nth 1 f) (xal-xif-trait-meth-names (nth 4 f) (nth 1 f) acc))
+      (xal-t15-assoc-names (nth 6 f) (nth 1 f) (xal-t15-assoc-names (nth 4 f) (nth 1 f) acc))
       acc)))
 
 ;; Pairs each associated type name of a record with its trait.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 133 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 131 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -550,12 +550,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 [[nodiscard]] std::string xav_fpre_verify_image_body(std::string elf, auto form0, std::string comp, std::string td, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t data_memsz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t g_sha, int64_t sse_st, auto dargs_cl, auto iargs_cl, auto dobjs_cl, auto drefs_cl, auto roots_cl);
 [[nodiscard]] std::string xav_fpre_verify_image_tail(std::string elf, auto form0, std::vector<AlVal> iv, int64_t niv, int64_t vbase, int64_t text_end, int64_t data_off, int64_t dv, int64_t data_filesz, int64_t rw_end, std::vector<AlVal> det_it, int64_t g_fma, int64_t g_f16, int64_t g_s41, int64_t g_512, int64_t sse_st, std::vector<AlVal> dranges, auto drefs_cl, auto roots_cl, std::vector<AlVal> core_r, std::vector<AlVal> err_r, AlMap fpre_m);
 [[nodiscard]] std::string xav_fp_u_run_cases(std::vector<AlVal> cs);
-
-/// Read unsigned byte at offset `p` in `s`.
-// local
-[[nodiscard]] int64_t xav_fp_u8(std::string s, int64_t p) {
-  return al_at(s, p);
-}
 
 /// Read signed 8-bit integer at offset `p` in `s`.
 // local
@@ -3819,30 +3813,12 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id).
-// local
-[[nodiscard]] AlMap xav_fp_meet_map(AlMap a, AlMap b, std::vector<AlVal> ks, AlMap acc) {
-  if (al_list_empty(ks)) {
-    return acc;
-  } else {
-    const auto k = al_head(ks);
-    const auto va = al_get(a, k);
-    const auto vb = al_get(b, k);
-    return xav_fp_meet_map(
-      a,
-      b,
-      al_tail(ks),
-      al_if(((!al_is_null(va)) && al_equal(va, vb)), [&]() { return al_put(acc, k, va); }, [&]() { return acc; })
-    );
-  }
-}
-
 /// Meet two abstract states `#(gmask regs slots cc-flag)` at a CFG merge point.
 // local
 [[nodiscard]] std::vector<AlVal> xav_fp_meet_state(std::vector<AlVal> a, std::vector<AlVal> b) {
   const auto gm = (al_at_c<0>(a) & al_at_c<0>(b));
-  const auto rm = xav_fp_meet_map(al_at_c<1>(a), al_at_c<1>(b), al_map_keys(al_at_c<1>(a)), {});
-  const auto sm = xav_fp_meet_map(al_at_c<2>(a), al_at_c<2>(b), al_map_keys(al_at_c<2>(a)), {});
+  const auto rm = xav_fpx_sm_meet(al_at_c<1>(a), al_at_c<1>(b), al_map_keys(al_at_c<1>(a)), AlMap{});
+  const auto sm = xav_fpx_sm_meet(al_at_c<2>(a), al_at_c<2>(b), al_map_keys(al_at_c<2>(a)), AlMap{});
   const auto cc = al_if(al_equal(al_at_c<3>(a), al_at_c<3>(b)), [&]() { return al_at_c<3>(a); }, [&]() { return int64_t{0}; });
   return std::vector<AlVal>{gm, rm, sm, cc};
 }

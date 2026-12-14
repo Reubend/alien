@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 151 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3372,15 +3372,6 @@ def xav_a64_gc_reg_tag_p(r: int, rr: int) -> bool:
 # local
 def xav_a64_gc_reg_nfx_p(r: int, nfx: int) -> bool:
     return (al_bool((r >= 0)) and (al_bool((r < 31)) and al_bool((not al_num_eq((nfx & xav_bit(r)), 0)))))
-
-# True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`).
-# local
-def xav_a64_gc_reg_fxcand_p(r: int, rr: int, nfx: int) -> bool:
-    return (
-        al_bool((not al_truthy(xav_a64_gc_reg_nfx_p(r, nfx))))
-        if al_truthy(xav_a64_gc_reg_tag_p(r, rr))
-        else None
-    )
 
 # Set or clear bit `r` (0..30) in bitmask `m`.
 # local

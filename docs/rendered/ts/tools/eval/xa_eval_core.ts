@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 216 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 187 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -74,12 +74,6 @@ function al_div(a: any, b: any): any { // integers (BigInt): floored division (r
   }
   if (typeof a === "number" && typeof b === "number") return a / b;
   throw new TypeError("Cannot mix integer and float operands");
-}
-function al_mod(a: any, b: any): any { // integer floored modulo: result has the sign of b
-  if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
-  if (b === 0n) throw new Error("division by zero");
-  const m = a % b;
-  return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -283,20 +277,6 @@ export function xaeSingleM(v: unknown): unknown {
 // macro
 export function xaeDepthLimitM(d: unknown, genv: unknown): unknown {
   return [sym("and"), [sym("fx>="), d, 2500n], [sym("or"), [sym("fx>="), d, 12000n], [sym("at"), genv, 4n]]];
-}
-
-/** Wraps an arbitrary-precision integer modulo 2^61 into signed 61-bit fixnum range. */
-export function xaeToFix61(n: unknown): unknown {
-  if (al_truthy(xaeFix61p(n))) {
-    return n;
-  } else {
-    const m = al_mod(n, 2305843009213693952n);
-    if ((m >= 1152921504606846976n)) {
-      return (m - 2305843009213693952n);
-    } else {
-      return m;
-    }
-  }
 }
 
 /**
@@ -587,11 +567,6 @@ export function xaeGenvPeers(genv: readonly unknown[]): ReadonlyMap<unknown, unk
   return al_at(genv, 2n);
 }
 
-/** Reads the set of child actor pids that reported internal crash tags. */
-export function xaeGenvCrashed(genv: readonly unknown[]): ReadonlyMap<unknown, unknown> {
-  return al_at(genv, 3n);
-}
-
 /** Returns whether this evaluator instance runs inside a spawned child actor thread. */
 export function xaeGenvIsChild(genv: readonly unknown[]): boolean {
   return al_at(genv, 4n);
@@ -600,11 +575,6 @@ export function xaeGenvIsChild(genv: readonly unknown[]): boolean {
 /** Reads the struct/ADT descriptor and type-declaration registry from evaluator state. */
 export function xaeGenvStructs(genv: readonly unknown[]): XaeSymMap {
   return al_at(genv, 5n);
-}
-
-/** Reads the selective-receive mailbox stash of unmatched actor messages. */
-export function xaeGenvStash(genv: readonly unknown[]): readonly unknown[] {
-  return al_at(genv, 6n);
 }
 
 /** Reads the unique environment identity used to detect cross-environment closure calls. */
@@ -686,19 +656,9 @@ export function xaeGenvWithPeers(genv: readonly unknown[], np: ReadonlyMap<unkno
   return mapPut(genv, 2n, np);
 }
 
-/** Returns updated evaluator state with a replaced crashed-child pid set. */
-export function xaeGenvWithCrashed(genv: readonly unknown[], nc: ReadonlyMap<unknown, unknown>): readonly unknown[] {
-  return mapPut(genv, 3n, nc);
-}
-
 /** Returns updated evaluator state with a replaced struct/ADT metadata registry. */
 export function xaeGenvWithStructs(genv: readonly unknown[], ns: XaeSymMap): readonly unknown[] {
   return mapPut(genv, 5n, ns);
-}
-
-/** Returns updated evaluator state with a replaced selective-receive message stash. */
-export function xaeGenvWithStash(genv: readonly unknown[], nst: readonly unknown[]): readonly unknown[] {
-  return mapPut(genv, 6n, nst);
 }
 
 /** Returns updated evaluator state with a replaced non-tail recursion depth counter. */
@@ -1114,17 +1074,6 @@ export function xaeExpectCidx(v: unknown, name: unknown): unknown {
   }
 }
 
-/** Validates that a value is an integer within signed 64-bit raw i64 range, raising overflow or type error. */
-export function xaeExpectI64(v: unknown, name: unknown): unknown {
-  if (al_truthy(xaeFix64p(v))) {
-    return v;
-  } else if (numberp(v)) {
-    return xaeRaise("i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)");
-  } else {
-    return xaeRaise(("Type error: expected i64, got " + xaeTypeName(v)));
-  }
-}
-
 /** Validates that a builtin argument is a string. */
 export function xaeExpectStr(v: unknown, name: unknown): unknown {
   if (stringp(v)) {
@@ -1528,459 +1477,6 @@ export function xaeFormatProgram(forms: unknown): string {
     return "";
   } else {
     return xaeFormatProgramLoop(forms, null);
-  }
-}
-
-/** Finds the terminating newline of a comment without allocating a substring. */
-// local
-function xaeSkipComment(s: string, idx: bigint, n: bigint): bigint {
-  const end = bytesFindByte(s, idx, 10n);
-  if ((end < 0n)) {
-    return n;
-  } else {
-    return end;
-  }
-}
-
-/** Translates backslash escape characters inside string and |symbol| literals. */
-export function xaeUnescChar(cc: bigint, ch: string): string {
-  switch (cc) {
-    case 110n:
-    {
-      return "\n";
-    }
-    case 116n:
-    {
-      return "\t";
-    }
-    case 114n:
-    {
-      return "\r";
-    }
-    case 34n:
-    {
-      return "\"";
-    }
-    case 92n:
-    {
-      return "\\";
-    }
-    default:
-    {
-      return ch;
-    }
-  }
-}
-
-/** Scans a quoted string or |...| escaped symbol until its matching terminator, raising on EOF. */
-export function xaeScanStr(s: string, idx: bigint, n: bigint, segStart: bigint, acc: XaeStrList, term: bigint): [bigint, string] {
-  if ((idx >= n)) {
-    return xaeRaise(((term === 34n) ? "Unterminated string literal" : "Unterminated |symbol|"));
-  } else {
-    const cc = al_at(s, idx);
-    if ((cc === term)) {
-      const acc2 = ((idx > segStart) ? cons(al_sub(s, segStart, idx), acc) : acc);
-      return cons(al_wrap((idx + 1n)), bytesConcat(reverse(acc2)));
-    } else if (((cc === 92n) && (al_wrap((idx + 1n)) < n))) {
-      const acc2 = ((idx > segStart) ? cons(al_sub(s, segStart, idx), acc) : acc);
-      const ncc = al_at(s, al_wrap((idx + 1n)));
-      const rep = (
-        ((ncc === 110n) || (ncc === 116n) || (ncc === 114n) || (ncc === 34n) || (ncc === 92n))
-          ? xaeUnescChar(ncc, "")
-          : stringRef(s, al_wrap((idx + 1n)))
-      );
-      return xaeScanStr(s, al_wrap((idx + 2n)), n, al_wrap((idx + 2n)), cons(rep, acc2), term);
-    } else {
-      return xaeScanStr(s, al_wrap((idx + 1n)), n, segStart, acc, term);
-    }
-  }
-}
-
-/**
- * Token kinds: 1=LPAREN, 2=RPAREN, 3=QUOTE, 4=STR, 5=ATOM, 6=HASH_LPAREN, 7=QUASIQUOTE, 8=UNQUOTE, 9=UNQUOTE_SPLICING, 10=|SYMBOL|
- * Lexes complete input in reverse order so lexical errors still take precedence over structural errors.
- */
-// local
-function xaeTokLoop(s: string, start: bigint, n: bigint, acc: XaeTaggedList): XaeTaggedList {
-  const idx = bytesSkipWs(s, start);
-  if ((idx >= n)) {
-    return acc;
-  } else {
-    const cc = al_at(s, idx);
-    const next = al_wrap((idx + 1n));
-    switch (cc) {
-      case 59n:
-      {
-        return xaeTokLoop(s, xaeSkipComment(s, next, n), n, acc);
-      }
-      case 35n:
-      {
-        if (((next < n) && (al_at(s, next) === 40n))) {
-          return xaeTokLoop(s, al_wrap((next + 1n)), n, cons([6n], acc));
-        } else {
-          return xaeTokAtom(s, idx, next, n, acc);
-        }
-      }
-      case 40n:
-      {
-        return xaeTokLoop(s, next, n, cons([1n], acc));
-      }
-      case 41n:
-      {
-        return xaeTokLoop(s, next, n, cons([2n], acc));
-      }
-      case 39n:
-      {
-        return xaeTokLoop(s, next, n, cons([3n], acc));
-      }
-      case 96n:
-      {
-        return xaeTokLoop(s, next, n, cons([7n], acc));
-      }
-      case 44n:
-      {
-        if (((next < n) && (al_at(s, next) === 64n))) {
-          return xaeTokLoop(s, al_wrap((next + 1n)), n, cons([9n], acc));
-        } else {
-          return xaeTokLoop(s, next, n, cons([8n], acc));
-        }
-      }
-      case 34n:
-      {
-        const res = xaeScanStr(s, next, n, next, null, 34n);
-        return xaeTokLoop(s, res[0], n, cons(cons(4n, res[1]), acc));
-      }
-      case 124n:
-      {
-        const res = xaeScanStr(s, next, n, next, null, 124n);
-        return xaeTokLoop(s, res[0], n, cons(cons(10n, res[1]), acc));
-      }
-      default:
-      {
-        return xaeTokAtom(s, idx, next, n, acc);
-      }
-    }
-  }
-}
-
-/** Scans the remaining bytes of a bare atom with the runtime reader's delimiter set. */
-// local
-function xaeTokAtom(s: string, idx: bigint, next: bigint, n: bigint, acc: XaeTaggedList): XaeTaggedList {
-  const end = bytesScanAtom(s, next);
-  return xaeTokLoop(s, end, n, cons(cons(5n, al_sub(s, idx, end)), acc));
-}
-
-/** Checks whether every byte in a string slice is an ASCII decimal digit. */
-export function xaeAllDigits(s: string, idx: bigint, n: bigint): boolean {
-  if ((idx >= n)) {
-    return true;
-  } else {
-    const cc = al_at(s, idx);
-    if (((cc < 48n) || (cc > 57n))) {
-      return null;
-    } else {
-      return xaeAllDigits(s, al_wrap((idx + 1n)), n);
-    }
-  }
-}
-
-/** Recognizes optional-minus decimal integer literals for exact Fixnum/BigInt parsing. */
-export function xaeIsIntStr(s: string): boolean {
-  const n = al_len(s);
-  if ((n === 0n)) {
-    return null;
-  } else {
-    const c0 = al_at(s, 0n);
-    if (((c0 === 45n) && (n > 1n))) {
-      return xaeAllDigits(s, 1n, n);
-    } else {
-      return xaeAllDigits(s, 0n, n);
-    }
-  }
-}
-
-/**
- * f64 literal token: [+-]? D+ ( "." D+ )? ( [eE] [+-]? D+ )? with a fraction or an exponent (1.5 -0.5 1e5 1.0e+22);
- * "1." ".5" "1e" "e5" "1.2.3" "0x1f" "a.b" stay symbols. Same grammar as the runtime reader / xa-std-fl-lit-p.
- * Advances past a run of ASCII decimal digits while matching the f64 literal grammar.
- */
-export function xaeFlDigits(s: string, i: bigint, n: bigint): bigint {
-  if ((i >= n)) {
-    return i;
-  } else {
-    const c = al_at(s, i);
-    if (((c >= 48n) && (c <= 57n))) {
-      return xaeFlDigits(s, (i + 1n), n);
-    } else {
-      return i;
-    }
-  }
-}
-
-/** Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits. */
-export function xaeFlExpEnd(s: string, i: bigint, n: bigint): bigint {
-  if (((i < n) && (al_equal(al_at(s, i), 101n) || al_equal(al_at(s, i), 69n)))) {
-    const j = (
-      (((i + 1n) < n) && (al_equal(al_at(s, (i + 1n)), 45n) || al_equal(al_at(s, (i + 1n)), 43n)))
-        ? (i + 2n)
-        : (i + 1n)
-    );
-    const k = xaeFlDigits(s, j, n);
-    if (al_equal(k, j)) {
-      return -1n;
-    } else {
-      return k;
-    }
-  } else {
-    return i;
-  }
-}
-
-/** Validates the runtime f64 literal grammar so invalid forms like 1. or .5 remain symbols. */
-export function xaeFlLitP(s: string): boolean {
-  const n = al_len(s);
-  const c0 = ((n > 0n) ? al_at(s, 0n) : 0n);
-  const i1 = ((al_equal(c0, 45n) || al_equal(c0, 43n)) ? 1n : 0n);
-  const e1 = xaeFlDigits(s, i1, n);
-  if (al_equal(e1, i1)) {
-    return null;
-  } else {
-    const dot = (al_bool((e1 < n)) && al_equal(al_at(s, e1), 46n));
-    const e2 = (al_truthy(dot) ? xaeFlDigits(s, (e1 + 1n), n) : e1);
-    if ((al_truthy(dot) && al_equal(e2, (e1 + 1n)))) {
-      return null;
-    } else {
-      const e3 = xaeFlExpEnd(s, e2, n);
-      return (al_equal(e3, n) ? (al_truthy(dot) ? dot : al_bool((e3 > e2))) : null);
-    }
-  }
-}
-
-/** Classifies numbers only when the first byte can start one, without lowercasing ordinary symbols. */
-// local
-function xaeParseAtom(s: string): unknown {
-  const n = al_len(s);
-  const cc = ((n > 0n) ? al_at(s, 0n) : 0n);
-  if (((n === 1n) && ((cc === 116n) || (cc === 84n)))) {
-    return true;
-  } else if (((n === 3n) && ((cc === 110n) || (cc === 78n)) && al_equal(stringDowncase(s), "nil"))) {
-    return null;
-  } else if (((cc === 45n) || (cc === 43n) || ((cc >= 48n) && (cc <= 57n)))) {
-    if (al_truthy(xaeIsIntStr(s))) {
-      return al_int(s);
-    } else if (al_truthy(xaeFlLitP(s))) {
-      return f64_2(s);
-    } else {
-      return stringToSymbol(s);
-    }
-  } else if (((n === 1n) && (cc === 46n))) {
-    return xaeDotMarker();
-  } else {
-    return stringToSymbol(s);
-  }
-}
-
-/** Applies stacked prefix reader macros (', `, ,, ,@) around a parsed datum from innermost outward. */
-export function xaeWrapQuotes(val: unknown, qs: readonly bigint[]): unknown {
-  if ((qs === null)) {
-    return val;
-  } else {
-    const q = head(qs);
-    if ((q === 7n)) {
-      return xaeWrapQuotes([sym("quasiquote"), val], tail(qs));
-    } else if ((q === 8n)) {
-      return xaeWrapQuotes([sym("unquote"), val], tail(qs));
-    } else if ((q === 9n)) {
-      return xaeWrapQuotes([sym("unquote-splicing"), val], tail(qs));
-    } else {
-      return xaeWrapQuotes([sym("quote"), val], tail(qs));
-    }
-  }
-}
-
-/**
- * A bare unescaped "." token is the dotted-pair marker (an f64 NaN: no token can produce one); the quoted tokens |.| and
- * (quote .) are ordinary symbols. A marker that is not the penultimate item of a list turns back into the symbol '.
- */
-export function xaeDotMarker(): number {
-  return (f64_2(0n) / f64_2(0n));
-}
-
-/** Detects the NaN dotted-pair sentinel produced exclusively by an unescaped bare "." token. */
-export function xaeDotP(x: unknown): boolean {
-  return (f64p(x) && al_bool((!(x === x))));
-}
-
-/** Converts a non-structural dotted-pair sentinel back into the ordinary symbol '. */
-export function xaeUndot(x: unknown): unknown {
-  if (al_truthy(xaeDotP(x))) {
-    return sym(".");
-  } else {
-    return x;
-  }
-}
-
-/** Reverses accumulated frame elements while restoring any non-structural dot sentinels to symbols. */
-export function xaeFixDots(ritems: readonly unknown[], acc: readonly unknown[]): readonly unknown[] {
-  if ((ritems === null)) {
-    return acc;
-  } else {
-    return xaeFixDots(tail(ritems), cons(xaeUndot(head(ritems)), acc));
-  }
-}
-
-/** Reverses elements before a penultimate dot onto the dotted tail cdr. */
-export function xaeBuildDottedRev(ritems: readonly unknown[], acc: unknown): unknown {
-  if ((ritems === null)) {
-    return acc;
-  } else {
-    return xaeBuildDottedRev(tail(ritems), cons(xaeUndot(head(ritems)), acc));
-  }
-}
-
-/** Checks whether a reversed frame ends with the valid dotted-pair pattern (a ... . b). */
-export function xaeHasDotPenult(ritems: readonly unknown[]): boolean {
-  return (
-    pairp(ritems)
-      ? (pairp(tail(ritems)) ? (pairp(tail(tail(ritems))) ? xaeDotP(head(tail(ritems))) : null) : null)
-      : null
-  );
-}
-
-/** Finalizes a closed list or #(...) vector frame, rejecting dotted pairs inside vector literals. */
-export function xaeCloseFrame(fkind: bigint, ritems: readonly unknown[]): unknown {
-  if ((fkind === 2n)) {
-    if (al_truthy(xaeHasDotPenult(ritems))) {
-      return xaeRaise("Dotted pair syntax not allowed inside vector literal");
-    } else {
-      return vec(...(xaeFixDots(ritems, null)));
-    }
-  } else if (al_truthy(xaeHasDotPenult(ritems))) {
-    return xaeBuildDottedRev(tail(tail(ritems)), xaeUndot(head(ritems)));
-  } else {
-    return xaeFixDots(ritems, null);
-  }
-}
-
-/** Wraps a completed datum in any pending prefix quotes and appends it to the active parser frame. */
-// local
-function xaeParseAttach(val: unknown, stk: readonly (readonly unknown[])[], kstk: readonly bigint[], qstk: readonly (readonly bigint[])[], toks: XaeTaggedList): readonly unknown[] {
-  const qs = head(qstk);
-  if ((qs === null)) {
-    return xaeParseLoop(toks, cons(cons(val, head(stk)), tail(stk)), kstk, qstk);
-  } else {
-    const w = xaeWrapQuotes(xaeUndot(val), qs);
-    return xaeParseLoop(toks, cons(cons(w, head(stk)), tail(stk)), kstk, cons(null, tail(qstk)));
-  }
-}
-
-/**
- * kstk kinds: 0=TOP, 1=LIST, 2=VEC
- * Iterative shift-reduce S-expression parser enforcing balanced frames, quotes, and dotted-pair rules.
- */
-// local
-function xaeParseLoop(toks: XaeTaggedList, stk: readonly (readonly unknown[])[], kstk: readonly bigint[], qstk: readonly (readonly bigint[])[]): readonly unknown[] {
-  if ((toks === null)) {
-    if ((pairp(tail(stk)) || (!(head(qstk) === null)))) {
-      return xaeRaise("Unclosed '(' or '#(' or dangling quote");
-    } else {
-      return xaeFixDots(head(stk), null);
-    }
-  } else {
-    const tok = head(toks);
-    const rem = tail(toks);
-    const kind = head(tok);
-    const val = tail(tok);
-    switch (kind) {
-      case 3n:
-      {
-        return xaeParseLoop(rem, stk, kstk, cons(cons(3n, head(qstk)), tail(qstk)));
-      }
-      case 7n:
-      {
-        return xaeParseLoop(rem, stk, kstk, cons(cons(7n, head(qstk)), tail(qstk)));
-      }
-      case 8n:
-      {
-        return xaeParseLoop(rem, stk, kstk, cons(cons(8n, head(qstk)), tail(qstk)));
-      }
-      case 9n:
-      {
-        return xaeParseLoop(rem, stk, kstk, cons(cons(9n, head(qstk)), tail(qstk)));
-      }
-      case 1n:
-      {
-        return xaeParseLoop(rem, cons(null, stk), cons(1n, kstk), cons(null, qstk));
-      }
-      case 6n:
-      {
-        return xaeParseLoop(rem, cons(null, stk), cons(2n, kstk), cons(null, qstk));
-      }
-      case 2n:
-      {
-        if ((tail(stk) === null)) {
-          return xaeRaise("Unexpected ')'");
-        } else if ((!(head(qstk) === null))) {
-          return xaeRaise("Dangling quote before ')'");
-        } else {
-          const closed = xaeCloseFrame(head(kstk), head(stk));
-          return xaeParseAttach(closed, tail(stk), tail(kstk), tail(qstk), rem);
-        }
-      }
-      case 4n:
-      {
-        return xaeParseAttach(val, stk, kstk, qstk, rem);
-      }
-      case 10n:
-      {
-        return xaeParseAttach(stringToSymbol(val), stk, kstk, qstk, rem);
-      }
-      default:
-      {
-        return xaeParseAttach(xaeParseAtom(val), stk, kstk, qstk, rem);
-      }
-    }
-  }
-}
-
-/** Interns string and BigInt literals for eq parity while restoring the reversed tokens to source order. */
-// local
-function xaeInternToks(toks: XaeTaggedList, m: ReadonlyMap<unknown, unknown>, acc: XaeTaggedList): XaeTaggedList {
-  if ((toks === null)) {
-    return acc;
-  } else {
-    const tok = head(toks);
-    const kind = head(tok);
-    const val = tail(tok);
-    if ((kind === 4n)) {
-      const hit = (m.get(val) ?? null);
-      if ((hit === null)) {
-        return xaeInternToks(tail(toks), mapPut(m, val, val), cons(tok, acc));
-      } else {
-        return xaeInternToks(tail(toks), m, cons(cons(4n, hit), acc));
-      }
-    } else if (((kind === 5n) && (al_len(val) >= 19n) && al_truthy(xaeIsIntStr(val)))) {
-      const key = [sym("big"), val];
-      const hit = (m.get(key) ?? null);
-      const n = ((hit === null) ? al_int(val) : hit);
-      return xaeInternToks(tail(toks), ((hit === null) ? mapPut(m, key, n) : m), cons(cons(4n, n), acc));
-    } else {
-      return xaeInternToks(tail(toks), m, cons(tok, acc));
-    }
-  }
-}
-
-/** Return the byte offset immediately after an optional Unix `#!` shebang line at offset 0 (0 if absent). */
-export function xaeSkipShebang(s: string, n: bigint): bigint {
-  if (((n >= 2n) && (al_at(s, 0n) === 35n) && (al_at(s, 1n) === 33n))) {
-    const nl = xaeSkipComment(s, 2n, n);
-    if ((nl < n)) {
-      return al_wrap((nl + 1n));
-    } else {
-      return n;
-    }
-  } else {
-    return 0n;
   }
 }
 

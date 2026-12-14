@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -697,11 +697,6 @@ func xanT9cGtImplmeth(gt any) any {
 	return alAt(gt, 3)
 }
 
-// Concrete types implementing each trait, in declaration order.
-func xanT9cGtImpltypes(gt any) any {
-	return alAt(gt, 4)
-}
-
 // Constrained generic records, keyed by canonical function name.
 func xanT9cGtGmap(gt any) any {
 	return alAt(gt, 5)
@@ -1245,7 +1240,7 @@ func xanT9cParseSupers(sv any, traits any, tvlc any, tname any) any {
 func xanT9cSuperAdd(trlc any, traits any, acc any, fuel any) any {
 	if (fuel <= 0) {
 		return acc
-	} else if alTruthy(xanT9cStrMemP(trlc, acc)) {
+	} else if alTruthy(xanTypeMemberP(trlc, acc)) {
 		return acc
 	} else if (!(alHas(traits, trlc))) {
 		return alCons(trlc, acc)
@@ -1653,7 +1648,7 @@ func xanT9cPimplFormP(f any) any {
 func xanT9cTvsAllUsedP(tvs any, tmpl any) any {
 	if (tvs == nil) {
 		return true
-	} else if (!(alTruthy(xanT9cStrMemP(xanT9cLc(alHead(tvs)), xanT9cTyTvs(tmpl, tvs, nil))))) {
+	} else if (!(alTruthy(xanTypeMemberP(xanT9cLc(alHead(tvs)), xanT9cTyTvs(tmpl, tvs, nil))))) {
 		return nil
 	} else {
 		return xanT9cTvsAllUsedP(alTail(tvs), tmpl)
@@ -2931,7 +2926,7 @@ func xanT9cSigRet(sig any, args any, env any, gt any) any {
 // container element is checked and an unsolved parameter is detected.
 func xanT9cTyTvs(ty any, tvs any, acc any) any {
 	if alTruthy(xanNameSymP(ty)) {
-		if (alTruthy(xanT9cMemberLcP(ty, tvs)) && (!(alTruthy(xanT9cStrMemP(xanT9cLc(ty), acc))))) {
+		if (alTruthy(xanT9cMemberLcP(ty, tvs)) && (!(alTruthy(xanTypeMemberP(xanT9cLc(ty), acc))))) {
 			return alCons(xanT9cLc(ty), acc)
 		} else {
 			return acc
@@ -3303,22 +3298,11 @@ func xanT9cRwItems(es any, env any, tvenv any, cmap any, gt any, ctx any, acc an
 	}
 }
 
-// String membership check used for trait-bound lists and type-variable tag sets.
-func xanT9cStrMemP(s any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xanT9cStrMemP(s, alTail(xs))
-	}
-}
-
 // Deduplicated union of two lowercase type-variable tag lists.
 func xanT9cTvsUnion(a any, b any) any {
 	if (a == nil) {
 		return b
-	} else if alTruthy(xanT9cStrMemP(alHead(a), b)) {
+	} else if alTruthy(xanTypeMemberP(alHead(a), b)) {
 		return xanT9cTvsUnion(alTail(a), b)
 	} else {
 		return xanT9cTvsUnion(alTail(a), alCons(alHead(a), b))
@@ -3650,7 +3634,7 @@ func xanT9cPolyScalarBuiltinP(hlc any) any {
 func xanT9cTvsHaveTraitP(tvs any, trlc any, cmap any) any {
 	if (tvs == nil) {
 		return true
-	} else if (!(alTruthy(xanT9cStrMemP(trlc, alMapGetOr(cmap, alHead(tvs), nil))))) {
+	} else if (!(alTruthy(xanTypeMemberP(trlc, alMapGetOr(cmap, alHead(tvs), nil))))) {
 		return nil
 	} else {
 		return xanT9cTvsHaveTraitP(alTail(tvs), trlc, cmap)
@@ -4387,20 +4371,6 @@ func xanT9cTupleCount(trs any, impltypes any, acc any, cap_2 any) any {
 			alWrap((acc * xanProperListLen(xanT9cIntersectTypes(alHead(trs), impltypes)))),
 			cap_2,
 		)
-	}
-}
-
-// True when a program declares a module, in which case thread forms are left to the pipeline's own expansion
-// pass so module binder hygiene is still checked against the real parameter scope.
-func xanT9cHasModuleP(forms any) any {
-	if (forms == nil) {
-		return nil
-	} else if (pairp(alHead(forms)) &&
-		symbolp(alHead(alHead(forms))) &&
-		alEq(alHead(alHead(forms)), alSym("module"))) {
-		return true
-	} else {
-		return xanT9cHasModuleP(alTail(forms))
 	}
 }
 

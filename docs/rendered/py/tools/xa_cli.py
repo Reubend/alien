@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 38 fns, 0 structs | 14 effectful]
+# [Alien pure view (python) | 36 fns, 0 structs | 12 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -514,11 +514,6 @@ def xac_dispatch_st(opts: XacOpts, self_dir: str, t0: int, file_st: Any) -> int:
         else:
             return xac_dispatch_build_st(opts, self_dir, t0, file_st)
 
-# Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes.
-# !caps: (!io !fs !net !exec !try)
-def xac_dispatch(opts: XacOpts, self_dir: str, t0: int) -> int:
-    return xac_dispatch_st(opts, self_dir, t0, None)
-
 # Dispatch parsed CLI options with optional cached sys-stat tuple for --file.
 # local
 # !caps: (!io !fs !net !exec !try)
@@ -567,11 +562,6 @@ def xac_dispatch_build_st(opts: XacOpts, self_dir: str, t0: int, file_st: Any) -
         return xac_do_fmt(opts, self_dir, t0)
     else:
         return xac_do_compile_st(opts, self_dir, t0, file_st)
-
-# Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler.
-# !caps: (!io !fs !net !exec !try)
-def xac_dispatch_build(opts: XacOpts, self_dir: str, t0: int) -> int:
-    return xac_dispatch_build_st(opts, self_dir, t0, None)
 
 # Return embedded reader edge-case snippets (|...| escapes, quasiquote, BOM/NBSP/CR comments, shebang, malformed forms) for --reader-self-test.
 def xac_rc_snippets() -> XacStrlist:

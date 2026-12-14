@@ -320,15 +320,6 @@
         (xao-intvars-mark-non-int-syms (cdr syms) (put iv s 'non-int))
         (xao-intvars-mark-non-int-syms (cdr syms) iv)))))
 
-;; Remove parameter names from the known integer/list type environment on inner binder entry.
-(def xao-intvars-del-params ((params (list any)) (iv xao-sym-any-map)) -> xao-sym-any-map
-  (if (null params)
-    iv
-    (let ((ps (xao-param-sym (car params))))
-      (if (null ps)
-        (xao-intvars-del-params (cdr params) iv)
-        (xao-intvars-del-params (cdr params) (del iv ps))))))
-
 ;; Build a typed `'non-int` type-env entry carrying the declared type and its defining alias map for match-binder resolution.
 (def xao-mk-non-int-iv (ty aliases)
   (if (null ty) 'non-int (cons 'non-int (cons ty aliases))))
@@ -371,10 +362,6 @@
                 ((xao-non-int-type-p pt) (put iv ps (xao-mk-non-int-iv pt aliases)))
                 (t (del iv ps)))
               after-rest aliases)))))))
-
-;; Update the type environment on lambda or bind/mv-let entry: drop outer facts and mark rest or non-int binders as `'non-int`.
-(def xao-intvars-update-binder-params ((params (list any)) (iv xao-sym-any-map)) -> xao-sym-any-map
-  (xao-intvars-update-binder-params-loop params iv nil nil))
 
 ;; Alias-aware lambda binder environment update: a binder annotated with a declared alias of `int` or `num` keeps
 ;; that fail-closed kind instead of reading as an unknown, non-integer type.
@@ -475,10 +462,6 @@
 (def- xao-uniq-typed-vec-ctor-p ((s str)) -> bool
   (or (equal s "!i64-vec") (equal s "!f64-vec") (equal s "!f32-vec")
       (equal s "!i32-vec") (equal s "!u8-vec")))
-
-;; Return true if a form is an exact non-negative integer literal within the length-indexed vector bound (0..1048576).
-(def- xao-valid-vec-len-p (x) -> bool
-  (and (numberp x) (not (f64p x)) (>= x 0) (<= x 1048576)))
 
 ;; Wave-T12 #5 / Wave-T21 Pillar C: a vector length slot is a literal, header length variable, or bounded linear length expression.
 (def- xao-vec-len-ctx-p (x tpset subst (depth i64)) -> bool
@@ -782,23 +765,6 @@
     (xao-make-tctx-full epset aliases tpset)
     (vec 'tctx epset aliases tpset ctors)))
 
-;; Iterative worklist checking that an `(or ...)` union contains at least one non-nil member after flattening nested `(or ...)`.
-(def xao-or-has-non-nil-loop (stk) -> bool
-  (if (null stk)
-    nil
-    (let ((e (car stk))
-          (rem (cdr stk)))
-      (cond
-        ((null e) (xao-or-has-non-nil-loop rem))
-        ((and (pairp e) (xao-proper-list-p e) (symbolp (car e)) (not (null (car e)))
-              (equal (string-downcase (str (car e))) "or"))
-         (xao-or-has-non-nil-loop (xao-append-fast (cdr e) rem)))
-        (t t)))))
-
-;; Return true if a union member list contains at least one non-nil type member (rejecting all-nil `(or nil nil)`).
-(def xao-or-has-non-nil-p (args) -> bool
-  (xao-or-has-non-nil-loop args))
-
 ;; Lowercase a list of type-parameter symbols into a string list for generic alias instantiation.
 (def xao-lower-syms-loop (xs acc)
   (if (null xs)
@@ -810,13 +776,6 @@
   (if (null xs)
     stk
     (xao-push-targs-tag (cdr xs) tag (cons (cons (car xs) tag) stk))))
-
-;; Push type arguments onto the alias-aware validation worklist, preserving each item's subst, visiting set, depth, and active decl table.
-(def xao-push-targs-ctx (xs tag subst visiting (depth i64) stk)
-  (if (null xs)
-    stk
-    (xao-push-targs-ctx (cdr xs) tag subst visiting depth
-      (cons (vec (car xs) tag subst visiting depth nil) stk))))
 
 ;; Push type arguments onto the alias-aware worklist with an explicit active declaration table `cur-al`.
 (def- xao-push-targs-ctx-al (xs tag subst visiting (depth i64) cur-al stk)
@@ -970,11 +929,6 @@
            (cons nil stk))
          (xao-push-nominal-args (cdr aparams) (cdr args) epset subst visiting cur-al depth
            (cons (vec arg t subst visiting depth cur-al) stk)))))))
-
-;; Bind generic alias parameters to their concrete argument expressions, capturing the caller's substitution map per arg.
-(def xao-bind-alias-subst (aparams args caller-subst acc)
-  (let ((r (xao-bind-alias-subst-eff aparams args nil caller-subst (map) nil 0 acc nil)))
-    (cons (at r 0) (at r 1))))
 
 ;; Follow top-level `(type ...)` aliases (with cycle and depth guard) to test whether a type resolves to `list` or `(list T)`.
 (def xao-expand-alias-for-list-loop (ty aliases visiting (depth i64)) -> bool
@@ -1385,12 +1339,6 @@
   (let ((r (xao-collect-type-decls-loop forms aliases nil (map))))
     (cons (at r 0) (at r 1))))
 
-;; Build a lowercased string set from a list of lowercased type-parameter names.
-(def xao-str-list-to-set (xs acc)
-  (if (null xs)
-    acc
-    (xao-str-list-to-set (cdr xs) (put acc (car xs) t))))
-
 ;; Validate every collected `(type ...)`, `(struct ...)`, `(defstruct ...)`, and `(data ...)` body under its own `(tpset, epset)` and per-scope variant tracking.
 (def- xao-validate-type-decls-loop (decls aliases seen-vars) -> bool
   (if (null decls)
@@ -1420,16 +1368,6 @@
            (if (car vr)
              (xao-validate-type-decls-loop (cdr decls) aliases (cdr vr))
              nil)))))))
-
-;; Validate every collected declaration entry in `aliases` by key list.
-(def xao-validate-type-aliases-loop (ks aliases) -> bool
-  (if (null ks)
-    t
-    (let* ((k (car ks))
-           (entry (get aliases k)))
-      (if (xao-validate-type-decls-loop (list (cons k entry)) aliases (map))
-        (xao-validate-type-aliases-loop (cdr ks) aliases)
-        nil))))
 
 ;; Project one module's validated local type declarations onto its export set, capturing local alias scope on exported aliases.
 (def- xao-project-exported-tdecls-loop (ks al has-exp exp-map acc)
@@ -1576,17 +1514,9 @@
               (xao-ret-mentions-result-loop-with (cons (car expr) (cons (cdr expr) rem)) tpset epset)))))
         (t (xao-ret-mentions-result-loop-with rem tpset epset))))))
 
-;; Explicit-stack walk checking whether an expression contains an unquoted reference to `result` (excluding `(Result T ...)` ADT type heads).
-(def xao-ret-mentions-result-loop (stk)
-  (xao-ret-mentions-result-loop-with stk nil nil))
-
 ;; Return true when a return-annotation subform mentions `result` unquoted under `tpset`/`epset` (indicating a refinement predicate).
 (def- xao-ret-mentions-result-with-p (expr tpset epset)
   (xao-ret-mentions-result-loop-with (list expr) tpset epset))
-
-;; Return true when a return-annotation subform mentions `result` unquoted (indicating a refinement predicate).
-(def xao-ret-mentions-result-p (expr)
-  (xao-ret-mentions-result-loop-with (list expr) nil nil))
 
 ;; Recognize known refinement predicate heads to distinguish refinements from nested parameterized types.
 (def xao-ret-pred-head-p (p0)
@@ -1645,10 +1575,6 @@
 (def xao-or-looks-like-pred-with-p (p0 val-env) -> bool
   (xao-or-looks-like-pred-loop (cdr p0) val-env))
 
-;; Return true when an `(or ...)` return subform looks like a boolean refinement predicate without value-scope lookup.
-(def xao-or-looks-like-pred-p (p0) -> bool
-  (xao-or-looks-like-pred-loop (cdr p0) nil))
-
 ;; Distinguish a refinement predicate from a nested type argument using optional `val-env` for defined predicate functions.
 (def xao-ret-is-pred-with-p (p0 tpset epset val-env) -> bool
   (cond
@@ -1657,10 +1583,6 @@
           (equal (string-downcase (str (car p0))) "or"))
      (xao-or-looks-like-pred-with-p p0 val-env))
     (t (xao-ret-pred-head-p p0))))
-
-;; Distinguish a refinement predicate from a nested type argument, treating type-like `(or ...)` forms as union types so invalid unions stay in the base type.
-(def xao-ret-is-pred-p (p0 tpset epset) -> bool
-  (xao-ret-is-pred-with-p p0 tpset epset nil))
 
 ;; Validate generic type and effect parameters in a struct, data, or type header, rejecting empty, slash-containing, reserved, duplicate, and invalid `!` names.
 (def xao-type-hdr-params-valid-loop (xs seen) -> bool
@@ -1905,10 +1827,6 @@
      (xao-valid-cap-list-with-p (cdr xs) epset))
     (t nil)))
 
-;; Validate that every element in a parenthesized capability list is a valid builtin capability symbol.
-(def xao-valid-cap-list-p (xs) -> bool
-  (xao-proper-list-all-p xs xao-valid-cap-sym-p))
-
 ;; Recognize a valid def-header capability spec (single cap/!e or non-empty list of caps/!e) under effect scope `epset`.
 (def xao-valid-cap-spec-with-p (c0 epset) -> bool
   (or (xao-valid-cap-sym-with-p c0 epset)
@@ -1917,15 +1835,6 @@
 ;; Recognize a valid single capability symbol or list of capability symbols in a def header.
 (def xao-valid-cap-spec-p (c0)
   (xao-valid-cap-spec-with-p c0 nil))
-
-;; Validate the 3rd-argument effect spec of (fn (A ...) R eff): (), !pure, !cap/!e, or (!c1 !e).
-(def xao-valid-fn-eff-spec-p (eff epset) -> bool
-  (cond
-    ((null eff) t)
-    ((and (symbolp eff) (equal (string-downcase (str eff)) "!pure")) t)
-    ((xao-valid-cap-sym-with-p eff epset) t)
-    ((and (pairp eff) (xao-valid-cap-list-with-p eff epset)) t)
-    (t nil)))
 
 ;; Capability slot exactly as the compiler's xa-defun-split-cap reads it: any `!` symbol or a list headed by one
 ;; (invalid names are its error to report, never body expressions to optimize).
@@ -1988,10 +1897,6 @@
 (def xao-binder-type-ok-with-p (ty epset) -> bool
   (xao-type-expr-loop-eff (list (cons ty t)) nil epset t))
 
-;; Validate a type annotation appearing in a lambda param or bind/mv-let binder without effect params, rejecting ! unique types.
-(def xao-binder-type-ok-p (ty) -> bool
-  (xao-binder-type-ok-with-p ty nil))
-
 ;; Validate one bare or typed (sym T) binder for lambda or bind/mv-let under effect scope `epset` (rejecting ! unique types and `&rest`).
 (def xao-valid-typed-binder-with-p (b epset) -> bool
   (cond
@@ -2000,10 +1905,6 @@
           (or (null (car b)) (and (symbolp (car b)) (not (xao-rest-kw-p (car b))))))
      (xao-binder-type-ok-with-p (cadr b) epset))
     (t nil)))
-
-;; Validate one bare or typed (sym T) binder for lambda or bind/mv-let without effect params (rejecting ! unique types).
-(def xao-valid-typed-binder-p (b) -> bool
-  (xao-valid-typed-binder-with-p b nil))
 
 ;; Validate a proper list of mixed bare and typed (sym T) binders under effect scope `epset`.
 (def xao-valid-typed-binders-with-p (bs epset) -> bool
@@ -2107,10 +2008,6 @@
           (values nil nil nil nil))
         (values t params nil rest)))))
 
-;; Split a lambda form into (values valid-p params ret-prefix body) without enclosing effect params.
-(def xao-split-lambda-parts (expr)
-  (xao-split-lambda-parts-with expr nil))
-
 ;; Return true if a lambda form has valid (non-unique) typed/bare params and optional -> RetType under `epset`.
 (def xao-valid-lambda-form-with-p (expr epset) -> bool
   (bind (ok _ps _rp _body) (xao-split-lambda-parts-with expr epset)
@@ -2198,10 +2095,6 @@
     ((xao-valid-let-bind-with-p (car binds) tpset epset)
      (xao-valid-let-binds-with-p (cdr binds) tpset epset))
     (t nil)))
-
-;; Verify that a let/let* binding list consists solely of well-formed 2-element (var rhs) or ((var T) rhs) entries.
-(def xao-valid-let-binds-p (binds) -> bool
-  (xao-valid-let-binds-with-p binds nil nil))
 
 ;; Verify that every cond clause is a non-empty proper list.
 (def xao-valid-cond-clauses-p (clauses)
@@ -2356,10 +2249,6 @@
                nil))
             (t nil)))))))
 
-;; Iterative shadow- and impurity-aware classifier certifying expressions are non-effectful without extra effect/alias context.
-(def xao-pure-expr-loop (stk impure-fns)
-  (xao-pure-expr-loop-ctx stk impure-fns nil))
-
 ;; Check expression purity under a given lexical shadow map, impure-function set, and effect/alias context `tctx`.
 (def xao-pure-expr-sh-ctx-p (expr sh impure-fns tctx)
   (xao-pure-expr-loop-ctx (list (cons expr sh)) impure-fns tctx))
@@ -2367,10 +2256,6 @@
 ;; Check expression purity under a given lexical shadow map and interprocedural impure-function set.
 (def xao-pure-expr-sh-p (expr sh impure-fns)
   (xao-pure-expr-loop-ctx (list (cons expr sh)) impure-fns nil))
-
-;; Check expression purity with an empty shadow map and a given interprocedural impure-function set.
-(def xao-pure-expr-with-p (expr impure-fns)
-  (xao-pure-expr-loop-ctx (list (cons expr (map))) impure-fns nil))
 
 ;; Check expression purity using only built-in pure operators and empty shadowing.
 (def xao-pure-expr-p (expr)
@@ -2508,17 +2393,9 @@
                      (put (put imp fname t) qsym t) t aliases)))))))
         (t (xao-scan-defuns-impure-pass-mod-a (cdr forms) mod-pfx imp chg aliases))))))
 
-;; Inter-procedural impurity fixpoint across top-level def/defun forms without pre-collected aliases.
-(def xao-scan-defuns-impure-pass-mod ((forms (list any)) mod-pfx (imp xao-sym-set) (chg bool)) -> (pair bool xao-sym-set)
-  (xao-scan-defuns-impure-pass-mod-a forms mod-pfx imp chg nil))
-
 ;; Run one top-level pass marking functions with impure bodies in the interprocedural impurity map.
 (def xao-scan-defuns-impure-pass-a ((forms (list any)) (imp xao-sym-set) (chg bool) aliases) -> (pair bool xao-sym-set)
   (xao-scan-defuns-impure-pass-mod-a forms nil imp chg aliases))
-
-;; Run one top-level pass marking functions with impure bodies without alias context.
-(def xao-scan-defuns-impure-pass ((forms (list any)) (imp xao-sym-set) (chg bool)) -> (pair bool xao-sym-set)
-  (xao-scan-defuns-impure-pass-mod-a forms nil imp chg nil))
 
 ;; Iterate the interprocedural impurity scan until fixed point or pass cap with alias context `aliases`.
 (def xao-find-impure-defuns-loop-a ((forms (list any)) (imp xao-sym-set) (lim i64) aliases) -> xao-sym-set

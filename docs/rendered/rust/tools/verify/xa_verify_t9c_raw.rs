@@ -76,7 +76,7 @@ pub fn xan_t9c_dynamic_ann_p(ann: Val) -> Val {
 pub fn xan_t9c_tvs_subset_p(tvs: Val, allowed: Val) -> Val {
     if tvs.is_none() {
         true
-    } else if (!(al_truthy(&(xan_t9c_str_mem_p(head(tvs), allowed))))) {
+    } else if (!(al_truthy(&(xan_type_member_p(head(tvs), allowed))))) {
         None
     } else {
         xan_t9c_tvs_subset_p(tail(tvs), allowed)
@@ -94,7 +94,7 @@ pub fn xan_t9c_tvs_lc(gtvs: Val, acc: Val) -> Val {
 
 /// True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 pub fn xan_t9c_sym_mem_lc_p(s: Val, gtvs: Val) -> Val {
-    xan_t9c_str_mem_p(xan_t9c_lc(s), xan_t9c_tvs_lc(gtvs, None))
+    xan_type_member_p(xan_t9c_lc(s), xan_t9c_tvs_lc(gtvs, None))
 }
 
 /// Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.

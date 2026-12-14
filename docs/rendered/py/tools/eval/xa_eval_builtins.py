@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 179 fns, 0 structs | 12 effectful]
+# [Alien pure view (python) | 178 fns, 0 structs | 12 effectful]
 # effects: spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -713,14 +713,6 @@ def xae_equal(a, b) -> bool:
 def xae_b_equal(args, genv):
     xae_arity2(args, "equal")
     return xae_equal_mode(head(args), head(tail(args)), xae_genv_plain_maps_p(genv))
-
-# Validates that all non-final arguments to append are proper lists.
-def xae_append_check_prefix(xs):
-    if (tail(xs) is None):
-        return True
-    else:
-        xae_check_proper_list(head(xs), "append")
-        return xae_append_check_prefix(tail(xs))
 
 # Checks prefix arguments for >1030-arg append calls with compiled-runtime type error parity.
 def xae_append_chk_long_rev(rxs):
@@ -1891,7 +1883,7 @@ def xae_mod_prescan_mod_exptyps(forms, acc):
             al_equal(string_downcase(str(head(f))), "module") and
             pairp(tail(f)) and
             symbolp(head(tail(f))) and
-            al_truthy(xae_proper_list_p(f))):
+            al_truthy(xae_case_proper_p(f))):
             mname = string_downcase(str(head(tail(f))))
             if (al_truthy(xae_mod_valid_name_p(mname)) and (not (mname in acc))):
                 body = tail(tail(f))
@@ -1920,7 +1912,7 @@ def xae_mod_scan_imp_opts(opts, hasas, hasonly, onlyset):
                 else:
                     return [True, None, {}]
             elif al_equal(ks, ":only"):
-                if (pairp(tail(opts)) and al_truthy(xae_proper_list_p(head(tail(opts))))):
+                if (pairp(tail(opts)) and al_truthy(xae_case_proper_p(head(tail(opts))))):
                     return xae_mod_scan_imp_opts(tail(tail(opts)), hasas, True, xae_mod_prescan_exp_syms(head(tail(opts)), onlyset))
                 else:
                     return [True, None, {}]
@@ -1940,7 +1932,7 @@ def xae_mod_put_imp_types(ks, exptyps, hasonly, onlyset, acc):
 
 # Updates a module body's field-type map when an unqualified `(import mod ...)` brings exported types in scope.
 def xae_mod_scan_imp_types(impform, mod_exptyps, field_types):
-    if (al_truthy(xae_proper_list_p(impform)) and
+    if (al_truthy(xae_case_proper_p(impform)) and
         pairp(tail(impform)) and
         symbolp(head(tail(impform)))):
         tname = string_downcase(str(head(tail(impform))))
@@ -2040,7 +2032,7 @@ def xae_mod_scan_body(field_types, mod_exptyps, body, mname, exps, defmap, typma
                         if (string_find(sname, "/", 0) >= 0)
                         else True
                     )
-                    _pchk = (True if al_truthy(xae_proper_list_p(f)) else xae_raise("Struct error: malformed struct form"))
+                    _pchk = (True if al_truthy(xae_case_proper_p(f)) else xae_raise("Struct error: malformed struct form"))
                     tpset = xae_tparam_set(al_at(hinfo, 2), {})
                     fields = xae_mod_raw_struct_fields(tail(tail(f)), tpset, map_merge(field_types, typmap))
                     _fchk = xae_mod_chk_no_slash_names(fields)
@@ -2218,7 +2210,7 @@ def xae_mod_collect_loop(outer_types, mod_exptyps, forms, modmap, topdefs, topty
                         if (string_find(sname, "/", 0) >= 0)
                         else True
                     )
-                    _pchk = (True if al_truthy(xae_proper_list_p(f)) else xae_raise("Struct error: malformed struct form"))
+                    _pchk = (True if al_truthy(xae_case_proper_p(f)) else xae_raise("Struct error: malformed struct form"))
                     return xae_mod_collect_loop(outer_types, mod_exptyps, tail(forms), modmap, topdefs, map_put(toptypes, sname, ntparams), topadt)
             elif al_equal(hn, "data"):
                 if (not pairp(tail(f))):
@@ -2531,7 +2523,7 @@ def xae_mod_subpat_eval(pat, headp, env, pvars, base_lex):
             hn = string_downcase(str(hd))
             if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
                 return cons(pat, pvars)
-            elif (not al_truthy(xae_proper_list_p(tail(pat)))):
+            elif (not al_truthy(xae_case_proper_p(tail(pat)))):
                 return xae_raise(("match: invalid or pattern" if al_equal(hn, "or") else "match: invalid pattern list"))
             elif (al_equal(hn, ":") and pairp(tail(pat)) and pairp(tail(tail(pat)))):
                 r1 = xae_mod_subpat_eval(head(tail(pat)), None, env, pvars, base_lex)
@@ -2655,7 +2647,7 @@ def xae_mod_rw_match_cls(cls, isrecv, lex, env, acc):
 def xae_mod_rw_params(ps, lex, env):
     nlex = (
         xae_mod_add_syms_lex(xae_mod_params_binders(ps, None), lex)
-        if al_truthy(xae_proper_list_p(ps))
+        if al_truthy(xae_case_proper_p(ps))
         else lex
     )
     return cons(xae_mod_rw_params_loop(ps, nlex, env, None), nlex)

@@ -359,11 +359,6 @@
        (xao-t18-opt-pat-list (cdr pat) laws max-iters node-cap impure-fns shadow int-vars has-setq epset (fx+ depth 1) nil nil t nil)
        (values (if chg (cons (car pat) osubs) pat) ok chg certs)))))
 
-;; Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-;; `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-(def xao-t18-opt-pat (pat laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset)
-  (xao-t18-opt-pat-d pat laws max-iters node-cap impure-fns shadow int-vars has-setq epset 0))
-
 ;; Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 (def- xao-t18-opt-rec-fields (xs laws (max-iters i64) (node-cap i64) impure-fns shadow int-vars (has-setq bool) epset
                                (depth i64) acc certs (all-ok bool) (any-chg bool))

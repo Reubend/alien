@@ -2769,11 +2769,6 @@
         ((has seen (car fe)) (cat "duplicate AArch64 MIR function label: " (car fe)))
         (t (xav-a64-dup-entry-err (cdr fents) (put seen (car fe) t) s-mode-p))))))
 
-;; Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`.
-(def xav-a64-verify-fn ((fent list) (fn-entries xai-str-set) (strict-p bool)) -> (values bool str i64)
-  (xav-a64-verify-fn-cfg fent fn-entries strict-p nil nil
-    (vec nil (map) nil nil (vec (map) (map) (map)) (map) 1 nil t (vec (map) 0 (map) (map) 0 (map) (map) (map) nil) (map))))
-
 ;; xav-a64-verify-fn with the function's liveness CFG `cfg` (xav-a64-x9-cfg, nil when absent): a CFG that exists already
 ;; passed the operand pre-check over the same instruction vector, so its vector, blocks and label maps are reused.
 ;; A verified body is then handed to the W13 cold-safepoint and Tier-2 shards with the dump's AIR-L module `lmod`.

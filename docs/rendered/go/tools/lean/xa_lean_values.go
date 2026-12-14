@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 184 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -569,15 +569,6 @@ func xalMatchExpandOrTaggedRev(ralts any, restCl any, rest any) any {
 			restCl,
 			alCons([]any{alCons(alHead(ralts), restCl), true}, rest),
 		)
-	}
-}
-
-// Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body.
-func xalMatchExpandOrClausesRev(ralts any, restCl any, rest any) any {
-	if (ralts == nil) {
-		return rest
-	} else {
-		return xalMatchExpandOrClausesRev(alTail(ralts), restCl, alCons(alCons(alHead(ralts), restCl), rest))
 	}
 }
 
@@ -2582,11 +2573,6 @@ func xalAnyAvalFieldGuardedP(ftypes any, tps any, tpEnv any, smap any, dmap any)
 	}
 }
 
-// Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback.
-func xalFieldTypeKind(ty any, smap any, dmap any) any {
-	return xalFieldTypeKindIn(ty, nil, smap, dmap)
-}
-
 // Renders a list of type-argument kinds as parenthesized Lean type argument strings.
 func xalKindLeanArgs(ks any, acc any) any {
 	if (ks == nil) {
@@ -2813,16 +2799,6 @@ func xalTypeToLeanInner(ty any, tpset any, smap any, dmap any, topP any) any {
 	} else {
 		return "AVal"
 	}
-}
-
-// Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type.
-func xalTypeToLean(ty any, smap any, dmap any) any {
-	return xalTypeToLeanInner(ty, nil, smap, dmap, nil)
-}
-
-// Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type.
-func xalTypeToLeanTop(ty any, smap any, dmap any) any {
-	return xalTypeToLeanInner(ty, nil, smap, dmap, true)
 }
 
 // Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations.
@@ -3804,11 +3780,6 @@ func xalVecBaseSym(vexpr any, vt any) any {
 	}
 }
 
-// Alias delegating base-vector symbol resolution to `xal-vec-base-sym`.
-func xalI64vecBaseSym(vexpr any, vt any) any {
-	return xalVecBaseSym(vexpr, vt)
-}
-
 // Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression.
 func xalVecLenExprSym(expr any, vt any) any {
 	if (pairp(expr) &&
@@ -3821,26 +3792,6 @@ func xalVecLenExprSym(expr any, vt any) any {
 			alTruthy(xalnTagP(expr, alSym("vec-len"))) ||
 			alTruthy(xalnTagP(expr, alSym("len"))))) {
 		return xalVecBaseSym(nth(1, expr), vt)
-	} else {
-		return nil
-	}
-}
-
-// Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`.
-func xalI64vecLenExprSym(expr any, vt any) any {
-	return xalVecLenExprSym(expr, vt)
-}
-
-// Extracts an integer constant value from a numeric literal or unary `(- n)` literal.
-func xalConstIntVal(e any) any {
-	if numberp(e) {
-		return e
-	} else if (pairp(e) &&
-		alTruthy(xalnTagP(e, alSym("-"))) &&
-		pairp(alTail(e)) &&
-		(alTail(alTail(e)) == nil) &&
-		numberp(alHead(alTail(e)))) {
-		return (0 - alHead(alTail(e)))
 	} else {
 		return nil
 	}
@@ -4065,11 +4016,6 @@ func xalVecKnownLenRange(vexpr any, vt any) any {
 	}
 }
 
-// Returns the statically guaranteed minimum length of a vector expression.
-func xalI64vecKnownMinLen(vexpr any, vt any) any {
-	return alHead(xalVecKnownLenRange(vexpr, vt))
-}
-
 // Recovers a symbolic integer variable known to equal a vector expression's length.
 func xalVecExprLenSym(vexpr any, vt any) any {
 	bs := xalVecBaseSym(vexpr, vt)
@@ -4201,10 +4147,5 @@ func xalVtBindI64vecInfoIn(vt any, sym any, valExpr any, evVt any, boundSet any)
 	} else {
 		return vt5
 	}
-}
-
-// Convenience wrapper propagating vector/interval facts for a single sequential binding.
-func xalVtBindI64vecInfo(vt any, sym any, valExpr any, evVt any) any {
-	return xalVtBindI64vecInfoIn(vt, sym, valExpr, evVt, nil)
 }
 

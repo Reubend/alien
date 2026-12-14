@@ -1,5 +1,5 @@
-% [Alien pure view (erlang) | 141 fns, 0 structs | 36 effectful]
-% effects: sys-exec=10, spawn=2
+% [Alien pure view (erlang) | 138 fns, 0 structs | 34 effectful]
+% effects: sys-exec=10, spawn=1
 -module(alien_mod).
 -export([xal_parse_u60_tok/6, xal_parse_cg_mem_bytes/1, xal_parse_cg2_cpu_max/1, xal_parse_cg1_cpu_quota/2, xal_cg_sanitize_path/1, xal_cg_find_v2_path/1, xal_cg_find_v1_path_loop/4, xal_cg_find_v1_path/2, xal_compute_default_workers/4, xal_default_workers/0, xal_preflight_build/2, xal_cache_dir_access_err/1, xal_compiler_build_mode_ex/6, xal_o2_mode_p/1, xal_acr_mode_of/1, xal_build_dd_flags_ext/1, xal_rt_acr_key/3, xal_build_manifest_target_tc/7, xal_build_manifest_target/6, xal_rt_compile_worker/2, xal_join_rt_actor/1, xal_incr_pipeline/20, xal_run_miss_build/21, xal_ensure_cached_compiler_snap/3, xal_run_miss_with_compiler/22, xal_build_manifest_private/5, xal_tgen_mod_of/1, xal_tgen_name_p/1, xal_tgen_int_in_p/3, xal_tgen_tp_p/1, xal_tgen_tps_p/2, xal_tgen_def_p/2, xal_tgen_links_p/2, xal_tgen_stub_tail_p/1, xal_tgen_cap_spec_p/1, xal_tgen_bang_p/1, xal_tgen_all_bang_p/1, xal_tgen_has_body_p/1, xal_tgen_stub_p/3, xal_tgen_has_rest_p/1, xal_tgen_valid_p/1, xal_tgen_frees_p/1, xal_tgen_forms/2, xal_tgen_add_names/3, xal_tgen_add_links/3, xal_tgen_tokens/3, xal_tgen_ext_val/1, xal_tgen_link_map/2, xal_tgen_link_map_one/2, xal_tgen_extend/7, xal_tgen_bin_names/4, xal_tgen_add_externs/2, xal_tgen_ext_names/2, xal_tgen_add_externs_loop/4, xal_comdat_sym_p/1, xal_dup_sym_fn/1, xal_comdat_agree_p/3, xal_comdat_ident_p/3, xal_dup_syms_bin/7, xal_dup_syms_loop/3, xal_check_dup_syms/1, xal_stub_cap_mask/1, xal_stub_cap_list_mask/2, xal_xif_seed_impl_caps/3, xal_sig_stdlib_overrides/5, xal_sig_overrides_of/3, xal_sig_override_sigs/7, xal_build_ext_target_manifest/7, xal_dbg_mode_p/1, xal_build_linux_dbg_manifest/7]).
 
@@ -1062,39 +1062,6 @@ xal_cache_dir_access_err(CacheDir) ->
             true -> ("Cannot access XAO cache directory (permission denied): " ++ CacheDir);
             false -> nil
         end
-    end.
-
-%% Run the independent filesystem preflight while the coordinator hashes compiler bytes.
-% local
-% !caps: (!fs-ro !exec !actors !try)
-% -spec xal_preflight_worker(pid(), string(), string()) -> any().
-xal_preflight_worker(Parent, CacheDir, OutElf) ->
-    Res = al_try(fun() -> {values, Status, Dir, Key, Secret, Stage} = xal_preflight_build(CacheDir, OutElf),
-    al_vec([Status, Dir, Key, Secret, Stage]) end),
-    (Parent ! al_vec(['xal-preflight', self(), Res])).
-
-%% Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
-%% Serial/one-worker builds and small compiler files keep the cheaper sequential path.
-% local
-% !caps: (!fs-ro !exec !actors !try)
-% -spec xal_preflight_and_key(string(), string(), string(), string(), string(), integer()) -> any().
-xal_preflight_and_key(CacheDir, OutElf, Target, TcMode, Bytes, Workers) ->
-    case ((not (Workers =:= 1)) andalso (al_len(Bytes) >= 4194304)) of
-        true ->
-            Worker = spawn(fun() -> xal_preflight_worker(self(), CacheDir, OutElf) end),
-            CompKey = xal_compiler_cache_key_tc(Target, TcMode, Bytes),
-            R = receive
-                {al_vec, ['xal-preflight', Pid, Result]} when (Pid =:= Worker) -> Result
-            end,
-            case (al_at(R, 0) =:= ok) of
-                true ->
-                    P = al_at(R, 1),
-                    {values, al_at(P, 0), al_at(P, 1), al_at(P, 2), al_at(P, 3), al_at(P, 4), CompKey};
-                false -> error(al_at(R, 1))
-            end;
-        false ->
-            {values, Pstat, Pdir, Kp, Sec, Sinfo} = xal_preflight_build(CacheDir, OutElf),
-            {values, Pstat, Pdir, Kp, Sec, Sinfo, nil}
     end.
 
 %% Encode typechecking, verification, float contraction, `-O2`, `--acr`/`--acr-coop`, and AArch64 LSE into the cache key.
@@ -3484,21 +3451,6 @@ end),
 xal_dbg_mode_p(TcMode) ->
     (string_find(TcMode, "+dbg", 0) >= 0).
 
-%% Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid.
-% local
-% -spec xal_dbg_hex_val(integer()) -> integer().
-xal_dbg_hex_val(C) ->
-    case ((C >= 48) andalso (C =< 57)) of
-        true -> al_wrap((C - 48));
-        false -> case ((C >= 97) andalso (C =< 102)) of
-            true -> al_wrap((C - 87));
-            false -> case ((C >= 65) andalso (C =< 70)) of
-                true -> al_wrap((C - 55));
-                false -> -1
-            end
-        end
-    end.
-
 %% Decode a hex-encoded byte string `s` from `i` to `n`.
 % local
 % -spec xal_dbg_hex_decode(string(), integer(), integer(), xal_strlist()) -> string().
@@ -3506,8 +3458,8 @@ xal_dbg_hex_decode(S, I, N, Acc) ->
     case (al_wrap((I + 1)) >= N) of
         true -> bytes_concat(lists:reverse(Acc));
         false ->
-            Hi = xal_dbg_hex_val(al_at(S, I)),
-            Lo = xal_dbg_hex_val(al_at(S, al_wrap((I + 1)))),
+            Hi = xal_hex_nib(al_at(S, I)),
+            Lo = xal_hex_nib(al_at(S, al_wrap((I + 1)))),
             case ((Hi < 0) orelse (Lo < 0)) of
                 true -> bytes_concat(lists:reverse(Acc));
                 false -> xal_dbg_hex_decode(S, al_wrap((I + 2)), N, al_cons(bytes_byte((al_wrap((Hi bsl 4)) bor Lo)), Acc))

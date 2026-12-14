@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 114 fns, 0 structs | 10 effectful]
+// [Alien pure view (go) | 113 fns, 0 structs | 10 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -366,7 +366,7 @@ func xaeT18ParseRecLoop(xs any, seen any, acc any, inOr bool, allowAdt bool, dva
 
 // Validates and parses `(record fpat ... [&open])` into `#(closed fields)`.
 func xaeT18ParseRecPat(pat any, inOr bool, allowAdt bool, dvarP any) any {
-	if (!alTruthy(xaeProperListP(alTail(pat)))) {
+	if (!alTruthy(xaeCaseProperP(alTail(pat)))) {
 		return xaeRaise("match: invalid pattern list")
 	} else {
 		return xaeT18ParseRecLoop(alTail(pat), map[any]any{}, nil, inOr, allowAdt, dvarP)
@@ -376,7 +376,7 @@ func xaeT18ParseRecPat(pat any, inOr bool, allowAdt bool, dvarP any) any {
 // Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed.
 func xaeT18ParseTyPat(pat any) any {
 	if (pairp(pat) &&
-		alTruthy(xaeProperListP(alTail(pat))) &&
+		alTruthy(xaeCaseProperP(alTail(pat))) &&
 		(xaeProperListLenLoop(alTail(pat), 0) == 2)) {
 		return alCons(alHead(alTail(pat)), nth(2, pat))
 	} else {
@@ -1001,7 +1001,7 @@ func xaeT18ScanTopPats(stk any, dtFn any, hasNil any, firstDt any) bool {
 			} else if alEqual(hn, "or") {
 				return xaeT18ScanTopPats(
 					append(
-						func() any { if alTruthy(xaeProperListP(alTail(p))) { return alTail(p) }; return nil }(),
+						func() any { if alTruthy(xaeCaseProperP(alTail(p))) { return alTail(p) }; return nil }(),
 						rem,
 					),
 					dtFn,
@@ -1257,7 +1257,7 @@ func xaeT18ChkRecNoDfltInOr(args any, inOr bool) bool {
 		return true
 	} else {
 		el := alHead(args)
-		if (pairp(el) && alTruthy(xaeProperListP(el))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 			n := xaeProperListLenLoop(el, 0)
 			if ((n == 2) && (!alTruthy(xaeT18OptKwP(alHead(alTail(el)))))) {
 				xaeT18ChkNoDfltInOr(alHead(alTail(el)), inOr)
@@ -1381,7 +1381,7 @@ func xaeT18RecExtractItems(args any, bindersAcc any, subpatsAcc any) any {
 		return alCons(reverse(bindersAcc), reverse(subpatsAcc))
 	} else {
 		el := alHead(args)
-		if (pairp(el) && alTruthy(xaeProperListP(el))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 			n := xaeProperListLenLoop(el, 0)
 			k := alHead(el)
 			if ((n == 1) && symbolp(k) && (!(k == nil)) && alTruthy(xaeT15KwSymP(stringDowncase(alStr(k))))) {
@@ -1466,7 +1466,7 @@ func xaeT18WalkRecDfltsLoop(args any, walkFn any) bool {
 		return true
 	} else {
 		el := alHead(args)
-		if (pairp(el) && alTruthy(xaeProperListP(el))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 			n := xaeProperListLenLoop(el, 0)
 			if (n == 2) {
 				xaeT18WalkPatDflts(alHead(alTail(el)), walkFn)
@@ -1548,7 +1548,7 @@ func xaeT18ParseSome(hn string, args any) any {
 		return xaeRaise("if-some: expected at most 1 else expression")
 	} else {
 		bnds := alHead(args)
-		if ((!pairp(bnds)) || (!alTruthy(xaeProperListP(bnds)))) {
+		if ((!pairp(bnds)) || (!alTruthy(xaeCaseProperP(bnds)))) {
 			return xaeRaise(alCat(hn, ": expected (var expr) or ((var expr) ...) with valid variable symbols"))
 		} else {
 			pb := func() any {
@@ -1878,7 +1878,7 @@ func xaeT18ModRwRecPat(args any, baseLex any, env any, pvars any, acc any) any {
 		return alCons(reverse(acc), pvars)
 	} else {
 		el := alHead(args)
-		if (pairp(el) && alTruthy(xaeProperListP(el))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 			n := xaeProperListLenLoop(el, 0)
 			k := alHead(el)
 			if ((n == 1) && symbolp(k) && (!(k == nil)) && alTruthy(xaeT15KwSymP(stringDowncase(alStr(k))))) {
@@ -1938,7 +1938,7 @@ func xaeT18ModRwRecPat(args any, baseLex any, env any, pvars any, acc any) any {
 func xaeT18ModRwSome(hd any, hn string, args any, lex any, env any) any {
 	bnds := alHead(args)
 	isIf := alEqual(hn, "if-some")
-	if (!(pairp(bnds) && alTruthy(xaeProperListP(bnds)))) {
+	if (!(pairp(bnds) && alTruthy(xaeCaseProperP(bnds)))) {
 		return alCons(hd, xaeModRwExprs(args, lex, env))
 	} else if symbolp(alHead(bnds)) {
 		if (xaeProperListLenLoop(bnds, 0) == 2) {
@@ -2025,7 +2025,7 @@ func xaeT18MacExpRecArgs(args any, mmap any, lex any, mid any, tot any, menv any
 		return reverse(acc), mid, tot
 	} else {
 		el := alHead(args)
-		if (pairp(el) && alTruthy(xaeProperListP(el))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 			n := xaeProperListLenLoop(el, 0)
 			if ((n == 2) && (!alTruthy(xaeT18OptKwP(alHead(alTail(el)))))) {
 				np, m1, t1 := xaeT18MacExpPat(alHead(alTail(el)), mmap, lex, mid, tot, menv)
@@ -2078,7 +2078,7 @@ func xaeT18MacExpPatList(ps any, mmap any, lex any, mid any, tot any, menv any, 
 func xaeT18MacExpSome(hd any, hn string, args any, mmap any, lex any, mid any, tot any, menv any) any {
 	bnds := alHead(args)
 	isIf := alEqual(hn, "if-some")
-	if (!(pairp(bnds) && alTruthy(xaeProperListP(bnds)))) {
+	if (!(pairp(bnds) && alTruthy(xaeCaseProperP(bnds)))) {
 		na, m1, t1 := xaeMacExpList(args, mmap, lex, mid, tot, menv, nil)
 		return alValues(alCons(hd, na), m1, t1)
 	} else if (symbolp(alHead(bnds)) && (xaeProperListLenLoop(bnds, 0) == 2)) {
@@ -2162,7 +2162,7 @@ func xaeT18MacUsesRecDflts(args any, lex any, stk any) any {
 	} else {
 		el := alHead(args)
 		s1 := func() any {
-			if (pairp(el) && alTruthy(xaeProperListP(el))) {
+			if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 				n := xaeProperListLenLoop(el, 0)
 				if ((n == 2) && (!alTruthy(xaeT18OptKwP(alHead(alTail(el)))))) {
 					return xaeT18MacUsesPatDflts(alHead(alTail(el)), lex, stk)
@@ -2195,7 +2195,7 @@ func xaeT18MacUsesPatsDflts(ps any, lex any, stk any) any {
 func xaeT18MacUsesSome(hn string, tl any, lex any, rem any) any {
 	bnds := alHead(tl)
 	isIf := alEqual(hn, "if-some")
-	if (!(pairp(bnds) && alTruthy(xaeProperListP(bnds)))) {
+	if (!(pairp(bnds) && alTruthy(xaeCaseProperP(bnds)))) {
 		return xaeMacPushLex(tl, lex, rem)
 	} else if (symbolp(alHead(bnds)) && (xaeProperListLenLoop(bnds, 0) == 2)) {
 		nlex := alPut(lex, stringDowncase(alStr(alHead(bnds))), true)
@@ -2300,7 +2300,7 @@ func xaeT18SmvFindOrRecLoop(hd any, xs any, prevRev any, cur any, ctx any) any {
 	} else {
 		el := alHead(xs)
 		rest := alTail(xs)
-		if (pairp(el) && alTruthy(xaeProperListP(el))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el))) {
 			n := xaeProperListLenLoop(el, 0)
 			if ((n == 2) && (!alTruthy(xaeT18OptKwP(alHead(alTail(el)))))) {
 				alts := xaeSmvFindOr(alHead(alTail(el)), nil)
@@ -2695,28 +2695,17 @@ func xaeT18bChkZipPats(ps any, ts any, armIdx int64, smap any, tpset any, ctx an
 	}
 }
 
-// Checks every sub-pattern in `ps` against one uniform element type `ety`.
-// local
-func xaeT18bChkAllPats(ps any, ety any, armIdx int64, smap any, tpset any, ctx any) bool {
-	if (!pairp(ps)) {
-		return true
-	} else {
-		xaeT18bChkPatOpaque(alHead(ps), ety, armIdx, smap, tpset, ctx)
-		return xaeT18bChkAllPats(alTail(ps), ety, armIdx, smap, tpset, ctx)
-	}
-}
-
 // Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`.
 // local
 func xaeT18bChkVecSubpats(ps any, sty any, armIdx int64, smap any, tpset any, ctx any) bool {
 	u := func() any { if (sty == nil) { return nil }; return xaeExpandType(xaeT12UnwrapOpt(sty), smap, tpset, map[any]any{}, map[any]any{}) }()
 	ch := func() any { if (pairp(u) && symbolp(alHead(u)) && (!(alHead(u) == nil))) { return xaeUnbangTypeStr(alHead(u)) }; return "" }()
 	if ((alEqual(ch, "vec") || alEqual(ch, "vector")) && pairp(alTail(u))) {
-		return xaeT18bChkAllPats(ps, alHead(alTail(u)), armIdx, smap, tpset, ctx)
+		return xaeT18bChkPatsOpaque(ps, alHead(alTail(u)), armIdx, smap, tpset, ctx)
 	} else if alEqual(ch, "tuple") {
 		return xaeT18bChkZipPats(ps, alTail(u), armIdx, smap, tpset, ctx)
 	} else {
-		return xaeT18bChkAllPats(ps, nil, armIdx, smap, tpset, ctx)
+		return xaeT18bChkPatsOpaque(ps, nil, armIdx, smap, tpset, ctx)
 	}
 }
 
@@ -2741,7 +2730,7 @@ func xaeT18bChkRecFargs(fargs any, rfs any, mvt any, armIdx int64, smap any, tps
 		return true
 	} else {
 		el := alHead(fargs)
-		if (pairp(el) && alTruthy(xaeProperListP(el)) && symbolp(alHead(el)) && (!(alHead(el) == nil))) {
+		if (pairp(el) && alTruthy(xaeCaseProperP(el)) && symbolp(alHead(el)) && (!(alHead(el) == nil))) {
 			n := xaeProperListLenLoop(el, 0)
 			kw := stringDowncase(alStr(alHead(el)))
 			ft0 := func() any { if (rfs == nil) { return mvt }; return xaeT18bRecFty(rfs, kw, nil) }()
@@ -2779,10 +2768,10 @@ func xaeT18bChkNestedPat(hn string, args any, sty any, armIdx int64, smap any, t
 			xaeT18bChkPatOpaque(alHead(args), alHead(alTail(u)), armIdx, smap, tpset, ctx)
 			return xaeT18bChkPatOpaque(alHead(alTail(args)), nth(2, u), armIdx, smap, tpset, ctx)
 		} else {
-			return xaeT18bChkAllPats(args, nil, armIdx, smap, tpset, ctx)
+			return xaeT18bChkPatsOpaque(args, nil, armIdx, smap, tpset, ctx)
 		}
 	} else if alEqual(hn, "list") {
-		return xaeT18bChkAllPats(
+		return xaeT18bChkPatsOpaque(
 			args,
 			func() any { if (alEqual(ch, "list") && pairp(alTail(u))) { return alHead(alTail(u)) }; return nil }(),
 			armIdx,

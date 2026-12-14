@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 36 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 34 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -37,20 +37,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# True when CST node `nd` is a `(record ...)` pattern list.
-def xaf_t18_rec_pat_p(nd) -> bool:
-    return (
-        al_eq(al_at(nd, 0), sym("list")) and
-        (pairp(al_at(nd, 1)) and al_equal(xaf_sym_low(xaf_item_node(head(al_at(nd, 1)))), "record"))
-    )
-
-# True when CST node `nd` is a `(: ...)` type pattern list.
-def xaf_t18_ty_pat_p(nd) -> bool:
-    return (
-        al_eq(al_at(nd, 0), sym("list")) and
-        (pairp(al_at(nd, 1)) and al_equal(xaf_sym_low(xaf_item_node(head(al_at(nd, 1)))), ":"))
-    )
 
 # True when CST node `nd` is the keyword symbol `:opt`.
 # local

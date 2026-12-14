@@ -825,7 +825,7 @@ func xaeT21Scan(pending any, count int64, names any, expr any, signed bool) any 
 		nm := func() any { if alTruthy(xaeT12LenSymP(node)) { return stringDowncase(alStr(node)) }; return nil }()
 		if alTruthy(xaeT21F64LitP(node)) {
 			return xaeT21BudgetError(expr)
-		} else if (pairp(node) && alTruthy(xaeProperListP(node))) {
+		} else if (pairp(node) && alTruthy(xaeCaseProperP(node))) {
 			return xaeT21Scan(
 				xaeT21PushNodes(alTail(node), alWrap((depth + 1)), rem),
 				alWrap((count + 1)),
@@ -912,7 +912,7 @@ func xaeT21ParseWork(x any, expr any, signed bool) any {
 		return xaeT21BudgetError(expr)
 	} else if (!(nm == nil)) {
 		return []any{0, []any{alCons(nm, 1)}}
-	} else if (pairp(x) && alTruthy(xaeProperListP(x))) {
+	} else if (pairp(x) && alTruthy(xaeCaseProperP(x))) {
 		return xaeT21ParseOp(x, expr, signed)
 	} else {
 		return xaeRaise(alCat("Type error: ", xaeFormatSexp(x), " is not a length operator; lengths use +, - and * by an integer literal"))
@@ -935,7 +935,7 @@ func xaeT21ParseData(expr any, signed bool) any {
 // Non-raising shape check recognizing compound linear length expressions (`+`, `-`, `*`) for type disambiguation.
 func xaeT21LenShapeP(x any) bool {
 	return (pairp(x) &&
-		alTruthy(xaeProperListP(x)) &&
+		alTruthy(xaeCaseProperP(x)) &&
 		symbolp(alHead(x)) &&
 		(!(alHead(x) == nil)) &&
 		alTruthy(func() any {
@@ -1166,7 +1166,7 @@ func xaeT21ChkRecFieldLoop(stk any) bool {
 		rem := alTail(stk)
 		if ((!pairp(x)) || alTruthy(xaeT12QuoteTypeP(x))) {
 			return xaeT21ChkRecFieldLoop(rem)
-		} else if (symbolp(alHead(x)) && (!(alHead(x) == nil)) && alTruthy(xaeProperListP(x))) {
+		} else if (symbolp(alHead(x)) && (!(alHead(x) == nil)) && alTruthy(xaeCaseProperP(x))) {
 			hs := xaeUnbangTypeStr(alHead(x))
 			args := alTail(x)
 			n := xaeProperListLenLoop(args, 0)
@@ -1207,7 +1207,7 @@ func xaeT21RolesLenLoop(stk any, rem any) any {
 	} else {
 		x := alHead(stk)
 		r := alTail(stk)
-		if (pairp(x) && alTruthy(xaeProperListP(x))) {
+		if (pairp(x) && alTruthy(xaeCaseProperP(x))) {
 			return xaeT21RolesLenLoop(append(alTail(x), r), rem)
 		} else if alTruthy(xaeT12LenSymP(x)) {
 			return xaeT21RolesLenLoop(r, alCons(alCons(x, true), rem))
@@ -1281,7 +1281,7 @@ func xaeT21RecFieldOccs(idx int64, fields any, acc any) any {
 		vn := func() any {
 			if alTruthy(optp) {
 				return nil
-			} else if (pairp(ft) && symbolp(alHead(ft)) && (!(alHead(ft) == nil)) && alTruthy(xaeProperListP(ft))) {
+			} else if (pairp(ft) && symbolp(alHead(ft)) && (!(alHead(ft) == nil)) && alTruthy(xaeCaseProperP(ft))) {
 				hs := stringDowncase(alStr(alHead(ft)))
 				as := alTail(ft)
 				n := xaeProperListLenLoop(as, 0)

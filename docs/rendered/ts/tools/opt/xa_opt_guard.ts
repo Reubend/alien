@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 40 fns, 0 structs | 9 effectful]
+// [Alien pure view (ts) | 39 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -434,13 +434,6 @@ function xaoMgImportLoopT(imps: readonly unknown[], forms: readonly unknown[], s
       }
     }
   }
-}
-
-/** Resolve (import ...) declarations recursively across entry-dir and --lib-dir roots, returning macros, unresolved flag, exports, leaked top shadows, external strict flag, and visited paths. */
-/** @caps (!fs-ro !try) */
-export function xaoMgImportLoop(imps: readonly unknown[], forms: readonly unknown[], searchRoots: XaoStrList, m: XaoSymSet, unres: boolean, modExps: XaoModExports, extTop: XaoShadowSet, extStrict: boolean, visited: XaoStrSet): [XaoSymSet, boolean, XaoModExports, XaoShadowSet, boolean, XaoStrSet] {
-  const [m1, u1, me1, et1, es1, vis1, _mt1, _pc1] = xaoMgImportLoopT(imps, forms, searchRoots, m, unres, modExps, extTop, extStrict, visited, new Map(), new Map());
-  return [m1, u1, me1, et1, es1, vis1];
 }
 
 /**

@@ -134,13 +134,6 @@
             ((not (xal-str-contains-p msg (cdr (car cases)))) (cons nil (cat "wrong reason (" msg ") for: " (car (car cases)))))
             (t (xal-st-t18a-rejects (cdr cases) (fx+ n 1)))))))))
 
-;; Insert theorem text before the namespace's closing `end <mod>` line.
-(def- xal-st-t18a-insert ((code str) (mod str) (thms str)) -> str
-  (let ((tail (cat "end " mod "\n")))
-    (if (and (fx>= (len code) (len tail)) (equal (sub code (fx- (len code) (len tail)) (len code)) tail))
-      (cat (sub code 0 (fx- (len code) (len tail))) thms "\n" tail)
-      (cat code "\n" thms "\n"))))
-
 ;; Write each kernel negative as its own Lean file; returns `(cons jobs keys)`.
 (def- xal-st-t18a-write-negs (negs (code str) (tmp-dir str) (i i64) jobs keys) !fs
   (if (null negs)
@@ -148,7 +141,7 @@
     (let* ((key (cat "t18a_neg_" (str i)))
            (p (cat tmp-dir "/" key ".lean")))
       (progn
-        (write-file p (xal-st-t18a-insert code "T18aTest" (car negs)))
+        (write-file p (xal-st-t15-insert code "T18aTest" (car negs)))
         (xal-st-t18a-write-negs (cdr negs) code tmp-dir (fx+ i 1) (cons (list key p) jobs) (cons (cons key p) keys))))))
 
 ;; Prepares the Wave-T18A suite: extraction-time rejections, the positive file and one file per kernel negative.
@@ -164,7 +157,7 @@
          (if (null ok)
            (vec 'done nil (cat "T18A positive suite failed to extract: " code))
            (let* ((p (cat tmp-dir "/t18a_patterns.lean"))
-                  (full (xal-st-t18a-insert code "T18aTest" (xal-st-t18a-pos-thms)))
+                  (full (xal-st-t15-insert code "T18aTest" (xal-st-t18a-pos-thms)))
                   (has-model (and (xal-str-contains-p code "aIsFix61 __xal_m")
                                   (xal-str-contains-p code "aMapHasB __xal_m (AVal.sym \":timeout\")")
                                   (xal-str-contains-p code "if aIsErr __xal_t18d0 then __xal_t18d0 else")

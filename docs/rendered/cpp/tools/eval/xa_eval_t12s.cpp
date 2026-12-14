@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 119 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -663,7 +663,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     } else {
       return std::vector<AlVal>{al_sym("syms"), al_list(s)};
     }
-  } else if (!(al_is_pair(et) && al_truthy(xae_proper_list_p(et)))) {
+  } else if (!(al_is_pair(et) && al_truthy(xae_case_proper_p(et)))) {
     return nullptr;
   } else {
     return xae_t12s_ety_app(et, xae_t12s_hd(et), smap, tpset);
@@ -759,7 +759,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     }
   } else if (al_is_pair(te) &&
     al_truthy(xae_t12s_nm(al_head(te))) &&
-    al_truthy(xae_proper_list_p(te)) &&
+    al_truthy(xae_case_proper_p(te)) &&
     (!al_truthy(xae_sym_bang_p(al_head(te))))) {
     const auto s = xae_t12s_nm(al_head(te));
     const auto arec = al_if(al_has(tpset, s), [&]() { return nullptr; }, [&]() { return xae_lookup_alias(s, smap); });
@@ -845,7 +845,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         return s;
       }
     }
-  } else if (!(al_is_pair(t0) && al_truthy(xae_proper_list_p(t0)))) {
+  } else if (!(al_is_pair(t0) && al_truthy(xae_case_proper_p(t0)))) {
     return al_string_downcase(xae_format_sexp(t0));
   } else if (al_equal(xae_t12s_hd(t0), "fn") &&
     (xae_proper_list_len_loop(t0, int64_t{0}) == int64_t{4}) &&
@@ -1200,7 +1200,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else {
     const auto f = al_head(forms);
     const auto hn = xae_t12s_hd(f);
-    if ((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xae_proper_list_p(f))) {
+    if ((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xae_case_proper_p(f))) {
       return xae_t12s_collect(
         al_tail(forms),
         smap,
@@ -1288,13 +1288,13 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto q = al_head(al_tail(x));
     if (al_is_null(q)) {
       return int64_t{0};
-    } else if (al_is_pair(q) && al_truthy(xae_proper_list_p(q))) {
+    } else if (al_is_pair(q) && al_truthy(xae_case_proper_p(q))) {
       return xae_proper_list_len_loop(q, int64_t{0});
     } else {
       return nullptr;
     }
   } else if (al_equal(xae_t12s_hd(x), "list") &&
-    al_truthy(xae_proper_list_p(x)) &&
+    al_truthy(xae_case_proper_p(x)) &&
     xae_t12s_bi_p("list", env, cx)) {
     return xae_proper_list_len_loop(al_tail(x), int64_t{0});
   } else {
@@ -2167,7 +2167,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xae_t12s_vecn_parse(auto typ) {
   if (!(al_is_pair(typ) &&
     al_truthy(xae_t12s_nm(al_head(typ))) &&
-    al_truthy(xae_proper_list_p(typ)))) {
+    al_truthy(xae_case_proper_p(typ)))) {
     return nullptr;
   } else {
     const auto raw = xae_t12s_nm(al_head(typ));
@@ -2207,7 +2207,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_equal(xae_t12s_nm(al_head(items)), "&open")) {
     return rem;
   } else if (al_is_pair(al_head(items)) &&
-    al_truthy(xae_proper_list_p(al_head(items))) &&
+    al_truthy(xae_case_proper_p(al_head(items))) &&
     al_is_pair(al_tail(al_head(items)))) {
     return xae_t12s_rec_roles_push(
       al_tail(items),
@@ -2231,7 +2231,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     } else {
       return al_cons(al_cons(al_at_c<1>(pr), nullptr), rem1);
     }
-  } else if (!(al_is_pair(typ) && al_truthy(xae_proper_list_p(typ)))) {
+  } else if (!(al_is_pair(typ) && al_truthy(xae_case_proper_p(typ)))) {
     return rem;
   } else if (al_equal(hn, "record") || al_equal(hn, "!record")) {
     return xae_t12s_rec_roles_push(al_tail(typ), rem);
@@ -2269,7 +2269,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       } else {
         return xae_t12s_roles_loop(rem, tpset, lens, vals);
       }
-    } else if (al_is_pair(typ) && al_truthy(xae_proper_list_p(typ))) {
+    } else if (al_is_pair(typ) && al_truthy(xae_case_proper_p(typ))) {
       return xae_t12s_roles_loop(xae_t12s_roles_push(typ, rem), tpset, lens, vals);
     } else {
       return xae_t12s_roles_loop(rem, tpset, lens, vals);
@@ -2285,7 +2285,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       rest,
       [&]() -> AlVal {
         if (al_is_pair(al_head(ps)) &&
-          al_truthy(xae_proper_list_p(al_head(ps))) &&
+          al_truthy(xae_case_proper_p(al_head(ps))) &&
           al_is_pair(al_tail(al_head(ps)))) {
           return al_cons(al_cons(al_head(al_tail(al_head(ps))), nullptr), acc);
         } else {
@@ -2306,17 +2306,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// First length parameter that is also a value type parameter, or nil.
-[[nodiscard]] AlVal xae_t12s_first_clash(auto lens, auto vals) {
-  if (!al_is_pair(lens)) {
-    return nullptr;
-  } else if (al_has(vals, al_head(lens))) {
-    return al_head(lens);
-  } else {
-    return xae_t12s_first_clash(al_tail(lens), vals);
-  }
-}
-
 /// Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
 /// compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
 [[nodiscard]] AlVal xae_t12s_chk_roles(std::string fname, auto tpset, auto ps, auto rest) {
@@ -2324,7 +2313,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return true;
   } else {
     const auto [lens, vals] = xae_t12s_roles_loop(xae_t12s_sig_types(ps, rest, nullptr), tpset, nullptr, AlMap{});
-    const auto bad = xae_t12s_first_clash(lens, vals);
+    const auto bad = xae_t12_hy_first_hit(lens, vals);
     if (al_is_null(bad)) {
       return true;
     } else {

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -647,32 +647,6 @@ def xar_cpp_decl_pascal(raw, curmod, stbl, kw):
     base = (hit2 if stringp(hit2) else xar_pascal_loop(raw, 0, al_len(raw), True, None))
     return xar_cpp_fix_head(base, kw)
 
-# Collect user-defined function, macro, and `defvar` names across top-level and module forms to guard C++ prelude names.
-def xar_cpp_user_defs_loop(stk, acc):
-    if (stk is None):
-        return acc
-    else:
-        f = head(stk)
-        rest = tail(stk)
-        if (not (pairp(f) and symbolp(head(f)))):
-            return xar_cpp_user_defs_loop(rest, acc)
-        elif ((al_eq(head(f), sym("def")) or
-                al_eq(head(f), sym("defun")) or
-                al_eq(head(f), sym("def-")) or
-                al_eq(head(f), sym("defun-local"))) and
-            pairp(tail(f)) and
-            al_truthy(xar_fn_hdr_p(head(tail(f))))):
-            _fsym, fraw, _tps = xar_split_fn_hdr(head(tail(f)))
-            return xar_cpp_user_defs_loop(rest, map_put(acc, fraw, True))
-        elif ((al_eq(head(f), sym("defmacro")) or al_eq(head(f), sym("defvar"))) and
-            pairp(tail(f)) and
-            symbolp(head(tail(f)))):
-            return xar_cpp_user_defs_loop(rest, map_put(acc, str(head(tail(f))), True))
-        elif (al_eq(head(f), sym("module")) and pairp(tail(f))):
-            return xar_cpp_user_defs_loop(xar_append_fast(tail(tail(f)), rest), acc)
-        else:
-            return xar_cpp_user_defs_loop(rest, acc)
-
 # Mark slash-bearing top-level `def`/`defmacro`/`defvar` declarations with `tl:` so they never split as `mod::member`.
 def xar_cpp_top_slash_defs_loop(forms, stbl, kw):
     if (forms is None):
@@ -702,7 +676,7 @@ def xar_cpp_build_mangle(forms, stbl):
     kw0 = xar_cpp_top_slash_defs_loop(forms, stbl, kw01)
     names0 = xar_collect_syms(forms, None, {}, None)
     names = xar_append_fast(names0, xar_synth_ctor_names(forms, xar_name_set(names0, {}), None))
-    udefs = xar_cpp_user_defs_loop(forms, {})
+    udefs = xar_erl_collect_all_udefs(forms, {})
     inames = xar_cpp_internal_names()
     res0 = map_put(xar_list_to_set(xar_cpp_helper_names()), "_", True)
     taken0 = xar_mark_internal(map_keys(inames), res0)
@@ -1405,13 +1379,6 @@ def xar_cpp_trait_impl_protos(recs, tkey: str, want_mod, env, stbl, acc: XarStrl
             else acc
         ))
 
-# Prototypes of one impl's members.
-def xar_cpp_impl_protos(ds, env, stbl, acc: XarStrlist) -> str:
-    if (ds is None):
-        return bytes_concat(reverse(acc))
-    else:
-        return xar_cpp_impl_protos(tail(ds), env, stbl, cons(xar_cpp_render_defun_proto(head(ds), "pub", env, stbl), acc))
-
 # Render a Wave-T9C trait as a C++20 concept conjoined with its `:super` concepts: the impls provide
 # plain overloads, so the concept states exactly the call expressions a conforming type must support.
 def xar_cpp_render_trait_env(f, env, stbl):
@@ -1798,17 +1765,6 @@ def xar_cpp_static_bool_p(expr, env, stbl):
             )
         else:
             return None
-
-# Check whether every expression in a list statically yields C++20 `bool`.
-def xar_cpp_all_static_bool_p(xs, env, stbl):
-    if (xs is None):
-        return True
-    elif (not pairp(xs)):
-        return None
-    elif al_truthy(xar_cpp_static_bool_p(head(xs), env, stbl)):
-        return xar_cpp_all_static_bool_p(tail(xs), env, stbl)
-    else:
-        return None
 
 # Return true iff an Alien type expression resolves through aliases and optional `?` to a `list` type.
 def xar_cpp_alien_ty_is_list_p(ty, env, stbl):

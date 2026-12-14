@@ -794,10 +794,6 @@
     ((fx= (map-len a) 0) t)
     (t (xav-fpm-eq-loop (map-keys a) a b))))
 
-;; Test whether a bit is set in the abstract state's frame/provenance flags word.
-(def xav-flag-p ((flags i64) (bit i64)) -> bool
-  (not (fx= (fxand flags bit) 0)))
-
 ;; Set a bit in the abstract state's frame/provenance flags word.
 (def xav-flag-set ((flags i64) (bit i64)) -> i64
   (fxor flags bit))

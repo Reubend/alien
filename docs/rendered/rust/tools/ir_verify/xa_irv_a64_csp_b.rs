@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -251,40 +251,6 @@ fn xav_a64_csp_edge_ren(ax: Vec<Val>, o: Val, bid: i64, tw: Val) -> Vec<Val> {
 // local
 fn xav_a64_csp_edge_path(ax: Vec<Val>, x: i64, bid: i64, fuel: i64) -> Val {
     xav_a64_csp_edge_paths(ax, x, bid)
-}
-
-/// Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
-/// block to `(parent . edge-args)`, `k` blocks visited).
-// local
-fn xav_a64_csp_edge_bfs(ax: Vec<Val>, bid: i64, cur: Vec<Val>, nxt: Vec<Val>, par: HashMap<Val, Val>, k: i64) -> Val {
-    if (cur.is_none() && nxt.is_none()) {
-        sym("none")
-    } else if cur.is_none() {
-        xav_a64_csp_edge_bfs(ax, bid, reverse(nxt), None, par, k)
-    } else if (k > 256) {
-        sym("none")
-    } else {
-        let af = al_at(ax, 0);
-        let u = head(cur);
-        let es = al_at(al_at(af, 7), u);
-        let hit = xav_a64_csp_alist(bid, es);
-        if pairp(hit) {
-            xav_a64_csp_edge_chain(ax, par, u, vec![xav_a64_csp_edges_ren(ax, es, bid)])
-        } else {
-            let r = xav_list_fold(
-                (|acc, e2| -> Val {
-                    if (head(acc).contains_key(head(e2)) || (!(al_truthy(&(xav_a64_csp_codeless_p(ax, head(e2), 0)))))) {
-                        acc
-                    } else {
-                        cons(map_put(head(acc), head(e2), cons(u, tail(e2))), cons(head(e2), tail(acc)))
-                    }
-                }),
-                cons(par, nxt),
-                es
-            );
-            xav_a64_csp_edge_bfs(ax, bid, tail(cur), tail(r), head(r), al_wrap((k + 1)))
-        }
-    }
 }
 
 /// True when the hot ranges of block `bid` from position `i` through its terminator hold labels and unconditional
@@ -1363,18 +1329,6 @@ fn xav_a64_csp_run_start(v: Vec<Val>, k: i64) -> i64 {
     }
 }
 
-/// First index at or after `i` ending the site scan (a site cut), or `n`.
-// local
-fn xav_a64_csp_run_end(v: Vec<Val>, i: i64, n: i64) -> i64 {
-    if (i >= n) {
-        n
-    } else if al_truthy(&(xav_a64_csp_site_cut_p(al_at(v, i)))) {
-        i
-    } else {
-        xav_a64_csp_run_end(v, al_wrap((i + 1)), n)
-    }
-}
-
 /// True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`.
 // local
 fn xav_a64_csp_span_hits_p(s: Val, off: i64, w_p: bool) -> bool {
@@ -2251,34 +2205,6 @@ fn xav_a64_csp_defs_fold(af: Vec<Val>, v: Vec<Val>, ov: Vec<Val>, bound: HashMap
     )
 }
 
-/// AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`).
-// local
-fn xav_a64_csp_use_pos(af: Vec<Val>, li: Val, nm: String) -> Vec<Val> {
-    xav_list_fold(
-        (|acc: Vec<Val>, b| -> Vec<Val> {
-            let iv = al_at(b, 6);
-            let a1 = xav_list_fold(
-                (|a: Vec<Val>, i| -> Vec<Val> {
-                    if al_truthy(&(member(nm, xav_a64_csp_uses(al_at(iv, i), None)))) {
-                        cons(cons(al_at(b, 0), i), a)
-                    } else {
-                        a
-                    }
-                }),
-                acc,
-                xav_a64_csp_range(0, iv.len(), None)
-            );
-            if al_truthy(&(member(nm, xav_a64_csp_term_uses(af, li, al_at(b, 4))))) {
-                cons(cons(al_at(b, 0), iv.len()), a1)
-            } else {
-                a1
-            }
-        }),
-        None,
-        al_at(af, 1)
-    )
-}
-
 /// Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
 /// some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
 /// `L(c)` rooted (xav-a64-csp-r1-err), and every value of `L(c)` held before the call and every result of the call still
@@ -2511,18 +2437,6 @@ fn xav_a64_csp_blk_last_end(hm: HashMap<Val, Val>, bid: i64, i: i64, best: i64) 
         let h = al_map_get_or(hm, xav_a64_csp_pk(bid, i), None);
         xav_a64_csp_blk_last_end(hm, bid, al_wrap((i - 1)), (if (pairp(h) && (nth(0, h) < nth(1, h)) && (nth(1, h) > best)) { nth(1, h) } else { best }))
     }
-}
-
-/// AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members).
-// local
-fn xav_a64_csp_use_pos_root(af: Vec<Val>, li: Val, nm: String, al: HashMap<Val, Val>) -> Vec<Val> {
-    al_map_fold((|acc: Vec<Val>, k: String, ty| -> Vec<Val> {
-        if (xav_a64_csp_root(al, k, 16) == nm) {
-            append(xav_a64_csp_use_pos(af, li, k), acc)
-        } else {
-            acc
-        }
-    }), xav_a64_csp_use_pos(af, li, nm), al_at(af, 3))
 }
 
 /// `(vec af ranges)` of the imap section `im` under prepared module `prep`: the bound AIR function (nil for an AIR-free

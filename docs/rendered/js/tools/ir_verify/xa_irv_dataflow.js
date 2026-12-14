@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 184 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1487,12 +1487,6 @@ function xavFpmEqP(a, b) {
   } else {
     return xavFpmEqLoop(mapKeys(a), a, b);
   }
-}
-
-/** Test whether a bit is set in the abstract state's frame/provenance flags word. */
-/** @param {bigint} flags @param {bigint} bit @returns {boolean} */
-function xavFlagP(flags, bit) {
-  return al_bool((!((flags & bit) === 0n)));
 }
 
 /** Set a bit in the abstract state's frame/provenance flags word. */

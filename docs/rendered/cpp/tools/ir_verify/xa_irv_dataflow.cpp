@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 184 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1923,11 +1923,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xav_fpm_eq_loop(al_map_keys(a), a, b);
   }
-}
-
-/// Test whether a bit is set in the abstract state's frame/provenance flags word.
-[[nodiscard]] bool xav_flag_p(int64_t flags, int64_t bit) {
-  return (!((flags & bit) == int64_t{0}));
 }
 
 /// Set a bit in the abstract state's frame/provenance flags word.

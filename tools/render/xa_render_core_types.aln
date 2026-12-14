@@ -765,14 +765,6 @@
                    (xar-is-type-expr-list-ctx-p vargs stbl tpset mod-ctx))))))))
     (t nil)))
 
-;; Convenience wrapper validating a type expression with local type parameters and no module context.
-(def xar-is-type-expr-in-p (ty stbl tpset)
-  (xar-is-type-expr-ctx-p ty stbl tpset nil))
-
-;; Convenience wrapper validating a type expression against the top-level symbol table.
-(def xar-is-type-expr-p (ty stbl)
-  (xar-is-type-expr-ctx-p ty stbl nil nil))
-
 ;; Destructure a parameter or field item into `(values sym has-ty ty has-pred pred)` supporting `(x
 ;; T)` and `(x T pred)` refinements.
 (def xar-split-typed-param (item)
@@ -964,10 +956,6 @@
     (reverse acc)
     (xar-render-type-list-in (cdr tys) lang kw env stbl
       (cons (xar-render-type-in (car tys) lang kw env stbl) acc))))
-
-;; Render a list of Alien type expressions without a lexical/module scope environment.
-(def xar-render-type-list (tys lang kw stbl acc)
-  (xar-render-type-list-in tys lang kw nil stbl acc))
 
 ;; Synthesize positional TypeScript function-type parameter lists (`a0: T0, a1: T1`).
 (def xar-ts-fn-args-loop (tys idx acc)
@@ -1174,10 +1162,6 @@
        (xar-render-type-application ty lang kw env stbl))
       (t (xar-render-type-in 'any lang kw env stbl)))))
 
-;; Translate an Alien type expression into target syntax without an active module scope.
-(def xar-render-type (ty lang kw stbl)
-  (xar-render-type-in ty lang kw nil stbl))
-
 ;; Insert a list of generic type-parameter names into a lookup set.
 (def xar-tparam-strs-to-set ((tps xar-StrList) (m xar-StrSet)) -> xar-StrSet
   (if (null tps)
@@ -1298,20 +1282,10 @@
            (symbolp x)
            (has evset (string-downcase (str x))))))
 
-;; Validate that every element of a capability list `(!io !fs ...)` is a valid static capability symbol.
-(def xar-cap-list-valid-p (xs) -> bool
-  (and (xar-proper-list-p xs)
-       (xar-all-p xs xar-cap-sym-valid-p)))
-
 ;; Validate that every element of a capability/effect list is a static capability or declared effect variable.
 (def xar-cap-list-valid-ev-p (xs evset) -> bool
   (and (xar-proper-list-p xs)
        (xar-all-p xs (lambda (x) (xar-cap-sym-valid-ev-p x evset)))))
-
-;; Check whether a form is a valid static capability spec (`!cap` or non-empty proper list `(!cap ...)`).
-(def xar-cap-spec-valid-p (c0)
-  (or (xar-cap-sym-valid-p c0)
-      (and (pairp c0) (xar-proper-list-p c0) (xar-cap-list-valid-p c0))))
 
 ;; Check whether a form is a valid `def` capability/effect spec under the function's declared effect-variable set.
 (def xar-cap-spec-valid-ev-p (c0 evset)
@@ -1348,11 +1322,6 @@
         (values nil nil rest)))
     (values nil nil rest)))
 
-;; Peel an optional static capability annotation (`!io` or `(!io !fs)`) from a function's header when
-;; followed by a body.
-(def xar-split-defun-cap (rest)
-  (xar-split-defun-cap-ev rest nil))
-
 ;; Format a multi-capability spec list back into `(!a !b)` text for rendered doc comments.
 (def xar-fmt-cap-spec-list (xs acc)
   (if (null xs)
@@ -1379,15 +1348,6 @@
         (t (values t0 t p0))))
     (values rawret nil nil)))
 
-;; Split a refined return type `(T pred)` from a compound type expression (such as `(list i64)`) in
-;; function signatures.
-(def xar-split-ret-refinement-ctx (rawret stbl mod-ctx)
-  (xar-split-ret-refinement-tp rawret stbl nil mod-ctx))
-
-;; Top-level wrapper splitting a refined return type `(T pred)` without a module context.
-(def xar-split-ret-refinement (rawret stbl)
-  (xar-split-ret-refinement-ctx rawret stbl nil))
-
 ;; Peel an optional `-> RetType` annotation off the start of a function's body forms.
 (def xar-split-defun-body (rest)
   (if (and (pairp rest) (symbolp (car rest)) (eq (car rest) '->)
@@ -1401,16 +1361,6 @@
     (bind (has-cap cap-spec rem) (xar-split-defun-cap-ev after-ret evset)
       (bind (reqs ens decs body) (xar-split-contracts-loop rem nil nil nil)
         (values has-ret ret-ty has-cap cap-spec reqs ens decs body)))))
-
-;; Parse a function header's optional return type, static capability spec, contract clauses
-;; (`requires`/`ensures`/`decreases`), and body.
-(def xar-split-defun-parts-ex (rest)
-  (xar-split-defun-parts-ev rest nil))
-
-;; Parse a function's return type, contracts, and body while ignoring its capability annotation.
-(def xar-split-defun-parts (rest)
-  (bind (has-ret ret-ty _hc _cs reqs ens decs body) (xar-split-defun-parts-ex rest)
-    (values has-ret ret-ty reqs ens decs body)))
 
 ;; Push elements of a (possibly dotted) S-expression onto an explicit worklist stack for
 ;; tail-recursive traversal.
@@ -2217,12 +2167,6 @@
       ((equal lang "rust")
        (if (equal cm tmod) pbase (cat "crate::" (xar-fmt-mod-path tmod "rust" kw) "::" pbase)))
       (t pbase))))
-
-;; Rendered trait name without module scope (falls back to raw spelling for external traits).
-(def xar-trait-pascal (traw stbl kw) -> str
-  (let* ((tlow (string-downcase traw))
-         (hit (if (null stbl) nil (get stbl (cat "__trait_pascal_" tlow)))))
-    (xar-fix-ident-head (if (null hit) (xar-pascal-loop traw 0 (len traw) t nil) hit) kw)))
 
 ;; First pre-scan pass registering inline modules, exports, defs, `struct`/`data` headers, type
 ;; parameters, and ADT variants.

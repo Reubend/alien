@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 76 fns, 0 structs | 30 effectful]
+// [Alien pure view (go) | 75 fns, 0 structs | 29 effectful]
 // effects: sys-exec=2
 package alien
 
@@ -1398,12 +1398,6 @@ func xacDoCompileSt(opts XacOpts, selfDir string, t0 int64, cachedFileSt any) in
 			}
 		}
 	}
-}
-
-// Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building.
-// !caps: (!io !fs !net !exec !try)
-func xacDoCompile(opts XacOpts, selfDir string, t0 int64) int64 {
-	return xacDoCompileSt(opts, selfDir, t0, nil)
 }
 
 // The limits are spliced unquoted into the daemon request: digits only, positive, no bignums.

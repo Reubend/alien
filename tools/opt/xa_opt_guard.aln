@@ -296,12 +296,6 @@
                                  (et3 (xao-shadow-merge-op-only et2 et-local)))
                             (xao-mg-import-loop-t (cdr imps) forms search-roots m3 unres2 me3 et3 es3 vis2 (cdr mtr) pc2))))))))))))))))
 
-;; Resolve (import ...) declarations recursively across entry-dir and --lib-dir roots, returning macros, unresolved flag, exports, leaked top shadows, external strict flag, and visited paths.
-(def xao-mg-import-loop ((imps (list any)) (forms (list any)) (search-roots xao-str-list) (m xao-sym-set) (unres bool) (mod-exps xao-mod-exports) (ext-top xao-shadow-set) (ext-strict bool) (visited xao-str-set)) -> (values xao-sym-set bool xao-mod-exports xao-shadow-set bool xao-str-set) (!fs-ro !try)
-  (bind (m1 u1 me1 et1 es1 vis1 _mt1 _pc1)
-    (xao-mg-import-loop-t imps forms search-roots m unres mod-exps ext-top ext-strict visited (map) (map))
-    (values m1 u1 me1 et1 es1 vis1)))
-
 ;; Stack-walk an expression to detect any list headed by a known macro name. Quoted data is walked too: `(quote ...)`
 ;; is also a case/cond/match clause or a binding named quote, and over-approximating only keeps more defs verbatim.
 (def xao-mg-walk ((stk (list any)) (macros any)) -> bool

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 7 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 6 fns, 0 structs | 2 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -178,22 +178,6 @@ fn xan_st_t18b_bad() -> Val {
     ]
 }
 
-/// Run every positive case, returning `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-fn xan_st_t18b_all_good(srcs: Val, n: i64) -> Val {
-    if srcs.is_none() {
-        cons(true, n)
-    } else {
-        let r = xan_verify_source(head(srcs));
-        if al_truthy(&(head(r))) {
-            xan_st_t18b_all_good(tail(srcs), al_wrap((n + 1)))
-        } else {
-            cons(None, concat(tail(r), " in: ", head(srcs)))
-        }
-    }
-}
-
 /// Run every negative case and confirm its diagnostic contains the expected substring.
 // local
 // !caps: (!try)
@@ -218,7 +202,7 @@ fn xan_st_t18b_all_bad(cases: Val, n: i64) -> Val {
 /// Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false.
 // !caps: (!io !try)
 pub fn xan_st_t18b_eff_traits_dyn() -> Val {
-    let gr = xan_st_t18b_all_good(xan_st_t18b_good(), 0);
+    let gr = xan_st_t15_all_good(xan_st_t18b_good(), 0);
     let br = xan_st_t18b_all_bad(xan_st_t18b_bad(), 0);
     let cnt = xan_verify_source(concat(xan_st_t18b_store(), " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))"));
     let ok = if al_truthy(&(head(gr))) {

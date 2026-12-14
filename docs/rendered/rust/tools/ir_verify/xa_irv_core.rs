@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 116 fns, 0 structs | 13 effectful]
+// [Alien pure view (rust) | 115 fns, 0 structs | 13 effectful]
 // effects: sys-exec=4
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1002,20 +1002,6 @@ fn xav_rslots_ov_eq_p(a: XaiRslotsOv, b: XaiRslotsOv) -> bool {
         true
     } else {
         xav_rslots_ov_eq_loop(map_keys(a), a, b)
-    }
-}
-
-/// Merge two overflow HAMT rslots maps keeping `a` pointer-identical when unchanged.
-// local
-fn xav_rslots_ov_merge(a: XaiRslotsOv, b: XaiRslotsOv) -> XaiRslotsOv {
-    if al_eq(a, b) {
-        a
-    } else if (a.len() == 0) {
-        xav_rslots_merge_right(map_keys(b), a, a, b)
-    } else if (b.len() == 0) {
-        xav_rslots_merge_left(map_keys(a), a, b)
-    } else {
-        xav_rslots_merge_right(map_keys(b), a, xav_rslots_merge_left(map_keys(a), a, b), b)
     }
 }
 

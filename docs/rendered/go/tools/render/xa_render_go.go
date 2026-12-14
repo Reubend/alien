@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 84 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -825,33 +825,6 @@ func xarGoFieldName(raw any, kw any) any {
 	}
 }
 
-// Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names.
-func xarGoUserDefsLoop(stk any, acc any) any {
-	if (stk == nil) {
-		return acc
-	} else {
-		f := alHead(stk)
-		rest := alTail(stk)
-		if (!(pairp(f) && symbolp(alHead(f)))) {
-			return xarGoUserDefsLoop(rest, acc)
-		} else if ((alEq(alHead(f), alSym("def")) ||
-				alEq(alHead(f), alSym("defun")) ||
-				alEq(alHead(f), alSym("def-")) ||
-				alEq(alHead(f), alSym("defun-local"))) &&
-			pairp(alTail(f)) &&
-			alTruthy(xarFnHdrP(alHead(alTail(f))))) {
-			_, fraw, _ := xarSplitFnHdr(alHead(alTail(f)))
-			return xarGoUserDefsLoop(rest, alPut(acc, fraw, true))
-		} else if (alEq(alHead(f), alSym("defmacro")) && pairp(alTail(f)) && symbolp(alHead(alTail(f)))) {
-			return xarGoUserDefsLoop(rest, alPut(acc, alStr(alHead(alTail(f))), true))
-		} else if (alEq(alHead(f), alSym("module")) && pairp(alTail(f))) {
-			return xarGoUserDefsLoop(xarAppendFast(alTail(alTail(f)), rest), acc)
-		} else {
-			return xarGoUserDefsLoop(rest, acc)
-		}
-	}
-}
-
 func init() {
 	xarCgeMTwin(
 		def_2(
@@ -913,7 +886,7 @@ func xarGoBuildMangle(forms any, stbl any) any {
 	kw00 := alPut(xarGoKwMap(), "qm-on", true)
 	kw0 := xarTopSlashMarks(stbl, xarMergeMap(kw00, xarQualModsLoop(forms, map[any]any{})))
 	names := xarCollectSyms(forms, nil, map[any]any{}, nil)
-	udefs := xarGoUserDefsLoop(forms, map[any]any{})
+	udefs := xarUserDefsLoop(forms, map[any]any{})
 	inames := xarGoInternalNames()
 	res0 := alPut(xarListToSet(xarGoHelperNames()), "_", true)
 	taken0 := xarMarkInternal(mapKeys(inames), res0)
@@ -1623,15 +1596,6 @@ func init() {
 			}(),
 		),
 	)
-}
-
-// Dispatch numeric literals to the Go integer or floating-point literal renderer.
-func xarGoNumLit(x any) any {
-	if f64p(x) {
-		return xarGoF64Lit(x)
-	} else {
-		return xarGoIntLit(x)
-	}
 }
 
 func init() {

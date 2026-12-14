@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 223 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -3620,21 +3620,6 @@ export function xavA64CgOrderCallers(cfgs: readonly unknown[], cfgm: ReadonlyMap
   return [xavA64CgAppendRem(cfgs, done, ordRev), callers];
 }
 
-/** Enqueue callers `cs` that exist in `smap` and are not yet in `inq` onto FIFO tail `qb`. */
-// local
-function xavA64WlPushNames(cs: readonly unknown[], smap: ReadonlyMap<unknown, unknown>, qb: readonly unknown[], inq: XaiStrSet): [readonly unknown[], XaiStrSet] {
-  if ((cs === null)) {
-    return [qb, inq];
-  } else {
-    const c = head(cs);
-    if ((inq.has(c) || (!smap.has(c)))) {
-      return xavA64WlPushNames(tail(cs), smap, qb, inq);
-    } else {
-      return xavA64WlPushNames(tail(cs), smap, cons(c, qb), mapPut(inq, c, true));
-    }
-  }
-}
-
 /**
  * Amortized-O(1) FIFO worklist computing entry argument masks (x0..x7) in callee-first order; fails closed to 255 on
  * fuel exhaustion.
@@ -3663,7 +3648,7 @@ function xavA64ArgWl(qf: readonly unknown[], qb: readonly unknown[], inq: XaiStr
     if ((nv === ov)) {
       return xavA64ArgWl(qf1, qb, inq1, smap, callers, masks, order, al_wrap((fuel - 1n)));
     } else {
-      const [qb1, inq2] = xavA64WlPushNames(al_map_get_or(callers, nm, null), smap, qb, inq1);
+      const [qb1, inq2] = xavA64SaWlEnq(al_map_get_or(callers, nm, null), smap, qb, inq1);
       return xavA64ArgWl(qf1, qb1, inq2, smap, callers, mapPut(masks, nm, nv), order, al_wrap((fuel - 1n)));
     }
   }
@@ -3798,45 +3783,6 @@ function xavA64AllocRootsLoop(cfgs: readonly unknown[], env: XaiStrSet, ext: Xai
     );
     return xavA64AllocRootsLoop(tail(cfgs), env, ext, am, strictP, ((e === null) ? roots : mapPut(roots, nm, e)));
   }
-}
-
-/**
- * Environment roots `roots` (xav-a64-env-roots) plus every function of `cfgs` whose rt_alloc_clo under-declares the
- * arity or the captured slots of its closure body (xav-a64-alloc-first-err), mapped to the diagnostic suffix; reported
- * like a root once the function's own body verifies (xav-a64-verify-fns-loop). Reuses precomputed argument masks `am`
- * when non-nil, else computes them only for a dump with an rt_alloc_clo site.
- */
-export function xavA64AllocRootsWithAm(cfgs: readonly unknown[], env: XaiStrSet, ext: XaiStrIntMap, am: unknown, strictP: boolean, roots: unknown): ReadonlyMap<unknown, unknown> {
-  if ((!(al_truthy(xavListFold(
-    ((acc: boolean, c: any): boolean => {
-      return (
-        al_truthy(acc)
-          ? acc
-          : (
-            pairp(tail(c))
-              ? xavListFold(
-                ((a: boolean, x: any): boolean => {
-                  return (al_truthy(a) ? a : fixnump(x));
-                }),
-                null,
-                nth(8n, tail(c))
-              )
-              : null
-          )
-      );
-    }),
-    null,
-    cfgs
-  ))))) {
-    return roots;
-  } else {
-    return xavA64AllocRootsLoop(cfgs, env, ext, ((am === null) ? xavA64ArgMasks(cfgs) : am), strictP, roots);
-  }
-}
-
-/** Compatibility wrapper for `xav-a64-alloc-roots-with-am` computing argument masks lazily only when `rt_alloc_clo` is present. */
-export function xavA64AllocRoots(cfgs: readonly unknown[], env: XaiStrSet, ext: XaiStrIntMap, strictP: boolean, roots: unknown): ReadonlyMap<unknown, unknown> {
-  return xavA64AllocRootsWithAm(cfgs, env, ext, null, strictP, roots);
 }
 
 /** Compute `(values roots am)` where `am` is the dump's entry argument-mask map when `rt_alloc_clo` is present, else nil. */

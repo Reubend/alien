@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 91 fns, 0 structs | 43 effectful]
+# [Alien pure view (python) | 89 fns, 0 structs | 43 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -207,7 +207,7 @@ def xae_xat_prescan_def(f, smap):
                         xae_xat_decl_tyname(head(rpair), tpset, smap)
                 )(xae_split_ret_refinement(head(tail(after)), smap, tpset))
                 if (al_truthy(has_ret) and
-                    (symbolp(head(tail(after))) or al_truthy(xae_proper_list_p(head(tail(after))))))
+                    (symbolp(head(tail(after))) or al_truthy(xae_case_proper_p(head(tail(after))))))
                 else ""
             )
             s0 = xae_xat_put(smap, ("__xat_fn:" + low), rty)
@@ -237,7 +237,7 @@ def xae_xat_prescan_defs(forms, smap):
                 symbolp(head(tail(f))) and
                 (not (head(tail(f)) is None))):
                 return xae_xat_prescan_defs(tail(forms), xae_xat_put(smap, ("__xat_fn:" + string_downcase(str(head(tail(f))))), ""))
-            elif (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
+            elif (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
                 return xae_xat_prescan_defs(tail(forms), xae_xat_prescan_defs(tail(f), smap))
             elif (al_equal(hn, "__xa_mod_top") and pairp(tail(f)) and pairp(tail(tail(f)))):
                 return xae_xat_prescan_defs(tail(forms), xae_xat_prescan_defs([nth(2, f)], smap))
@@ -332,18 +332,6 @@ def xae_xat_audit_top_def(f, smap):
             return xae_xat_roots(xae_xat_heads_all(body), {}, smap, None)
         else:
             return True
-
-# Audits the method bodies of one top-level `impl` form during the post-load whole-program pass.
-def xae_xat_audit_top_impl(dfs, smap):
-    if (not pairp(dfs)):
-        return True
-    else:
-        d = head(dfs)
-        if (pairp(d) and al_truthy(xae_impl_def_head_p(head(d)))):
-            xae_xat_audit_top_def(d, smap)
-        else:
-            True
-        return xae_xat_audit_top_impl(tail(dfs), smap)
 
 # Audits one top-level expanded form after all traits, impls, and constrained generics are registered.
 def xae_xat_audit_top_form(f, smap):
@@ -1057,7 +1045,7 @@ def xae_eval_quasiquote_d(args, lenv, genv, d: int):
 # local
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_eval_thread_d(args, lenv, genv, d: int):
-    if ((not pairp(args)) or (not al_truthy(xae_proper_list_p(args)))):
+    if ((not pairp(args)) or (not al_truthy(xae_case_proper_p(args)))):
         return xae_raise("Syntax error: ->> requires at least 1 argument")
     elif (tail(args) is None):
         return xae_eval_raw_d(head(args), lenv, genv, d)
@@ -1579,15 +1567,6 @@ def xae_eval_qq(form, depth, lenv, genv):
             d, ng2 = xae_eval_qq(tl, depth, lenv, ng1)
             return (cons(a, d), ng2)
 
-# Returns true iff a value is nil or a nil-terminated pair chain.
-def xae_proper_list_p(xs):
-    if (xs is None):
-        return True
-    elif pairp(xs):
-        return xae_proper_list_p(tail(xs))
-    else:
-        return None
-
 # Rejects special forms and reserved keywords as ->> thread-last step heads for compiler parity.
 def xae_thread_bad_head_p(hn):
     return (
@@ -1734,7 +1713,7 @@ def xae_thread_validate_step(step):
             return xae_raise(("Invalid ->> step: " + xae_format_sexp(step)))
         else:
             return True
-    elif (pairp(step) and al_truthy(xae_proper_list_p(step))):
+    elif (pairp(step) and al_truthy(xae_case_proper_p(step))):
         shd = head(step)
         if (pairp(shd) or
             (symbolp(shd) and
@@ -1856,7 +1835,7 @@ def xae_eval(expr, genv):
     elif (pairp(expr) and
         symbolp(head(expr)) and
         al_eq(head(expr), sym("progn")) and
-        al_truthy(xae_proper_list_p(expr))):
+        al_truthy(xae_case_proper_p(expr))):
         return xae_eval_top_progn(tail(expr), genv, None)
     elif (pairp(expr) and symbolp(head(expr)) and al_truthy(xae_top_decl_head_p(head(expr)))):
         return xae_eval_top_decl(head(expr), tail(expr), genv)

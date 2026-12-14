@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 204 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 194 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -336,29 +336,6 @@ def xan_vc_prune_states(sts, acc):
         else:
             return xan_vc_prune_states(tail(sts), cons(tail(dr), acc))
 
-# Filter out provably dead (value, kind, state) evaluation branches using the kernel-gated refuter.
-def xan_vc_prune_branches(brs, acc):
-    if (brs is None):
-        return cons(True, reverse(acc))
-    else:
-        br = head(brs)
-        dr = xan_st_check_dead(al_at(br, 2))
-        if al_eq(head(dr), sym("kernel-err")):
-            return cons(None, tail(dr))
-        elif al_eq(head(dr), sym("dead")):
-            return xan_vc_prune_branches(tail(brs), acc)
-        else:
-            return xan_vc_prune_branches(tail(brs), cons([al_at(br, 0), al_at(br, 1), tail(dr)], acc))
-
-# Does kind k occur in the kind list ks (exact `equal`, kinds may carry pattern or type text)?
-def xan_ev_kind_in_p(k, ks):
-    if (ks is None):
-        return None
-    elif al_equal(k, head(ks)):
-        return True
-    else:
-        return xan_ev_kind_in_p(k, tail(ks))
-
 # Are terms a and b provably equal on this path (identical ids, or a kernel-certified refutation of a != b)?
 def xan_ev_term_eq_p(st, a, b):
     if al_num_eq(a, b):
@@ -383,7 +360,7 @@ def xan_ev_terms_eq_p(st, as_, bs):
 def xan_ev_logged_p(st, ks, tids, evs):
     if (evs is None):
         return None
-    elif (al_truthy(xan_ev_kind_in_p(al_at(head(evs), 0), ks)) and
+    elif (al_truthy(xan_type_member_p(al_at(head(evs), 0), ks)) and
         al_truthy(xan_ev_terms_eq_p(st, al_at(head(evs), 1), tids))):
         return True
     else:
@@ -417,7 +394,7 @@ def xan_ev_id_in_p(x, xs):
 def xan_ev_int_seed(evs, acc):
     if (evs is None):
         return acc
-    elif al_truthy(xan_ev_kind_in_p(al_at(head(evs), 0), [sym("int"), sym("fix"), sym("raw")])):
+    elif al_truthy(xan_type_member_p(al_at(head(evs), 0), [sym("int"), sym("fix"), sym("raw")])):
         return xan_ev_int_seed(tail(evs), cons(head(al_at(head(evs), 1)), acc))
     else:
         return xan_ev_int_seed(tail(evs), acc)
@@ -698,17 +675,9 @@ def xan_ge_fnmap(g):
 def xan_ge_tsigs(g):
     return al_at(g, 4)
 
-# Return the pure function call graph from the global VC environment.
-def xan_ge_cg(g):
-    return al_at(g, 5)
-
 # Return the currently verified function name (or nil in contract/equiv contexts to disable self-IH).
 def xan_ge_cur_fn(g):
     return al_at(g, 6)
-
-# Return the symbolic parameter term IDs of the currently verified function.
-def xan_ge_cur_pids(g):
-    return al_at(g, 7)
 
 # Return the evaluated entry decreases-measure term IDs for the currently verified recursive function.
 def xan_ge_cur_decs(g):
@@ -963,38 +932,6 @@ def xan_resolve_tp_args(tps, bind, acc):
     else:
         return cons(None, None)
 
-# Lookup struct op kind: returns nil or (vec 'make sname) | (vec 'get sname fidx fty) | (vec 'with sname fidx fty)
-def xan_lookup_struct_op(sym_2, smap, snames):
-    if (snames is None):
-        return None
-    else:
-        sn = head(snames)
-        sstr = string_downcase(str(sn))
-        srec = smap.get(sn)
-        fields = al_at(srec, 1)
-        if al_eq(sym_2, sym_2(("make-" + sstr))):
-            return [sym("make"), sn, srec]
-        else:
-            fr = xan_lookup_struct_field_op(sym_2, sstr, sn, srec, fields, 0)
-            if (not (fr is None)):
-                return fr
-            else:
-                return xan_lookup_struct_op(sym_2, smap, tail(snames))
-
-# Match a symbol against a struct's generated field accessor (S-f) or updater (S-with-f) names.
-def xan_lookup_struct_field_op(sym_2, sstr, sn, srec, fields, idx):
-    if (fields is None):
-        return None
-    else:
-        f = head(fields)
-        fstr = string_downcase(str(head(f)))
-        if al_eq(sym_2, sym_2((sstr + "-" + fstr))):
-            return [sym("get"), sn, srec, idx, tail(f)]
-        elif al_eq(sym_2, sym_2((sstr + "-with-" + fstr))):
-            return [sym("with"), sn, srec, idx, tail(f)]
-        else:
-            return xan_lookup_struct_field_op(sym_2, sstr, sn, srec, tail(fields), al_wrap((idx + 1)))
-
 # Evaluate a list of argument expressions sequentially across branches
 # Returns (cons t (list (vec arg-ids arg-kinds st))) | (cons nil err)
 # Evaluate argument expressions with optional per-argument expected kinds (bidirectional inference)
@@ -1066,20 +1003,6 @@ def xan_vc_expected_struct_arg_ks(sinfo, genv, exp_k):
 def xan_vc_eval_args(args, env, st, genv):
     return xan_vc_eval_args_typed(args, None, env, st, genv)
 
-# Untyped-expectation sequential argument evaluator enforcing the 128-branch cap.
-def xan_vc_eval_args_loop(args, env, acc_brs, genv):
-    if (args is None):
-        return cons(True, xan_vc_rev_arg_brs(acc_brs, None))
-    else:
-        return xan_let_ok(
-            (r(xan_vc_eval_args_step(head(args), env, acc_brs, genv, None)))(),
-            (
-                cons(None, "Verification failed: branch explosion limit (128) exceeded")
-                if (xan_proper_list_len(r) > 128)
-                else xan_vc_eval_args_loop(tail(args), env, r, genv)
-            )
-        )
-
 # Reverse accumulated per-branch argument ID and kind lists back into left-to-right argument order.
 def xan_vc_rev_arg_brs(brs, acc):
     if (brs is None):
@@ -1087,17 +1010,6 @@ def xan_vc_rev_arg_brs(brs, acc):
     else:
         b = head(brs)
         return xan_vc_rev_arg_brs(tail(brs), cons([reverse(al_at(b, 0)), reverse(al_at(b, 1)), al_at(b, 2)], acc))
-
-# Evaluate one argument expression without an expected kind across all current branches.
-def xan_vc_eval_args_step(arg, env, brs, genv, acc):
-    if (brs is None):
-        return cons(True, reverse(acc))
-    else:
-        b = head(brs)
-        return xan_let_ok(
-            (er(xan_vc_eval(arg, env, al_at(b, 2), genv, None)))(nacc(xan_vc_append_arg_results(er, al_at(b, 0), al_at(b, 1), acc))),
-            xan_vc_eval_args_step(arg, env, tail(brs), genv, nacc)
-        )
 
 # Extend accumulated argument ID/kind prefixes with each branch, rejecting multi-value (values ...) args.
 def xan_vc_append_arg_results(res_brs, prev_ids, prev_ks, acc):
@@ -1301,16 +1213,6 @@ def xan_vc_cond_or_ests(args, tsts, fests, genv):
 # Symbolically split states across short-circuiting (or ...), collecting surviving true and false path sets.
 def xan_vc_cond_or(args, env, tsts, fsts, genv):
     return xan_vc_cond_or_ests(args, tsts, xan_vc_tag_env(env, fsts, None), genv)
-
-# Evaluate a boolean predicate across a list of states and partition into true- and false-state lists.
-def xan_vc_cond_map_list(pred, env, sts, genv, tacc, facc):
-    if (sts is None):
-        return cons(True, cons(reverse(tacc), reverse(facc)))
-    else:
-        return xan_let_ok(
-            (r(xan_vc_eval_cond(pred, env, head(sts), genv)))(),
-            xan_vc_cond_map_list(pred, env, tail(sts), genv, xan_rev_append(head(r), tacc), xan_rev_append(tail(r), facc))
-        )
 
 # Evaluate a let/let* body as a boolean condition across each bound (env . state) branch.
 def xan_vc_cond_over_env_sts(body, ests, genv, tacc, facc):
@@ -2376,21 +2278,6 @@ def xan_pow2_loop(k, acc):
         return acc
     else:
         return xan_pow2_loop(al_wrap((k - 1)), (acc * 2))
-
-# Prove every integer-typed argument in a call or constructor fits within its required runtime domain [lo, hi].
-def xan_vc_prove_int_args_range(aids, ks, lo, hi, st, desc):
-    if (aids is None):
-        return cons(True, st)
-    else:
-        aid = head(aids)
-        k = head(ks)
-        if al_eq(k, sym("int")):
-            return xan_let_ok(
-                (r(xan_vc_prove_range(st, aid, lo, hi, desc)))(),
-                xan_vc_prove_int_args_range(tail(aids), tail(ks), lo, hi, r, desc)
-            )
-        else:
-            return xan_vc_prove_int_args_range(tail(aids), tail(ks), lo, hi, st, desc)
 
 # Discharge the i64 range of int and (? i64) boundary args: prove it for validated actuals; assume it for unvalidated
 # int args where the boundary has a runtime guard (gs flag); reject unvalidated values at (? i64) boundaries.

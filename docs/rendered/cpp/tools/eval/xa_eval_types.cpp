@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 196 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 195 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1757,7 +1757,7 @@ template <typename K = AlVal>
       al_is_sym(al_head(f)) &&
       (!al_is_null(al_head(f))) &&
       al_equal(al_string_downcase(al_str(al_head(f))), "progn") &&
-      al_truthy(xae_proper_list_p(f))) {
+      al_truthy(xae_case_proper_p(f))) {
       (void)(xae_validate_top_types(al_tail(f), smap));
     } else if (al_is_pair(f) &&
       al_is_sym(al_head(f)) &&
@@ -2309,7 +2309,7 @@ template <typename A>
     const auto hd = al_string_downcase(al_str(al_head(al_head(forms))));
     const auto tail = al_tail(al_head(forms));
     if (al_equal(hd, "requires") || al_equal(hd, "ensures") || al_equal(hd, "decreases")) {
-      if (!al_truthy(xae_proper_list_p(tail))) {
+      if (!al_truthy(xae_case_proper_p(tail))) {
         return xae_raise("Malformed expression: improper argument list");
       } else if (al_equal(hd, "requires")) {
         return xae_split_contracts_loop(
@@ -2508,7 +2508,7 @@ template <typename A>
         al_cons(al_nth(int64_t{2}, p), xae_rev_append(xae_t12_preds_for(al_head(al_tail(p)), smap, tpset, al_head(p)), racc)),
         al_fx_add(idx, int64_t{1})
       );
-    } else if (al_is_pair(p) && (!al_truthy(xae_proper_list_p(p)))) {
+    } else if (al_is_pair(p) && (!al_truthy(xae_case_proper_p(p)))) {
       return xae_raise("Malformed expression: improper argument list");
     } else {
       return xae_raise("Invalid parameter specification");
@@ -2722,11 +2722,6 @@ template <typename A>
 /// Recognizes either union descriptor flavour so diagnostics can print a readable expected type.
 [[nodiscard]] bool xae_union_pt_p(auto pt) {
   return (xae_or_pt_p(pt) || xae_opt_pt_p(pt));
-}
-
-/// Tests membership of a normalized descriptor in a member list by value equality (union deduplication).
-[[nodiscard]] bool xae_pt_member_p(auto pt, auto xs) {
-  return (al_is_pair(xs) && (al_equal(pt, al_head(xs)) || xae_pt_member_p(pt, al_tail(xs))));
 }
 
 /// Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
@@ -3927,7 +3922,7 @@ template <typename K>
     const auto hinfo = xae_parse_type_hdr(al_head(args), "Struct error");
     const auto nstr = al_at_c<0>(hinfo);
     [[maybe_unused]] const auto _dchk = xae_chk_struct_redecl(nstr, xae_genv_structs(genv));
-    [[maybe_unused]] const auto _pchk = al_if(al_truthy(xae_proper_list_p(args)), [&]() { return true; }, [&]() { return xae_raise("Struct error: malformed struct form"); });
+    [[maybe_unused]] const auto _pchk = al_if(al_truthy(xae_case_proper_p(args)), [&]() { return true; }, [&]() { return xae_raise("Struct error: malformed struct form"); });
     const auto ntparams = al_at_c<1>(hinfo);
     const auto tparams = al_at_c<2>(hinfo);
     const auto tpset = xae_tparam_set(tparams, AlMap{});
@@ -4093,7 +4088,7 @@ template <typename K>
   if (al_is_sym(texpr) && (!al_is_null(texpr))) {
     return xae_str_index(al_string_downcase(al_str(texpr)), tparams, int64_t{0});
   } else if (al_is_pair(texpr) &&
-    al_truthy(xae_proper_list_p(texpr)) &&
+    al_truthy(xae_case_proper_p(texpr)) &&
     al_is_sym(al_head(texpr)) &&
     (!al_is_null(al_head(texpr)))) {
     const auto h = xae_unbang_type_str(al_head(texpr));
@@ -4295,7 +4290,7 @@ template <typename K>
   } else {
     const auto v = al_head(variants);
     if (!(al_is_sym(v) ||
-      (al_is_pair(v) && al_truthy(xae_proper_list_p(v)) && al_is_sym(al_head(v))))) {
+      (al_is_pair(v) && al_truthy(xae_case_proper_p(v)) && al_is_sym(al_head(v))))) {
       return al_truthy(xae_raise(al_cat("Data error: invalid variant spec in ", tstr)));
     } else {
       const auto vlow = al_string_downcase(al_str(al_if(al_is_sym(v), [&]() { return v; }, [&]() { return al_head(v); })));
@@ -4599,7 +4594,7 @@ template <typename K>
       return texpr;
     }
   } else if (al_is_pair(texpr) &&
-    al_truthy(xae_proper_list_p(texpr)) &&
+    al_truthy(xae_case_proper_p(texpr)) &&
     al_is_sym(al_head(texpr)) &&
     (!al_is_null(al_head(texpr)))) {
     const auto h = al_string_downcase(al_str(al_head(texpr)));
@@ -4648,7 +4643,7 @@ template <typename K>
   } else {
     const auto a = al_head(args);
     if (al_is_pair(a) &&
-      al_truthy(xae_proper_list_p(a)) &&
+      al_truthy(xae_case_proper_p(a)) &&
       al_is_sym(al_head(a)) &&
       (!al_is_null(al_head(a))) &&
       al_truthy(xae_t15_kw_sym_p(al_string_downcase(al_str(al_head(a)))))) {
@@ -4879,7 +4874,7 @@ template <typename K>
       return nullptr;
     }
   } else if (al_is_pair(ty) &&
-    al_truthy(xae_proper_list_p(ty)) &&
+    al_truthy(xae_case_proper_p(ty)) &&
     al_is_sym(al_head(ty)) &&
     al_equal(al_string_downcase(al_str(al_head(ty))), "?") &&
     al_is_pair(al_tail(ty)) &&
@@ -4952,7 +4947,7 @@ template <typename K>
   } else {
     const auto gv = al_get(smap, al_sym(al_cat("__t15_gvftys:", hn)));
     if (al_is_null(gv) ||
-      (!(al_is_pair(scr_ty) && al_truthy(xae_proper_list_p(scr_ty)) && al_is_sym(al_head(scr_ty))))) {
+      (!(al_is_pair(scr_ty) && al_truthy(xae_case_proper_p(scr_ty)) && al_is_sym(al_head(scr_ty))))) {
       return nullptr;
     } else {
       const auto tps = al_at_c<1>(gv);
@@ -5032,7 +5027,7 @@ template <typename K>
       return al_put(env, s, scr_ty);
     }
   } else if (!(al_is_pair(pat) &&
-    al_truthy(xae_proper_list_p(pat)) &&
+    al_truthy(xae_case_proper_p(pat)) &&
     al_is_sym(al_head(pat)) &&
     (!al_is_null(al_head(pat))))) {
     return env;
@@ -5048,7 +5043,7 @@ template <typename K>
       al_is_pair(al_tail(ps)) &&
       al_is_null(al_tail(al_tail(ps))) &&
       al_is_pair(scr_ty) &&
-      al_truthy(xae_proper_list_p(scr_ty)) &&
+      al_truthy(xae_case_proper_p(scr_ty)) &&
       al_is_sym(al_head(scr_ty))) {
       const auto sh = al_string_downcase(al_str(al_head(scr_ty)));
       if (al_equal(sh, "pair") &&
@@ -5072,7 +5067,7 @@ template <typename K>
       }
     } else if ((al_equal(hn, "list") || al_equal(hn, "vec")) &&
       al_is_pair(scr_ty) &&
-      al_truthy(xae_proper_list_p(scr_ty)) &&
+      al_truthy(xae_case_proper_p(scr_ty)) &&
       al_is_sym(al_head(scr_ty)) &&
       al_is_pair(al_tail(scr_ty))) {
       const auto sh = al_string_downcase(al_str(al_head(scr_ty)));
@@ -5111,7 +5106,7 @@ template <typename K>
   } else {
     const auto cl = al_head(cls);
     const auto rem = al_tail(cls);
-    if (!(al_is_pair(cl) && al_truthy(xae_proper_list_p(cl)) && al_is_pair(al_tail(cl)))) {
+    if (!(al_is_pair(cl) && al_truthy(xae_case_proper_p(cl)) && al_is_pair(al_tail(cl)))) {
       return nullptr;
     } else {
       const auto ty = xae_t15_infer_seq_raw_ty(al_tail(cl), env, ctx);
@@ -5159,7 +5154,7 @@ template <typename K>
     return first;
   } else {
     const auto cl = al_head(cls);
-    if (!(al_is_pair(cl) && al_truthy(xae_proper_list_p(cl)) && al_is_pair(al_tail(cl)))) {
+    if (!(al_is_pair(cl) && al_truthy(xae_case_proper_p(cl)) && al_is_pair(al_tail(cl)))) {
       return nullptr;
     } else {
       const auto env2 = xae_t15_bind_pat_env(al_head(cl), scr_ty, env, ctx);
@@ -5243,7 +5238,7 @@ template <typename K>
         if (al_is_null(pty)) {
           return nullptr;
         } else if (al_is_pair(pty) &&
-          al_truthy(xae_proper_list_p(pty)) &&
+          al_truthy(xae_case_proper_p(pty)) &&
           al_is_sym(al_head(pty)) &&
           al_equal(al_string_downcase(al_str(al_head(pty))), "values")) {
           return al_tail(pty);
@@ -5344,7 +5339,7 @@ template <typename K>
         const auto [ok, b1] = xae_t15_match_ty_list(al_at_c<2>(sig), atys, tpset, smap, AlMap{});
         if (al_truthy(ok) &&
           (!al_is_null(al_at_c<3>(sig))) &&
-          al_truthy(xae_t15_all_tps_bound_p(tps, b1))) {
+          al_truthy(xae_t12s_subset_map_p(tps, b1))) {
           return xae_t15_subst_and_proj(al_at_c<3>(sig), b1, ctx, int64_t{0});
         } else {
           return nullptr;
@@ -5358,7 +5353,7 @@ template <typename K>
       const auto [ok, b1] = xae_t15_match_ty_list(al_at_c<2>(msig), atys, tpset, smap, AlMap{});
       if (al_truthy(ok) &&
         (!al_is_null(al_at_c<3>(msig))) &&
-        al_truthy(xae_t15_all_tps_bound_p(tps, b1))) {
+        al_truthy(xae_t12s_subset_map_p(tps, b1))) {
         return xae_t15_subst_and_proj(al_at_c<3>(msig), b1, ctx, int64_t{0});
       } else {
         return nullptr;
@@ -5491,7 +5486,7 @@ template <typename K>
   } else if (al_is_sym(e)) {
     return al_map_get_or(env, al_string_downcase(al_str(e)), nullptr);
   } else if (al_is_pair(e) &&
-    al_truthy(xae_proper_list_p(e)) &&
+    al_truthy(xae_case_proper_p(e)) &&
     al_is_sym(al_head(e)) &&
     (!al_is_null(al_head(e)))) {
     return xae_t15_infer_call_raw_ty(al_string_downcase(al_str(al_head(e))), al_tail(e), env, ctx);
@@ -5601,8 +5596,8 @@ template <typename K>
       );
     } else if (al_is_pair(p) &&
       al_is_pair(a) &&
-      al_truthy(xae_proper_list_p(p)) &&
-      al_truthy(xae_proper_list_p(a)) &&
+      al_truthy(xae_case_proper_p(p)) &&
+      al_truthy(xae_case_proper_p(a)) &&
       (xae_proper_list_len_loop(p, int64_t{0}) == xae_proper_list_len_loop(a, int64_t{0})) &&
       al_is_sym(al_head(p)) &&
       al_is_sym(al_head(a)) &&

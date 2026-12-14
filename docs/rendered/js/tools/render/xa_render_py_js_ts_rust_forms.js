@@ -523,7 +523,7 @@ function xarEmitMvlet(vars, prod, lvl, env, stbl, lang) {
     return [env, xarEmitRetStr(pstr, "void", lvl, lang)];
   } else {
     const [nms, tys, env2] = xarMvletBindLoop(vars, env, stbl, lang, null, null);
-    const hasTy = xarAnyNonnullP(tys);
+    const hasTy = xarAnyBoundsP(tys);
     const line = (al_equal(lang, "py") ? (
       (tail(nms) === null)
         ? (

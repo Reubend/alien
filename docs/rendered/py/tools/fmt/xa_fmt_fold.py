@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 154 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 153 fns, 0 structs | 0 effectful]
 # effects: pmap=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3162,15 +3162,6 @@ def xaf_xform_ret_hdr(hdr, bound, flags):
     else:
         return (None, hdr)
 
-# Transform field type annotations inside a `struct` or `data` variant field list.
-# local
-def xaf_xform_struct_fields(fields, bound, flags, acc, any_chg):
-    if (fields is None):
-        return (any_chg, reverse(acc))
-    else:
-        chg, it2 = xaf_xform_typed_binder_item(head(fields), bound, flags)
-        return xaf_xform_struct_fields(tail(fields), bound, flags, cons(it2, acc), (any_chg if al_truthy(any_chg) else chg))
-
 # Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names.
 # local
 def xaf_xform_struct_form(nd, items, bound, flags):
@@ -3196,7 +3187,7 @@ def xaf_xform_struct_form(nd, items, bound, flags):
             )(xaf_item_node(head(fields))))):
             f0_it = head(fields)
             f0_nd = xaf_item_node(head(fields))
-            chg, fs2 = xaf_xform_struct_fields(al_at(f0_nd, 1), b1, flags, None, None)
+            chg, fs2 = xaf_xform_typed_binders_loop(al_at(f0_nd, 1), b1, flags, None, None)
             return xaf_ret_list_if(
                 chg,
                 [head(items), head(tail(items)), xaf_item_with_node(f0_it, xaf_mk_list_node(fs2, al_at(f0_nd, 2)))],
@@ -3204,7 +3195,7 @@ def xaf_xform_struct_form(nd, items, bound, flags):
                 nd
             )
         else:
-            chg, fs2 = xaf_xform_struct_fields(fields, b1, flags, None, None)
+            chg, fs2 = xaf_xform_typed_binders_loop(fields, b1, flags, None, None)
             return xaf_ret_list_if(chg, cons(head(items), cons(head(tail(items)), fs2)), al_at(nd, 2), nd)
 
 # Transform payload field types across all variants of a `data` declaration.
@@ -3217,7 +3208,7 @@ def xaf_xform_data_variants(vars, bound, flags, acc, any_chg):
         vnd = xaf_item_node(it)
         if (al_eq(al_at(vnd, 0), sym("list")) and pairp(al_at(vnd, 1)) and pairp(tail(al_at(vnd, 1)))):
             xs = al_at(vnd, 1)
-            chg, fs2 = xaf_xform_struct_fields(tail(xs), bound, flags, None, None)
+            chg, fs2 = xaf_xform_typed_binders_loop(tail(xs), bound, flags, None, None)
             it2 = (
                 xaf_item_with_node(it, xaf_mk_list_node(cons(head(xs), fs2), al_at(vnd, 2)))
                 if al_truthy(chg)

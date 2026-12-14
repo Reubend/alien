@@ -1,5 +1,5 @@
-// [Alien pure view (ts) | 141 fns, 0 structs | 36 effectful]
-// effects: sys-exec=10, spawn=2
+// [Alien pure view (ts) | 138 fns, 0 structs | 34 effectful]
+// effects: sys-exec=10, spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1049,52 +1049,6 @@ export function xalCacheDirAccessErr(cacheDir: string): unknown {
     return ("Cannot access XAO cache directory (permission denied): " + cacheDir);
   } else {
     return null;
-  }
-}
-
-/** Run the independent filesystem preflight while the coordinator hashes compiler bytes. */
-// local
-/** @caps (!fs-ro !exec !actors !try) */
-function xalPreflightWorker(parent: Pid, cacheDir: string, outElf: string): unknown {
-  const res = xaTry(
-    (() => {
-      const [status, dir, key, secret, stage] = xalPreflightBuild(cacheDir, outElf);
-      return [status, dir, key, secret, stage];
-    })
-  );
-  return send(parent, [sym("xal-preflight"), self(), res]);
-}
-
-/**
- * Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
- * Serial/one-worker builds and small compiler files keep the cheaper sequential path.
- */
-// local
-/** @caps (!fs-ro !exec !actors !try) */
-function xalPreflightAndKey(cacheDir: string, outElf: string, target: string, tcMode: string, bytes: string, workers: bigint): unknown {
-  if (((!(workers === 1n)) && (al_len(bytes) >= 4194304n))) {
-    const worker = spawn(xalPreflightWorker, [self(), cacheDir, outElf]);
-    const compKey = xalCompilerCacheKeyTc(target, tcMode, bytes);
-    const r = (() => {
-      const __xar_msg = recv(); // recv-match
-      if ((Array.isArray(__xar_msg) && __xar_msg.length === 3 && (__xar_msg[0] === sym("xal-preflight")) && true && true)) {
-        const pid = __xar_msg[1];
-        const result = __xar_msg[2];
-        if (al_equal(pid, worker)) {
-          return result;
-        }
-      }
-      return null;
-    })();
-    if (al_eq(al_at(r, 0n), sym("ok"))) {
-      const p = al_at(r, 1n);
-      return [al_at(p, 0n), al_at(p, 1n), al_at(p, 2n), al_at(p, 3n), al_at(p, 4n), compKey];
-    } else {
-      throw new Error(al_at(r, 1n));
-    }
-  } else {
-    const [pstat, pdir, kp, sec, sinfo] = xalPreflightBuild(cacheDir, outElf);
-    return [pstat, pdir, kp, sec, sinfo, null];
   }
 }
 
@@ -3053,28 +3007,14 @@ export function xalDbgModeP(tcMode: string): boolean {
   return al_bool((stringFind(tcMode, "+dbg", 0n) >= 0n));
 }
 
-/** Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid. */
-// local
-function xalDbgHexVal(c: bigint): bigint {
-  if (((c >= 48n) && (c <= 57n))) {
-    return al_wrap((c - 48n));
-  } else if (((c >= 97n) && (c <= 102n))) {
-    return al_wrap((c - 87n));
-  } else if (((c >= 65n) && (c <= 70n))) {
-    return al_wrap((c - 55n));
-  } else {
-    return -1n;
-  }
-}
-
 /** Decode a hex-encoded byte string `s` from `i` to `n`. */
 // local
 function xalDbgHexDecode(s: string, i: bigint, n: bigint, acc: XalStrlist): string {
   if ((al_wrap((i + 1n)) >= n)) {
     return bytesConcat(reverse(acc));
   } else {
-    const hi = xalDbgHexVal(al_at(s, i));
-    const lo = xalDbgHexVal(al_at(s, al_wrap((i + 1n))));
+    const hi = xalHexNib(al_at(s, i));
+    const lo = xalHexNib(al_at(s, al_wrap((i + 1n))));
     if (((hi < 0n) || (lo < 0n))) {
       return bytesConcat(reverse(acc));
     } else {

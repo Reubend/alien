@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 216 fns, 0 structs | 6 effectful]
+# [Alien pure view (python) | 187 fns, 0 structs | 6 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -241,17 +241,6 @@ def xae_single_m(v):
 def xae_depth_limit_m(d, genv):
     return [sym("and"), [sym("fx>="), d, 2500], [sym("or"), [sym("fx>="), d, 12000], [sym("at"), genv, 4]]]
 
-# Wraps an arbitrary-precision integer modulo 2^61 into signed 61-bit fixnum range.
-def xae_to_fix61(n):
-    if al_truthy(xae_fix61p(n)):
-        return n
-    else:
-        m = (n % 2305843009213693952)
-        if (m >= 1152921504606846976):
-            return (m - 2305843009213693952)
-        else:
-            return m
-
 # Interpreted closures and builtins are represented as native 0-arg pure closures
 # returning a descriptor vector, so native functionp/vecp/pairp/mapp/pidp/eq/equal
 # all behave with 100% exact parity without tag collisions or escaping effects.
@@ -462,10 +451,6 @@ def xae_genv_node(genv: list[Any]):
 def xae_genv_peers(genv: list[Any]) -> dict[Any, Any]:
     return al_at(genv, 2)
 
-# Reads the set of child actor pids that reported internal crash tags.
-def xae_genv_crashed(genv: list[Any]) -> dict[Any, Any]:
-    return al_at(genv, 3)
-
 # Returns whether this evaluator instance runs inside a spawned child actor thread.
 def xae_genv_is_child(genv: list[Any]) -> bool:
     return al_at(genv, 4)
@@ -473,10 +458,6 @@ def xae_genv_is_child(genv: list[Any]) -> bool:
 # Reads the struct/ADT descriptor and type-declaration registry from evaluator state.
 def xae_genv_structs(genv: list[Any]) -> XaeSymMap:
     return al_at(genv, 5)
-
-# Reads the selective-receive mailbox stash of unmatched actor messages.
-def xae_genv_stash(genv: list[Any]) -> list[Any]:
-    return al_at(genv, 6)
 
 # Reads the unique environment identity used to detect cross-environment closure calls.
 def xae_genv_id(genv: list[Any]):
@@ -542,17 +523,9 @@ def xae_genv_with_node(genv: list[Any], nn) -> list[Any]:
 def xae_genv_with_peers(genv: list[Any], np: dict[Any, Any]) -> list[Any]:
     return map_put(genv, 2, np)
 
-# Returns updated evaluator state with a replaced crashed-child pid set.
-def xae_genv_with_crashed(genv: list[Any], nc: dict[Any, Any]) -> list[Any]:
-    return map_put(genv, 3, nc)
-
 # Returns updated evaluator state with a replaced struct/ADT metadata registry.
 def xae_genv_with_structs(genv: list[Any], ns: XaeSymMap) -> list[Any]:
     return map_put(genv, 5, ns)
-
-# Returns updated evaluator state with a replaced selective-receive message stash.
-def xae_genv_with_stash(genv: list[Any], nst: list[Any]) -> list[Any]:
-    return map_put(genv, 6, nst)
 
 # Returns updated evaluator state with a replaced non-tail recursion depth counter.
 def xae_genv_with_depth(genv: list[Any], nd: int) -> list[Any]:
@@ -857,15 +830,6 @@ def xae_expect_cidx(v, name):
         return v
     else:
         return xae_raise("Index out of bounds")
-
-# Validates that a value is an integer within signed 64-bit raw i64 range, raising overflow or type error.
-def xae_expect_i64(v, name):
-    if al_truthy(xae_fix64p(v)):
-        return v
-    elif numberp(v):
-        return xae_raise("i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)")
-    else:
-        return xae_raise(("Type error: expected i64, got " + xae_type_name(v)))
 
 # Validates that a builtin argument is a string.
 def xae_expect_str(v, name):
@@ -1202,349 +1166,6 @@ def xae_format_program(forms) -> str:
         return ""
     else:
         return xae_format_program_loop(forms, None)
-
-# Finds the terminating newline of a comment without allocating a substring.
-# local
-def xae_skip_comment(s: str, idx: int, n: int) -> int:
-    end = bytes_find_byte(s, idx, 10)
-    if (end < 0):
-        return n
-    else:
-        return end
-
-# Translates backslash escape characters inside string and |symbol| literals.
-def xae_unesc_char(cc: int, ch: str) -> str:
-    __xar_case_k = cc
-    if al_equal(__xar_case_k, 110):
-        return "\n"
-    elif al_equal(__xar_case_k, 116):
-        return "\t"
-    elif al_equal(__xar_case_k, 114):
-        return "\r"
-    elif al_equal(__xar_case_k, 34):
-        return "\""
-    elif al_equal(__xar_case_k, 92):
-        return "\\"
-    else:
-        return ch
-
-# Scans a quoted string or |...| escaped symbol until its matching terminator, raising on EOF.
-def xae_scan_str(s: str, idx: int, n: int, seg_start: int, acc: XaeStrList, term: int) -> tuple[int, str]:
-    if (idx >= n):
-        return xae_raise(("Unterminated string literal" if al_num_eq(term, 34) else "Unterminated |symbol|"))
-    else:
-        cc = al_at(s, idx)
-        if al_num_eq(cc, term):
-            acc2 = (cons(al_sub(s, seg_start, idx), acc) if (idx > seg_start) else acc)
-            return cons(al_wrap((idx + 1)), bytes_concat(reverse(acc2)))
-        elif (al_num_eq(cc, 92) and (al_wrap((idx + 1)) < n)):
-            acc2 = (cons(al_sub(s, seg_start, idx), acc) if (idx > seg_start) else acc)
-            ncc = al_at(s, al_wrap((idx + 1)))
-            rep = (
-                xae_unesc_char(ncc, "")
-                if (al_num_eq(ncc, 110) or
-                    al_num_eq(ncc, 116) or
-                    al_num_eq(ncc, 114) or
-                    al_num_eq(ncc, 34) or
-                    al_num_eq(ncc, 92))
-                else string_ref(s, al_wrap((idx + 1)))
-            )
-            return xae_scan_str(s, al_wrap((idx + 2)), n, al_wrap((idx + 2)), cons(rep, acc2), term)
-        else:
-            return xae_scan_str(s, al_wrap((idx + 1)), n, seg_start, acc, term)
-
-# Token kinds: 1=LPAREN, 2=RPAREN, 3=QUOTE, 4=STR, 5=ATOM, 6=HASH_LPAREN, 7=QUASIQUOTE, 8=UNQUOTE, 9=UNQUOTE_SPLICING, 10=|SYMBOL|
-# Lexes complete input in reverse order so lexical errors still take precedence over structural errors.
-# local
-def xae_tok_loop(s: str, start: int, n: int, acc: XaeTaggedList) -> XaeTaggedList:
-    idx = bytes_skip_ws(s, start)
-    if (idx >= n):
-        return acc
-    else:
-        cc = al_at(s, idx)
-        next = al_wrap((idx + 1))
-        __xar_case_k = cc
-        if al_equal(__xar_case_k, 59):
-            return xae_tok_loop(s, xae_skip_comment(s, next, n), n, acc)
-        elif al_equal(__xar_case_k, 35):
-            if ((next < n) and al_num_eq(al_at(s, next), 40)):
-                return xae_tok_loop(s, al_wrap((next + 1)), n, cons([6], acc))
-            else:
-                return xae_tok_atom(s, idx, next, n, acc)
-        elif al_equal(__xar_case_k, 40):
-            return xae_tok_loop(s, next, n, cons([1], acc))
-        elif al_equal(__xar_case_k, 41):
-            return xae_tok_loop(s, next, n, cons([2], acc))
-        elif al_equal(__xar_case_k, 39):
-            return xae_tok_loop(s, next, n, cons([3], acc))
-        elif al_equal(__xar_case_k, 96):
-            return xae_tok_loop(s, next, n, cons([7], acc))
-        elif al_equal(__xar_case_k, 44):
-            if ((next < n) and al_num_eq(al_at(s, next), 64)):
-                return xae_tok_loop(s, al_wrap((next + 1)), n, cons([9], acc))
-            else:
-                return xae_tok_loop(s, next, n, cons([8], acc))
-        elif al_equal(__xar_case_k, 34):
-            res = xae_scan_str(s, next, n, next, None, 34)
-            return xae_tok_loop(s, head(res), n, cons(cons(4, tail(res)), acc))
-        elif al_equal(__xar_case_k, 124):
-            res = xae_scan_str(s, next, n, next, None, 124)
-            return xae_tok_loop(s, head(res), n, cons(cons(10, tail(res)), acc))
-        else:
-            return xae_tok_atom(s, idx, next, n, acc)
-
-# Scans the remaining bytes of a bare atom with the runtime reader's delimiter set.
-# local
-def xae_tok_atom(s: str, idx: int, next: int, n: int, acc: XaeTaggedList) -> XaeTaggedList:
-    end = bytes_scan_atom(s, next)
-    return xae_tok_loop(s, end, n, cons(cons(5, al_sub(s, idx, end)), acc))
-
-# Checks whether every byte in a string slice is an ASCII decimal digit.
-def xae_all_digits(s: str, idx: int, n: int) -> bool:
-    if (idx >= n):
-        return True
-    else:
-        cc = al_at(s, idx)
-        if ((cc < 48) or (cc > 57)):
-            return None
-        else:
-            return xae_all_digits(s, al_wrap((idx + 1)), n)
-
-# Recognizes optional-minus decimal integer literals for exact Fixnum/BigInt parsing.
-def xae_is_int_str(s: str) -> bool:
-    n = al_len(s)
-    if al_num_eq(n, 0):
-        return None
-    else:
-        c0 = al_at(s, 0)
-        if (al_num_eq(c0, 45) and (n > 1)):
-            return xae_all_digits(s, 1, n)
-        else:
-            return xae_all_digits(s, 0, n)
-
-# f64 literal token: [+-]? D+ ( "." D+ )? ( [eE] [+-]? D+ )? with a fraction or an exponent (1.5 -0.5 1e5 1.0e+22);
-# "1." ".5" "1e" "e5" "1.2.3" "0x1f" "a.b" stay symbols. Same grammar as the runtime reader / xa-std-fl-lit-p.
-# Advances past a run of ASCII decimal digits while matching the f64 literal grammar.
-def xae_fl_digits(s: str, i: int, n: int) -> int:
-    if (i >= n):
-        return i
-    else:
-        c = al_at(s, i)
-        if ((c >= 48) and (c <= 57)):
-            return xae_fl_digits(s, (i + 1), n)
-        else:
-            return i
-
-# Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits.
-def xae_fl_exp_end(s: str, i: int, n: int) -> int:
-    if ((i < n) and (al_equal(al_at(s, i), 101) or al_equal(al_at(s, i), 69))):
-        j = (
-            (i + 2)
-            if (((i + 1) < n) and (al_equal(al_at(s, (i + 1)), 45) or al_equal(al_at(s, (i + 1)), 43)))
-            else (i + 1)
-        )
-        k = xae_fl_digits(s, j, n)
-        if al_equal(k, j):
-            return -1
-        else:
-            return k
-    else:
-        return i
-
-# Validates the runtime f64 literal grammar so invalid forms like 1. or .5 remain symbols.
-def xae_fl_lit_p(s: str) -> bool:
-    n = al_len(s)
-    c0 = (al_at(s, 0) if (n > 0) else 0)
-    i1 = (1 if (al_equal(c0, 45) or al_equal(c0, 43)) else 0)
-    e1 = xae_fl_digits(s, i1, n)
-    if al_equal(e1, i1):
-        return None
-    else:
-        dot = (al_bool((e1 < n)) and al_equal(al_at(s, e1), 46))
-        e2 = (xae_fl_digits(s, (e1 + 1), n) if al_truthy(dot) else e1)
-        if (al_truthy(dot) and al_equal(e2, (e1 + 1))):
-            return None
-        else:
-            e3 = xae_fl_exp_end(s, e2, n)
-            return ((dot if al_truthy(dot) else al_bool((e3 > e2))) if al_equal(e3, n) else None)
-
-# Classifies numbers only when the first byte can start one, without lowercasing ordinary symbols.
-# local
-def xae_parse_atom(s: str):
-    n = al_len(s)
-    cc = (al_at(s, 0) if (n > 0) else 0)
-    if (al_num_eq(n, 1) and (al_num_eq(cc, 116) or al_num_eq(cc, 84))):
-        return True
-    elif (al_num_eq(n, 3) and
-        (al_num_eq(cc, 110) or al_num_eq(cc, 78)) and
-        al_equal(string_downcase(s), "nil")):
-        return None
-    elif (al_num_eq(cc, 45) or al_num_eq(cc, 43) or ((cc >= 48) and (cc <= 57))):
-        if al_truthy(xae_is_int_str(s)):
-            return al_int(s)
-        elif al_truthy(xae_fl_lit_p(s)):
-            return f64(s)
-        else:
-            return string_to_symbol(s)
-    elif (al_num_eq(n, 1) and al_num_eq(cc, 46)):
-        return xae_dot_marker()
-    else:
-        return string_to_symbol(s)
-
-# Applies stacked prefix reader macros (', `, ,, ,@) around a parsed datum from innermost outward.
-def xae_wrap_quotes(val, qs: list[int]):
-    if (qs is None):
-        return val
-    else:
-        q = head(qs)
-        if al_num_eq(q, 7):
-            return xae_wrap_quotes([sym("quasiquote"), val], tail(qs))
-        elif al_num_eq(q, 8):
-            return xae_wrap_quotes([sym("unquote"), val], tail(qs))
-        elif al_num_eq(q, 9):
-            return xae_wrap_quotes([sym("unquote-splicing"), val], tail(qs))
-        else:
-            return xae_wrap_quotes([sym("quote"), val], tail(qs))
-
-# A bare unescaped "." token is the dotted-pair marker (an f64 NaN: no token can produce one); the quoted tokens |.| and
-# (quote .) are ordinary symbols. A marker that is not the penultimate item of a list turns back into the symbol '.
-def xae_dot_marker() -> float:
-    return al_div(float(f64(0)), float(f64(0)))
-
-# Detects the NaN dotted-pair sentinel produced exclusively by an unescaped bare "." token.
-def xae_dot_p(x) -> bool:
-    return (f64p(x) and al_bool((not al_num_eq(x, x))))
-
-# Converts a non-structural dotted-pair sentinel back into the ordinary symbol '.
-def xae_undot(x):
-    if al_truthy(xae_dot_p(x)):
-        return sym(".")
-    else:
-        return x
-
-# Reverses accumulated frame elements while restoring any non-structural dot sentinels to symbols.
-def xae_fix_dots(ritems: list[Any], acc: list[Any]) -> list[Any]:
-    if (ritems is None):
-        return acc
-    else:
-        return xae_fix_dots(tail(ritems), cons(xae_undot(head(ritems)), acc))
-
-# Reverses elements before a penultimate dot onto the dotted tail cdr.
-def xae_build_dotted_rev(ritems: list[Any], acc):
-    if (ritems is None):
-        return acc
-    else:
-        return xae_build_dotted_rev(tail(ritems), cons(xae_undot(head(ritems)), acc))
-
-# Checks whether a reversed frame ends with the valid dotted-pair pattern (a ... . b).
-def xae_has_dot_penult(ritems: list[Any]) -> bool:
-    return (
-        (
-            (xae_dot_p(head(tail(ritems))) if pairp(tail(tail(ritems))) else None)
-            if pairp(tail(ritems))
-            else None
-        )
-        if pairp(ritems)
-        else None
-    )
-
-# Finalizes a closed list or #(...) vector frame, rejecting dotted pairs inside vector literals.
-def xae_close_frame(fkind: int, ritems: list[Any]):
-    if al_num_eq(fkind, 2):
-        if al_truthy(xae_has_dot_penult(ritems)):
-            return xae_raise("Dotted pair syntax not allowed inside vector literal")
-        else:
-            return vec(*(xae_fix_dots(ritems, None)))
-    elif al_truthy(xae_has_dot_penult(ritems)):
-        return xae_build_dotted_rev(tail(tail(ritems)), xae_undot(head(ritems)))
-    else:
-        return xae_fix_dots(ritems, None)
-
-# Wraps a completed datum in any pending prefix quotes and appends it to the active parser frame.
-# local
-def xae_parse_attach(val, stk: list[list[Any]], kstk: list[int], qstk: list[list[int]], toks: XaeTaggedList) -> list[Any]:
-    qs = head(qstk)
-    if (qs is None):
-        return xae_parse_loop(toks, cons(cons(val, head(stk)), tail(stk)), kstk, qstk)
-    else:
-        w = xae_wrap_quotes(xae_undot(val), qs)
-        return xae_parse_loop(toks, cons(cons(w, head(stk)), tail(stk)), kstk, cons(None, tail(qstk)))
-
-# kstk kinds: 0=TOP, 1=LIST, 2=VEC
-# Iterative shift-reduce S-expression parser enforcing balanced frames, quotes, and dotted-pair rules.
-# local
-def xae_parse_loop(toks: XaeTaggedList, stk: list[list[Any]], kstk: list[int], qstk: list[list[int]]) -> list[Any]:
-    if (toks is None):
-        if (pairp(tail(stk)) or (not (head(qstk) is None))):
-            return xae_raise("Unclosed '(' or '#(' or dangling quote")
-        else:
-            return xae_fix_dots(head(stk), None)
-    else:
-        tok = head(toks)
-        rem = tail(toks)
-        kind = head(tok)
-        val = tail(tok)
-        __xar_case_k = kind
-        if al_equal(__xar_case_k, 3):
-            return xae_parse_loop(rem, stk, kstk, cons(cons(3, head(qstk)), tail(qstk)))
-        elif al_equal(__xar_case_k, 7):
-            return xae_parse_loop(rem, stk, kstk, cons(cons(7, head(qstk)), tail(qstk)))
-        elif al_equal(__xar_case_k, 8):
-            return xae_parse_loop(rem, stk, kstk, cons(cons(8, head(qstk)), tail(qstk)))
-        elif al_equal(__xar_case_k, 9):
-            return xae_parse_loop(rem, stk, kstk, cons(cons(9, head(qstk)), tail(qstk)))
-        elif al_equal(__xar_case_k, 1):
-            return xae_parse_loop(rem, cons(None, stk), cons(1, kstk), cons(None, qstk))
-        elif al_equal(__xar_case_k, 6):
-            return xae_parse_loop(rem, cons(None, stk), cons(2, kstk), cons(None, qstk))
-        elif al_equal(__xar_case_k, 2):
-            if (tail(stk) is None):
-                return xae_raise("Unexpected ')'")
-            elif (not (head(qstk) is None)):
-                return xae_raise("Dangling quote before ')'")
-            else:
-                closed = xae_close_frame(head(kstk), head(stk))
-                return xae_parse_attach(closed, tail(stk), tail(kstk), tail(qstk), rem)
-        elif al_equal(__xar_case_k, 4):
-            return xae_parse_attach(val, stk, kstk, qstk, rem)
-        elif al_equal(__xar_case_k, 10):
-            return xae_parse_attach(string_to_symbol(val), stk, kstk, qstk, rem)
-        else:
-            return xae_parse_attach(xae_parse_atom(val), stk, kstk, qstk, rem)
-
-# Interns string and BigInt literals for eq parity while restoring the reversed tokens to source order.
-# local
-def xae_intern_toks(toks: XaeTaggedList, m: dict[Any, Any], acc: XaeTaggedList) -> XaeTaggedList:
-    if (toks is None):
-        return acc
-    else:
-        tok = head(toks)
-        kind = head(tok)
-        val = tail(tok)
-        if al_num_eq(kind, 4):
-            hit = m.get(val)
-            if (hit is None):
-                return xae_intern_toks(tail(toks), map_put(m, val, val), cons(tok, acc))
-            else:
-                return xae_intern_toks(tail(toks), m, cons(cons(4, hit), acc))
-        elif (al_num_eq(kind, 5) and (al_len(val) >= 19) and al_truthy(xae_is_int_str(val))):
-            key = [sym("big"), val]
-            hit = m.get(key)
-            n = (al_int(val) if (hit is None) else hit)
-            return xae_intern_toks(tail(toks), (map_put(m, key, n) if (hit is None) else m), cons(cons(4, n), acc))
-        else:
-            return xae_intern_toks(tail(toks), m, cons(tok, acc))
-
-# Return the byte offset immediately after an optional Unix `#!` shebang line at offset 0 (0 if absent).
-def xae_skip_shebang(s: str, n: int) -> int:
-    if ((n >= 2) and al_num_eq(al_at(s, 0), 35) and al_num_eq(al_at(s, 1), 33)):
-        nl = xae_skip_comment(s, 2, n)
-        if (nl < n):
-            return al_wrap((nl + 1))
-        else:
-            return n
-    else:
-        return 0
 
 # Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
 # local

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 146 fns, 0 structs | 51 effectful]
+// [Alien pure view (js) | 144 fns, 0 structs | 49 effectful]
 // effects: sys-exec=7
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -316,12 +316,6 @@ function xalAnyHasDefmacroLoopWith(fstats, srcMap) {
       return xalAnyHasDefmacroLoopWith(tail(fstats), srcMap);
     }
   }
-}
-
-/** Check all TOCTOU-verified manifest sources to see if any unit contains a defmacro. */
-/** @caps (!fs-ro !try) */
-function xalAnyHasDefmacroLoop(fstats) {
-  return xalAnyHasDefmacroLoopWith(fstats, null);
 }
 
 /** Read every manifest unit source (reusing in-memory src-map when present, verified against scan-time SHA-256), returning digests and sources in order. */
@@ -1232,16 +1226,6 @@ function xalUpreLoadMergeEx(entries, secret, tmap, mseen, modsRev, macseen, item
       }
     }
   }
-}
-
-/**
- * Load and merge all cached `.xpu` slices; returns `(values status pre-txt err)` where status is `'priv-only`, `'empty`, `'ok`, or `'full`.
- * Falls back to `'full` whenever any unit's exported macro references a symbol publicly defined by any manifest unit.
- */
-/** @caps (!fs-ro !try) */
-function xalUpreLoadMerge(entries, secret, tmap, mseen, modsRev, macseen, itemsRev, pubSet, extSet, hasExp, needFull) {
-  const [st, pt, err, _info] = xalUpreLoadMergeEx(entries, secret, tmap, mseen, modsRev, macseen, itemsRev, pubSet, extSet, hasExp, needFull, null);
-  return [st, pt, err];
 }
 
 /** Insert a lowercased token (plus `@t:` and slash-split components for `mod/sym`) into `tok-set`. */

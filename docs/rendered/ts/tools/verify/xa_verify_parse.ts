@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 201 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 198 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -266,19 +266,6 @@ export function xanGcdLoop(a: unknown, b: unknown): unknown {
     return a;
   } else {
     return xanGcdLoop(b, al_mod(a, b));
-  }
-}
-
-/** Compute the non-negative exact BigInt greatest common divisor of two integers. */
-export function xanGcd(a: unknown, b: unknown): unknown {
-  const aa = xanAbs(a);
-  const bb = xanAbs(b);
-  if ((aa === 0n)) {
-    return bb;
-  } else if ((bb === 0n)) {
-    return aa;
-  } else {
-    return xanGcdLoop(aa, bb);
   }
 }
 
@@ -3575,17 +3562,6 @@ export function xanModRwPat(pat: unknown, curMod: unknown, ldefs: unknown, ltyps
   }
 }
 
-/** Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly. */
-export function xanFindLastDunderLoop(s: unknown, i: unknown, n: unknown, last: unknown): unknown {
-  if ((al_wrap((i + 1n)) >= n)) {
-    return last;
-  } else if (((al_at(s, i) === 95n) && (al_at(s, al_wrap((i + 1n))) === 95n))) {
-    return xanFindLastDunderLoop(s, al_wrap((i + 2n)), n, i);
-  } else {
-    return xanFindLastDunderLoop(s, al_wrap((i + 1n)), n, last);
-  }
-}
-
 /** Rewrite a list of nested match sub-patterns while threading newly bound pattern variables. */
 export function xanModRwPatList(ps: unknown, curMod: unknown, ldefs: unknown, ltyps: unknown, impenv: unknown, mods: unknown, bnd: unknown, acc: unknown): unknown {
   if ((ps === null)) {
@@ -4325,7 +4301,7 @@ export function xanModRwImpl(f: unknown, curMod: unknown, ldefs: unknown, ltyps:
     ((!al_truthy(parm)) || al_truthy(xanProperListP(consPs)))))) {
     return cons(null, "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)");
   } else {
-    const sw = xanModSplitImplWhere(consPs, null);
+    const sw = xanModWhereSplit(consPs, null);
     const prePs = head(sw);
     const wtail = tail(sw);
     const tps = xanModBindSyms(xanModImplTyvars(prePs, null), new Map());
@@ -4352,18 +4328,6 @@ export function xanModRwImpl(f: unknown, curMod: unknown, ldefs: unknown, ltyps:
         ]
       );
     })());
-  }
-}
-
-/** Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`. */
-// local
-function xanModSplitImplWhere(ps: unknown, acc: unknown): unknown {
-  if ((!pairp(ps))) {
-    return cons(reverse(acc), null);
-  } else if (al_eq(head(ps), sym(":where"))) {
-    return cons(reverse(acc), ps);
-  } else {
-    return xanModSplitImplWhere(tail(ps), cons(head(ps), acc));
   }
 }
 
@@ -4625,7 +4589,7 @@ export function xanModAddNewExports(ms: unknown, exps: unknown, acc: unknown): u
     return acc;
   } else {
     return xanModAddNewExports(tail(ms), exps, (
-      (al_truthy(xanT9cStrMemP(head(ms), exps)) || al_truthy(xanT9cStrMemP(head(ms), acc)))
+      (al_truthy(xanTypeMemberP(head(ms), exps)) || al_truthy(xanTypeMemberP(head(ms), acc)))
         ? acc
         : cons(head(ms), acc)
     ));

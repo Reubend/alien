@@ -1,20 +1,6 @@
-% [Alien pure view (erlang) | 36 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 34 fns, 0 structs | 4 effectful]
 -module(alien_mod).
--export([xaf_t18_rec_pat_p/1, xaf_t18_ty_pat_p/1, xaf_t18_pun_low/1, xaf_t18_bind_rec_pat_vars/2, xaf_t18_del_rec_pat_vars/2, xaf_t18_bind_pat_pun_specials/2, xaf_t18_xform_pat/3, xaf_t18_xform_form/5, xaf_t18_emit_ty_pat/6, xaf_t18_emit_bind_form/7, xaf_t18_disc_alpha_pat/4, xaf_t18_pat_dflt_items/2, xaf_t18_disc_extract_pat/5, xaf_t18_disc_alpha_form/5, xaf_t18_disc_push_form/5, xaf_t18_disc_extract_form/6, xaf_run_wave_t18_self_tests/0]).
-
-%% True when CST node `nd` is a `(record ...)` pattern list.
-% -spec xaf_t18_rec_pat_p(any()) -> boolean().
-xaf_t18_rec_pat_p(Nd) ->
-    ((al_at(Nd, 0) =:= list) andalso
-        al_pairp(al_at(Nd, 1)) andalso
-        (xaf_sym_low(xaf_item_node(al_car(al_at(Nd, 1)))) =:= "record")).
-
-%% True when CST node `nd` is a `(: ...)` type pattern list.
-% -spec xaf_t18_ty_pat_p(any()) -> boolean().
-xaf_t18_ty_pat_p(Nd) ->
-    ((al_at(Nd, 0) =:= list) andalso
-        al_pairp(al_at(Nd, 1)) andalso
-        (xaf_sym_low(xaf_item_node(al_car(al_at(Nd, 1)))) =:= ":")).
+-export([xaf_t18_pun_low/1, xaf_t18_bind_rec_pat_vars/2, xaf_t18_del_rec_pat_vars/2, xaf_t18_bind_pat_pun_specials/2, xaf_t18_xform_pat/3, xaf_t18_xform_form/5, xaf_t18_emit_ty_pat/6, xaf_t18_emit_bind_form/7, xaf_t18_disc_alpha_pat/4, xaf_t18_pat_dflt_items/2, xaf_t18_disc_extract_pat/5, xaf_t18_disc_alpha_form/5, xaf_t18_disc_push_form/5, xaf_t18_disc_extract_form/6, xaf_run_wave_t18_self_tests/0]).
 
 %% True when CST node `nd` is the keyword symbol `:opt`.
 % local

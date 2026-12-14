@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 138 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 124 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_type_avalfree_p_with/5, xal_all_avalfree_p_with/5, xal_data_avalfree_p_with/5, xal_kind_list_avalfree_p/3, xal_kind_avalfree_p/3, xal_comparison_kind_p/3, xal_contract_cmp_prop_op/1, xal_contract_term_list/6, xal_int_args_contract/6, xal_contract_call_args/6, xal_contract_let_binds_in/9, xal_contract_progn_term/5, xal_contract_progn_prop/4, xal_contract_let_binds/8, xal_contract_var/2, xal_contract_as_float/4, xal_contract_float_list/5, xal_contract_int_list/6, xal_contract_term/5, xal_contract_term_core/5, xal_contract_prop_list/5, xal_contract_prop_and_list/5, xal_contract_prop_and_dep/4, xal_contract_prop_or_dep/4, xal_contract_prop/4, xal_contract_req_params/6, xal_rec_req_binders/6, xal_rec_req_names/3, xal_fmt_param_names/2, xal_expr_mentions_sym_work/2, xal_collect_typed_callees_loop/6, xal_any_i64_type_p/1, xal_any_int_exact_type_p/1, xal_widens_i64_to_int_p/2, xal_fix61_spec_binders/4, xal_try_emit_spec_theorem/18, xal_dec_atom/4, xal_dec_nonneg_obligations/5, xal_dec_list/5, xal_emit_termination_by/4, xal_has_data_param_p/1, xal_map_del_syms/2, xal_try_emit_typed_defun/7, xal_tenv_with_tparams/2, xal_emit_nonfuel_defun/5, xal_emit_mutual_defun/3, xal_emit_wrapper_defun/3, xal_emit_nonfuel_defun_arena/5, xal_emit_nonfuel_defuns_loop/6, xal_emit_defuns_loop/5, xal_emit_rec_typed_arena/6, xal_emit_rec_typed_loop/7, xal_law_is_int_p/3, xal_law_callees_bfs/5, xal_emit_law/5, xal_emit_laws_loop/6, xal_split_defuns_loop/6, xal_check_dup_pvars_or/4, xal_or_alt_vars/3, xal_or_alt_vars_list/3, xal_keys_in_p/2, xal_check_or_alts_sym/2, xal_check_or_alts_sym_loop/3, xal_check_dup_pvars_list/4, xal_check_dup_pvars_pat/4, xal_expand_match_clauses_chk_work/2, xal_expand_match_clauses_chk/2, xal_pat_bool_lit_p/1, xal_pat_builtin_head_p/1, xal_check_one_adt_pat/4, xal_check_adt_pat_wf/4, xal_pat_adt_type/2, xal_match_exhaust_step/13, xal_pats_disjoint_p/3, xal_pat_seq_kind_p/2, xal_pats_disjoint_list_p/3, xal_pat_ctor_name/2, xal_pat_disjoint_all_p/3, xal_or_alts_disjoint_p/2, xal_check_guarded_or/3, xal_check_match_dups_clauses/5, xal_check_match_dups_loop/2, xal_collect_match_stk_loop/3, xal_check_match_dups_forms/3, xal_check_unique_sanitized_syms/3, xal_reg_top_name/4, xal_check_struct_op_names/3, xal_check_variants_sanitized/4, xal_check_tdecls_collisions/4, xal_reg_sibling_name/4, xal_check_defuns_collisions/3, xal_check_laws_collisions/3, xal_scope_push/3, xal_scope_let/4, xal_scope_pattern_vars/3, xal_scope_pattern_list/3, xal_scope_clauses/5, xal_scope_cond_clauses/3, xal_check_call_scope_loop/2, xal_check_defun_scopes/2, xal_check_law_scopes/2, xal_check_lean_collisions/4, xal_safe_eq_imm_p/1, xal_check_div0_loop/1, xal_check_div0_forms/2, xal_bind_i64_params_only/6, xal_collect_pat_vars_list/3, xal_collect_pat_vars/3, xal_extract_bind_syms/2, xal_check_i64vec_list/4, xal_audit_infer_val_kind/2, xal_check_i64vec_let_binds_in/7, xal_check_i64vec_let_binds/6, xal_check_i64vec_cond/4, xal_check_i64vec_match_clauses/5]).
+-export([xal_type_avalfree_p_with/5, xal_all_avalfree_p_with/5, xal_data_avalfree_p_with/5, xal_kind_list_avalfree_p/3, xal_kind_avalfree_p/3, xal_comparison_kind_p/3, xal_contract_cmp_prop_op/1, xal_contract_term_list/6, xal_int_args_contract/6, xal_contract_call_args/6, xal_contract_let_binds_in/9, xal_contract_progn_term/5, xal_contract_progn_prop/4, xal_contract_let_binds/8, xal_contract_var/2, xal_contract_as_float/4, xal_contract_float_list/5, xal_contract_int_list/6, xal_contract_term/5, xal_contract_term_core/5, xal_contract_prop_list/5, xal_contract_prop_and_list/5, xal_contract_prop_and_dep/4, xal_contract_prop_or_dep/4, xal_contract_prop/4, xal_contract_req_params/6, xal_rec_req_binders/6, xal_rec_req_names/3, xal_fmt_param_names/2, xal_expr_mentions_sym_work/2, xal_collect_typed_callees_loop/6, xal_any_i64_type_p/1, xal_any_int_exact_type_p/1, xal_widens_i64_to_int_p/2, xal_fix61_spec_binders/4, xal_try_emit_spec_theorem/18, xal_dec_atom/4, xal_dec_nonneg_obligations/5, xal_dec_list/5, xal_emit_termination_by/4, xal_has_data_param_p/1, xal_map_del_syms/2, xal_tenv_with_tparams/2, xal_emit_mutual_defun/3, xal_emit_wrapper_defun/3, xal_emit_nonfuel_defuns_loop/6, xal_emit_defuns_loop/5, xal_emit_rec_typed_loop/7, xal_law_is_int_p/3, xal_law_callees_bfs/5, xal_emit_law/5, xal_emit_laws_loop/6, xal_split_defuns_loop/6, xal_check_dup_pvars_or/4, xal_or_alt_vars/3, xal_or_alt_vars_list/3, xal_keys_in_p/2, xal_check_or_alts_sym/2, xal_check_or_alts_sym_loop/3, xal_check_dup_pvars_list/4, xal_check_dup_pvars_pat/4, xal_expand_match_clauses_chk_work/2, xal_expand_match_clauses_chk/2, xal_pat_bool_lit_p/1, xal_pat_builtin_head_p/1, xal_check_one_adt_pat/4, xal_check_adt_pat_wf/4, xal_pat_adt_type/2, xal_match_exhaust_step/13, xal_check_match_dups_clauses/5, xal_check_match_dups_loop/2, xal_check_unique_sanitized_syms/3, xal_reg_top_name/4, xal_check_struct_op_names/3, xal_check_variants_sanitized/4, xal_check_tdecls_collisions/4, xal_reg_sibling_name/4, xal_check_defuns_collisions/3, xal_check_laws_collisions/3, xal_scope_push/3, xal_scope_let/4, xal_scope_pattern_vars/3, xal_scope_pattern_list/3, xal_scope_clauses/5, xal_scope_cond_clauses/3, xal_check_call_scope_loop/2, xal_check_defun_scopes/2, xal_check_law_scopes/2, xal_check_lean_collisions/4, xal_safe_eq_imm_p/1, xal_check_div0_loop/1, xal_bind_i64_params_only/6, xal_collect_pat_vars_list/3, xal_collect_pat_vars/3, xal_extract_bind_syms/2, xal_check_i64vec_list/4, xal_audit_infer_val_kind/2, xal_check_i64vec_let_binds_in/7, xal_check_i64vec_let_binds/6, xal_check_i64vec_cond/4, xal_check_i64vec_match_clauses/5]).
 
 %% Runtime `equal` compares maps order-insensitively and floats numerically, but Lean's derived structural `=` does not.
 %% A typed `equal` may therefore be emitted as `=` only when the compared kind contains no AVal / float / generic
@@ -1238,7 +1238,7 @@ xal_contract_term_core(Expr, Vt, Tsigs, Tenv, ExpectedK) ->
                                         false -> Hd = al_car(Expr),
                                         Args = al_cdr(Expr),
                                         Len = xal_proper_list_len(Args),
-                                        Aop = xal_contract_arith_op(Hd),
+                                        Aop = xal_typed_arith_op(Hd),
                                         Fxop = xal_fx_bin_int_fn(Hd),
                                         Cop = xal_contract_cmp_prop_op(Hd),
                                         Vmap_1 = xal_tenv_vmap(Tenv),
@@ -2377,10 +2377,6 @@ xal_try_emit_typed_defun_c(D, Tsigs, Tcache, Tenv, Cg, Nf, IsRec, InMutual) ->
             end
     end.
 
-%% Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-xal_try_emit_typed_defun(D, Tsigs, Tenv, Cg, Nf, IsRec, InMutual) ->
-    xal_try_emit_typed_defun_c(D, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg, Nf, IsRec, InMutual).
-
 %% Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 xal_tenv_with_tparams(Tenv, Tps) ->
     case (Tenv =:= nil orelse Tenv =:= []) of
@@ -2421,10 +2417,6 @@ end),
             end,
             al_vec([true, (Head ++ Ihead ++ al_at(Tres, 1)), al_at(Tres, 2)])
     end.
-
-%% Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-xal_emit_nonfuel_defun(D, Nf, Tsigs, Tenv, Cg) ->
-    xal_emit_nonfuel_defun_c(D, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg).
 
 %% Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 xal_emit_mutual_defun(D, Nf, Tenv) ->
@@ -2478,10 +2470,6 @@ xal_emit_nonfuel_defun_arena_c(D, Nf, Tsigs, Tcache, Tenv, Cg) ->
             end,
             al_vec([true, al_at(Res, 1), Sig])
     end.
-
-%% Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-xal_emit_nonfuel_defun_arena(D, Nf, Tsigs, Tenv, Cg) ->
-    xal_emit_nonfuel_defun_arena_c(D, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv, Cg).
 
 %% Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
 % local
@@ -2551,10 +2539,6 @@ xal_emit_rec_typed_arena_c(D, Cyc, Cg, Nf, Tsigs, Tcache, Tenv) ->
             end,
             al_vec([true, al_at(Res, 1), Sig])
     end.
-
-%% Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-xal_emit_rec_typed_arena(D, Cyc, Cg, Nf, Tsigs, Tenv) ->
-    xal_emit_rec_typed_arena_c(D, Cyc, Cg, Nf, Tsigs, xal_tsigs_make_cache(Tsigs), Tenv).
 
 %% Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
 % local
@@ -3167,148 +3151,6 @@ xal_match_exhaust_step(Cls, HasAdt, CovWild, UngBt, UngBf, SawGuard, PrevCov, Ad
             end
     end.
 
-%% Proves two patterns can never match the same value (different constructors, literals or vector arities at some
-%% common position); nil means they may overlap.
-xal_pats_disjoint_p(P1, P2, Vmap) ->
-    C1 = xal_pat_ctor_name(P1, Vmap),
-    C2 = xal_pat_ctor_name(P2, Vmap),
-    case ((not (C1 =:= nil orelse C1 =:= [])) andalso (not (C2 =:= nil orelse C2 =:= []))) of
-        true -> case (C1 =:= C2) of
-            true ->
-                case (is_list(P1) andalso P1 =/= []) of
-                    true ->
-                        case (is_list(P2) andalso P2 =/= []) of
-                            true ->
-                                xal_pats_disjoint_list_p(al_cdr(P1), al_cdr(P2), Vmap);
-                            false -> nil
-                        end;
-                    false -> nil
-                end;
-            false -> true
-        end;
-        false -> case (is_number(P1) andalso is_number(P2)) of
-            true -> (not (P1 =:= P2));
-            false -> case (is_list(P1) andalso is_list(P2)) of
-                true -> (not (P1 =:= P2));
-                false -> case (((P1 =:= nil orelse P1 =:= []) andalso (P2 =:= true)) orelse
-                    ((P1 =:= true) andalso (P2 =:= nil orelse P2 =:= []))) of
-                    true -> true;
-                    false -> case ((is_list(P1) andalso P1 =/= []) andalso
-                        (is_list(P2) andalso P2 =/= []) andalso
-                        (al_car(P1) =:= cons) andalso
-                        (al_car(P2) =:= cons) andalso
-                        (xal_proper_list_len(P1) =:= 3) andalso
-                        (xal_proper_list_len(P2) =:= 3)) of
-                        true -> xal_pats_disjoint_list_p(al_cdr(P1), al_cdr(P2), Vmap);
-                        false -> case ((is_list(P1) andalso P1 =/= []) andalso
-                            (is_list(P2) andalso P2 =/= []) andalso
-                            (al_car(P1) =:= vec) andalso
-                            (al_car(P2) =:= vec) andalso
-                            al_truthy(xal_proper_list_p(P1)) andalso
-                            al_truthy(xal_proper_list_p(P2))) of
-                            true -> case (xal_proper_list_len(P1) =:= xal_proper_list_len(P2)) of
-                                true -> xal_pats_disjoint_list_p(al_cdr(P1), al_cdr(P2), Vmap);
-                                false -> true
-                            end;
-                            false -> case ((is_list(P1) andalso P1 =/= []) andalso
-                                (is_list(P2) andalso P2 =/= []) andalso
-                                (al_car(P1) =:= list) andalso
-                                (al_car(P2) =:= list) andalso
-                                al_truthy(xal_proper_list_p(P1)) andalso
-                                al_truthy(xal_proper_list_p(P2))) of
-                                true -> case (xal_proper_list_len(P1) =:= xal_proper_list_len(P2)) of
-                                    true -> xal_pats_disjoint_list_p(al_cdr(P1), al_cdr(P2), Vmap);
-                                    false -> true
-                                end;
-                                false -> case ((al_truthy(xal_pat_seq_kind_p(P1, list)) andalso al_truthy(xal_pat_seq_kind_p(P2, vec))) orelse
-                                    (al_truthy(xal_pat_seq_kind_p(P1, vec)) andalso al_truthy(xal_pat_seq_kind_p(P2, list)))) of
-                                    true -> true;
-                                    false -> nil
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end.
-
-%% Classifies a pattern as matching only lists (`cons`/`list`) or only vectors (`vec`), so the two never overlap.
-xal_pat_seq_kind_p(P, Kind) ->
-    case (is_list(P) andalso P =/= []) of
-        true ->
-            case is_atom(al_car(P)) of
-                true ->
-                    case (Kind =:= vec) of
-                        true -> (al_car(P) =:= vec);
-                        false -> ((al_car(P) =:= cons) orelse (al_car(P) =:= list))
-                    end;
-                false -> nil
-            end;
-        false -> nil
-    end.
-
-%% Tests whether some pair of corresponding sub-patterns is disjoint.
-xal_pats_disjoint_list_p(Ps1, Ps2, Vmap) ->
-    case ((not (is_list(Ps1) andalso Ps1 =/= [])) orelse (not (is_list(Ps2) andalso Ps2 =/= []))) of
-        true -> nil;
-        false -> case al_truthy(xal_pats_disjoint_p(al_car(Ps1), al_car(Ps2), Vmap)) of
-            true -> true;
-            false -> xal_pats_disjoint_list_p(al_cdr(Ps1), al_cdr(Ps2), Vmap)
-        end
-    end.
-
-%% Returns the ADT constructor a pattern requires (nullary symbol or constructor head), or nil.
-xal_pat_ctor_name(Pat, Vmap) ->
-    case (Vmap =:= nil orelse Vmap =:= []) of
-        true -> nil;
-        false -> case (is_atom(Pat) andalso
-            (not (Pat =:= nil orelse Pat =:= [])) andalso
-            maps:is_key(Pat, Vmap) andalso
-            al_null(al_at(maps:get(Pat, Vmap, nil), 2))) of
-            true -> Pat;
-            false -> case ((is_list(Pat) andalso Pat =/= []) andalso
-                is_atom(al_car(Pat)) andalso
-                maps:is_key(al_car(Pat), Vmap)) of
-                true -> al_car(Pat);
-                false -> nil
-            end
-        end
-    end.
-
-%% Tests whether an alternative is disjoint from every alternative in a list.
-xal_pat_disjoint_all_p(P, Ps, Vmap) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> true;
-        false -> case al_truthy(xal_pats_disjoint_p(P, al_car(Ps), Vmap)) of
-            true -> xal_pat_disjoint_all_p(P, al_cdr(Ps), Vmap);
-            false -> nil
-        end
-    end.
-
-%% Tests whether the alternatives of an `or` pattern are pairwise disjoint.
-xal_or_alts_disjoint_p(Alts, Vmap) ->
-    case (Alts =:= nil orelse Alts =:= []) of
-        true -> true;
-        false -> case al_truthy(xal_pat_disjoint_all_p(al_car(Alts), al_cdr(Alts), Vmap)) of
-            true -> xal_or_alts_disjoint_p(al_cdr(Alts), Vmap);
-            false -> nil
-        end
-    end.
-
-%% A guarded `or` arm tests its guard only with the first matching alternative (the per-alternative expansion would
-%% retry later ones), so a variable-binding guarded `or` must have pairwise disjoint alternatives or fail closed.
-xal_check_guarded_or(Pat, Hasg, Vmap) ->
-    case (al_truthy(Hasg) andalso
-        (is_list(Pat) andalso Pat =/= []) andalso
-        al_truthy(xal_proper_list_p(Pat)) andalso
-        al_truthy(xaln_tag_p(Pat, 'or')) andalso
-        (al_len(xal_or_alt_vars(Pat, Vmap, #{})) > 0) andalso
-        (not al_truthy(xal_or_alts_disjoint_p(al_cdr(Pat), Vmap)))) of
-        true -> al_cons(nil, "Lean verify error: guarded or-pattern alternatives that bind variables must be disjoint");
-        false -> [true]
-    end.
-
 %% Checks every arm of a `match` for duplicate pattern variables and queues guards and bodies for nested match checks.
 xal_check_match_dups_clauses(Clauses, Vmap, Smap, Stk, Tenv) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
@@ -3446,48 +3288,6 @@ xal_check_match_dups_loop(Stk, Tenv) ->
                     end
             end
     end.
-
-%% Collects all pure function bodies, contracts, law sides, and top-level expressions into a uniform audit worklist.
-xal_collect_match_stk_loop(Forms, Tmap, Acc) ->
-    case (Forms =:= nil orelse Forms =:= []) of
-        true -> Acc;
-        false ->
-            F = al_car(Forms),
-            Drec = xal_parse_defun_form_with(F, Tmap),
-            case (not (Drec =:= nil orelse Drec =:= [])) of
-                true -> case (al_at(Drec, 9) =:= effect) of
-                    true -> xal_collect_match_stk_loop(al_cdr(Forms), Tmap, Acc);
-                    false ->
-                        Acc1 = xal_rev_append(
-                            al_at(Drec, 6),
-                            xal_rev_append(al_at(Drec, 7), xal_rev_append(al_at(Drec, 8), xal_rev_append(al_at(Drec, 2), Acc)))
-                        ),
-                        xal_collect_match_stk_loop(al_cdr(Forms), Tmap, Acc1)
-                end;
-                false -> case ((not al_null(xal_parse_defstruct_form_with(F, Tmap))) orelse
-                    (not al_null(xal_parse_data_form(F))) orelse
-                    ((is_list(F) andalso F =/= []) andalso
-                        (al_truthy(xaln_tag_p(F, export)) orelse
-                            al_truthy(xaln_tag_p(F, type)) orelse
-                            al_truthy(xaln_tag_p(F, 'extern-c')) orelse
-                            al_truthy(xaln_tag_p(F, 'export-c'))))) of
-                    true -> xal_collect_match_stk_loop(al_cdr(Forms), Tmap, Acc);
-                    false -> case ((is_list(F) andalso F =/= []) andalso
-                        (al_truthy(xaln_tag_p(F, law)) orelse
-                            al_truthy(xaln_tag_p(F, 'bidi-law')) orelse
-                            al_truthy(xaln_tag_p(F, 'verify-theorem'))) andalso
-                        (xal_proper_list_len(F) >= 5) andalso
-                        is_atom(al_car(al_cdr(F)))) of
-                        true -> xal_collect_match_stk_loop(al_cdr(Forms), Tmap, [al_nth(3, F) | al_cons(al_nth(4, F), Acc)]);
-                        false -> xal_collect_match_stk_loop(al_cdr(Forms), Tmap, al_cons(F, Acc))
-                    end
-                end
-            end
-    end.
-
-%% Top-level entry running pattern-variable uniqueness and match-exhaustiveness audits across a whole program.
-xal_check_match_dups_forms(Forms, Tmap, Tenv) ->
-    xal_check_match_dups_loop(xal_collect_match_stk_loop(Forms, Tmap, nil), Tenv).
 
 %% Ensures a list of parameter, field, or law variable symbols remains pairwise distinct after Lean identifier sanitization.
 xal_check_unique_sanitized_syms(Syms, Seen, Ctx) ->
@@ -4053,10 +3853,6 @@ xal_check_div0_loop(Stk) ->
                 end
             end
     end.
-
-%% Top-level entry running literal div-by-zero and immediate-`eq` checks across all pure forms and contracts.
-xal_check_div0_forms(Forms, Tmap) ->
-    xal_check_div0_loop(xal_collect_match_stk_loop(Forms, Tmap, nil)).
 
 %% Soundness audit for i64-vec-make / i64-vec-ref / i64-vec-set across BOTH typed & untyped defs
 %% Seeds `vt` with known parameter types, 61-bit fixnum facts, and length-indexed vector lengths for the standalone typed-vector safety audit.

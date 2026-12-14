@@ -46,7 +46,7 @@ func xaeT12eEffOf(_ x: Any?) -> Any? {
         return nil
     } else if xaeT12eCapNameP(nm) {
         return [nm]
-    } else if (pairp(x) && xaeProperListP(x) != nil && xaeT12eAllCapsP(x)) {
+    } else if (pairp(x) && xaeCaseProperP(x) != nil && xaeT12eAllCapsP(x)) {
         return xaeT12eCapNames(x, nil)
     } else {
         return "unk"
@@ -104,7 +104,7 @@ func xaeT12eFieldTys(_ fs: Any?, _ acc: Any?) -> Any? {
         pairp(fs.0) &&
         xaeT12sNm(fs.0.0) != nil &&
         pairp(fs.0.1) &&
-        xaeProperListP(fs.0) != nil) {
+        xaeCaseProperP(fs.0) != nil) {
         return xaeT12eFieldTys(fs.1, (cadr(fs.0), acc))
     } else {
         return "bad"
@@ -129,7 +129,7 @@ func xaeT12eAddStruct(_ f: Any?, _ acc: Any?) -> Any? {
     let fs = xaeT12eFieldTys(cddr(f), nil)
     if nm == nil {
         return acc
-    } else if ((acc.index(forKey: nm) != nil) || fs == "bad" || !(xaeProperListP(f) != nil)) {
+    } else if ((acc.index(forKey: nm) != nil) || fs == "bad" || !(xaeCaseProperP(f) != nil)) {
         return acc.merging([nm: "bad"]) { _, new in new }
     } else {
         return acc.merging([nm: [ps, fs]]) { _, new in new }
@@ -143,7 +143,7 @@ func xaeT12eCollectStructs(_ forms: Any?, _ acc: Any?) -> Any? {
     } else {
         let f = forms.0
         let hn = xaeT12sHd(f)
-        if ((hn == "progn" || hn == "module") && xaeProperListP(f) != nil) {
+        if ((hn == "progn" || hn == "module") && xaeCaseProperP(f) != nil) {
             return xaeT12eCollectStructs(forms.1, xaeT12eCollectStructs(f.1, acc))
         } else if (hn == "__xa_mod_top" && xaeProperListLenLoop(f, 0) >= 3) {
             return xaeT12eCollectStructs(forms.1, xaeT12eCollectStructs([nth(2, f)], acc))
@@ -236,7 +236,7 @@ func xaeT12eLambdaSty(_ args: Any?, _ env: Any?, _ cx: Any?) -> Any? {
 /// Effects one constructor argument lends the struct's effect parameter `ep` through field type `fty`: a `fn`
 /// field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 func xaeT12eFieldEffs(_ fty: Any?, _ ep: String, _ s: Any?) -> Any? {
-    if !(pairp(fty) && xaeProperListP(fty) != nil) {
+    if !(pairp(fty) && xaeCaseProperP(fty) != nil) {
         return nil
     } else if ((xaeT12sHd(fty) == "fn" || xaeT12sHd(fty) == "function") &&
         xaeProperListLenLoop(fty, 0) == 4 &&
@@ -483,7 +483,7 @@ func xaeT12eTopDefs(_ forms: Any?, _ acc: Any?) -> Any? {
     } else {
         let f = forms.0
         let hn = xaeT12sHd(f)
-        if ((hn == "progn" || hn == "module") && xaeProperListP(f) != nil) {
+        if ((hn == "progn" || hn == "module") && xaeCaseProperP(f) != nil) {
             return xaeT12eTopDefs(forms.1, xaeT12eTopDefs(f.1, acc))
         } else if (hn == "__xa_mod_top" && xaeProperListLenLoop(f, 0) >= 3) {
             return xaeT12eTopDefs(forms.1, xaeT12eTopDefs([nth(2, f)], acc))
@@ -564,7 +564,7 @@ func xaeT12eClaimP(_ te: Any?, _ tps: Any?, _ cx: Any?, _ depth: Int64) -> Bool 
         } else {
             return xaeT12eStructClaimP(xaeT12sNm(et), cx, depth)
         }
-    } else if !(pairp(et) && xaeProperListP(et) != nil && xaeT12sNm(et.0) != nil) {
+    } else if !(pairp(et) && xaeCaseProperP(et) != nil && xaeT12sNm(et.0) != nil) {
         return nil
     } else if (tps.index(forKey: xaeT12sHd(et)) != nil) {
         return nil
@@ -661,7 +661,7 @@ func xaeT12eOcc(_ stk: Any?, _ target: Any?, _ smap: Any?, _ depth: Int64, _ acc
                 depth,
                 (xaeT12sNm(ty) == target ? (pol != nil ? (true, acc.1) : (acc.0, true)) : acc)
             )
-        } else if !(pairp(ty) && xaeProperListP(ty) != nil) {
+        } else if !(pairp(ty) && xaeCaseProperP(ty) != nil) {
             return xaeT12eOcc(rem, target, smap, depth, acc)
         } else if hd == nil {
             return xaeT12eOcc(xaeT12ePushPol(ty, pol, rem), target, smap, depth, acc)
@@ -720,7 +720,7 @@ func xaeT12eNomPureBadP(_ te: Any?, _ tps: Any?, _ s: Any?, _ cx: Any?) -> Bool 
     return (xaeT12sTag(s) == "nom" &&
         s[2] != nil &&
         pairp(et) &&
-        xaeProperListP(et) != nil &&
+        xaeCaseProperP(et) != nil &&
         xaeProperListLenLoop(et, 0) == 2 &&
         xaeT12sHd(et) == s[1] &&
         !(tps.index(forKey: s[1]) != nil) &&
@@ -733,7 +733,7 @@ func xaeT12eNomPureBadP(_ te: Any?, _ tps: Any?, _ s: Any?, _ cx: Any?) -> Bool 
 func xaeT12eElemOf(_ te: Any?, _ tps: Any?, _ cx: Any?, _ hd: String) -> Any? {
     let et = xaeT12sResolve(te, xaeT12sCxSmap(cx), tps, 32)
     if (pairp(et) &&
-        xaeProperListP(et) != nil &&
+        xaeCaseProperP(et) != nil &&
         xaeT12sHd(et) == hd &&
         pairp(et.1) &&
         (hd == "vec" || cddr(et) == nil)) {
@@ -839,7 +839,7 @@ func xaeT12eFlowBad(_ te: Any?, _ tps: Any?, _ s: Any?, _ cx: Any?, _ call: Bool
 func xaeT12eFnEff(_ te: Any?, _ tps: Any?, _ cx: Any?) -> Any? {
     let et = xaeT12sResolve(te, xaeT12sCxSmap(cx), tps, 32)
     if (pairp(et) &&
-        xaeProperListP(et) != nil &&
+        xaeCaseProperP(et) != nil &&
         (xaeT12sHd(et) == "fn" || xaeT12sHd(et) == "function") &&
         xaeProperListLenLoop(et, 0) == 4) {
         return xaeT12eEffOf(nth(3, et))
@@ -954,7 +954,7 @@ func xaeT12eChkFuncall(_ callee: String, _ f: Any?, _ args: Any?, _ env: Any?, _
 /// Checks `(apply f a ... (list b ...))` whose spread argument is a literal list, as the call it spreads into.
 func xaeT12eChkApply(_ f: Any?, _ rest: Any?, _ env: Any?, _ cx: Any?) -> Any? {
     let lst = xaeT12sLast(rest)
-    if (xaeT12sHd(lst) == "list" && !(env.index(forKey: "list") != nil) && xaeProperListP(lst) != nil) {
+    if (xaeT12sHd(lst) == "list" && !(env.index(forKey: "list") != nil) && xaeCaseProperP(lst) != nil) {
         return xaeT12eChkFuncall("apply", f, append(xaeT12eButlast(rest, nil), lst.1), env, cx)
     } else {
         return true
@@ -991,7 +991,7 @@ func xaeT12eSplitLamRet(_ rawret: Any?, _ smap: Any?, _ tpset: Any?) -> Any? {
     if pairp(ps) {
         return (((xaeT12RefineP(rawret, smap, tpset)) != nil ? rawret.0 : rawret), xaeT12Conj(ps))
     } else if (pairp(rawret) &&
-        xaeProperListP(rawret) != nil &&
+        xaeCaseProperP(rawret) != nil &&
         xaeProperListLenLoop(rawret, 0) == 2 &&
         rawret.0 != nil &&
         (xaeT12RetPredFormP(cadr(rawret), smap, tpset)) != nil) {
@@ -1069,7 +1069,7 @@ func xaeT12eWrapLamBody(_ ps: Any?, _ retPred: Any?, _ body: Any?, _ smap: Any?,
 
 /// Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 func xaeT12eCtrParts(_ u: Any?, _ smap: Any?) -> Any? {
-    if !(pairp(u) && xaeProperListP(u) != nil && symbolp(u.0) && u.0 != nil) {
+    if !(pairp(u) && xaeCaseProperP(u) != nil && symbolp(u.0) && u.0 != nil) {
         return nil
     } else {
         let h = stringDowncase(String(u.0))
@@ -1345,7 +1345,7 @@ private func xaeT12eWrRecv(_ c: Any?) -> Any? {
         c.0 != nil &&
         stringDowncase(String(c.0)) == "progn" &&
         pairp(c.1) &&
-        xaeProperListP(c) != nil) {
+        xaeCaseProperP(c) != nil) {
         return xaeT12eWrRecv(reverse(c).0)
     } else {
         return c
@@ -1500,7 +1500,7 @@ func xaeT12ePatRecItems(_ its: Any?, _ stk: Any?) -> Any? {
         return stk
     } else {
         let it = its.0
-        if !(pairp(it) && xaeProperListP(it) != nil) {
+        if !(pairp(it) && xaeCaseProperP(it) != nil) {
             return xaeT12ePatRecItems(its.1, stk)
         } else {
             let n = xaeProperListLenLoop(it, 0)
@@ -1525,7 +1525,7 @@ private func xaeT12ePatSlotsL(_ stk: Any?, _ acc: Any?) -> Any? {
     } else {
         let p = stk.0
         let rem = stk.1
-        if !(pairp(p) && symbolp(p.0) && p.0 != nil && xaeProperListP(p) != nil) {
+        if !(pairp(p) && symbolp(p.0) && p.0 != nil && xaeCaseProperP(p) != nil) {
             return xaeT12ePatSlotsL(rem, acc)
         } else {
             let hs = stringDowncase(String(p.0))
@@ -1548,7 +1548,7 @@ private func xaeT12ePatSlotsRec(_ its: Any?, _ rem: Any?, _ acc: Any?) -> Any? {
         return xaeT12ePatSlotsL(rem, acc)
     } else {
         let it = its.0
-        if !(pairp(it) && xaeProperListP(it) != nil) {
+        if !(pairp(it) && xaeCaseProperP(it) != nil) {
             return xaeT12ePatSlotsRec(its.1, rem, acc)
         } else {
             let n = xaeProperListLenLoop(it, 0)
@@ -1637,7 +1637,7 @@ private func xaeT12eWrShadowStk(_ stk: Any?, _ env: Any?) -> Any? {
             return xaeT12eWrShadowStk(stk.1, env)
         } else if hs == "record" {
             return xaeT12eWrShadowStk(xaeT12ePatRecItems(p.1, stk.1), env)
-        } else if (hs == ":" && xaeProperListP(p) != nil && xaeProperListLenLoop(p, 0) == 3) {
+        } else if (hs == ":" && xaeCaseProperP(p) != nil && xaeProperListLenLoop(p, 0) == 3) {
             return xaeT12eWrShadowStk((nth(1, p), stk.1), env)
         } else {
             return xaeT12eWrShadowStk((p.0, (p.1, stk.1)), env)
@@ -1654,7 +1654,7 @@ private func xaeT12eWrShadowStk(_ stk: Any?, _ env: Any?) -> Any? {
 
 /// Rewrites record default expressions inside a pattern under outer scope `env`.
 private func xaeT12eWrPat(_ pat: Any?, _ env: Any?, _ smap: Any?, _ tpset: Any?) -> Any? {
-    if !(pairp(pat) && symbolp(pat.0) && pat.0 != nil && xaeProperListP(pat) != nil) {
+    if !(pairp(pat) && symbolp(pat.0) && pat.0 != nil && xaeCaseProperP(pat) != nil) {
         return pat
     } else {
         let hs = stringDowncase(String(pat.0))
@@ -1685,7 +1685,7 @@ private func xaeT12eWrPatRec(_ its: Any?, _ env: Any?, _ smap: Any?, _ tpset: An
         return xaeRevOnto(acc, its)
     } else {
         let it = its.0
-        if !(pairp(it) && xaeProperListP(it) != nil) {
+        if !(pairp(it) && xaeCaseProperP(it) != nil) {
             return xaeT12eWrPatRec(its.1, env, smap, tpset, (it, acc))
         } else {
             let n = xaeProperListLenLoop(it, 0)
@@ -1777,7 +1777,7 @@ private func xaeT12eWrCls(_ cls: Any?, _ env: Any?, _ patP: Bool, _ smap: Any?, 
 
 /// Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 private func xaeT12eWrExpr(_ e: Any?, _ env: Any?, _ smap: Any?, _ tpset: Any?) -> Any? {
-    if !(pairp(e) && xaeProperListP(e) != nil) {
+    if !(pairp(e) && xaeCaseProperP(e) != nil) {
         return e
     } else {
         let hd = e.0

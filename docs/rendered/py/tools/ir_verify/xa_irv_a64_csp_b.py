@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -254,35 +254,6 @@ def xav_a64_csp_edge_ren(ax: list[Any], o: Any, bid: int, tw) -> list[Any]:
 # local
 def xav_a64_csp_edge_path(ax: list[Any], x: int, bid: int, fuel: int) -> Any:
     return xav_a64_csp_edge_paths(ax, x, bid)
-
-# Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
-# block to `(parent . edge-args)`, `k` blocks visited).
-# local
-def xav_a64_csp_edge_bfs(ax: list[Any], bid: int, cur: list[Any], nxt: list[Any], par: dict[Any, Any], k: int) -> Any:
-    if ((cur is None) and (nxt is None)):
-        return sym("none")
-    elif (cur is None):
-        return xav_a64_csp_edge_bfs(ax, bid, reverse(nxt), None, par, k)
-    elif (k > 256):
-        return sym("none")
-    else:
-        af = al_at(ax, 0)
-        u = head(cur)
-        es = al_at(al_at(af, 7), u)
-        hit = xav_a64_csp_alist(bid, es)
-        if pairp(hit):
-            return xav_a64_csp_edge_chain(ax, par, u, [xav_a64_csp_edges_ren(ax, es, bid)])
-        else:
-            r = xav_list_fold(
-                (lambda acc, e2: (
-                    acc
-                    if ((head(e2) in head(acc)) or (not al_truthy(xav_a64_csp_codeless_p(ax, head(e2), 0))))
-                    else cons(map_put(head(acc), head(e2), cons(u, tail(e2))), cons(head(e2), tail(acc)))
-                )),
-                cons(par, nxt),
-                es
-            )
-            return xav_a64_csp_edge_bfs(ax, bid, tail(cur), tail(r), head(r), al_wrap((k + 1)))
 
 # True when the hot ranges of block `bid` from position `i` through its terminator hold labels and unconditional
 # branches only (`ax` slot 5: the machine vector): a block whose code a pass threaded or fused away, or whose only code
@@ -1182,16 +1153,6 @@ def xav_a64_csp_run_start(v: list[Any], k: int) -> int:
     else:
         return xav_a64_csp_run_start(v, al_wrap((k - 1)))
 
-# First index at or after `i` ending the site scan (a site cut), or `n`.
-# local
-def xav_a64_csp_run_end(v: list[Any], i: int, n: int) -> int:
-    if (i >= n):
-        return n
-    elif al_truthy(xav_a64_csp_site_cut_p(al_at(v, i))):
-        return i
-    else:
-        return xav_a64_csp_run_end(v, al_wrap((i + 1)), n)
-
 # True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`.
 # local
 def xav_a64_csp_span_hits_p(s, off: int, w_p: bool) -> bool:
@@ -1899,33 +1860,6 @@ def xav_a64_csp_defs_fold(af: list[Any], v: list[Any], ov: list[Any], bound: dic
         ds
     )
 
-# AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`).
-# local
-def xav_a64_csp_use_pos(af: list[Any], li, nm: str) -> list[Any]:
-    return xav_list_fold(
-        (lambda acc, b: (
-            lambda iv:
-                (
-                    lambda a1:
-                        (
-                            cons(cons(al_at(b, 0), al_len(iv)), a1)
-                            if al_truthy(member(nm, xav_a64_csp_term_uses(af, li, al_at(b, 4))))
-                            else a1
-                        )
-                )(xav_list_fold(
-                        (lambda a, i: (
-                            cons(cons(al_at(b, 0), i), a)
-                            if al_truthy(member(nm, xav_a64_csp_uses(al_at(iv, i), None)))
-                            else a
-                        )),
-                        acc,
-                        xav_a64_csp_range(0, al_len(iv), None)
-                    ))
-        )(al_at(b, 6))),
-        None,
-        al_at(af, 1)
-    )
-
 # Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
 # some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
 # `L(c)` rooted (xav-a64-csp-r1-err), and every value of `L(c)` held before the call and every result of the call still
@@ -2093,15 +2027,6 @@ def xav_a64_csp_blk_last_end(hm: dict[Any, Any], bid: int, i: int, best: int) ->
     else:
         h = al_map_get_or(hm, xav_a64_csp_pk(bid, i), None)
         return xav_a64_csp_blk_last_end(hm, bid, al_wrap((i - 1)), (nth(1, h) if (pairp(h) and (nth(0, h) < nth(1, h)) and (nth(1, h) > best)) else best))
-
-# AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members).
-# local
-def xav_a64_csp_use_pos_root(af: list[Any], li, nm: str, al: dict[Any, Any]) -> list[Any]:
-    return al_map_fold((lambda acc, k, ty: (
-        append(xav_a64_csp_use_pos(af, li, k), acc)
-        if al_equal(xav_a64_csp_root(al, k, 16), nm)
-        else acc
-    )), xav_a64_csp_use_pos(af, li, nm), al_at(af, 3))
 
 # `(vec af ranges)` of the imap section `im` under prepared module `prep`: the bound AIR function (nil for an AIR-free
 # dump or an `a64-aead-hw` leaf) and the range entries, or a diagnostic string.

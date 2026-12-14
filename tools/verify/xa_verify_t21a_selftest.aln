@@ -236,28 +236,10 @@
                  " (def f ((x i64)) -> i64 (show x))")
             "Missing impl for trait method call show at type i64"))))
 
-;; Runs every positive Wave-T21A case, returning `(cons ok count-or-detail)`.
-(def- xan-st-t21a-all-good (srcs (n i64)) (!try)
-  (if (null srcs)
-    (cons t n)
-    (let ((r (xan-verify-source (car srcs))))
-      (if (car r) (xan-st-t21a-all-good (cdr srcs) (fx+ n 1)) (cons nil (cat (cdr r) " in: " (car srcs)))))))
-
-;; Runs every negative Wave-T21A case, asserting failure with the expected substring.
-(def- xan-st-t21a-all-bad (cases (n i64)) (!try)
-  (if (null cases)
-    (cons t n)
-    (let ((r (xan-verify-source (car (car cases)))))
-      (cond
-        ((car r) (cons nil (cat "accepted: " (car (car cases)))))
-        ((not (xan-str-contains-p (cdr r) (cdr (car cases))))
-         (cons nil (cat "wrong reason (" (cdr r) ") expected (" (cdr (car cases)) ") for: " (car (car cases)))))
-        (t (xan-st-t21a-all-bad (cdr cases) (fx+ n 1)))))))
-
 ;; Wave-T21 Pillar A self-test suite for alien-verify.
 (def xan-st-t21a-newtypes () (!io !try)
-  (let* ((gr (xan-st-t21a-all-good (xan-append-fast (xan-st-t21a-good) (xan-st-t21a-trait-good)) 0))
-         (br (xan-st-t21a-all-bad (xan-append-fast (xan-st-t21a-bad) (xan-st-t21a-trait-bad)) 0))
+  (let* ((gr (xan-st-t15-all-good (xan-append-fast (xan-st-t21a-good) (xan-st-t21a-trait-good)) 0))
+         (br (xan-st-t18b-all-bad (xan-append-fast (xan-st-t21a-bad) (xan-st-t21a-trait-bad)) 0))
          (cnt (xan-verify-source (cat (xan-st-t21a-port)
                                       " (def ok ((p Port)) -> i64 (ensures (and (>= result 1) (<= result 65535))) (port-val p))"
                                       " (def mk () -> Port (make-port 80))")))

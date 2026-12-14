@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 206 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1452,16 +1452,6 @@ func xarIsTypeExprCtxP(ty any, stbl any, tpset any, modCtx any) any {
 	}
 }
 
-// Convenience wrapper validating a type expression with local type parameters and no module context.
-func xarIsTypeExprInP(ty any, stbl any, tpset any) any {
-	return xarIsTypeExprCtxP(ty, stbl, tpset, nil)
-}
-
-// Convenience wrapper validating a type expression against the top-level symbol table.
-func xarIsTypeExprP(ty any, stbl any) any {
-	return xarIsTypeExprCtxP(ty, stbl, nil, nil)
-}
-
 // Destructure a parameter or field item into `(values sym has-ty ty has-pred pred)` supporting `(x
 // T)` and `(x T pred)` refinements.
 func xarSplitTypedParam(item any) any {
@@ -1774,11 +1764,6 @@ func xarRenderTypeListIn(tys any, lang any, kw any, env any, stbl any, acc any) 
 	}
 }
 
-// Render a list of Alien type expressions without a lexical/module scope environment.
-func xarRenderTypeList(tys any, lang any, kw any, stbl any, acc any) any {
-	return xarRenderTypeListIn(tys, lang, kw, nil, stbl, acc)
-}
-
 // Synthesize positional TypeScript function-type parameter lists (`a0: T0, a1: T1`).
 func xarTsFnArgsLoop(tys any, idx any, acc any) any {
 	if (tys == nil) {
@@ -2061,11 +2046,6 @@ func xarRenderTypeIn(ty0 any, lang any, kw any, env any, stbl any) any {
 	}
 }
 
-// Translate an Alien type expression into target syntax without an active module scope.
-func xarRenderType(ty any, lang any, kw any, stbl any) any {
-	return xarRenderTypeIn(ty, lang, kw, nil, stbl)
-}
-
 // Insert a list of generic type-parameter names into a lookup set.
 func xarTparamStrsToSet(tps XarStrlist, m XarStrset) XarStrset {
 	if (tps == nil) {
@@ -2305,11 +2285,6 @@ func xarCapSymValidEvP(x any, evset any) any {
 	)
 }
 
-// Validate that every element of a capability list `(!io !fs ...)` is a valid static capability symbol.
-func xarCapListValidP(xs any) bool {
-	return (alTruthy(xarProperListP(xs)) && alTruthy(xarAllP(xs, xarCapSymValidP)))
-}
-
 // Validate that every element of a capability/effect list is a static capability or declared effect variable.
 func xarCapListValidEvP(xs any, evset any) bool {
 	return (alTruthy(xarProperListP(xs)) &&
@@ -2319,21 +2294,6 @@ func xarCapListValidEvP(xs any, evset any) bool {
 				return xarCapSymValidEvP(x, evset)
 			},
 		)))
-}
-
-// Check whether a form is a valid static capability spec (`!cap` or non-empty proper list `(!cap ...)`).
-func xarCapSpecValidP(c0 any) any {
-	return alOr(
-		xarCapSymValidP(c0),
-		func() any {
-			return alAnd(
-				pairp(c0),
-				func() any {
-					return alAnd(xarProperListP(c0), func() any { return xarCapListValidP(c0) })
-				},
-			)
-		},
-	)
 }
 
 // Check whether a form is a valid `def` capability/effect spec under the function's declared effect-variable set.
@@ -2414,12 +2374,6 @@ func xarSplitDefunCapEv(rest any, evset any) (any, any, any) {
 	}
 }
 
-// Peel an optional static capability annotation (`!io` or `(!io !fs)`) from a function's header when
-// followed by a body.
-func xarSplitDefunCap(rest any) any {
-	return xarSplitDefunCapEv(rest, nil)
-}
-
 // Format a multi-capability spec list back into `(!a !b)` text for rendered doc comments.
 func xarFmtCapSpecList(xs any, acc any) any {
 	if (xs == nil) {
@@ -2460,17 +2414,6 @@ func xarSplitRetRefinementTp(rawret any, stbl any, tpset any, modCtx any) (any, 
 	}
 }
 
-// Split a refined return type `(T pred)` from a compound type expression (such as `(list i64)`) in
-// function signatures.
-func xarSplitRetRefinementCtx(rawret any, stbl any, modCtx any) any {
-	return xarSplitRetRefinementTp(rawret, stbl, nil, modCtx)
-}
-
-// Top-level wrapper splitting a refined return type `(T pred)` without a module context.
-func xarSplitRetRefinement(rawret any, stbl any) any {
-	return xarSplitRetRefinementCtx(rawret, stbl, nil)
-}
-
 // Peel an optional `-> RetType` annotation off the start of a function's body forms.
 func xarSplitDefunBody(rest any) (any, any, any) {
 	if (pairp(rest) &&
@@ -2490,18 +2433,6 @@ func xarSplitDefunPartsEv(rest any, evset any) (any, any, any, any, any, any, an
 	hasCap, capSpec, rem := xarSplitDefunCapEv(afterRet, evset)
 	reqs, ens, decs, body := xarSplitContractsLoop(rem, nil, nil, nil)
 	return hasRet, retTy, hasCap, capSpec, reqs, ens, decs, body
-}
-
-// Parse a function header's optional return type, static capability spec, contract clauses
-// (`requires`/`ensures`/`decreases`), and body.
-func xarSplitDefunPartsEx(rest any) any {
-	return xarSplitDefunPartsEv(rest, nil)
-}
-
-// Parse a function's return type, contracts, and body while ignoring its capability annotation.
-func xarSplitDefunParts(rest any) (any, any, any, any, any, any) {
-	hasRet, retTy, _, _, reqs, ens, decs, body := xarSplitDefunPartsEx(rest)
-	return hasRet, retTy, reqs, ens, decs, body
 }
 
 // Push elements of a (possibly dotted) S-expression onto an explicit worklist stack for
@@ -3826,16 +3757,6 @@ func xarTraitPascalIn(traw string, env any, stbl any, kw any, lang string) strin
 	} else {
 		return pbase
 	}
-}
-
-// Rendered trait name without module scope (falls back to raw spelling for external traits).
-func xarTraitPascal(traw any, stbl any, kw any) string {
-	tlow := stringDowncase(traw)
-	hit := func() any { if (stbl == nil) { return nil }; return alGet(stbl, alCat("__trait_pascal_", tlow)) }()
-	return xarFixIdentHead(
-		func() any { if (hit == nil) { return xarPascalLoop(traw, 0, alLen(traw), true, nil) }; return hit }(),
-		kw,
-	)
 }
 
 // First pre-scan pass registering inline modules, exports, defs, `struct`/`data` headers, type

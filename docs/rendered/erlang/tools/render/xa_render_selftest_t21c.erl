@@ -1,49 +1,13 @@
-% [Alien pure view (erlang) | 13 fns, 0 structs | 10 effectful]
+% [Alien pure view (erlang) | 11 fns, 0 structs | 9 effectful]
 % effects: sys-exec=8
 -module(alien_mod).
 -export([xar_st_t21c/1]).
-
-%% Render Alien source inside `xa-try`, returning `(values ok out-or-err)`.
-% local
-% !caps: !try
-% -spec xar_t21_st_try_render(string(), string()) -> any().
-xar_t21_st_try_render(Src, Lang) ->
-    Pres = xar_parse_lisp(Src),
-    case al_null(al_car(Pres)) of
-        true -> {values, nil, al_cdr(Pres)};
-        false ->
-            Forms = al_cdr(Pres),
-            Tr = al_try(fun() -> case (Lang =:= "compact") of
-        true -> xar_st_m_rcmp_src(Src, Forms, #{});
-        false -> xar_st_m_rs(Src, Forms, Lang, nil)
-    end end),
-            case ((is_tuple(Tr) andalso element(1, Tr) =:= al_vec) andalso (al_at(Tr, 0) =:= ok)) of
-                true -> {values, true, al_str(al_at(Tr, 1))};
-                false ->
-                    {values, nil, al_str(case (is_tuple(Tr) andalso element(1, Tr) =:= al_vec) of
-    true -> al_at(Tr, 1);
-    false -> Tr
-end)}
-            end
-    end.
 
 %% Check that no internal `__xar_t21_vecop` marker leaked into rendered output.
 % local
 % -spec xar_t21_st_clean_p(string()) -> boolean().
 xar_t21_st_clean_p(Out) ->
     ((al_len(Out) > 0) andalso (not al_truthy(xar_str_contains_p(Out, "__xar_t21_vecop")))).
-
-%% Check every substring in `needles` appears in `hay`.
-% local
-% -spec xar_t21_st_has_all(string(), any()) -> boolean().
-xar_t21_st_has_all(Hay, Needles) ->
-    case (Needles =:= nil orelse Needles =:= []) of
-        true -> true;
-        false -> case al_truthy(xar_str_contains_p(Hay, al_car(Needles))) of
-            true -> xar_t21_st_has_all(Hay, al_cdr(Needles));
-            false -> nil
-        end
-    end.
 
 %% Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets.
 % local
@@ -57,21 +21,21 @@ xar_t21_st_fixture_src() ->
 % -spec xar_t21_st_all_targets() -> boolean().
 xar_t21_st_all_targets() ->
     Src = xar_t21_st_fixture_src(),
-    {values, OkPy, Py} = xar_t21_st_try_render(Src, "py"),
-    {values, OkJs, Js} = xar_t21_st_try_render(Src, "js"),
-    {values, OkTs, Ts} = xar_t21_st_try_render(Src, "ts"),
-    {values, OkRs, Rs} = xar_t21_st_try_render(Src, "rust"),
-    {values, OkGo, Go} = xar_t21_st_try_render(Src, "go"),
-    {values, OkCpp, Cpp} = xar_t21_st_try_render(Src, "cpp"),
-    {values, OkErl, Erl} = xar_t21_st_try_render(Src, "erl"),
-    {values, OkSw, Sw} = xar_t21_st_try_render(Src, "swift"),
-    {values, OkKt, Kt} = xar_t21_st_try_render(Src, "kotlin"),
-    {values, OkCmp, Cmp} = xar_t21_st_try_render(Src, "compact"),
+    {values, OkPy, Py} = xar_t15_test_try_render(Src, "py"),
+    {values, OkJs, Js} = xar_t15_test_try_render(Src, "js"),
+    {values, OkTs, Ts} = xar_t15_test_try_render(Src, "ts"),
+    {values, OkRs, Rs} = xar_t15_test_try_render(Src, "rust"),
+    {values, OkGo, Go} = xar_t15_test_try_render(Src, "go"),
+    {values, OkCpp, Cpp} = xar_t15_test_try_render(Src, "cpp"),
+    {values, OkErl, Erl} = xar_t15_test_try_render(Src, "erl"),
+    {values, OkSw, Sw} = xar_t15_test_try_render(Src, "swift"),
+    {values, OkKt, Kt} = xar_t15_test_try_render(Src, "kotlin"),
+    {values, OkCmp, Cmp} = xar_t15_test_try_render(Src, "compact"),
     case al_truthy(OkPy) of
         true ->
             case al_truthy(xar_t21_st_clean_p(Py)) of
                 true ->
-                    case al_truthy(xar_t21_st_has_all(
+                    case al_truthy(xar_t15_test_has_list(
                         Py,
                         [
                             "from typing import",
@@ -97,7 +61,7 @@ xar_t21_st_all_targets() ->
                                 true ->
                                     case al_truthy(xar_t21_st_clean_p(Js)) of
                                         true ->
-                                            case al_truthy(xar_t21_st_has_all(
+                                            case al_truthy(xar_t15_test_has_list(
                                                 Js,
                                                 [
                                                     "alVecAppend(",
@@ -114,7 +78,7 @@ xar_t21_st_all_targets() ->
                                                         true ->
                                                             case al_truthy(xar_t21_st_clean_p(Ts)) of
                                                                 true ->
-                                                                    case al_truthy(xar_t21_st_has_all(
+                                                                    case al_truthy(xar_t15_test_has_list(
                                                                         Ts,
                                                                         [
                                                                             "/* len=(+ M N) */",
@@ -134,7 +98,7 @@ xar_t21_st_all_targets() ->
                                                                                         true ->
                                                                                             case al_truthy(xar_t21_st_clean_p(Rs)) of
                                                                                                 true ->
-                                                                                                    case al_truthy(xar_t21_st_has_all(
+                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                         Rs,
                                                                                                         [
                                                                                                             "/* len=(+ M N) */",
@@ -159,7 +123,7 @@ xar_t21_st_all_targets() ->
                                                                                                                         true ->
                                                                                                                             case al_truthy(xar_t21_st_clean_p(Go)) of
                                                                                                                                 true ->
-                                                                                                                                    case al_truthy(xar_t21_st_has_all(
+                                                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                                                         Go,
                                                                                                                                         [
                                                                                                                                             "/* len=(+ M N) */",
@@ -182,7 +146,7 @@ xar_t21_st_all_targets() ->
                                                                                                                                                         true ->
                                                                                                                                                             case al_truthy(xar_t21_st_clean_p(Cpp)) of
                                                                                                                                                                 true ->
-                                                                                                                                                                    case al_truthy(xar_t21_st_has_all(
+                                                                                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                                                                                         Cpp,
                                                                                                                                                                         [
                                                                                                                                                                             "/* len=(+ M N) */",
@@ -200,7 +164,7 @@ xar_t21_st_all_targets() ->
                                                                                                                                                                                 true ->
                                                                                                                                                                                     case al_truthy(xar_t21_st_clean_p(Erl)) of
                                                                                                                                                                                         true ->
-                                                                                                                                                                                            case al_truthy(xar_t21_st_has_all(
+                                                                                                                                                                                            case al_truthy(xar_t15_test_has_list(
                                                                                                                                                                                                 Erl,
                                                                                                                                                                                                 [
                                                                                                                                                                                                     "al_vec_append(",
@@ -221,7 +185,7 @@ xar_t21_st_all_targets() ->
                                                                                                                                                                                                         true ->
                                                                                                                                                                                                             case al_truthy(xar_t21_st_clean_p(Sw)) of
                                                                                                                                                                                                                 true ->
-                                                                                                                                                                                                                    case al_truthy(xar_t21_st_has_all(
+                                                                                                                                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                                                                                                                                         Sw,
                                                                                                                                                                                                                         [
                                                                                                                                                                                                                             "/* len=(+ M N) */",
@@ -243,7 +207,7 @@ xar_t21_st_all_targets() ->
                                                                                                                                                                                                                                         true ->
                                                                                                                                                                                                                                             case al_truthy(xar_t21_st_clean_p(Kt)) of
                                                                                                                                                                                                                                                 true ->
-                                                                                                                                                                                                                                                    case al_truthy(xar_t21_st_has_all(
+                                                                                                                                                                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                                                                                                                                                                         Kt,
                                                                                                                                                                                                                                                         [
                                                                                                                                                                                                                                                             "/* len=(+ M N) */",
@@ -260,7 +224,7 @@ xar_t21_st_all_targets() ->
                                                                                                                                                                                                                                                                 true ->
                                                                                                                                                                                                                                                                     case al_truthy(OkCmp) of
                                                                                                                                                                                                                                                                         true ->
-                                                                                                                                                                                                                                                                            xar_t21_st_has_all(
+                                                                                                                                                                                                                                                                            xar_t15_test_has_list(
                                                                                                                                                                                                                                                                                 Cmp,
                                                                                                                                                                                                                                                                                 [
                                                                                                                                                                                                                                                                                     "(vec i64 (+ M N))",
@@ -345,7 +309,7 @@ xar_t21_st_all_targets() ->
 % !caps: (!io !fs !exec !try)
 % -spec xar_t21_st_run_py(any()) -> boolean().
 xar_t21_st_run_py(Td) ->
-    {values, Ok, Py} = xar_t21_st_try_render(xar_t21_st_fixture_src(), "py"),
+    {values, Ok, Py} = xar_t15_test_try_render(xar_t21_st_fixture_src(), "py"),
     case (not al_truthy(Ok)) of
         true -> nil;
         false ->
@@ -370,7 +334,7 @@ xar_t21_st_run_js(Td) ->
             xar_skip("node", "t21c js run", (Td ++ "/x")),
             true;
         false ->
-            {values, Ok, Js} = xar_t21_st_try_render(xar_t21_st_fixture_src(), "js"),
+            {values, Ok, Js} = xar_t15_test_try_render(xar_t21_st_fixture_src(), "js"),
             case (not al_truthy(Ok)) of
                 true -> nil;
                 false ->
@@ -400,7 +364,7 @@ xar_t21_st_run_go(Td) ->
             xar_skip("go", "t21c go build+run", (Td ++ "/x")),
             true;
         false ->
-            {values, Ok, Go} = xar_t21_st_try_render(xar_t21_st_fixture_src(), "go"),
+            {values, Ok, Go} = xar_t15_test_try_render(xar_t21_st_fixture_src(), "go"),
             case (not al_truthy(Ok)) of
                 true -> nil;
                 false ->
@@ -439,7 +403,7 @@ xar_t21_st_run_cpp(Td) ->
             xar_skip("g++", "t21c cpp build+run", (Td ++ "/x")),
             true;
         false ->
-            {values, Ok, Cpp} = xar_t21_st_try_render(xar_t21_st_fixture_src(), "cpp"),
+            {values, Ok, Cpp} = xar_t15_test_try_render(xar_t21_st_fixture_src(), "cpp"),
             case (not al_truthy(Ok)) of
                 true -> nil;
                 false ->
@@ -476,7 +440,7 @@ xar_t21_st_fail_closed_one(Src, ExpectPfx, Langs) ->
         true -> true;
         false ->
             Lang = al_car(Langs),
-            {values, Ok, Msg} = xar_t21_st_try_render(Src, Lang),
+            {values, Ok, Msg} = xar_t15_test_try_render(Src, Lang),
             Want = (ExpectPfx ++ " is not supported in " ++ Lang),
             case ((not al_truthy(Ok)) andalso al_truthy(xar_str_contains_p(Msg, Want))) of
                 true -> xar_t21_st_fail_closed_one(Src, ExpectPfx, al_cdr(Langs));
@@ -506,9 +470,9 @@ xar_t21_st_fail_closed_and_shadow() ->
     ),
     OkNonv = xar_t21_st_fail_closed_one("(def f ((n i64)) (vec-tail n))\n", "render: vec-tail on i64", Langs),
     ShadowSrc = ("(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n" ++ "(def use-top ((a i64)) -> i64 (vec-push a 1))\n" ++ "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n"),
-    {values, OkShPy, ShPy} = xar_t21_st_try_render(ShadowSrc, "py"),
-    {values, OkShGo, ShGo} = xar_t21_st_try_render(ShadowSrc, "go"),
-    {values, OkCmpUnk, CmpUnk} = xar_t21_st_try_render("(def f (v) (vec-push v 1))\n", "compact"),
+    {values, OkShPy, ShPy} = xar_t15_test_try_render(ShadowSrc, "py"),
+    {values, OkShGo, ShGo} = xar_t15_test_try_render(ShadowSrc, "go"),
+    {values, OkCmpUnk, CmpUnk} = xar_t15_test_try_render("(def f (v) (vec-push v 1))\n", "compact"),
     case al_truthy(OkUnkP) of
         true ->
             case al_truthy(OkUnkA) of
@@ -565,8 +529,8 @@ xar_t21_st_fail_closed_and_shadow() ->
 % -spec xar_t21_st_run_opt_tools(any()) -> boolean().
 xar_t21_st_run_opt_tools(Td) ->
     Src = xar_t21_st_fixture_src(),
-    {values, OkTs, Ts} = xar_t21_st_try_render(Src, "ts"),
-    {values, OkRs, Rs} = xar_t21_st_try_render(Src, "rust"),
+    {values, OkTs, Ts} = xar_t15_test_try_render(Src, "ts"),
+    {values, OkRs, Rs} = xar_t15_test_try_render(Src, "rust"),
     Tsc = xar_which_cached("tsc", Td),
     OkTsc = case (Tsc =:= "") of
         true -> xar_skip("tsc", "t21c ts tsc --noEmit --strict", (Td ++ "/x")),
@@ -662,16 +626,6 @@ al_truthy(_) -> true.
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
 
-al_at(nil, _) -> nil;
-al_at({al_vec, L}, I) ->
-    Len = length(L),
-    K = case I < 0 of true -> Len + I; false -> I end,
-    lists:nth(K + 1, L);
-al_at(L, I) when is_list(L) ->
-    Len = length(L),
-    K = case I < 0 of true -> Len + I; false -> I end,
-    lists:nth(K + 1, L).
-
 al_len(nil) -> 0;
 al_len({al_vec, L}) -> length(L);
 al_len(M) when is_map(M) -> map_size(M);
@@ -699,15 +653,6 @@ al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
 al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_try(Thunk) ->
-    try {al_vec, [ok, Thunk()]}
-    catch _:Reason -> {al_vec, [err, Reason]}
-    end.
-
-al_null(nil) -> true;
-al_null([]) -> true;
-al_null(_) -> false.
 
 al_vec_append_max({al_vec, A}, {al_vec, B}, Max) when is_list(A), is_list(B) ->
     case length(A) + length(B) =< Max of true -> {al_vec, A ++ B}; false -> erlang:error(badarg) end;

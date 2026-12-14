@@ -29,10 +29,6 @@
         ms
         " ms"))))
 
-;; Print the human-readable build summary line with output size, backend/target, and elapsed ms.
-(def xac-build-summary ((opts xac-Opts) (bin-path str) (backend str) (t0 i64)) (!io !fs-ro !try)
-  (xac-build-summary-sized opts bin-path backend t0 -1))
-
 ;; Emit compile-stage success output as single-line JSON or stderr diagnostics plus build summary, reusing known-sz when >= 0.
 (def- xac-emit-build-ok-sized ((opts xac-Opts) (bin-path str) (backend str) (err str) (t0 i64) (known-sz i64)) (!io !fs !try)
   (if (get opts "json")

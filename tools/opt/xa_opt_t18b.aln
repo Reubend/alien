@@ -107,10 +107,6 @@
         (cons (list 'pack-dyn (cadr e) (car out)) (cdr out))))
     (cons e 0)))
 
-;; Rewrite literal map accesses in the receiver without traversing the static trait specification.
-(def xao-t18b-litget-pack (e shadow int-vars impure-fns)
-  (xao-t18b-litget-pack-d e shadow int-vars impure-fns 0))
-
 ;; Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
 (def xao-t18b-opt-pack-d (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset (depth i64))
   (if (xao-list-len-eq expr 3)
@@ -118,7 +114,3 @@
       (xao-optimize-expr-rec-d (nth 2 expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth)
       (values (if changed (list 'pack-dyn (cadr expr) value) expr) nil ok changed nil))
     (values expr nil t nil nil)))
-
-;; Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-(def xao-t18b-opt-pack (expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset)
-  (xao-t18b-opt-pack-d expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset 0))

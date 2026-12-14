@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 105 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -226,15 +226,6 @@ def xal_t12_member_p(x: str, xs: list[str]) -> bool:
     else:
         return xal_t12_member_p(x, tail(xs))
 
-# `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does.
-def xal_t12_symset_subset_p(a: list[str], b: list[str]) -> bool:
-    if (a is None):
-        return True
-    elif al_truthy(xal_t12_member_p(head(a), b)):
-        return xal_t12_symset_subset_p(tail(a), b)
-    else:
-        return None
-
 # Keeps a typed call site that passes a symbol literal (or a branch over several) to a
 # closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
 # model. Every receiving position of a closed union carries its membership as a kernel-checked
@@ -412,46 +403,6 @@ def xal_t12_pred_cap_error(ty: Any) -> str | None:
         return None
     else:
         return ("Type error: refinement " + format_sexp(head(ty)) + " exceeds the " + str(xal_t12_max_preds()) + " predicate cap")
-
-# The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
-# another refinement alias: `alien-verify` does not model that shape, so both tools require a named
-# `(type ...)` chain instead and reject the inline spelling fail closed.
-def xal_t12_builtin_base_p(b: Any) -> bool:
-    if (not (symbolp(b) and (not (b is None)) and (not al_eq(b, True)))):
-        return None
-    else:
-        s = string_downcase(str(b))
-        return (
-            al_equal(s, "i64") or
-            (
-                al_equal(s, "int") or
-                (
-                    al_equal(s, "integer") or
-                    (
-                        al_equal(s, "fixnum") or
-                        (
-                            al_equal(s, "f64") or
-                            (
-                                al_equal(s, "float") or
-                                (
-                                    al_equal(s, "bool") or
-                                    (
-                                        al_equal(s, "boolean") or
-                                        (
-                                            al_equal(s, "str") or
-                                            (
-                                                al_equal(s, "string") or
-                                                (al_equal(s, "sym") or (al_equal(s, "symbol") or (al_equal(s, "num") or al_equal(s, "number"))))
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
 
 # A refinement base must name an ATOMIC type: a builtin scalar, or a declared 0-arity user type or
 # refinement alias.  Container and length-indexed heads are excluded, so `(i64-vec N)` and
@@ -717,17 +668,6 @@ def xal_t12_vec_type_parts(ty: Any) -> Any:
                 return None
             else:
                 return cons(fam, nth(slot, args))
-
-# The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable.
-def xal_t12_vec_elem_type(ty: Any) -> Any:
-    if (pairp(ty) and
-        al_truthy(xal_proper_list_p(ty)) and
-        symbolp(head(ty)) and
-        al_equal(xal_t12_vec_family(head(ty)), "vec") and
-        al_num_eq(xal_proper_list_len(tail(ty)), 2)):
-        return head(tail(ty))
-    else:
-        return None
 
 # Length variable carried at the top level of a type, when that symbol is bound by the enclosing
 # generic header.  A literal length, an unbound symbol and a non-vector type all yield nil.

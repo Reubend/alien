@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 225 fns, 0 structs | 23 effectful]
+# [Alien pure view (python) | 221 fns, 0 structs | 22 effectful]
 # effects: sys-exec=1, io=4
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -83,7 +83,7 @@ def xae_smv_decl_loop(forms, tbl):
         f = head(forms)
         hn = (
             string_downcase(str(head(f)))
-            if (pairp(f) and symbolp(head(f)) and pairp(tail(f)) and al_truthy(xae_proper_list_p(f)))
+            if (pairp(f) and symbolp(head(f)) and pairp(tail(f)) and al_truthy(xae_case_proper_p(f)))
             else ""
         )
         hdr = (None if al_equal(hn, "") else xae_smv_type_hdr(head(tail(f))))
@@ -104,7 +104,7 @@ def xae_smv_table_loop(forms, smap, tbl):
 # Adds one top-level struct or data declaration; a malformed one is skipped (its own validation reports it) and the
 # first declaration of a name wins.
 def xae_smv_table_form(f, smap, tbl):
-    if (pairp(f) and symbolp(head(f)) and pairp(tail(f)) and al_truthy(xae_proper_list_p(f))):
+    if (pairp(f) and symbolp(head(f)) and pairp(tail(f)) and al_truthy(xae_case_proper_p(f))):
         hn = string_downcase(str(head(f)))
         hdr = xae_smv_type_hdr(head(tail(f)))
         if (hdr is None):
@@ -126,7 +126,7 @@ def xae_smv_type_hdr(hdr):
         symbolp(head(hdr)) and
         (not (head(hdr) is None)) and
         pairp(tail(hdr)) and
-        al_truthy(xae_proper_list_p(hdr))):
+        al_truthy(xae_case_proper_p(hdr))):
         return cons(string_downcase(str(head(hdr))), reverse(xae_collect_sym_strs(tail(hdr), None)))
     else:
         return None
@@ -172,7 +172,7 @@ def xae_smv_variants(vars, sub, tbl, acc):
         v = head(vars)
         if (symbolp(v) and (not (v is None))):
             return xae_smv_variants(tail(vars), sub, tbl, cons([string_downcase(str(v)), 0, None], acc))
-        elif (pairp(v) and symbolp(head(v)) and (not (head(v) is None)) and al_truthy(xae_proper_list_p(v))):
+        elif (pairp(v) and symbolp(head(v)) and (not (head(v) is None)) and al_truthy(xae_case_proper_p(v))):
             raws = xae_smv_raw_ftypes(tail(v), sub, tbl, None)
             if al_eq(raws, sym("bad")):
                 return sym("bad")
@@ -265,7 +265,7 @@ def xae_smv_ta(te, submap, vis, tbl, fuel: int):
     elif (pairp(te) and
         symbolp(head(te)) and
         (not (head(te) is None)) and
-        al_truthy(xae_proper_list_p(te))):
+        al_truthy(xae_case_proper_p(te))):
         hs = string_downcase(str(head(te)))
         ent = tbl.get(("t:" + hs))
         if (al_equal(hs, "struct") or al_equal(hs, "fn")):
@@ -349,7 +349,7 @@ def xae_smv_dup_loop(stk, seen, alts, allow_adt, tbl, brcnt: int, orsteps: int, 
             p = head(stk)
             rem = tail(stk)
             hn = string_downcase(str(head(p)))
-            if (not al_truthy(xae_proper_list_p(tail(p)))):
+            if (not al_truthy(xae_case_proper_p(tail(p)))):
                 return xae_raise(("match: invalid or pattern" if al_equal(hn, "or") else "match: invalid pattern list"))
             elif al_equal(hn, "quote"):
                 if (pairp(tail(p)) and (tail(tail(p)) is None)):
@@ -439,7 +439,7 @@ def xae_smv_check_or_vars(pat, allow_adt, tbl):
 def xae_smv_check_or_list(ors, allow_adt, tbl):
     if (ors is None):
         return True
-    elif ((head(ors) is None) or (not al_truthy(xae_proper_list_p(head(ors))))):
+    elif ((head(ors) is None) or (not al_truthy(xae_case_proper_p(head(ors))))):
         return xae_raise("Match error: invalid or-pattern")
     else:
         alts = head(ors)
@@ -486,7 +486,7 @@ def xae_smv_detect_pat(stk, tbl):
         pat = head(stk)
         hn = string_downcase(str(head(pat)))
         if al_equal(hn, "or"):
-            return xae_smv_detect_pat(append((tail(pat) if al_truthy(xae_proper_list_p(tail(pat))) else None), tail(stk)), tbl)
+            return xae_smv_detect_pat(append((tail(pat) if al_truthy(xae_case_proper_p(tail(pat))) else None), tail(stk)), tbl)
         else:
             v = xae_smv_var(tbl, hn)
             if (v is None):
@@ -534,7 +534,7 @@ def xae_smv_any_adt_pat(stk, tbl):
         elif (not (xae_smv_var(tbl, hn) is None)):
             return True
         else:
-            return xae_smv_any_adt_pat(append((tail(pat) if al_truthy(xae_proper_list_p(tail(pat))) else None), tail(stk)), tbl)
+            return xae_smv_any_adt_pat(append((tail(pat) if al_truthy(xae_case_proper_p(tail(pat))) else None), tail(stk)), tbl)
     elif symbolp(head(stk)):
         sn = string_downcase(str(head(stk)))
         if (al_equal(sn, "_") or al_equal(sn, "else") or al_equal(sn, "t") or al_equal(sn, "nil")):
@@ -597,7 +597,7 @@ def xae_smv_or_check(stk, tname, tbl, hasg, preseen, seen, seenpats, owild):
         elif (pairp(p) and symbolp(head(p))):
             hn = string_downcase(str(head(p)))
             fargs = tail(p)
-            if (not al_truthy(xae_proper_list_p(fargs))):
+            if (not al_truthy(xae_case_proper_p(fargs))):
                 return xae_raise("Match error: invalid pattern list in data match")
             elif al_equal(hn, "or"):
                 if (fargs is None):
@@ -659,7 +659,7 @@ def xae_smv_adt_validate(scls, tname, tbl, seen, seenpats, haswild):
         elif (pairp(pat) and symbolp(head(pat))):
             hn = string_downcase(str(head(pat)))
             fargs = tail(pat)
-            if (not al_truthy(xae_proper_list_p(fargs))):
+            if (not al_truthy(xae_case_proper_p(fargs))):
                 return xae_raise("Match error: invalid pattern list in data match")
             elif al_equal(hn, "or"):
                 if (fargs is None):
@@ -746,7 +746,7 @@ def xae_smv_targ_for(s: str, rt, tps, targs):
 def xae_smv_subst(rt, tps, targs):
     if (symbolp(rt) and (not (rt is None))):
         return xae_smv_targ_for(string_downcase(str(rt)), rt, tps, targs)
-    elif (pairp(rt) and pairp(tail(rt)) and al_truthy(xae_proper_list_p(rt))):
+    elif (pairp(rt) and pairp(tail(rt)) and al_truthy(xae_case_proper_p(rt))):
         return cons(head(rt), xae_smv_domains(tail(rt), tps, targs))
     else:
         return rt
@@ -777,7 +777,7 @@ def xae_smv_resolve(rt, tbl, fntps):
     elif (pairp(rt) and
         symbolp(head(rt)) and
         (not (head(rt) is None)) and
-        al_truthy(xae_proper_list_p(rt))):
+        al_truthy(xae_case_proper_p(rt))):
         d = tbl.get(("d:" + string_downcase(str(head(rt)))))
         if (d is None):
             return None
@@ -1211,7 +1211,7 @@ def xae_smv_parse_recv(cls, seen_after, pcls, after):
             return [reverse(pcls), seen_after, after]
     elif (not pairp(cls)):
         return xae_raise("Malformed recv-match: improper argument list")
-    elif ((not pairp(head(cls))) or (not al_truthy(xae_proper_list_p(head(cls))))):
+    elif ((not pairp(head(cls))) or (not al_truthy(xae_case_proper_p(head(cls))))):
         return xae_raise("recv-match: invalid clause")
     elif al_truthy(seen_after):
         return xae_raise("recv-match: :after clause must be last")
@@ -1485,20 +1485,11 @@ def xae_smv_binders(stk, acc):
         if (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
             return xae_smv_binders(tail(stk), acc)
         else:
-            return xae_smv_binders(xae_smv_push_any(e, tail(stk)), (acc if (not pairp(args)) else (xae_smv_bnd_names(head(args), acc) if (al_equal(hn, "let") or al_equal(hn, "let*") or al_equal(hn, "par-let")) else (xae_smv_param_names(head(args), acc) if (al_equal(hn, "lambda") or al_equal(hn, "mv-let") or al_equal(hn, "bind")) else (xae_smv_param_names((head(tail(args)) if pairp(tail(args)) else None), xae_smv_param_names([head(args)], acc)) if (al_equal(hn, "def") or
+            return xae_smv_binders(xae_xat_pat_push(e, tail(stk)), (acc if (not pairp(args)) else (xae_smv_bnd_names(head(args), acc) if (al_equal(hn, "let") or al_equal(hn, "let*") or al_equal(hn, "par-let")) else (xae_smv_param_names(head(args), acc) if (al_equal(hn, "lambda") or al_equal(hn, "mv-let") or al_equal(hn, "bind")) else (xae_smv_param_names((head(tail(args)) if pairp(tail(args)) else None), xae_smv_param_names([head(args)], acc)) if (al_equal(hn, "def") or
                 al_equal(hn, "defun") or
                 al_equal(hn, "def-") or
                 al_equal(hn, "defun-local") or
                 al_equal(hn, "defmacro")) else (xae_smv_param_names([head(args)], acc) if (al_equal(hn, "setq") or al_equal(hn, "defvar")) else (xae_smv_cls_pat_syms(tail(args), acc) if al_equal(hn, "match") else (xae_smv_cls_pat_syms(args, acc) if al_equal(hn, "recv-match") else (xae_t18_smv_some_binders(args, acc) if (al_equal(hn, "if-some") or al_equal(hn, "when-some")) else (xae_smv_pat_syms([head(args)], acc) if (al_equal(hn, "if-match") or al_equal(hn, "when-match")) else acc))))))))))
-
-# Pushes every element of a list, an improper tail included, onto a worklist (xa-mod-push-any).
-def xae_smv_push_any(xs, stk):
-    if (xs is None):
-        return stk
-    elif pairp(xs):
-        return xae_smv_push_any(tail(xs), cons(head(xs), stk))
-    else:
-        return cons(xs, stk)
 
 # Adds the names a parameter list binds (bare symbols, `(name T ...)` entries, a dotted rest name) to a set.
 def xae_smv_param_names(ps, acc):
@@ -1578,7 +1569,7 @@ def xae_smv_scope(params, body, sub, tbl):
 # Walks a top-level definition like xa-mac-expand-top-counted: parameter refinement predicates and a return
 # refinement under the definition's type parameters, then the body with its never-rebound typed parameters.
 def xae_smv_def(f, tbl):
-    if (pairp(tail(f)) and pairp(tail(tail(f))) and al_truthy(xae_proper_list_p(f))):
+    if (pairp(tail(f)) and pairp(tail(tail(f))) and al_truthy(xae_case_proper_p(f))):
         hinfo = (xae_parse_fn_hdr(head(tail(f))) if pairp(head(tail(f))) else None)
         fntps = ({} if (hinfo is None) else al_at(hinfo, 2))
         params = nth(2, f)
@@ -1663,34 +1654,6 @@ def xae_smv_top(forms, tbl):
 # every top-level form before anything is evaluated.
 def xae_smv_program(forms, smap):
     return xae_smv_top(forms, xae_smv_table(forms, smap))
-
-# A closed CLI program can only obtain a raw wrapper by constructing one, by receiving a wire value,
-# or by evaluating dynamically supplied code. Scan expanded code and its first-class builtin references;
-# any internal builtin alias is conservatively treated as a possible ingress.
-# local
-def xae_plain_map_program_p(stk: list[Any]) -> bool:
-    if (stk is None):
-        return True
-    else:
-        x = head(stk)
-        rest = tail(stk)
-        if pairp(x):
-            return xae_plain_map_program_p(cons(head(x), cons(tail(x), rest)))
-        elif vecp(x):
-            return xae_plain_map_program_p(xae_push_vec_work(x, al_wrap((al_len(x) - 1)), rest))
-        elif symbolp(x):
-            __xar_case_k = x
-            if al_equal(__xar_case_k, sym("struct")) or al_equal(__xar_case_k, sym("defstruct")) or al_equal(__xar_case_k, sym("recv")) or al_equal(__xar_case_k, sym("recv-timeout")) or al_equal(__xar_case_k, sym("recv-match")) or al_equal(__xar_case_k, sym("xa-jit-call")):
-                return None
-            else:
-                name = str(x)
-                return (
-                    xae_plain_map_program_p(rest)
-                    if (not ((al_len(name) >= 2) and al_num_eq(al_at(name, 0), 95) and al_num_eq(al_at(name, 1), 95)))
-                    else None
-                )
-        else:
-            return xae_plain_map_program_p(rest)
 
 # Strips an internal `(__xa_mod_top mod form)` ownership wrapper when present, returning the inner form.
 def xae_unwrap_mod_top(f):
@@ -1880,14 +1843,6 @@ def xae_xat_chk_pat(stk) -> bool:
         else:
             return xae_xat_chk_pat(tail(stk))
 
-# Checks the pattern of every clause of a `match` / `recv-match`.
-def xae_xat_chk_clauses(cls) -> bool:
-    if (not pairp(cls)):
-        return True
-    else:
-        _p = (xae_xat_chk_pat([head(head(cls))]) if pairp(head(cls)) else True)
-        return xae_xat_chk_clauses(tail(cls))
-
 # Pushes the initializer expressions of `let`-style bindings onto a worklist.
 def xae_xat_bnd_inits(bs, stk):
     if (not pairp(bs)):
@@ -1931,7 +1886,7 @@ def xae_xat_chk_locals(stk) -> bool:
             return xae_xat_chk_locals(rem)
         else:
             h = xae_top_head(f)
-            args = (tail(f) if al_truthy(xae_proper_list_p(f)) else None)
+            args = (tail(f) if al_truthy(xae_case_proper_p(f)) else None)
             if (al_equal(h, "quote") or al_equal(h, "quasiquote")):
                 return xae_xat_chk_locals(rem)
             elif (al_equal(h, "let") or al_equal(h, "let*") or al_equal(h, "par-let")):
@@ -1954,7 +1909,7 @@ def xae_xat_chk_locals(stk) -> bool:
             elif al_equal(h, "recv-match"):
                 return xae_xat_chk_locals(xae_xat_cls_exprs(args, rem))
             else:
-                return xae_xat_chk_locals(append((f if al_truthy(xae_proper_list_p(f)) else None), rem))
+                return xae_xat_chk_locals(append((f if al_truthy(xae_case_proper_p(f)) else None), rem))
 
 # Lowercase names of the top-level `defmacro` forms of a program (unwrapping `__xa_mod_top`).
 def xae_trait_macro_names(forms, acc):
@@ -2126,7 +2081,7 @@ def xae_eval_program(forms0, genv):
     )
     eval_forms = (xae_t12e_wr_program(al_at(ntr, 0), smap1) if al_truthy(xae_genv_ctr(genv)) else al_at(ntr, 0))
     g2 = (map_put(g1, 17, sym("plain-maps")) if al_eq(al_at(genv, 17), sym("check-maps")) else g1)
-    v, ng = xae_eval_forms_loop(xae_trait_order(eval_forms), g2, None)
+    v, ng = xae_eval_top_progn(xae_trait_order(eval_forms), g2, None)
     smap2 = xae_genv_structs(ng)
     xae_impl_chk_pending(reverse(al_map_get_or(smap2, sym("__xat_pending_sup"), None)), smap2)
     xae_t15_chk_pending(reverse(al_map_get_or(smap2, sym("__xat_t15_pending"), None)), smap2)
@@ -2302,17 +2257,6 @@ def xae_pfold_step(fn, combine, el, acc, genv):
     mapped, ng1 = xae_apply_task_nt(fn, [el], genv)
     nacc, ng2 = xae_apply_task_nt(combine, [acc, mapped], ng1)
     return (nacc, ng2)
-
-# Folds a proper list left-to-right with xae-pfold-step under the task barrier.
-# !caps: (!io !fs !net !exec !actors !jit !try)
-def xae_pfold_list_loop(fn, combine, xs, acc, genv):
-    if (xs is None):
-        return (acc, genv)
-    elif pairp(xs):
-        nacc, ng = xae_pfold_step(fn, combine, head(xs), acc, genv)
-        return xae_pfold_list_loop(fn, combine, tail(xs), nacc, ng)
-    else:
-        return xae_raise("pfold expects proper list")
 
 # Reads element i from a generic or packed typed vector (vec, i64, f64, f32, i32, u8) for pfold.
 def xae_pfold_elem(coll, kind, i):

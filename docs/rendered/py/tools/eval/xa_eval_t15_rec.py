@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 63 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 62 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -153,7 +153,7 @@ def xae_t15r_cont_of(ty, smap):
 def xae_t15r_pair_proj(h: str, cty, smap):
     et = xae_t15r_unalias(cty, smap)
     if (pairp(et) and
-        al_truthy(xae_proper_list_p(et)) and
+        al_truthy(xae_case_proper_p(et)) and
         symbolp(head(et)) and
         (not (head(et) is None)) and
         al_equal(xae_unbang_type_str(head(et)), "pair") and
@@ -181,7 +181,7 @@ def xae_t15r_tuple_proj(h: str, cty, idx, smap):
     else:
         et = xae_t15r_unalias(cty, smap)
         if (pairp(et) and
-            al_truthy(xae_proper_list_p(et)) and
+            al_truthy(xae_case_proper_p(et)) and
             symbolp(head(et)) and
             (not (head(et) is None)) and
             al_equal(xae_unbang_type_str(head(et)), "tuple")):
@@ -259,7 +259,7 @@ def xae_t15r_map_rec_read(h: str, args, env, ctx):
                     else:
                         return None
         elif (pairp(cty) and
-            al_truthy(xae_proper_list_p(cty)) and
+            al_truthy(xae_case_proper_p(cty)) and
             symbolp(head(cty)) and
             (not (head(cty) is None)) and
             al_equal(xae_unbang_type_str(head(cty)), "map") and
@@ -477,25 +477,12 @@ def xae_t15r_static_proj(h: str, st, dflt_nil):
     else:
         return al_at(st, 2)
 
-# Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
-# skipped here and reported by the impl's own validation.
-# local
-def xae_t15r_ivars(xs, acc):
-    if (not pairp(xs)):
-        return acc
-    elif (symbolp(head(xs)) and (not (head(xs) is None))):
-        return xae_t15r_ivars(tail(xs), map_put(acc, string_downcase(str(head(xs))), True))
-    elif (pairp(head(xs)) and symbolp(head(head(xs))) and (not (head(head(xs)) is None))):
-        return xae_t15r_ivars(tail(xs), map_put(acc, string_downcase(str(head(head(xs)))), True))
-    else:
-        return xae_t15r_ivars(tail(xs), acc)
-
 # Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
 # variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
 # local
 def xae_t15r_alias_head(ty, ivs, smap, d: int):
     hd = (ty if (symbolp(ty) and (not (ty is None))) else (head(ty) if (pairp(ty) and
-        al_truthy(xae_proper_list_p(ty)) and
+        al_truthy(xae_case_proper_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None))) else None))
     low = ("" if (hd is None) else string_downcase(str(hd)))
@@ -521,8 +508,8 @@ def xae_t15r_chk_rec_targets(args, smap):
         else None
     )
     hdr = (head(tail(args)) if al_truthy(isp) else (head(args) if pairp(args) else None))
-    ivs = (xae_t15r_ivars(head(args), {}) if al_truthy(isp) else {})
-    if (pairp(hdr) and al_truthy(xae_proper_list_p(hdr))):
+    ivs = (xae_t12_hdr_tps(head(args), {}) if al_truthy(isp) else {})
+    if (pairp(hdr) and al_truthy(xae_case_proper_p(hdr))):
         xae_t15r_chk_rec_loop(tail(hdr), ivs, smap)
         return args
     else:
@@ -550,7 +537,7 @@ def xae_t15r_ctx_ivs(ctx, tpdecls):
             al_at(ctx, 2),
             al_at(ctx, 3),
             al_at(ctx, 4),
-            xae_t15r_ivars(tpdecls, {})
+            xae_t12_hdr_tps(tpdecls, {})
         ]
 
 # A method's own type-parameter set merged with the enclosing impl's variables (audit context slot 5).
@@ -585,7 +572,7 @@ def xae_t15r_chk_rigid_ret(want, body, env, tpset, ctx) -> bool:
 def xae_t15r_rigid_tail(e, renv, tpset, ctx, d: int, eb):
     h = (
         string_downcase(str(head(e)))
-        if (pairp(e) and al_truthy(xae_proper_list_p(e)) and symbolp(head(e)) and (not (head(e) is None)))
+        if (pairp(e) and al_truthy(xae_case_proper_p(e)) and symbolp(head(e)) and (not (head(e) is None)))
         else ""
     )
     if (d > 64):
@@ -740,7 +727,7 @@ def xae_t15r_chk_missing(ks, a_cl, a_fm, e_fm) -> bool:
 def xae_t15r_chk_binding(x, whole, smap) -> bool:
     h = (
         string_downcase(str(head(x)))
-        if (pairp(x) and al_truthy(xae_proper_list_p(x)) and symbolp(head(x)) and (not (head(x) is None)))
+        if (pairp(x) and al_truthy(xae_case_proper_p(x)) and symbolp(head(x)) and (not (head(x) is None)))
         else ""
     )
     if (symbolp(x) and al_truthy(xae_eff_sym_shape_p(x))):
@@ -881,7 +868,7 @@ def xae_t15r_chk_binding_dyn(spec, whole, smap) -> bool:
         else:
             return True
     elif (pairp(spec) and
-        al_truthy(xae_proper_list_p(spec)) and
+        al_truthy(xae_case_proper_p(spec)) and
         symbolp(head(spec)) and
         (not (head(spec) is None))):
         tn = string_downcase(str(head(spec)))
@@ -900,7 +887,7 @@ def xae_t15r_chk_binding_dyn_args(xs, whole, smap) -> bool:
     else:
         a = head(xs)
         if (pairp(a) and
-            al_truthy(xae_proper_list_p(a)) and
+            al_truthy(xae_case_proper_p(a)) and
             al_num_eq(xae_proper_list_len_loop(a, 0), 3) and
             symbolp(head(a)) and
             (not (head(a) is None)) and
@@ -988,7 +975,7 @@ def xae_t15r_chk_mp_sigs(dfs, trec, tname: str, disp: str, submap, btp, smap) ->
         rec = (
             xae_trait_method_rec(al_at(trec, 2), string_downcase(str(head(tail(d)))))
             if (pairp(d) and
-                al_truthy(xae_proper_list_p(d)) and
+                al_truthy(xae_case_proper_p(d)) and
                 pairp(tail(d)) and
                 symbolp(head(tail(d))) and
                 (not (head(tail(d)) is None)))

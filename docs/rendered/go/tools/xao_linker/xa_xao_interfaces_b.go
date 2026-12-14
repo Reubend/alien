@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 127 fns, 0 structs | 8 effectful]
+// [Alien pure view (go) | 126 fns, 0 structs | 8 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1890,24 +1890,11 @@ func xalXifTraitMethodsOf(ms XalStrlist, acc []any) []any {
 				if alEqual(h, "__xa_trait_meta2") {
 					return xalT15Trait2Members(f, acc)
 				} else if (pairp(f) && (xalListLen(f) == 5) && stringp(nth(1, f))) {
-					return xalXifTraitMethNames(nth(4, f), nth(1, f), acc)
+					return xalT15AssocNames(nth(4, f), nth(1, f), acc)
 				} else {
 					return acc
 				}
 			}(),
-		)
-	}
-}
-
-// Pairs each method name of one trait record's method list with the trait name.
-func xalXifTraitMethNames(ms any, tname string, acc []any) []any {
-	if (!pairp(ms)) {
-		return acc
-	} else {
-		return xalXifTraitMethNames(
-			alTail(ms),
-			tname,
-			func() any { if (pairp(alHead(ms)) && stringp(alHead(alHead(ms)))) { return alCons(alCons(alHead(alHead(ms)), tname), acc) }; return acc }(),
 		)
 	}
 }

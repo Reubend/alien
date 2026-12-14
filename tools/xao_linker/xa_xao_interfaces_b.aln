@@ -858,15 +858,8 @@
       (xal-xif-trait-methods-of (cdr ms)
         (cond
           ((equal h "__xa_trait_meta2") (xal-t15-trait2-members f acc))
-          ((and (pairp f) (fx= (xal-list-len f) 5) (stringp (nth 1 f))) (xal-xif-trait-meth-names (nth 4 f) (nth 1 f) acc))
+          ((and (pairp f) (fx= (xal-list-len f) 5) (stringp (nth 1 f))) (xal-t15-assoc-names (nth 4 f) (nth 1 f) acc))
           (t acc))))))
-
-;; Pairs each method name of one trait record's method list with the trait name.
-(def xal-xif-trait-meth-names (ms (tname str) (acc (list any))) -> (list any)
-  (if (not (pairp ms))
-    acc
-    (xal-xif-trait-meth-names (cdr ms) tname
-      (if (and (pairp (car ms)) (stringp (car (car ms)))) (cons (cons (car (car ms)) tname) acc) acc))))
 
 ;; Names of a unit's packed public top-level definitions (an XSG8 summary's u32-length-prefixed name and u32 arity
 ;; pairs), untyped functions included.

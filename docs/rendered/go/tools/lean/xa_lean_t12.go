@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -380,17 +380,6 @@ func xalT12MemberP(x string, xs []string) bool {
 	}
 }
 
-// `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does.
-func xalT12SymsetSubsetP(a []string, b []string) bool {
-	if (a == nil) {
-		return true
-	} else if alTruthy(xalT12MemberP(alHead(a), b)) {
-		return xalT12SymsetSubsetP(alTail(a), b)
-	} else {
-		return nil
-	}
-}
-
 // Keeps a typed call site that passes a symbol literal (or a branch over several) to a
 // closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
 // model. Every receiving position of a closed union carries its membership as a kernel-checked
@@ -586,31 +575,6 @@ func xalT12PredCapError(ty any) *string {
 		return nil
 	} else {
 		return alCat("Type error: refinement ", formatSexp(alHead(ty)), " exceeds the ", alStr(xalT12MaxPreds()), " predicate cap")
-	}
-}
-
-// The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
-// another refinement alias: `alien-verify` does not model that shape, so both tools require a named
-// `(type ...)` chain instead and reject the inline spelling fail closed.
-func xalT12BuiltinBaseP(b any) bool {
-	if (!(symbolp(b) && (!(b == nil)) && (!(alEq(b, true))))) {
-		return nil
-	} else {
-		s := stringDowncase(alStr(b))
-		return (alEqual(s, "i64") ||
-			alEqual(s, "int") ||
-			alEqual(s, "integer") ||
-			alEqual(s, "fixnum") ||
-			alEqual(s, "f64") ||
-			alEqual(s, "float") ||
-			alEqual(s, "bool") ||
-			alEqual(s, "boolean") ||
-			alEqual(s, "str") ||
-			alEqual(s, "string") ||
-			alEqual(s, "sym") ||
-			alEqual(s, "symbol") ||
-			alEqual(s, "num") ||
-			alEqual(s, "number"))
 	}
 }
 
@@ -833,19 +797,6 @@ func xalT12VecTypeParts(ty any) any {
 				return alCons(fam, nth(slot, args))
 			}
 		}
-	}
-}
-
-// The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable.
-func xalT12VecElemType(ty any) any {
-	if (pairp(ty) &&
-		alTruthy(xalProperListP(ty)) &&
-		symbolp(alHead(ty)) &&
-		alEqual(xalT12VecFamily(alHead(ty)), "vec") &&
-		(xalProperListLen(alTail(ty)) == 2)) {
-		return alHead(alTail(ty))
-	} else {
-		return nil
 	}
 }
 

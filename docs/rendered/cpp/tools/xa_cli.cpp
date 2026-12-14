@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 38 fns, 0 structs | 14 effectful]
+// [Alien pure view (cpp) | 36 fns, 0 structs | 12 effectful]
 
 #include <any>
 #include <cstddef>
@@ -903,12 +903,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes.
-// effects: (!io !fs !net !exec !try)
-[[nodiscard]] int64_t xac_dispatch(XacOpts opts, std::string self_dir, int64_t t0) {
-  return xac_dispatch_st(opts, self_dir, t0, nullptr);
-}
-
 /// Dispatch parsed CLI options with optional cached sys-stat tuple for --file.
 // local
 // effects: (!io !fs !net !exec !try)
@@ -958,12 +952,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   } else {
     return xac_do_compile_st(opts, self_dir, t0, file_st);
   }
-}
-
-/// Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler.
-// effects: (!io !fs !net !exec !try)
-[[nodiscard]] int64_t xac_dispatch_build(XacOpts opts, std::string self_dir, int64_t t0) {
-  return xac_dispatch_build_st(opts, self_dir, t0, nullptr);
 }
 
 /// Return embedded reader edge-case snippets (|...| escapes, quasiquote, BOM/NBSP/CR comments, shebang, malformed forms) for --reader-self-test.

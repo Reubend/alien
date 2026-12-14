@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 7 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 6 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -333,22 +333,6 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
   );
 }
 
-/// Run every positive case, returning `(cons ok count-or-detail)`.
-// local
-// effects: (!try)
-[[nodiscard]] AlVal xan_st_t18b_all_good(auto srcs, int64_t n) {
-  if (al_is_null(srcs)) {
-    return al_cons(true, n);
-  } else {
-    const auto r = xan_verify_source(al_head(srcs));
-    if (al_truthy(al_head(r))) {
-      return xan_st_t18b_all_good(al_tail(srcs), al_fx_add(n, int64_t{1}));
-    } else {
-      return al_cons(nullptr, al_cat(al_tail(r), " in: ", al_head(srcs)));
-    }
-  }
-}
-
 /// Run every negative case and confirm its diagnostic contains the expected substring.
 // local
 // effects: (!try)
@@ -370,7 +354,7 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
 /// Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false.
 // effects: (!io !try)
 [[nodiscard]] AlVal xan_st_t18b_eff_traits_dyn() {
-  const auto gr = xan_st_t18b_all_good(xan_st_t18b_good(), int64_t{0});
+  const auto gr = xan_st_t15_all_good(xan_st_t18b_good(), int64_t{0});
   const auto br = xan_st_t18b_all_bad(xan_st_t18b_bad(), int64_t{0});
   const auto cnt = xan_verify_source(al_cat(xan_st_t18b_store(), " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))"));
   const auto ok = al_and(

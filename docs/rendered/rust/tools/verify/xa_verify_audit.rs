@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 192 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1074,12 +1074,6 @@ pub fn xan_kind_list_has_bool_p(ks: Val) -> Val {
 /// reason identically; they differ only at a runtime boundary, where only `int` assumes or discharges fix61.
 pub fn xan_int_k_p(k: Val) -> Val {
     (al_eq(k, sym("int")) || al_eq(k, sym("exint")))
-}
-
-/// True for the numeric union kind of the source type `num`, which widens from `i64`, `int` and `f64`. No
-/// arithmetic is modelled over it: a `num` operand may be a float, so every numeric op on one fails closed.
-pub fn xan_num_k_p(k: Val) -> Val {
-    al_eq(k, sym("num"))
 }
 
 /// Return true if any member kind in a list is 'int or contains 'int as a union/nullable alternative.

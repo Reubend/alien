@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 7 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 6 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -137,22 +137,6 @@ func xanStT18bBad() any {
 	}
 }
 
-// Run every positive case, returning `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-func xanStT18bAllGood(srcs any, n int64) any {
-	if (srcs == nil) {
-		return alCons(true, n)
-	} else {
-		r := xanVerifySource(alHead(srcs))
-		if alTruthy(alHead(r)) {
-			return xanStT18bAllGood(alTail(srcs), alWrap((n + 1)))
-		} else {
-			return alCons(nil, alCat(alTail(r), " in: ", alHead(srcs)))
-		}
-	}
-}
-
 // Run every negative case and confirm its diagnostic contains the expected substring.
 // local
 // !caps: (!try)
@@ -174,7 +158,7 @@ func xanStT18bAllBad(cases any, n int64) any {
 // Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false.
 // !caps: (!io !try)
 func xanStT18bEffTraitsDyn() any {
-	gr := xanStT18bAllGood(xanStT18bGood(), 0)
+	gr := xanStT15AllGood(xanStT18bGood(), 0)
 	br := xanStT18bAllBad(xanStT18bBad(), 0)
 	cnt := xanVerifySource(alCat(xanStT18bStore(), " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))"))
 	ok := alAnd(

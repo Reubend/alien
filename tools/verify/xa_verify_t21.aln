@@ -92,9 +92,6 @@
     ((equal s (car xs)) t)
     (t (xat21-smem-p s (cdr xs)))))
 
-;; Add a string to a list unless present, keeping first-seen order (the list is built reversed).
-(def xat21-sadd ((s str) xs) (if (xat21-smem-p s xs) xs (cons s xs)))
-
 ;; Hex digit of a nibble.
 (def xat21-hex ((v i64)) -> str (sub "0123456789abcdef" v (fx+ v 1)))
 
@@ -368,9 +365,6 @@
     (let* ((f (car forms))
            (ir (if (xat21-form-p f "impl") (xat21-parse-impl f (at st 0)) nil)))
       (xat21-collect-b (cdr forms) (if (null ir) st (put st 1 (cons ir (at st 1))))))))
-
-;; Declaration table of a flattened program.
-(def xat21-collect (forms) (xat21-collect-nt forms (map)))
 
 ;; Declaration table of a flattened program whose 0-arity aliases named in `nts` are nominal newtypes: they keep
 ;; their own type key (never expanded to the base) and count as ground, so dispatch matches the compiler's.

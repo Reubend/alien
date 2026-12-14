@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 139 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function cons<A, B>(a: A, b: B): [A, B] { return [a, b]; }
@@ -454,14 +454,6 @@ export function xarTraitDefaultsCompanion(f: unknown, tname: string, env: unknow
   }
 }
 
-/**
- * Identifier-safe label of an impl's concrete type (`i64`, `point`, `list_i64`), the stem that keeps
- * several impls of one trait distinct in every target namespace.
- */
-export function xarImplTyLabel(ty: unknown): string {
-  return xarLabelIdent(xarTyExprLabel(ty));
-}
-
 /** Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`). */
 export function xarImplLabelIn(tkey: string, tname: string, ty: unknown, env: unknown, stbl: unknown, kw: unknown, lang: string): string {
   const tmod = xarTraitKeyMod(tkey, stbl);
@@ -647,15 +639,6 @@ function xarImplTpsetLoop(cs: unknown, tvars: unknown, m: unknown): unknown {
   }
 }
 
-/**
- * Rendered name of one per-impl function in a target, resolved through the active scope so a trait
- * inside an inline module gets the same flattened module prefix its definitions carry.
- */
-export function xarImplFnName(raw: string, env: unknown, stbl: unknown, lang: unknown, kw: unknown): string {
-  const cm = ((env === null) ? null : xarEnvCurmod(env));
-  return xarImplFnNameFor(raw, cm, cm, lang, kw);
-}
-
 /** Pair every impl member with its canonical per-impl function name in `env` for the impl dictionary. */
 export function xarImplMemberNamesIn(f: unknown, tkey: string, env: unknown, lang: unknown, kw: unknown): XarStrlist {
   const [_traw, ty] = xarImplHdr(f);
@@ -701,20 +684,6 @@ export function xarImplObjEntries(tbl: unknown, acc: XarStrlist): string {
 }
 
 /**
- * True when `f` is the last registered impl of its trait, the point at which the monomorphic
- * forwarders covering every impl can be emitted.
- */
-export function xarImplIsLastP(f: unknown, impls: unknown): boolean {
-  if ((impls === null)) {
-    return true;
-  } else if ((tail(impls) === null)) {
-    return al_equal(f, head(impls));
-  } else {
-    return xarImplIsLastP(f, tail(impls));
-  }
-}
-
-/**
  * True when every byte of a rendered type name is identifier-safe, the condition for using it in a
  * generated `isinstance` or `instanceof` test.
  */
@@ -723,18 +692,6 @@ export function xarIdentLikeP(s: string): boolean {
     al_bool((al_len(s) > 0n)) &&
     (al_equal(s, xarLabelIdent(s)) && al_bool((!((al_at(s, 0n) >= 48n) && (al_at(s, 0n) <= 57n)))))
   );
-}
-
-/**
- * Clone the identifier arguments of a Rust call that goes through a trait bound: an Alien value
- * stays usable after it is passed, while Rust would move it out of the caller.
- */
-export function xarRustCloneBoundArgs(vals: unknown, acc: XarStrlist): XarStrlist {
-  if ((vals === null)) {
-    return reverse(acc);
-  } else {
-    return xarRustCloneBoundArgs(tail(vals), cons((al_truthy(xarIdentLikeP(head(vals))) ? (head(vals) + ".clone()") : head(vals)), acc));
-  }
 }
 
 /** Head label of a concrete impl type (`i64`, `list`, `point`), the part a runtime test keys on. */
@@ -2276,11 +2233,6 @@ export function xarEnvSeedTopDefsIn(forms0: unknown, env: unknown, stbl: unknown
   return [rm, u1, kw, xarEnvCurmod(env), xarEnvAliases(env), xarEnvUnqual(env)];
 }
 
-/** Populate a scope environment's `used` set and builtin-shadowing `rmap` without a symbol table. */
-export function xarEnvSeedTopDefs(forms0: unknown, env: unknown, lang: unknown): unknown {
-  return xarEnvSeedTopDefsIn(forms0, env, null, lang);
-}
-
 /** Decide whether a parsed declaration form accepts an attached docblock (`def*`, `struct`, `defstruct`, `data`, `type`, `module`, `defmacro`). */
 export function xarDocblockFormP(f: unknown): unknown {
   if ((pairp(f) && symbolp(head(f)))) {
@@ -2624,21 +2576,6 @@ export function xarTsPrescanImports(forms: unknown, stbl: unknown): unknown {
   const taken0 = xarTsSeedTopTaken(forms, kw, stbl, new Map());
   const [stbl2, _t] = xarTsPrescanImportsLoop(forms, kw, stbl, taken0);
   return stbl2;
-}
-
-/**
- * Top-level wrapper rendering a `(module ...)` form with an empty scope environment (hoisting
- * external TypeScript ES imports above `export namespace`).
- */
-export function xarRenderModule(form: unknown, stbl: unknown, lang: unknown, annotate: unknown): unknown {
-  const stbl1 = (al_equal(lang, "ts") ? xarTsPrescanImports([form], stbl) : stbl);
-  const body = xarRenderModuleEnv(form, xarEnvEmptyS(lang, stbl1), stbl1, lang, annotate, new Map(), "");
-  if (al_equal(lang, "ts")) {
-    const [hoisted, _seen] = xarTsHoistModImports(tail(tail(form)), stbl1, annotate, new Map(), null);
-    return (hoisted + body);
-  } else {
-    return body;
-  }
 }
 
 /** Map an Alien FFI boundary type name to its sanitized Rust C-ABI type string. */

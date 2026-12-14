@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 153 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 
 #include <any>
@@ -4327,23 +4327,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Transform field type annotations inside a `struct` or `data` variant field list.
-// local
-[[nodiscard]] std::tuple<AlVal, AlVal> xaf_xform_struct_fields(auto fields, auto bound, auto flags, auto acc, auto any_chg) {
-  if (al_is_null(fields)) {
-    return std::make_tuple(any_chg, al_reverse(acc));
-  } else {
-    const auto [chg, it2] = xaf_xform_typed_binder_item(al_head(fields), bound, flags);
-    return xaf_xform_struct_fields(
-      al_tail(fields),
-      bound,
-      flags,
-      al_cons(it2, acc),
-      al_or(any_chg, [&]() -> AlVal { return chg; })
-    );
-  }
-}
-
 /// Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xaf_xform_struct_form(auto nd, auto items, auto bound, auto flags) {
@@ -4373,7 +4356,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       }())) {
       const auto f0_it = al_head(fields);
       const auto f0_nd = xaf_item_node(al_head(fields));
-      const auto [chg, fs2] = xaf_xform_struct_fields(al_at_c<1>(f0_nd), b1, flags, nullptr, nullptr);
+      const auto [chg, fs2] = xaf_xform_typed_binders_loop(al_at_c<1>(f0_nd), b1, flags, nullptr, nullptr);
       return xaf_ret_list_if(
         chg,
         al_list(
@@ -4385,7 +4368,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
         nd
       );
     } else {
-      const auto [chg, fs2] = xaf_xform_struct_fields(fields, b1, flags, nullptr, nullptr);
+      const auto [chg, fs2] = xaf_xform_typed_binders_loop(fields, b1, flags, nullptr, nullptr);
       return xaf_ret_list_if(
         chg,
         al_cons(al_head(items), al_cons(al_head(al_tail(items)), fs2)),
@@ -4408,7 +4391,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       al_is_pair(al_at_c<1>(vnd)) &&
       al_is_pair(al_tail(al_at_c<1>(vnd)))) {
       const auto xs = al_at_c<1>(vnd);
-      const auto [chg, fs2] = xaf_xform_struct_fields(al_tail(xs), bound, flags, nullptr, nullptr);
+      const auto [chg, fs2] = xaf_xform_typed_binders_loop(al_tail(xs), bound, flags, nullptr, nullptr);
       const auto it2 = al_if(al_truthy(chg), [&]() { return xaf_item_with_node(it, xaf_mk_list_node(al_cons(al_head(xs), fs2), al_at_c<2>(vnd))); }, [&]() { return it; });
       return xaf_xform_data_variants(
         al_tail(vars),

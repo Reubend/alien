@@ -199,30 +199,12 @@
         ((eq (car dr) 'dead) (xan-vc-prune-states (cdr sts) acc))
         (t (xan-vc-prune-states (cdr sts) (cons (cdr dr) acc)))))))
 
-;; Filter out provably dead (value, kind, state) evaluation branches using the kernel-gated refuter.
-(def xan-vc-prune-branches (brs acc)
-  (if (null brs)
-    (cons t (reverse acc))
-    (let* ((br (car brs))
-           (dr (xan-st-check-dead (at br 2))))
-      (cond
-        ((eq (car dr) 'kernel-err) (cons nil (cdr dr)))
-        ((eq (car dr) 'dead) (xan-vc-prune-branches (cdr brs) acc))
-        (t (xan-vc-prune-branches (cdr brs) (cons (vec (at br 0) (at br 1) (cdr dr)) acc)))))))
-
 ;; ---- --equiv-orig trap-event model ----
 ;; Every runtime check the verifier does not prove away (an unvalidated value meeting a type guard, a re-checked
 ;; accessor, an ADT arity check, an opaque call) can trap on inputs that pass the entry guards. Normal evaluation logs
 ;; each such check as an event `(vec kind term-ids)`; in check mode (st slot 9 = t) an event must instead be justified
 ;; by a logged event of the same kind on provably equal terms, so an optimized body never traps where the original
 ;; returns (and, run in the other direction, never returns where it traps). Mode 'off silences contract evaluation.
-
-;; Does kind k occur in the kind list ks (exact `equal`, kinds may carry pattern or type text)?
-(def xan-ev-kind-in-p (k ks)
-  (cond
-    ((null ks) nil)
-    ((equal k (car ks)) t)
-    (t (xan-ev-kind-in-p k (cdr ks)))))
 
 ;; Are terms a and b provably equal on this path (identical ids, or a kernel-certified refutation of a != b)?
 (def xan-ev-term-eq-p (st a b)
@@ -243,7 +225,7 @@
 (def xan-ev-logged-p (st ks tids evs)
   (cond
     ((null evs) nil)
-    ((and (xan-ev-kind-in-p (at (car evs) 0) ks) (xan-ev-terms-eq-p st (at (car evs) 1) tids)) t)
+    ((and (xan-type-member-p (at (car evs) 0) ks) (xan-ev-terms-eq-p st (at (car evs) 1) tids)) t)
     (t (xan-ev-logged-p st ks tids (cdr evs)))))
 
 ;; Append a path fact (never a runtime check) to the trap-event log in every mode, e.g. a `deriv` (r a b) entry.
@@ -270,7 +252,7 @@
 (def xan-ev-int-seed (evs acc)
   (cond
     ((null evs) acc)
-    ((xan-ev-kind-in-p (at (car evs) 0) (list 'int 'fix 'raw))
+    ((xan-type-member-p (at (car evs) 0) (list 'int 'fix 'raw))
      (xan-ev-int-seed (cdr evs) (cons (car (at (car evs) 1)) acc)))
     (t (xan-ev-int-seed (cdr evs) acc))))
 
@@ -449,12 +431,8 @@
 (def xan-ge-fnmap (g) (at g 3))
 ;; Return the verified typed function signatures map from the global VC environment.
 (def xan-ge-tsigs (g) (at g 4))
-;; Return the pure function call graph from the global VC environment.
-(def xan-ge-cg (g) (at g 5))
 ;; Return the currently verified function name (or nil in contract/equiv contexts to disable self-IH).
 (def xan-ge-cur-fn (g) (at g 6))
-;; Return the symbolic parameter term IDs of the currently verified function.
-(def xan-ge-cur-pids (g) (at g 7))
 ;; Return the evaluated entry decreases-measure term IDs for the currently verified recursive function.
 (def xan-ge-cur-decs (g) (at g 8))
 ;; Return the (param-index . term-id) list of ADT parameters used for structural termination.
@@ -607,30 +585,6 @@
      (xan-resolve-tp-args (cdr tps) bind (cons (get bind (car tps)) acc)))
     (t (cons nil nil))))
 
-;; Lookup struct op kind: returns nil or (vec 'make sname) | (vec 'get sname fidx fty) | (vec 'with sname fidx fty)
-(def xan-lookup-struct-op (sym smap snames)
-  (if (null snames)
-    nil
-    (let* ((sn (car snames))
-           (sstr (string-downcase (str sn)))
-           (srec (get smap sn))
-           (fields (at srec 1)))
-      (if (eq sym (sym (cat "make-" sstr)))
-        (vec 'make sn srec)
-        (let ((fr (xan-lookup-struct-field-op sym sstr sn srec fields 0)))
-          (if (not (null fr)) fr (xan-lookup-struct-op sym smap (cdr snames))))))))
-
-;; Match a symbol against a struct's generated field accessor (S-f) or updater (S-with-f) names.
-(def xan-lookup-struct-field-op (sym sstr sn srec fields idx)
-  (if (null fields)
-    nil
-    (let* ((f (car fields))
-           (fstr (string-downcase (str (car f)))))
-      (cond
-        ((eq sym (sym (cat sstr "-" fstr))) (vec 'get sn srec idx (cdr f)))
-        ((eq sym (sym (cat sstr "-with-" fstr))) (vec 'with sn srec idx (cdr f)))
-        (t (xan-lookup-struct-field-op sym sstr sn srec (cdr fields) (fx+ idx 1)))))))
-
 ;; Evaluate a list of argument expressions sequentially across branches
 ;; Returns (cons t (list (vec arg-ids arg-kinds st))) | (cons nil err)
 ;; Evaluate argument expressions with optional per-argument expected kinds (bidirectional inference)
@@ -686,30 +640,12 @@
 (def xan-vc-eval-args (args env st genv)
   (xan-vc-eval-args-typed args nil env st genv))
 
-;; Untyped-expectation sequential argument evaluator enforcing the 128-branch cap.
-(def xan-vc-eval-args-loop (args env acc-brs genv)
-  (if (null args)
-    (cons t (xan-vc-rev-arg-brs acc-brs nil))
-    (xan-let-ok ((r (xan-vc-eval-args-step (car args) env acc-brs genv nil)))
-      (if (fx> (xan-proper-list-len r) 128)
-        (cons nil "Verification failed: branch explosion limit (128) exceeded")
-        (xan-vc-eval-args-loop (cdr args) env r genv)))))
-
 ;; Reverse accumulated per-branch argument ID and kind lists back into left-to-right argument order.
 (def xan-vc-rev-arg-brs (brs acc)
   (if (null brs)
     (reverse acc)
     (let ((b (car brs)))
       (xan-vc-rev-arg-brs (cdr brs) (cons (vec (reverse (at b 0)) (reverse (at b 1)) (at b 2)) acc)))))
-
-;; Evaluate one argument expression without an expected kind across all current branches.
-(def xan-vc-eval-args-step (arg env brs genv acc)
-  (if (null brs)
-    (cons t (reverse acc))
-    (let ((b (car brs)))
-      (xan-let-ok ((er (xan-vc-eval arg env (at b 2) genv nil))
-                   (nacc (xan-vc-append-arg-results er (at b 0) (at b 1) acc)))
-        (xan-vc-eval-args-step arg env (cdr brs) genv nacc)))))
 
 ;; Extend accumulated argument ID/kind prefixes with each branch, rejecting multi-value (values ...) args.
 (def xan-vc-append-arg-results (res-brs prev-ids prev-ks acc)
@@ -860,15 +796,6 @@
 ;; Symbolically split states across short-circuiting (or ...), collecting surviving true and false path sets.
 (def xan-vc-cond-or (args env tsts fsts genv)
   (xan-vc-cond-or-ests args tsts (xan-vc-tag-env env fsts nil) genv))
-
-;; Evaluate a boolean predicate across a list of states and partition into true- and false-state lists.
-(def xan-vc-cond-map-list (pred env sts genv tacc facc)
-  (if (null sts)
-    (cons t (cons (reverse tacc) (reverse facc)))
-    (xan-let-ok ((r (xan-vc-eval-cond pred env (car sts) genv)))
-      (xan-vc-cond-map-list pred env (cdr sts) genv
-        (xan-rev-append (car r) tacc)
-        (xan-rev-append (cdr r) facc)))))
 
 ;; Evaluate a let/let* body as a boolean condition across each bound (env . state) branch.
 (def xan-vc-cond-over-env-sts (body ests genv tacc facc)
@@ -1519,16 +1446,6 @@
 ;; Compute exact BigInt 2^k for constant fxshl shift multiplication.
 (def xan-pow2-loop (k acc)
   (if (fx<= k 0) acc (xan-pow2-loop (fx- k 1) (* acc 2))))
-
-;; Prove every integer-typed argument in a call or constructor fits within its required runtime domain [lo, hi].
-(def xan-vc-prove-int-args-range (aids ks lo hi st desc)
-  (if (null aids)
-    (cons t st)
-    (let ((aid (car aids)) (k (car ks)))
-      (if (eq k 'int)
-        (xan-let-ok ((r (xan-vc-prove-range st aid lo hi desc)))
-          (xan-vc-prove-int-args-range (cdr aids) (cdr ks) lo hi r desc))
-        (xan-vc-prove-int-args-range (cdr aids) (cdr ks) lo hi st desc)))))
 
 ;; Discharge the i64 range of int and (? i64) boundary args: prove it for validated actuals; assume it for unvalidated
 ;; int args where the boundary has a runtime guard (gs flag); reject unvalidated values at (? i64) boundaries.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 146 fns, 0 structs | 51 effectful]
+// [Alien pure view (cpp) | 144 fns, 0 structs | 49 effectful]
 // effects: sys-exec=7
 
 #include <any>
@@ -780,12 +780,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       return xal_any_has_defmacro_loop_with(al_tail(fstats), src_map);
     }
   }
-}
-
-/// Check all TOCTOU-verified manifest sources to see if any unit contains a defmacro.
-// effects: (!fs-ro !try)
-[[nodiscard]] AlVal xal_any_has_defmacro_loop(auto fstats) {
-  return xal_any_has_defmacro_loop_with(fstats, nullptr);
 }
 
 /// Read every manifest unit source (reusing in-memory src-map when present, verified against scan-time SHA-256), returning digests and sources in order.
@@ -2036,27 +2030,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       }
     }
   }
-}
-
-/// Load and merge all cached `.xpu` slices; returns `(values status pre-txt err)` where status is `'priv-only`, `'empty`, `'ok`, or `'full`.
-/// Falls back to `'full` whenever any unit's exported macro references a symbol publicly defined by any manifest unit.
-// effects: (!fs-ro !try)
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xal_upre_load_merge(auto entries, auto secret, auto tmap, auto mseen, auto mods_rev, auto macseen, auto items_rev, auto pub_set, auto ext_set, auto has_exp, auto need_full) {
-  const auto [st, pt, err, _info] = xal_upre_load_merge_ex(
-    entries,
-    secret,
-    tmap,
-    mseen,
-    mods_rev,
-    macseen,
-    items_rev,
-    pub_set,
-    ext_set,
-    has_exp,
-    need_full,
-    nullptr
-  );
-  return std::make_tuple(st, pt, err);
 }
 
 /// Insert a lowercased token (plus `@t:` and slash-split components for `mod/sym`) into `tok-set`.

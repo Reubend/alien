@@ -476,7 +476,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xan_t9c_tvs_subset_p(auto tvs, auto allowed) {
   if (al_is_null(tvs)) {
     return true;
-  } else if (!(al_truthy(xan_t9c_str_mem_p(al_head(tvs), allowed)))) {
+  } else if (!(al_truthy(xan_type_member_p(al_head(tvs), allowed)))) {
     return nullptr;
   } else {
     return xan_t9c_tvs_subset_p(al_tail(tvs), allowed);
@@ -494,7 +494,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 [[nodiscard]] AlVal xan_t9c_sym_mem_lc_p(auto s, auto gtvs) {
-  return xan_t9c_str_mem_p(xan_t9c_lc(s), xan_t9c_tvs_lc(gtvs, nullptr));
+  return xan_type_member_p(xan_t9c_lc(s), xan_t9c_tvs_lc(gtvs, nullptr));
 }
 
 /// Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.

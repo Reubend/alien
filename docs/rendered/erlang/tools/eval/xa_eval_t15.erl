@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 228 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 222 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xae_t15_kw_sym_p/1, xae_t15_record_head_p/1, xae_t15_record_form_p/1, xae_t15_assoc_form_p/1, xae_t15_chk_no_lead_space/1, xae_t15_chk_decl_type_name/2, xae_t15_impl_par_form_p/1, xae_t15_parse_where_tail/3, xae_t15_merge_unary_wcons/3, xae_t15_parse_record/1, xae_t15_validate_record/7, xae_t15_record_type_expr_p/3, xae_t15_alias_refs_record/4, xae_t15_expand_record_in/6, xae_t15_norm_record/3, xae_t15_rec_ok_p/3, xae_t15_rec_refine_preds/4, xae_t15_mod_add_trait_assocs/2, xae_t15_mod_rw_record/4, xae_t15_mod_rw_assoc_decl/4, xae_t15_mod_rw_assoc_bind/2, xae_t15_mod_rw_where_list/3, xae_t15_mp_trait_p/1, xae_t15_trec_tps/1, xae_t15_trec_assocs/1, xae_t15_trait_needs_mp_p/1, xae_t15_impl_needs_mp_p/2, xae_t15_prescan_assocs/2, xae_t15_lookup_assoc/2, xae_t15_assoc_proj_valid_p/5, xae_t15_assoc_proj_shape_p/4, xae_t15_eval_trait/2, xae_t15_tuple_key/1, xae_t15_eval_impl/2, xae_t15_disp_mp/7, xae_t15_validate_where_cons/4, xae_t15_chk_def_hdr_and_body/9, xae_t15_static_and_rewrite/2, xae_t15_ty_norm_str/1, xae_t15_infer_arg_tys/4, xae_t15_eval_assoc_proj/3, xae_t15_all_tps_bound_p/2]).
+-export([xae_t15_kw_sym_p/1, xae_t15_record_head_p/1, xae_t15_record_form_p/1, xae_t15_assoc_form_p/1, xae_t15_chk_no_lead_space/1, xae_t15_chk_decl_type_name/2, xae_t15_impl_par_form_p/1, xae_t15_parse_where_tail/3, xae_t15_merge_unary_wcons/3, xae_t15_parse_record/1, xae_t15_validate_record/7, xae_t15_record_type_expr_p/3, xae_t15_alias_refs_record/4, xae_t15_expand_record_in/6, xae_t15_norm_record/3, xae_t15_rec_ok_p/3, xae_t15_rec_refine_preds/4, xae_t15_mod_add_trait_assocs/2, xae_t15_mod_rw_record/4, xae_t15_mod_rw_assoc_decl/4, xae_t15_mod_rw_assoc_bind/2, xae_t15_mod_rw_where_list/3, xae_t15_mp_trait_p/1, xae_t15_trec_tps/1, xae_t15_trec_assocs/1, xae_t15_trait_needs_mp_p/1, xae_t15_impl_needs_mp_p/2, xae_t15_prescan_assocs/2, xae_t15_lookup_assoc/2, xae_t15_assoc_proj_valid_p/5, xae_t15_assoc_proj_shape_p/4, xae_t15_eval_trait/2, xae_t15_tuple_key/1, xae_t15_eval_impl/2, xae_t15_disp_mp/7, xae_t15_chk_def_hdr_and_body/9, xae_t15_static_and_rewrite/2, xae_t15_ty_norm_str/1, xae_t15_infer_arg_tys/4, xae_t15_eval_assoc_proj/3]).
 
 %% True when `s` is a keyword symbol name (`:foo`, length >= 2).
 % -spec xae_t15_kw_sym_p(string()) -> boolean().
@@ -66,15 +66,15 @@ xae_t15_impl_par_form_p(Args) ->
         true ->
             case al_pairp(al_cdr(Args)) of
                 true ->
-                    case al_truthy(xae_proper_list_p(Args)) of
+                    case al_truthy(xae_case_proper_p(Args)) of
                         true ->
-                            case al_truthy(xae_proper_list_p(al_car(Args))) of
+                            case al_truthy(xae_case_proper_p(al_car(Args))) of
                                 true ->
                                     begin
                                         Y = al_car(al_cdr(Args)),
                                         case (is_list(Y) andalso Y =/= []) of
                                             true ->
-                                                case al_truthy(xae_proper_list_p(Y)) of
+                                                case al_truthy(xae_case_proper_p(Y)) of
                                                     true ->
                                                         case al_pairp(al_cdr(Y)) of
                                                             true ->
@@ -111,7 +111,7 @@ xae_t15_impl_par_form_p(Args) ->
 % -spec xae_t15_parse_where_one(any(), string()) -> any().
 xae_t15_parse_where_one(C, Nstr) ->
     case (not ((is_list(C) andalso C =/= []) andalso
-        al_truthy(xae_proper_list_p(C)) andalso
+        al_truthy(xae_case_proper_p(C)) andalso
         is_atom(al_car(C)) andalso
         (not al_null(al_car(C))))) of
         true -> xae_raise(("Type error: malformed :where constraint " ++ xae_format_sexp(C) ++ " in " ++ Nstr));
@@ -121,7 +121,7 @@ xae_t15_parse_where_one(C, Nstr) ->
             case (Hd =:= "=") of
                 true -> case ((N =:= 3) andalso
                     al_pairp(al_car(al_cdr(C))) andalso
-                    al_truthy(xae_proper_list_p(al_car(al_cdr(C)))) andalso
+                    al_truthy(xae_case_proper_p(al_car(al_cdr(C)))) andalso
                     is_atom(al_car(al_car(al_cdr(C)))) andalso
                     (not al_null(al_car(al_car(al_cdr(C))))) andalso
                     al_pairp(al_cdr(al_car(al_cdr(C))))) of
@@ -312,7 +312,7 @@ xae_t15_chk_rec_depth(Texpr, Smap, Tpset, Depth) ->
                     false -> case al_truthy(xae_t12_quote_type_p(Et)) of
                         true -> true;
                         false -> case ((is_list(Et) andalso Et =/= []) andalso
-                            al_truthy(xae_proper_list_p(Et)) andalso
+                            al_truthy(xae_case_proper_p(Et)) andalso
                             is_atom(al_car(Et)) andalso
                             (not al_null(al_car(Et))) andalso
                             al_truthy(begin
@@ -321,14 +321,14 @@ xae_t15_chk_rec_depth(Texpr, Smap, Tpset, Depth) ->
                             end)) of
                             true -> case (al_pairp(al_cdr(Et)) andalso al_pairp(al_cdr(al_cdr(Et)))) of
                                 true ->
-                                    case (al_pairp(al_car(al_cdr(Et))) andalso al_truthy(xae_proper_list_p(al_car(al_cdr(Et))))) of
+                                    case (al_pairp(al_car(al_cdr(Et))) andalso al_truthy(xae_case_proper_p(al_car(al_cdr(Et))))) of
                                         true -> xae_t15_chk_list_depth(al_car(al_cdr(Et)), Smap, Tpset, Depth);
                                         false -> true
                                     end,
                                     xae_t15_chk_rec_depth(al_nth(2, Et), Smap, Tpset, Depth);
                                 false -> true
                             end;
-                            false -> case ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_proper_list_p(Et))) of
+                            false -> case ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_case_proper_p(Et))) of
                                 true -> xae_t15_chk_list_depth(al_cdr(Et), Smap, Tpset, Depth);
                                 false -> true
                             end
@@ -408,7 +408,7 @@ xae_t15_rec_args_shape_p(Args) ->
                     is_atom(al_car(al_cdr(Args))) andalso
                     (not al_null(al_car(al_cdr(Args))))));
             false -> case (al_pairp(al_car(Args)) andalso
-                al_truthy(xae_proper_list_p(al_car(Args))) andalso
+                al_truthy(xae_case_proper_p(al_car(Args))) andalso
                 is_atom(al_car(al_car(Args))) andalso
                 (not al_null(al_car(al_car(Args)))) andalso
                 al_truthy(xae_t15_kw_sym_p(string:lowercase(al_str(al_car(al_car(Args))))))) of
@@ -437,7 +437,7 @@ xae_t15_alias_refs_rec_args(Args, Tpset, Smap, Acc) ->
         true -> Acc;
         false ->
             A = al_car(Args),
-            case ((is_list(A) andalso A =/= []) andalso al_truthy(xae_proper_list_p(A))) of
+            case ((is_list(A) andalso A =/= []) andalso al_truthy(xae_case_proper_p(A))) of
                 true ->
                     N = xae_proper_list_len_loop(A, 0),
                     case (N =:= 2) of
@@ -474,7 +474,7 @@ xae_t15_expand_rec_args(Args, Smap, Tpset, Submap, Visiting, Budget, Acc, Sz) ->
         false ->
             A = al_car(Args),
             case ((is_list(A) andalso A =/= []) andalso
-                al_truthy(xae_proper_list_p(A)) andalso
+                al_truthy(xae_case_proper_p(A)) andalso
                 is_atom(al_car(A)) andalso
                 (not al_null(al_car(A))) andalso
                 al_truthy(xae_t15_kw_sym_p(string:lowercase(al_str(al_car(A)))))) of
@@ -730,7 +730,7 @@ xae_t15_maybe_rec_p(Texpr, Smap, Tpset) ->
             false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso
                 is_atom(al_car(Texpr)) andalso
                 (not al_null(al_car(Texpr))) andalso
-                al_truthy(xae_proper_list_p(Texpr))) of
+                al_truthy(xae_case_proper_p(Texpr))) of
                 true -> Low_1 = string:lowercase(al_str(al_car(Texpr))),
                 Arec_1 = xae_lookup_alias(Low_1, Smap),
                 ((not (Arec_1 =:= nil orelse Arec_1 =:= [])) andalso
@@ -769,7 +769,7 @@ xae_t15_mod_add_trait_assocs(F, Typmap) ->
         true -> al_car(al_cdr(F));
         false -> nil
     end,
-    Ar = case ((is_list(Hdr) andalso Hdr =/= []) andalso al_truthy(xae_proper_list_p(Hdr))) of
+    Ar = case ((is_list(Hdr) andalso Hdr =/= []) andalso al_truthy(xae_case_proper_p(Hdr))) of
         true -> xae_t18b_hdr_tp_count(al_cdr(Hdr));
         false -> 1
     end,
@@ -813,7 +813,7 @@ xae_t15_mod_rw_rec_args(Args, Tpset, Env, Lex, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             A = al_car(Args),
-            case ((is_list(A) andalso A =/= []) andalso al_truthy(xae_proper_list_p(A))) of
+            case ((is_list(A) andalso A =/= []) andalso al_truthy(xae_case_proper_p(A))) of
                 true ->
                     N = xae_proper_list_len_loop(A, 0),
                     case (N =:= 2) of
@@ -844,7 +844,7 @@ xae_t15_mod_rw_rec_args(Args, Tpset, Env, Lex, Acc) ->
 %% Rewrites a trait associated-type declaration `(:type Name Bound ...)` in module scope.
 % -spec xae_t15_mod_rw_assoc_decl(any(), any(), any(), string()) -> any().
 xae_t15_mod_rw_assoc_decl(M, Curmod, Env, Tdisp) ->
-    case (not (al_truthy(xae_proper_list_p(M)) andalso
+    case (not (al_truthy(xae_case_proper_p(M)) andalso
         al_pairp(al_cdr(M)) andalso
         is_atom(al_car(al_cdr(M))) andalso
         (not al_null(al_car(al_cdr(M)))))) of
@@ -857,7 +857,7 @@ xae_t15_mod_rw_assoc_decl(M, Curmod, Env, Tdisp) ->
 
 %% Rewrites an impl associated-type binding `(:type Name T)` in module scope.
 xae_t15_mod_rw_assoc_bind(D, Env) ->
-    case (not (al_truthy(xae_proper_list_p(D)) andalso
+    case (not (al_truthy(xae_case_proper_p(D)) andalso
         (xae_proper_list_len_loop(D, 0) =:= 3) andalso
         is_atom(al_car(al_cdr(D))) andalso
         (not al_null(al_car(al_cdr(D)))))) of
@@ -878,7 +878,7 @@ xae_t15_mod_rw_where_list(Cs, Env, Acc) ->
                 al_cdr(Cs),
                 Env,
                 al_cons(case ((is_list(C) andalso C =/= []) andalso
-                    al_truthy(xae_proper_list_p(C)) andalso
+                    al_truthy(xae_case_proper_p(C)) andalso
                     is_atom(al_car(C)) andalso
                     (not al_null(al_car(C)))) of
                     true ->
@@ -953,7 +953,7 @@ xae_t15_trait_needs_mp_p(Args) ->
     end,
     case case (is_list(Hdr) andalso Hdr =/= []) of
         true ->
-            case al_truthy(xae_proper_list_p(Hdr)) of
+            case al_truthy(xae_case_proper_p(Hdr)) of
                 true ->
                     (xae_proper_list_len_loop(Hdr, 0) >= 3);
                 false -> nil
@@ -968,7 +968,7 @@ xae_t15_trait_needs_mp_p(Args) ->
 %% True when an `(impl ...)` declaration must be handled by the Wave-T15 N-ary / associated-type impl evaluator.
 % -spec xae_t15_impl_needs_mp_p(any(), any()) -> boolean().
 xae_t15_impl_needs_mp_p(Args, Smap) ->
-    case (not ((is_list(Args) andalso Args =/= []) andalso al_truthy(xae_proper_list_p(Args)))) of
+    case (not ((is_list(Args) andalso Args =/= []) andalso al_truthy(xae_case_proper_p(Args)))) of
         true -> nil;
         false ->
             Isp = case al_truthy(xae_t15_impl_par_form_p(Args)) of
@@ -996,7 +996,7 @@ xae_t15_impl_needs_mp_p(Args, Smap) ->
             end,
             case case (is_list(Hdr) andalso Hdr =/= []) of
                 true ->
-                    case al_truthy(xae_proper_list_p(Hdr)) of
+                    case al_truthy(xae_case_proper_p(Hdr)) of
                         true ->
                             (xae_proper_list_len_loop(Hdr, 0) >= 3);
                         false -> nil
@@ -1160,7 +1160,7 @@ xae_t15_parse_trait_tparams(Ps, Tname, Seen, Acc) ->
 % local
 xae_t15_parse_trait_hdr(Hdr, Smap) ->
     case ((not (is_list(Hdr) andalso Hdr =/= [])) orelse
-        (not al_truthy(xae_proper_list_p(Hdr))) orelse
+        (not al_truthy(xae_case_proper_p(Hdr))) orelse
         (not is_atom(al_car(Hdr))) orelse
         al_null(al_car(Hdr)) orelse
         (not al_pairp(al_cdr(Hdr)))) of
@@ -1214,7 +1214,7 @@ xae_t15_parse_supers(Es, Tname, Tps, Smap, Seen, Nacc, Macc) ->
         false ->
             E = al_car(Es),
             case (not ((is_list(E) andalso E =/= []) andalso
-                al_truthy(xae_proper_list_p(E)) andalso
+                al_truthy(xae_case_proper_p(E)) andalso
                 is_atom(al_car(E)) andalso
                 (not al_null(al_car(E))) andalso
                 al_pairp(al_cdr(E)))) of
@@ -1276,7 +1276,7 @@ xae_t15_parse_assocs(Aes, Tname, Tps, Tpset, Smap, Seen, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             A = al_car(Aes),
-            case (not (al_truthy(xae_proper_list_p(A)) andalso
+            case (not (al_truthy(xae_case_proper_p(A)) andalso
                 al_pairp(al_cdr(A)) andalso
                 is_atom(al_car(al_cdr(A))) andalso
                 (not al_null(al_car(al_cdr(A)))))) of
@@ -1334,7 +1334,7 @@ xae_t15_expand_bare_assoc(Texpr, Amap, Tps) ->
         (not (Texpr =:= nil orelse Texpr =:= [])) andalso
         maps:is_key(string:lowercase(al_str(Texpr)), Amap)) of
         true -> al_cons(Texpr, xae_t15_syms_of_strs(Tps, nil));
-        false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso al_truthy(xae_proper_list_p(Texpr))) of
+        false -> case ((is_list(Texpr) andalso Texpr =/= []) andalso al_truthy(xae_case_proper_p(Texpr))) of
             true -> H = al_car(Texpr),
             case (is_atom(H) andalso
                 (not (H =:= nil orelse H =:= [])) andalso
@@ -1690,17 +1690,6 @@ xae_t15_tuple_key(Tys) ->
         false -> ("(" ++ string_join(Tys, " ") ++ ")")
     end.
 
-%% Splits an impl's member forms into `(values assoc-bindings def-forms)`.
-% local
-xae_t15_split_impl_items(Items, Bacc, Dacc) ->
-    case (not (is_list(Items) andalso Items =/= [])) of
-        true -> {values, lists:reverse(Bacc), lists:reverse(Dacc)};
-        false -> case al_truthy(xae_t15_assoc_form_p(al_car(Items))) of
-            true -> xae_t15_split_impl_items(al_cdr(Items), al_cons(al_car(Items), Bacc), Dacc);
-            false -> xae_t15_split_impl_items(al_cdr(Items), Bacc, al_cons(al_car(Items), Dacc))
-        end
-    end.
-
 %% True when `texpr` contains any `!`-prefixed uniqueness annotation (ignoring concrete effects in `(fn ... eff)`).
 % local
 % -spec xae_t15_has_uniq_bang_p(any()) -> boolean().
@@ -1789,7 +1778,7 @@ xae_t15_parse_impl_assocs(Bs, Trec, Tname, Key, Tpset, Smap, Acc) ->
         true -> xae_t15_chk_all_assocs_bound(xae_t15_trec_assocs(Trec), Acc, Tname, Key);
         false ->
             B = al_car(Bs),
-            case (not (al_truthy(xae_proper_list_p(B)) andalso
+            case (not (al_truthy(xae_case_proper_p(B)) andalso
                 (xae_proper_list_len_loop(B, 0) =:= 3) andalso
                 is_atom(al_car(al_cdr(B))) andalso
                 (not al_null(al_car(al_cdr(B)))))) of
@@ -1882,7 +1871,7 @@ xae_t15_parse_pat_pos(P, Tpset, Tname, Smap, Seen) ->
             end
         end;
         false -> case ((is_list(P) andalso P =/= []) andalso
-            al_truthy(xae_proper_list_p(P)) andalso
+            al_truthy(xae_case_proper_p(P)) andalso
             is_atom(al_car(P)) andalso
             (not al_null(al_car(P)))) of
             true -> Ctor = string:lowercase(al_str(al_car(P))),
@@ -2102,7 +2091,7 @@ xae_t15_install_impl_defs(Dfs, Trec, Tname, Key, Btp, Abinds, Genv, Tbl) ->
         false ->
             D = al_car(Dfs),
             case (not ((is_list(D) andalso D =/= []) andalso
-                al_truthy(xae_proper_list_p(D)) andalso
+                al_truthy(xae_case_proper_p(D)) andalso
                 al_truthy(xae_impl_def_head_p(al_car(D))) andalso
                 al_pairp(al_cdr(D)) andalso
                 is_atom(al_car(al_cdr(D))) andalso
@@ -2238,7 +2227,7 @@ xae_t15_eval_impl(Args, Genv) ->
         false -> al_cdr(Args)
     end,
     case (not ((is_list(Hdr) andalso Hdr =/= []) andalso
-        al_truthy(xae_proper_list_p(Hdr)) andalso
+        al_truthy(xae_case_proper_p(Hdr)) andalso
         is_atom(al_car(Hdr)) andalso
         (not al_null(al_car(Hdr))))) of
         true -> xae_raise("Impl error: expected (impl (Trait Type ...) ...)");
@@ -2269,7 +2258,7 @@ xae_t15_eval_impl_conc(Targets, Items, Trec, Tname, Smap, Genv) ->
     Key = xae_t15_tuple_key(Tys),
     Pats = xae_t15_conc_pats(Tys, nil),
     _Ov = xae_t15_chk_overlap(Pats, xae_t15r_tgt_disp(Targets), Tname, Smap),
-    {values, Abs, Dfs} = xae_t15_split_impl_items(Items, nil, nil),
+    {values, Abs, Dfs} = xae_t15_split_trait_items(Items, nil, nil),
     Abinds = xae_t15_parse_impl_assocs(Abs, Trec, Tname, Key, #{}, Smap, #{}),
     Submap = xae_t15_build_submap(xae_t15_trec_tps(Trec), Targets, Abinds, #{}),
     _Sg = xae_t15r_chk_mp_sigs(Dfs, Trec, Tname, xae_t15r_tgt_disp(Targets), Submap, #{}, Smap),
@@ -2305,7 +2294,7 @@ xae_t15_eval_impl_par(Tpdecls, Targets, Items, Trec, Tname, Smap, Genv) ->
             Key = xae_t15_pat_key(Pats, nil),
             _Ov = xae_t15_chk_overlap(Pats, xae_t15r_tgt_disp(Targets), Tname, Smap),
             _Cv = xae_impl_par_chk_cons(Cns, Tname, Key, Smap),
-            {values, Abs, Dfs} = xae_t15_split_impl_items(Items, nil, nil),
+            {values, Abs, Dfs} = xae_t15_split_trait_items(Items, nil, nil),
             Abinds = xae_t15_parse_impl_assocs(Abs, Trec, Tname, xae_t15r_tgt_disp(Targets), Tpset, Smap, #{}),
             Submap = xae_t15_build_submap(xae_t15_trec_tps(Trec), Targets, Abinds, #{}),
             _Sg = xae_t15r_chk_mp_sigs(Dfs, Trec, Tname, xae_t15r_tgt_disp(Targets), Submap, Tpset, Smap),
@@ -2404,7 +2393,7 @@ xae_t15_rt_pos_score(Pat, V, Smap) ->
                 true -> C = al_at(Pat, 1),
                 case (C =:= "list") of
                     true -> case ((V =:= nil orelse V =:= []) orelse
-                        ((is_list(V) andalso V =/= []) andalso al_truthy(xae_proper_list_p(V)))) of
+                        ((is_list(V) andalso V =/= []) andalso al_truthy(xae_case_proper_p(V)))) of
                         true -> 3;
                         false -> -1
                     end;
@@ -2471,35 +2460,6 @@ xae_t15_rt_find_best(Entries, Tps, Vmap, Smap, Best, BestSc) ->
             case (Sc > BestSc) of
                 true -> xae_t15_rt_find_best(al_cdr(Entries), Tps, Vmap, Smap, al_car(Entries), Sc);
                 false -> xae_t15_rt_find_best(al_cdr(Entries), Tps, Vmap, Smap, Best, BestSc)
-            end
-    end.
-
-%% Validates `:where` constraints of a `def` header against declared traits and associated types in `smap`.
-% -spec xae_t15_validate_where_cons(any(), string(), any(), any()) -> boolean().
-xae_t15_validate_where_cons(Wcons, Fname, Tpset, Smap) ->
-    case (not (is_list(Wcons) andalso Wcons =/= [])) of
-        true -> true;
-        false ->
-            C = al_car(Wcons),
-            case (al_at(C, 0) =:= trait) of
-                true ->
-                    Tr = al_at(C, 1),
-                    Args = al_at(C, 2),
-                    Trec = xae_lookup_trait(Tr, Smap),
-                    case (Trec =:= nil orelse Trec =:= []) of
-                        true -> xae_raise(("Type error: unknown trait " ++ Tr ++ " in :where of " ++ Fname));
-                        false -> case (not (xae_proper_list_len_loop(Args, 0) =:= xae_proper_list_len_loop(xae_t15_trec_tps(Trec), 0))) of
-                            true -> xae_raise(("Type error: trait " ++ Tr ++ " expects " ++ al_str(xae_proper_list_len_loop(xae_t15_trec_tps(Trec), 0)) ++ " type arguments, got " ++ al_str(xae_proper_list_len_loop(Args, 0))));
-                            false -> xae_t15_validate_where_cons(al_cdr(Wcons), Fname, Tpset, Smap)
-                        end
-                    end;
-                false ->
-                    Anm = al_at(C, 1),
-                    Arec = xae_t15_lookup_assoc(Anm, Smap),
-                    case (Arec =:= nil orelse Arec =:= []) of
-                        true -> xae_raise(("Type error: unknown associated type " ++ Anm ++ " in :where of " ++ Fname));
-                        false -> xae_t15_validate_where_cons(al_cdr(Wcons), Fname, Tpset, Smap)
-                    end
             end
     end.
 
@@ -2699,21 +2659,6 @@ xae_t15_scan_trait_assocs(Items, Acc) ->
                     is_atom(al_car(al_cdr(It))) andalso
                     (not al_null(al_car(al_cdr(It))))) of
                     true -> al_put(Acc, string:lowercase(al_str(al_car(al_cdr(It)))), true);
-                    false -> Acc
-                end
-            )
-    end.
-
-%% Lowercases a list of symbols into strings.
-% local
-xae_t15_syms_low(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> lists:reverse(Acc);
-        false ->
-            xae_t15_syms_low(
-                al_cdr(Xs),
-                case (is_atom(al_car(Xs)) andalso (not al_null(al_car(Xs)))) of
-                    true -> al_cons(string:lowercase(al_str(al_car(Xs))), Acc);
                     false -> Acc
                 end
             )
@@ -3421,7 +3366,7 @@ xae_t15_rec_expr_ty(E, Env, Want, Ctx) ->
                         false -> case is_atom(E) of
                             true -> al_map_get_or(Env, string:lowercase(al_str(E)), any);
                             false -> case (not ((is_list(E) andalso E =/= []) andalso
-                                al_truthy(xae_proper_list_p(E)) andalso
+                                al_truthy(xae_case_proper_p(E)) andalso
                                 is_atom(al_car(E)) andalso
                                 (not al_null(al_car(E))))) of
                                 true -> any;
@@ -4340,7 +4285,7 @@ xae_t15_canon_ty(T0) ->
         false -> ['&open', al_sym(al_at(R, 2))]
     end
 end));
-        false -> case ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xae_proper_list_p(T0))) of
+        false -> case ((is_list(T0) andalso T0 =/= []) andalso al_truthy(xae_case_proper_p(T0))) of
             true -> xae_t15_canon_list(T0, nil);
             false -> T0
         end
@@ -4800,32 +4745,16 @@ xae_t15_wcons_mentions_tp_p(Wcons, Tp) ->
             C = al_car(Wcons),
             case (al_at(C, 0) =:= eq) of
                 true ->
-                    case xae_t15_sexp_has_sym_p(al_at(C, 2), Tp) of
+                    case xae_t12_mentions_p(al_at(C, 2), Tp) of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            xae_t15_sexp_has_sym_p(al_at(C, 3), Tp)
+                            xae_t12_mentions_p(al_at(C, 3), Tp)
                     end;
-                false -> xae_t15_sexp_has_sym_p(al_at(C, 2), Tp)
+                false -> xae_t12_mentions_p(al_at(C, 2), Tp)
             end
         end) of
             true -> true;
             false -> xae_t15_wcons_mentions_tp_p(al_cdr(Wcons), Tp)
-        end
-    end.
-
-%% True when `x` contains a symbol matching lowercase `tp`.
-% local
-% -spec xae_t15_sexp_has_sym_p(any(), string()) -> boolean().
-xae_t15_sexp_has_sym_p(X, Tp) ->
-    case (is_atom(X) andalso (not (X =:= nil orelse X =:= []))) of
-        true -> (string:lowercase(al_str(X)) =:= Tp);
-        false -> case (is_list(X) andalso X =/= []) of
-            true -> case xae_t15_sexp_has_sym_p(al_car(X), Tp) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    xae_t15_sexp_has_sym_p(al_cdr(X), Tp)
-            end;
-            false -> nil
         end
     end.
 
@@ -5026,7 +4955,7 @@ xae_t15_stamp_where_call(H, Sig, Args, Env, Want, Scope, Ctx) ->
                             end,
                             {values, RawCtrs, Body} = xae_t15_split_raw_contracts(Rem, nil),
                             case (al_truthy(xae_t15_body_has_mp_call_p(Body, Ctx)) andalso
-                                (not al_truthy(xae_t15_body_calls_fn_p(Body, H)))) of
+                                (not al_truthy(xae_t12_mentions_p(Body, H)))) of
                                 true -> {values, Sps, _Pns} = xae_t15_guard_param_specs(Ps, B2, Tpset, Ctx, nil, 0, nil, nil),
                                 Benv = xae_t15_stamp_bind_params(Sps, #{}),
                                 Cscope = xae_t15_subst_wcons_scope(Wcons, B2, nil),
@@ -5043,17 +4972,6 @@ xae_t15_stamp_where_call(H, Sig, Args, Env, Want, Scope, Ctx) ->
                             end
                     end
             end
-    end.
-
-%% True when every type parameter in `tps` has a concrete binding in `binds`.
-% -spec xae_t15_all_tps_bound_p(any(), any()) -> boolean().
-xae_t15_all_tps_bound_p(Tps, Binds) ->
-    case (not (is_list(Tps) andalso Tps =/= [])) of
-        true -> true;
-        false -> case maps:is_key(al_car(Tps), Binds) of
-            true -> xae_t15_all_tps_bound_p(al_cdr(Tps), Binds);
-            false -> nil
-        end
     end.
 
 %% Substitutes concrete bindings into `:where` trait constraints for in-body scope resolution.
@@ -5103,22 +5021,6 @@ xae_t15_body_has_mp_call_p(Expr, Ctx) ->
         end
     end.
 
-%% True when `expr` calls `fnm` recursively.
-% local
-% -spec xae_t15_body_calls_fn_p(any(), string()) -> boolean().
-xae_t15_body_calls_fn_p(Expr, Fnm) ->
-    case (is_atom(Expr) andalso (not (Expr =:= nil orelse Expr =:= []))) of
-        true -> (string:lowercase(al_str(Expr)) =:= Fnm);
-        false -> case (is_list(Expr) andalso Expr =/= []) of
-            true -> case xae_t15_body_calls_fn_p(al_car(Expr), Fnm) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    xae_t15_body_calls_fn_p(al_cdr(Expr), Fnm)
-            end;
-            false -> nil
-        end
-    end.
-
 %% Pairs parameter binder names from `ps` with evaluated argument expressions `sargs` into `let` bindings.
 % local
 xae_t15_zip_let_bnds(Ps, Sargs, Acc) ->
@@ -5137,7 +5039,7 @@ xae_t15_zip_let_bnds(Ps, Sargs, Acc) ->
 % local
 xae_t15_stamp_expr(E, Env, Want, Scope, Ctx) ->
     case (not ((is_list(E) andalso E =/= []) andalso
-        al_truthy(xae_proper_list_p(E)) andalso
+        al_truthy(xae_case_proper_p(E)) andalso
         is_atom(al_car(E)) andalso
         (not al_null(al_car(E))))) of
         true -> E;

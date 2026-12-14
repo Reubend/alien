@@ -96,7 +96,7 @@ def xae_t12e_eff_of(x):
         return None
     elif al_truthy(xae_t12e_cap_name_p(nm)):
         return [nm]
-    elif (pairp(x) and al_truthy(xae_proper_list_p(x)) and al_truthy(xae_t12e_all_caps_p(x))):
+    elif (pairp(x) and al_truthy(xae_case_proper_p(x)) and al_truthy(xae_t12e_all_caps_p(x))):
         return xae_t12e_cap_names(x, None)
     else:
         return sym("unk")
@@ -144,7 +144,7 @@ def xae_t12e_field_tys(fs, acc):
         pairp(head(fs)) and
         al_truthy(xae_t12s_nm(head(head(fs)))) and
         pairp(tail(head(fs))) and
-        al_truthy(xae_proper_list_p(head(fs)))):
+        al_truthy(xae_case_proper_p(head(fs)))):
         return xae_t12e_field_tys(tail(fs), cons(head(tail(head(fs))), acc))
     else:
         return sym("bad")
@@ -165,7 +165,7 @@ def xae_t12e_add_struct(f, acc):
     fs = xae_t12e_field_tys(tail(tail(f)), None)
     if (nm is None):
         return acc
-    elif ((nm in acc) or al_eq(fs, sym("bad")) or (not al_truthy(xae_proper_list_p(f)))):
+    elif ((nm in acc) or al_eq(fs, sym("bad")) or (not al_truthy(xae_case_proper_p(f)))):
         return map_put(acc, nm, sym("bad"))
     else:
         return map_put(acc, nm, [ps, fs])
@@ -177,7 +177,7 @@ def xae_t12e_collect_structs(forms, acc):
     else:
         f = head(forms)
         hn = xae_t12s_hd(f)
-        if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+        if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
             return xae_t12e_collect_structs(tail(forms), xae_t12e_collect_structs(tail(f), acc))
         elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
             return xae_t12e_collect_structs(tail(forms), xae_t12e_collect_structs([nth(2, f)], acc))
@@ -250,7 +250,7 @@ def xae_t12e_lambda_sty(args, env, cx):
 # Effects one constructor argument lends the struct's effect parameter `ep` through field type `fty`: a `fn`
 # field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 def xae_t12e_field_effs(fty, ep: str, s):
-    if (not (pairp(fty) and al_truthy(xae_proper_list_p(fty)))):
+    if (not (pairp(fty) and al_truthy(xae_case_proper_p(fty)))):
         return None
     elif ((al_equal(xae_t12s_hd(fty), "fn") or al_equal(xae_t12s_hd(fty), "function")) and
         al_num_eq(xae_proper_list_len_loop(fty, 0), 4) and
@@ -446,7 +446,7 @@ def xae_t12e_top_defs(forms, acc):
     else:
         f = head(forms)
         hn = xae_t12s_hd(f)
-        if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+        if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
             return xae_t12e_top_defs(tail(forms), xae_t12e_top_defs(tail(f), acc))
         elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
             return xae_t12e_top_defs(tail(forms), xae_t12e_top_defs([nth(2, f)], acc))
@@ -511,7 +511,7 @@ def xae_t12e_claim_p(te, tps, cx, depth: int) -> bool:
             return None
         else:
             return xae_t12e_struct_claim_p(xae_t12s_nm(et), cx, depth)
-    elif (not (pairp(et) and al_truthy(xae_proper_list_p(et)) and al_truthy(xae_t12s_nm(head(et))))):
+    elif (not (pairp(et) and al_truthy(xae_case_proper_p(et)) and al_truthy(xae_t12s_nm(head(et))))):
         return None
     elif (xae_t12s_hd(et) in tps):
         return None
@@ -604,7 +604,7 @@ def xae_t12e_occ(stk, target, smap, depth: int, acc):
                 if al_equal(xae_t12s_nm(ty), target)
                 else acc
             ))
-        elif (not (pairp(ty) and al_truthy(xae_proper_list_p(ty)))):
+        elif (not (pairp(ty) and al_truthy(xae_case_proper_p(ty)))):
             return xae_t12e_occ(rem, target, smap, depth, acc)
         elif (hd is None):
             return xae_t12e_occ(xae_t12e_push_pol(ty, pol, rem), target, smap, depth, acc)
@@ -676,7 +676,7 @@ def xae_t12e_nom_pure_bad_p(te, tps, s, cx) -> bool:
                         if al_num_eq(xae_proper_list_len_loop(et, 0), 2)
                         else None
                     )
-                    if al_truthy(xae_proper_list_p(et))
+                    if al_truthy(xae_case_proper_p(et))
                     else None
                 )
                 if pairp(et)
@@ -693,7 +693,7 @@ def xae_t12e_nom_pure_bad_p(te, tps, s, cx) -> bool:
 def xae_t12e_elem_of(te, tps, cx, hd: str):
     et = xae_t12s_resolve(te, xae_t12s_cx_smap(cx), tps, 32)
     if (pairp(et) and
-        al_truthy(xae_proper_list_p(et)) and
+        al_truthy(xae_case_proper_p(et)) and
         al_equal(xae_t12s_hd(et), hd) and
         pairp(tail(et)) and
         (al_equal(hd, "vec") or (tail(tail(et)) is None))):
@@ -784,7 +784,7 @@ def xae_t12e_flow_bad(te, tps, s, cx, call: bool):
 def xae_t12e_fn_eff(te, tps, cx):
     et = xae_t12s_resolve(te, xae_t12s_cx_smap(cx), tps, 32)
     if (pairp(et) and
-        al_truthy(xae_proper_list_p(et)) and
+        al_truthy(xae_case_proper_p(et)) and
         (al_equal(xae_t12s_hd(et), "fn") or al_equal(xae_t12s_hd(et), "function")) and
         al_num_eq(xae_proper_list_len_loop(et, 0), 4)):
         return xae_t12e_eff_of(nth(3, et))
@@ -882,7 +882,7 @@ def xae_t12e_chk_apply(f, rest, env, cx):
     lst = xae_t12s_last(rest)
     if (al_equal(xae_t12s_hd(lst), "list") and
         (not ("list" in env)) and
-        al_truthy(xae_proper_list_p(lst))):
+        al_truthy(xae_case_proper_p(lst))):
         return xae_t12e_chk_funcall("apply", f, append(xae_t12e_butlast(rest, None), tail(lst)), env, cx)
     else:
         return True
@@ -915,7 +915,7 @@ def xae_t12e_split_lam_ret(rawret, smap, tpset):
             xae_t12_conj(ps)
         )
     elif (pairp(rawret) and
-        al_truthy(xae_proper_list_p(rawret)) and
+        al_truthy(xae_case_proper_p(rawret)) and
         al_num_eq(xae_proper_list_len_loop(rawret, 0), 2) and
         (not (head(rawret) is None)) and
         al_truthy(xae_t12_ret_pred_form_p(head(tail(rawret)), smap, tpset))):
@@ -987,7 +987,7 @@ def xae_t12e_wrap_lam_body(ps, ret_pred, body, smap, tpset):
 
 # Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 def xae_t12e_ctr_parts(u, smap):
-    if (not (pairp(u) and al_truthy(xae_proper_list_p(u)) and symbolp(head(u)) and (not (head(u) is None)))):
+    if (not (pairp(u) and al_truthy(xae_case_proper_p(u)) and symbolp(head(u)) and (not (head(u) is None)))):
         return None
     else:
         h = string_downcase(str(head(u)))
@@ -1228,7 +1228,7 @@ def xae_t12e_wr_recv(c):
         (not (head(c) is None)) and
         al_equal(string_downcase(str(head(c))), "progn") and
         pairp(tail(c)) and
-        al_truthy(xae_proper_list_p(c))):
+        al_truthy(xae_case_proper_p(c))):
         return xae_t12e_wr_recv(head(reverse(c)))
     else:
         return c
@@ -1392,7 +1392,7 @@ def xae_t12e_pat_rec_items(its, stk):
         return stk
     else:
         it = head(its)
-        if (not (pairp(it) and al_truthy(xae_proper_list_p(it)))):
+        if (not (pairp(it) and al_truthy(xae_case_proper_p(it)))):
             return xae_t12e_pat_rec_items(tail(its), stk)
         else:
             n = xae_proper_list_len_loop(it, 0)
@@ -1414,7 +1414,7 @@ def xae_t12e_pat_slots_l(stk, acc):
     else:
         p = head(stk)
         rem = tail(stk)
-        if (not (pairp(p) and symbolp(head(p)) and (not (head(p) is None)) and al_truthy(xae_proper_list_p(p)))):
+        if (not (pairp(p) and symbolp(head(p)) and (not (head(p) is None)) and al_truthy(xae_case_proper_p(p)))):
             return xae_t12e_pat_slots_l(rem, acc)
         else:
             hs = string_downcase(str(head(p)))
@@ -1434,7 +1434,7 @@ def xae_t12e_pat_slots_rec(its, rem, acc):
         return xae_t12e_pat_slots_l(rem, acc)
     else:
         it = head(its)
-        if (not (pairp(it) and al_truthy(xae_proper_list_p(it)))):
+        if (not (pairp(it) and al_truthy(xae_case_proper_p(it)))):
             return xae_t12e_pat_slots_rec(tail(its), rem, acc)
         else:
             n = xae_proper_list_len_loop(it, 0)
@@ -1491,7 +1491,7 @@ def xae_t12e_wr_shadow_stk(stk, env):
         elif al_equal(hs, "record"):
             return xae_t12e_wr_shadow_stk(xae_t12e_pat_rec_items(tail(p), tail(stk)), env)
         elif (al_equal(hs, ":") and
-            al_truthy(xae_proper_list_p(p)) and
+            al_truthy(xae_case_proper_p(p)) and
             al_num_eq(xae_proper_list_len_loop(p, 0), 3)):
             return xae_t12e_wr_shadow_stk(cons(nth(1, p), tail(stk)), env)
         else:
@@ -1507,7 +1507,7 @@ def xae_t12e_wr_pat(pat, env, smap, tpset):
     if (not (pairp(pat) and
         symbolp(head(pat)) and
         (not (head(pat) is None)) and
-        al_truthy(xae_proper_list_p(pat)))):
+        al_truthy(xae_case_proper_p(pat)))):
         return pat
     else:
         hs = string_downcase(str(head(pat)))
@@ -1535,7 +1535,7 @@ def xae_t12e_wr_pat_rec(its, env, smap, tpset, acc):
         return xae_rev_onto(acc, its)
     else:
         it = head(its)
-        if (not (pairp(it) and al_truthy(xae_proper_list_p(it)))):
+        if (not (pairp(it) and al_truthy(xae_case_proper_p(it)))):
             return xae_t12e_wr_pat_rec(tail(its), env, smap, tpset, cons(it, acc))
         else:
             n = xae_proper_list_len_loop(it, 0)
@@ -1604,7 +1604,7 @@ def xae_t12e_wr_cls(cls, env, pat_p: bool, smap, tpset, acc):
 # Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 # local
 def xae_t12e_wr_expr(e, env, smap, tpset):
-    if (not (pairp(e) and al_truthy(xae_proper_list_p(e)))):
+    if (not (pairp(e) and al_truthy(xae_case_proper_p(e)))):
         return e
     else:
         hd = head(e)

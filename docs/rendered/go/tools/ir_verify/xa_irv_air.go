@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2826,11 +2826,6 @@ func xavAirHValOpP(op string) bool {
 		alEqual(op, "h.map.put") ||
 		alEqual(op, "h.map.put.reuse") ||
 		alEqual(op, "h.rev.reuse"))
-}
-
-// Return the memory base operand: the first argument after an optional leading (type T) form.
-func xavAirMemBase(args any) any {
-	return xavAirNthOpnd(xavAirAfterTy(args), 0)
 }
 
 // Tests whether an instruction carries a `(type ptr)` operand: a raw pointer stored to and reloaded from memory or

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 234 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -333,11 +333,6 @@ pub fn xae_trait_disp_key_trec(trec: Val, tr: String, m: String, self_: i64, arg
     }
 }
 
-/// Resolves the concrete impl type name for a trait method call via `xae-lookup-trait` and `xae-trait-disp-key-trec`.
-pub fn xae_trait_disp_key(tr: String, m: String, self_: i64, arg_vals: Val, smap: Val) -> Val {
-    xae_trait_disp_key_trec(xae_lookup_trait(tr, smap), tr, m, self_, arg_vals, smap)
-}
-
 /// Registry key of a parameterized impl's element constraints #(kind position-names position-traits).
 pub fn xae_impl_par_key(tr: String, ty: String) -> Symbol {
     string_to_symbol(concat("__impl_par:", tr, ":", ty))
@@ -600,11 +595,6 @@ pub fn xae_trait_chk_arg_tys_trec(trec: Val, tr: String, m: String, ty: String, 
     }
 }
 
-/// Checks dispatched trait-method arguments against the trait signature, delegating to `xae-trait-chk-arg-tys-trec`.
-pub fn xae_trait_chk_arg_tys(tr: String, m: String, ty: String, arg_vals: Val, smap: Val) -> bool {
-    xae_trait_chk_arg_tys_trec(xae_lookup_trait(tr, smap), tr, m, ty, arg_vals, smap)
-}
-
 /// Wraps a trait method in a dispatcher descriptor closure with pre-interned trait registry key and method symbol.
 pub fn xae_make_trait_disp(tr: String, m: String, self_: i64, ar: i64) -> XaeCallable {
     let desc = vec![sym("xae-trait-disp"), tr, m, self_, ar, xae_trait_key(tr), string_to_symbol(m)];
@@ -616,7 +606,7 @@ pub fn xae_make_trait_disp(tr: String, m: String, self_: i64, ar: i64) -> XaeCal
 /// Validates the `(Name a)` header of a trait declaration, returning (values lowercase-name tparam).
 pub fn xae_parse_trait_hdr(hdr: Val, smap: Val) -> Val {
     if ((!pairp(hdr)) ||
-        (!al_truthy(&(xae_proper_list_p(hdr)))) ||
+        (!al_truthy(&(xae_case_proper_p(hdr)))) ||
         (!symbolp(head(hdr))) ||
         head(hdr).is_none()) {
         xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
@@ -698,7 +688,7 @@ pub fn xae_trait_chk_contracts(cs: Val, mlow: String, tname: String) -> bool {
     if (!pairp(cs)) {
         true
     } else if (pairp(head(cs)) &&
-        al_truthy(&(xae_proper_list_p(head(cs)))) &&
+        al_truthy(&(xae_case_proper_p(head(cs)))) &&
         symbolp(head(head(cs))) &&
         pairp(tail(head(cs))) &&
         al_truthy(&({
@@ -956,7 +946,7 @@ pub fn xae_trait_item_head(m: Val) -> Val {
 pub fn xae_super_spec_entries(spec: Val) -> Val {
     if (pairp(spec) && symbolp(head(spec)) && (!head(spec).is_none())) {
         vec![spec]
-    } else if (pairp(spec) && al_truthy(&(xae_proper_list_p(spec)))) {
+    } else if (pairp(spec) && al_truthy(&(xae_case_proper_p(spec)))) {
         spec
     } else {
         None
@@ -1040,7 +1030,7 @@ pub fn xae_trait_chk_defaults(ms: Val, tname: String, tp: String, sups: Val, sma
 /// registering the trait record #(name tparam methods supertraits), its method signatures and default bodies, and
 /// one dispatcher per method. A trait with supertraits may declare no methods of its own.
 pub fn xae_eval_trait(args: Val, genv: Val) -> Val {
-    if ((!pairp(args)) || (!al_truthy(&(xae_proper_list_p(args))))) {
+    if ((!pairp(args)) || (!al_truthy(&(xae_case_proper_p(args))))) {
         xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
     } else if al_truthy(&(xae_t18b_trait_has_eff_p(args))) {
         xae_t18b_eval_trait(args, genv)
@@ -1256,8 +1246,8 @@ pub fn xae_ty_flows_p(src: Val, dst: Val, smap: Val) -> bool {
         symbolp(head(dst)) &&
         (!head(src).is_none()) &&
         (!head(dst).is_none()) &&
-        al_truthy(&(xae_proper_list_p(src))) &&
-        al_truthy(&(xae_proper_list_p(dst))) &&
+        al_truthy(&(xae_case_proper_p(src))) &&
+        al_truthy(&(xae_case_proper_p(dst))) &&
         (string_downcase(head(src).to_string()) == string_downcase(head(dst).to_string()))) {
         let h = string_downcase(head(src).to_string());
         if ((h == "fn") || (h == "function")) {
@@ -1329,8 +1319,8 @@ pub fn xae_ty_join(a: Val, b: Val, smap: Val) -> Val {
         symbolp(head(b)) &&
         (!head(a).is_none()) &&
         (!head(b).is_none()) &&
-        al_truthy(&(xae_proper_list_p(a))) &&
-        al_truthy(&(xae_proper_list_p(b))) &&
+        al_truthy(&(xae_case_proper_p(a))) &&
+        al_truthy(&(xae_case_proper_p(b))) &&
         (string_downcase(head(a).to_string()) == string_downcase(head(b).to_string())) &&
         (!(al_truthy(&({
             let h = string_downcase(head(a).to_string());
@@ -1411,7 +1401,7 @@ pub fn xae_evar_walk(ty: Val, pol: i64, effps: Val, self_: String, smap: Val, ac
         xae_evar_mark(ty, pol, effps, acc)
     } else if (!pairp(ty)) {
         acc
-    } else if (!al_truthy(&(xae_proper_list_p(ty)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(ty)))) {
         acc
     } else if al_truthy(&(xae_eff_arg_shape_p(ty))) {
         xae_evar_walk_l(ty, pol, effps, self_, smap, acc)
@@ -1538,7 +1528,7 @@ pub fn xae_type_has_unique_p(texpr: Val) -> bool {
         true
     } else if (!pairp(texpr)) {
         None
-    } else if (!al_truthy(&(xae_proper_list_p(texpr)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(texpr)))) {
         al_or(xae_type_has_unique_p(head(texpr)), || xae_type_has_unique_p(tail(texpr)))
     } else if al_truthy(&(xae_sym_bang_p(head(texpr)))) {
         true
@@ -2211,7 +2201,7 @@ fn xae_t15_match_epats(epats: Val, req: Val, tpset: Val, smap: Val, sub: Val) ->
             }
         } else if al_eq(k, sym("ctor")) {
             if (pairp(a) &&
-                al_truthy(&(xae_proper_list_p(a))) &&
+                al_truthy(&(xae_case_proper_p(a))) &&
                 symbolp(head(a)) &&
                 (!head(a).is_none()) &&
                 (string_downcase(head(a).to_string()) == al_at(pat, 1)) &&
@@ -2304,7 +2294,7 @@ fn xae_t15_entail_tuple_p(tr: String, req: Val, tpset: Val, cns: Val, smap: Val,
             } else {
                 xae_t15_entail_pats_loop(al_map_get_or(smap, string_to_symbol(concat("__impl_pats:", tr)), None), vec![ty], tpset, cns, smap, depth)
             }
-        } else if (pairp(ty) && al_truthy(&(xae_proper_list_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) {
+        } else if (pairp(ty) && al_truthy(&(xae_case_proper_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) {
             let ctor = string_downcase(head(ty).to_string());
             let par = smap.get(xae_impl_par_key(tr, ctor));
             if ((!par.is_none()) &&
@@ -2453,7 +2443,7 @@ pub fn xae_eval_impl(args: Val, genv: Val) -> Val {
         (!(al_truthy(&(xae_impl_plain_hdr_p(head(args), xae_genv_structs(genv))))))) {
         xae_eval_impl_par(args, genv)
     } else if ((!pairp(args)) ||
-        (!al_truthy(&(xae_proper_list_p(args)))) ||
+        (!al_truthy(&(xae_case_proper_p(args)))) ||
         (!pairp(head(args))) ||
         (!(xae_proper_list_len_loop(head(args), 0) == 2)) ||
         (!symbolp(head(head(args)))) ||
@@ -2606,7 +2596,7 @@ pub fn xae_eval_impl_par(args: Val, genv: Val) -> Val {
     let trec = xae_lookup_trait(tname, smap);
     if trec.is_none() {
         xae_raise(concat("Impl error: unknown trait ", tname))
-    } else if ((!al_truthy(&(xae_proper_list_p(tysym)))) || (!symbolp(head(tysym))) || head(tysym).is_none()) {
+    } else if ((!al_truthy(&(xae_case_proper_p(tysym)))) || (!symbolp(head(tysym))) || head(tysym).is_none()) {
         xae_raise(concat("Impl error: invalid target type ", xae_format_sexp(tysym), " for trait ", tname))
     } else {
         let key = string_downcase(head(tysym).to_string());
@@ -3041,7 +3031,7 @@ pub fn xae_tcall_walk_one(f: Val, pmap: Val, smap: Val) -> Val {
         true
     } else if (!pairp(f)) {
         true
-    } else if (!al_truthy(&(xae_proper_list_p(f)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(f)))) {
         true
     } else if (!(symbolp(head(f)) && (!head(f).is_none()))) {
         xae_tcall_walk(f, pmap, smap)
@@ -3164,16 +3154,6 @@ fn xae_xat_sanitize_chunks(s: String, i: i64, n: i64, seg: i64, acc: Val) -> Str
             let esc = (if (c == 122) { "zz" } else { concat("z", xae_xat_hex((c >> 4)), xae_xat_hex((c & 15))) });
             xae_xat_sanitize_chunks(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
         }
-    }
-}
-
-/// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-pub fn xae_xat_sanitize_loop(s: String, i: i64, n: i64, acc: String) -> String {
-    let body = xae_xat_sanitize_chunks(s, i, n, i, None);
-    if (acc.len() == 0) {
-        body
-    } else {
-        concat(acc, body)
     }
 }
 
@@ -3417,7 +3397,7 @@ pub fn xae_xat_spec_lookup(s: Symbol, genv: Vec<Val>) -> Val {
 pub fn xae_xat_heads(f: Val, acc: Val) -> Val {
     if (!pairp(f)) {
         acc
-    } else if (!al_truthy(&(xae_proper_list_p(f)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(f)))) {
         acc
     } else if (!(symbolp(head(f)) && (!head(f).is_none()))) {
         xae_xat_heads_l(f, acc)
@@ -3451,7 +3431,7 @@ pub fn xae_xat_heads_all(body: Val) -> Val {
 pub fn xae_xat_ty_known_p(e: Val, smap: Val) -> bool {
     if (!pairp(e)) {
         true
-    } else if (!al_truthy(&(xae_proper_list_p(e)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(e)))) {
         true
     } else if (!(symbolp(head(e)) && (!head(e).is_none()))) {
         true
@@ -3947,7 +3927,7 @@ pub fn xae_xat_audit_thread(steps: Val, cur_expr: Val, cur_ty: String, sh: Val, 
             let hn = string_downcase(s.to_string());
             let nt = xae_xat_audit_call(hn, vec![cur_expr], vec![cur_ty], sh, smap, chk_impls);
             xae_xat_audit_thread(tail(steps), vec![s, cur_expr], nt, sh, smap, chk_impls)
-        } else if (pairp(s) && al_truthy(&(xae_proper_list_p(s))) && symbolp(head(s)) && (!head(s).is_none())) {
+        } else if (pairp(s) && al_truthy(&(xae_case_proper_p(s))) && symbolp(head(s)) && (!head(s).is_none())) {
             let hn = string_downcase(head(s).to_string());
             if ((hn == "quote") || (hn == "quasiquote")) {
                 xae_xat_audit_thread(tail(steps), s, "", sh, smap, chk_impls)
@@ -4112,7 +4092,7 @@ pub fn xae_xat_audit_form(f: Val, sh: Val, smap: Val, chk_impls: bool) -> String
         }
     } else if (!pairp(f)) {
         ""
-    } else if (!al_truthy(&(xae_proper_list_p(f)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(f)))) {
         ""
     } else if (!(symbolp(head(f)) && (!head(f).is_none()))) {
         xae_xat_audit_seq(f, sh, smap, chk_impls);

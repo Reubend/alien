@@ -78,7 +78,7 @@
 ;; Projection of a `(pair A B)` type for `car`/`cdr`/`cadr`/`cddr`, or nil when `cty` is not a pair.
 (def- xae-t15r-pair-proj ((h str) cty smap)
   (let ((et (xae-t15r-unalias cty smap)))
-    (if (and (pairp et) (xae-proper-list-p et) (symbolp (car et)) (not (null (car et)))
+    (if (and (pairp et) (xae-case-proper-p et) (symbolp (car et)) (not (null (car et)))
              (equal (xae-unbang-type-str (car et)) "pair")
              (fx= (xae-proper-list-len-loop (cdr et) 0) 2))
       (cond
@@ -95,7 +95,7 @@
                 (numberp idx) (not (f64p idx))))
     nil
     (let ((et (xae-t15r-unalias cty smap)))
-      (if (and (pairp et) (xae-proper-list-p et) (symbolp (car et)) (not (null (car et)))
+      (if (and (pairp et) (xae-case-proper-p et) (symbolp (car et)) (not (null (car et)))
                (equal (xae-unbang-type-str (car et)) "tuple"))
         (let* ((ts (cdr et))
                (n (xae-proper-list-len-loop ts 0))
@@ -144,7 +144,7 @@
                    ((or (not is-or) (null (nth 2 args))) (xae-t15r-wrap-opt ft smap))
                    (t (let ((dt (xae-t15-infer-raw-ty (nth 2 args) env ctx)))
                         (if (or (null dt) (equal (xae-t15-ty-norm-str dt) (xae-t15-ty-norm-str ft))) ft nil))))))))
-          ((and (pairp cty) (xae-proper-list-p cty) (symbolp (car cty)) (not (null (car cty)))
+          ((and (pairp cty) (xae-case-proper-p cty) (symbolp (car cty)) (not (null (car cty)))
                 (equal (xae-unbang-type-str (car cty)) "map")
                 (fx= (xae-proper-list-len-loop (cdr cty) 0) 2))
            (let ((vt (nth 2 cty)))
@@ -298,22 +298,11 @@
 ;;; T15R.4 Structural record impl targets (compiler wording)
 ;;; ============================================================================
 
-;; Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
-;; skipped here and reported by the impl's own validation.
-(def- xae-t15r-ivars (xs acc)
-  (cond
-    ((not (pairp xs)) acc)
-    ((and (symbolp (car xs)) (not (null (car xs))))
-     (xae-t15r-ivars (cdr xs) (put acc (string-downcase (str (car xs))) t)))
-    ((and (pairp (car xs)) (symbolp (car (car xs))) (not (null (car (car xs)))))
-     (xae-t15r-ivars (cdr xs) (put acc (string-downcase (str (car (car xs)))) t)))
-    (t (xae-t15r-ivars (cdr xs) acc))))
-
 ;; Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
 ;; variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
 (def- xae-t15r-alias-head (ty ivs smap (d i64))
   (let* ((hd (cond ((and (symbolp ty) (not (null ty))) ty)
-                   ((and (pairp ty) (xae-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))) (car ty))
+                   ((and (pairp ty) (xae-case-proper-p ty) (symbolp (car ty)) (not (null (car ty)))) (car ty))
                    (t nil)))
          (low (if (null hd) "" (string-downcase (str hd))))
          (al (if (or (null hd) (has ivs low) (fx> d 32)) nil (get smap (sym (cat "__typ_alias:" low)))))
@@ -333,8 +322,8 @@
              (isp (cadr args))
              ((pairp args) (car args))
              (t nil)))
-         (ivs (if isp (xae-t15r-ivars (car args) (map)) (map))))
-    (if (and (pairp hdr) (xae-proper-list-p hdr))
+         (ivs (if isp (xae-t12-hdr-tps (car args) (map)) (map))))
+    (if (and (pairp hdr) (xae-case-proper-p hdr))
       (progn (xae-t15r-chk-rec-loop (cdr hdr) ivs smap) args)
       args)))
 
@@ -355,7 +344,7 @@
 (def xae-t15r-ctx-ivs (ctx tpdecls)
   (if (null tpdecls)
     ctx
-    (vec (at ctx 0) (at ctx 1) (at ctx 2) (at ctx 3) (at ctx 4) (xae-t15r-ivars tpdecls (map)))))
+    (vec (at ctx 0) (at ctx 1) (at ctx 2) (at ctx 3) (at ctx 4) (xae-t12-hdr-tps tpdecls (map)))))
 
 ;; A method's own type-parameter set merged with the enclosing impl's variables (audit context slot 5).
 (def xae-t15r-def-tpset (tpset ctx)
@@ -380,7 +369,7 @@
 ;; `let*`, both `if` branches and every `cond` clause) has as its raw inferred type, or nil. `eb` is true while a
 ;; local binding named `else` is in scope, which makes an `(else ...)` clause an ordinary test.
 (def- xae-t15r-rigid-tail (e renv tpset ctx (d i64) eb)
-  (let ((h (if (and (pairp e) (xae-proper-list-p e) (symbolp (car e)) (not (null (car e))))
+  (let ((h (if (and (pairp e) (xae-case-proper-p e) (symbolp (car e)) (not (null (car e))))
              (string-downcase (str (car e)))
              "")))
     (cond
@@ -512,7 +501,7 @@
 ;; `vec` length, or a constructor head that is neither builtin nor declared (`(i64 str)`, `(Foo i64)`). A `fn`
 ;; parameter list is a list of types. Uniqueness annotations and plain symbols are left to the regular validation.
 (def xae-t15r-chk-binding (x whole smap) -> bool
-  (let ((h (if (and (pairp x) (xae-proper-list-p x) (symbolp (car x)) (not (null (car x))))
+  (let ((h (if (and (pairp x) (xae-case-proper-p x) (symbolp (car x)) (not (null (car x))))
              (string-downcase (str (car x)))
              "")))
     (cond
@@ -587,7 +576,7 @@
        (if (null (get smap (sym (cat "__trait:" tn))))
          (xae-raise (cat "Type error: unknown trait " tn " in a dyn type"))
          t)))
-    ((and (pairp spec) (xae-proper-list-p spec) (symbolp (car spec)) (not (null (car spec))))
+    ((and (pairp spec) (xae-case-proper-p spec) (symbolp (car spec)) (not (null (car spec))))
      (let ((tn (string-downcase (str (car spec)))))
        (if (null (get smap (sym (cat "__trait:" tn))))
          (xae-raise (cat "Type error: unknown trait " tn " in a dyn type"))
@@ -601,7 +590,7 @@
     (let ((a (car xs)))
       (progn
         (cond
-          ((and (pairp a) (xae-proper-list-p a) (fx= (xae-proper-list-len-loop a 0) 3)
+          ((and (pairp a) (xae-case-proper-p a) (fx= (xae-proper-list-len-loop a 0) 3)
                 (symbolp (car a)) (not (null (car a))) (equal (str (car a)) "="))
            (xae-t15r-chk-binding (nth 2 a) whole smap))
           ((pairp a) (xae-t15r-chk-binding-list a whole smap))
@@ -638,7 +627,7 @@
   (if (not (pairp dfs))
     t
     (let* ((d (car dfs))
-           (rec (if (and (pairp d) (xae-proper-list-p d) (pairp (cdr d)) (symbolp (cadr d)) (not (null (cadr d))))
+           (rec (if (and (pairp d) (xae-case-proper-p d) (pairp (cdr d)) (symbolp (cadr d)) (not (null (cadr d))))
                   (xae-trait-method-rec (at trec 2) (string-downcase (str (cadr d))))
                   nil)))
       (if (or (null rec) (not (pairp (cddr d))))

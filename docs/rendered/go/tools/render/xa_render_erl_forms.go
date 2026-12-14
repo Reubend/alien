@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 51 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 50 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -366,7 +366,7 @@ func xarErlStructCtorArgs(fatoms any, used any, accV any, accP any) (any, any) {
 	} else {
 		fa := alHead(fatoms)
 		base := xarErlVarBase(fa)
-		vn := func() any { if alHas(used, base) { return xarErlFreshVarLoop(base, 1, used) }; return base }()
+		vn := func() any { if alHas(used, base) { return xarTsFreshImpId(base, 1, used) }; return base }()
 		return xarErlStructCtorArgs(
 			alTail(fatoms),
 			alPut(used, vn, true),
@@ -2002,10 +2002,5 @@ func xarRenderErlProgramDocs(forms0 any, annotate any, cases any, docs any) (any
 		return []any{out, df, st, ef, xarCountLines(out)}
 	}()
 	return alAt(r, 0), alAt(r, 1), alAt(r, 2), alAt(r, 3), alAt(r, 4)
-}
-
-// Render parsed Alien forms to Erlang without raw-source docblocks.
-func xarRenderErlProgram(forms any, annotate any, cases any) any {
-	return xarRenderErlProgramDocs(forms, annotate, cases, map[any]any{})
 }
 

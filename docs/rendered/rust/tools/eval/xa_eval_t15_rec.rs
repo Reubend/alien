@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 62 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -136,7 +136,7 @@ fn xae_t15r_cont_of(ty: Val, smap: Val) -> Val {
 fn xae_t15r_pair_proj(h: String, cty: Val, smap: Val) -> Val {
     let et = xae_t15r_unalias(cty, smap);
     if (pairp(et) &&
-        al_truthy(&(xae_proper_list_p(et))) &&
+        al_truthy(&(xae_case_proper_p(et))) &&
         symbolp(head(et)) &&
         (!head(et).is_none()) &&
         (xae_unbang_type_str(head(et)) == "pair") &&
@@ -165,7 +165,7 @@ fn xae_t15r_tuple_proj(h: String, cty: Val, idx: Val, smap: Val) -> Val {
     } else {
         let et = xae_t15r_unalias(cty, smap);
         if (pairp(et) &&
-            al_truthy(&(xae_proper_list_p(et))) &&
+            al_truthy(&(xae_case_proper_p(et))) &&
             symbolp(head(et)) &&
             (!head(et).is_none()) &&
             (xae_unbang_type_str(head(et)) == "tuple")) {
@@ -257,7 +257,7 @@ pub fn xae_t15r_map_rec_read(h: String, args: Val, env: Val, ctx: Val) -> Val {
                 }
             }
         } else if (pairp(cty) &&
-            al_truthy(&(xae_proper_list_p(cty))) &&
+            al_truthy(&(xae_case_proper_p(cty))) &&
             symbolp(head(cty)) &&
             (!head(cty).is_none()) &&
             (xae_unbang_type_str(head(cty)) == "map") &&
@@ -514,26 +514,11 @@ fn xae_t15r_static_proj(h: String, st: Val, dflt_nil: Val) -> Val {
     }
 }
 
-/// Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
-/// skipped here and reported by the impl's own validation.
-// local
-fn xae_t15r_ivars(xs: Val, acc: Val) -> Val {
-    if (!pairp(xs)) {
-        acc
-    } else if (symbolp(head(xs)) && (!head(xs).is_none())) {
-        xae_t15r_ivars(tail(xs), map_put(acc, string_downcase(head(xs).to_string()), true))
-    } else if (pairp(head(xs)) && symbolp(head(head(xs))) && (!head(head(xs)).is_none())) {
-        xae_t15r_ivars(tail(xs), map_put(acc, string_downcase(head(head(xs)).to_string()), true))
-    } else {
-        xae_t15r_ivars(tail(xs), acc)
-    }
-}
-
 /// Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
 /// variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
 // local
 fn xae_t15r_alias_head(ty: Val, ivs: Val, smap: Val, d: i64) -> Val {
-    let hd = (if (symbolp(ty) && (!ty.is_none())) { ty } else { (if (pairp(ty) && al_truthy(&(xae_proper_list_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) { head(ty) } else { None }) });
+    let hd = (if (symbolp(ty) && (!ty.is_none())) { ty } else { (if (pairp(ty) && al_truthy(&(xae_case_proper_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) { head(ty) } else { None }) });
     let low = (if hd.is_none() { "" } else { string_downcase(hd.to_string()) });
     let al = if (hd.is_none() || ivs.contains_key(low) || (d > 32)) {
         None
@@ -559,8 +544,8 @@ pub fn xae_t15r_chk_rec_targets(args: Val, smap: Val) -> Val {
         None
     };
     let hdr = (if al_truthy(&(isp)) { head(tail(args)) } else { (if pairp(args) { head(args) } else { None }) });
-    let ivs = (if al_truthy(&(isp)) { xae_t15r_ivars(head(args), HashMap::new()) } else { HashMap::new() });
-    if (pairp(hdr) && al_truthy(&(xae_proper_list_p(hdr)))) {
+    let ivs = (if al_truthy(&(isp)) { xae_t12_hdr_tps(head(args), HashMap::new()) } else { HashMap::new() });
+    if (pairp(hdr) && al_truthy(&(xae_case_proper_p(hdr)))) {
         xae_t15r_chk_rec_loop(tail(hdr), ivs, smap);
         args
     } else {
@@ -592,7 +577,7 @@ pub fn xae_t15r_ctx_ivs(ctx: Val, tpdecls: Val) -> Val {
             al_at(ctx, 2),
             al_at(ctx, 3),
             al_at(ctx, 4),
-            xae_t15r_ivars(tpdecls, HashMap::new())
+            xae_t12_hdr_tps(tpdecls, HashMap::new())
         ]
     }
 }
@@ -633,7 +618,7 @@ pub fn xae_t15r_chk_rigid_ret(want: Val, body: Val, env: Val, tpset: Val, ctx: V
 /// local binding named `else` is in scope, which makes an `(else ...)` clause an ordinary test.
 // local
 fn xae_t15r_rigid_tail(e: Val, renv: Val, tpset: Val, ctx: Val, d: i64, eb: Val) -> Val {
-    let h = if (pairp(e) && al_truthy(&(xae_proper_list_p(e))) && symbolp(head(e)) && (!head(e).is_none())) {
+    let h = if (pairp(e) && al_truthy(&(xae_case_proper_p(e))) && symbolp(head(e)) && (!head(e).is_none())) {
         string_downcase(head(e).to_string())
     } else {
         ""
@@ -812,7 +797,7 @@ pub fn xae_t15r_chk_missing(ks: Val, a_cl: Val, a_fm: Val, e_fm: Val) -> bool {
 /// `vec` length, or a constructor head that is neither builtin nor declared (`(i64 str)`, `(Foo i64)`). A `fn`
 /// parameter list is a list of types. Uniqueness annotations and plain symbols are left to the regular validation.
 pub fn xae_t15r_chk_binding(x: Val, whole: Val, smap: Val) -> bool {
-    let h = if (pairp(x) && al_truthy(&(xae_proper_list_p(x))) && symbolp(head(x)) && (!head(x).is_none())) {
+    let h = if (pairp(x) && al_truthy(&(xae_case_proper_p(x))) && symbolp(head(x)) && (!head(x).is_none())) {
         string_downcase(head(x).to_string())
     } else {
         ""
@@ -967,7 +952,7 @@ fn xae_t15r_chk_binding_dyn(spec: Val, whole: Val, smap: Val) -> bool {
             true
         }
     } else if (pairp(spec) &&
-        al_truthy(&(xae_proper_list_p(spec))) &&
+        al_truthy(&(xae_case_proper_p(spec))) &&
         symbolp(head(spec)) &&
         (!head(spec).is_none())) {
         let tn = string_downcase(head(spec).to_string());
@@ -989,7 +974,7 @@ fn xae_t15r_chk_binding_dyn_args(xs: Val, whole: Val, smap: Val) -> bool {
     } else {
         let a = head(xs);
         if (pairp(a) &&
-            al_truthy(&(xae_proper_list_p(a))) &&
+            al_truthy(&(xae_case_proper_p(a))) &&
             (xae_proper_list_len_loop(a, 0) == 3) &&
             symbolp(head(a)) &&
             (!head(a).is_none()) &&
@@ -1082,7 +1067,7 @@ pub fn xae_t15r_chk_mp_sigs(dfs: Val, trec: Val, tname: String, disp: String, su
     } else {
         let d = head(dfs);
         let rec = if (pairp(d) &&
-                al_truthy(&(xae_proper_list_p(d))) &&
+                al_truthy(&(xae_case_proper_p(d))) &&
                 pairp(tail(d)) &&
                 symbolp(head(tail(d))) &&
                 (!head(tail(d)).is_none())) {

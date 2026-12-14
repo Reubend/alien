@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 100 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 99 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -303,7 +303,7 @@ def xar_kt_plain_var_pat_p(p, env, stbl) -> bool:
                     al_bool((not al_equal(nm, "nil"))) and
                     (
                         al_bool((not al_equal(nm, "t"))) and
-                        al_bool((xar_kt_prescan_lookup("__kt_adts", nm, env, stbl) is None))
+                        al_bool((xar_sw_prescan_lookup("__kt_adts", nm, env, stbl) is None))
                     )
                 )
         )(str(p))
@@ -324,7 +324,7 @@ def xar_kt_when_subj_pat_p(pat, env, stbl) -> bool:
         return True
     elif (symbolp(head(pat)) and
         al_truthy(xar_proper_list_p(tail(pat))) and
-        (not (xar_kt_prescan_lookup("__kt_adts", str(head(pat)), env, stbl) is None))):
+        (not (xar_sw_prescan_lookup("__kt_adts", str(head(pat)), env, stbl) is None))):
         return xar_all_p(tail(pat), (lambda p: xar_kt_plain_var_pat_p(p, env, stbl)))
     else:
         return None
@@ -339,7 +339,7 @@ def xar_kt_collect_pat_adt(pat, env, stbl, owner_key, seen):
             symbolp(head(pat)) and
             al_truthy(xar_proper_list_p(tail(pat))) and
             al_truthy(xar_all_p(tail(pat), (lambda a: xar_kt_plain_var_pat_p(a, env, stbl))))) else None))
-        vinfo = (None if (vraw is None) else xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl))
+        vinfo = (None if (vraw is None) else xar_sw_prescan_lookup("__kt_adts", vraw, env, stbl))
         if (vinfo is None):
             return (owner_key, seen)
         else:
@@ -395,7 +395,7 @@ def xar_kt_adt_exhaustive_p(clauses, env, stbl) -> bool:
 # local
 def xar_kt_pat_head_key(pat, env, stbl):
     vraw = (str(pat) if symbolp(pat) else (str(head(pat)) if (pairp(pat) and symbolp(head(pat))) else None))
-    vinfo = (None if (vraw is None) else xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl))
+    vinfo = (None if (vraw is None) else xar_sw_prescan_lookup("__kt_adts", vraw, env, stbl))
     if (vinfo is None):
         return None
     else:
@@ -451,7 +451,7 @@ def xar_kt_pat_binds(pat, access: str, env, stbl, acc):
         if (al_equal(nm, "_") or
             al_equal(nm, "nil") or
             al_equal(nm, "t") or
-            (not (xar_kt_prescan_lookup("__kt_adts", nm, env, stbl) is None))):
+            (not (xar_sw_prescan_lookup("__kt_adts", nm, env, stbl) is None))):
             return acc
         else:
             return cons(cons(pat, access), acc)
@@ -466,7 +466,7 @@ def xar_kt_pat_binds(pat, access: str, env, stbl, acc):
     elif (symbolp(head(pat)) and (al_eq(head(pat), sym("list")) or al_eq(head(pat), sym("vec")))):
         return xar_kt_pat_idx_binds(tail(pat), 0, access, env, stbl, acc)
     elif symbolp(head(pat)):
-        vinfo = xar_kt_prescan_lookup("__kt_adts", str(head(pat)), env, stbl)
+        vinfo = xar_sw_prescan_lookup("__kt_adts", str(head(pat)), env, stbl)
         if (not (vinfo is None)):
             return xar_kt_pat_field_binds(al_at(vinfo, 5), tail(pat), access, env, stbl, acc)
         elif al_truthy(xar_stbl_has_in_p(str(head(pat)), env, stbl)):
@@ -506,7 +506,7 @@ def xar_kt_when_subj_lhs(pat, env, stbl, is_adt: bool) -> str:
         return xar_kt_render_expr(pat, env, stbl)
     elif symbolp(pat):
         nm = str(pat)
-        vinfo = xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)
+        vinfo = xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)
         if (not (vinfo is None)):
             return ("is " + xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw) + "." + al_at(vinfo, 2))
         elif al_equal(nm, "nil"):
@@ -521,7 +521,7 @@ def xar_kt_when_subj_lhs(pat, env, stbl, is_adt: bool) -> str:
     elif (pairp(pat) and symbolp(head(pat)) and al_eq(head(pat), sym("quote"))):
         return xar_kt_render_quote(head(tail(pat)))
     elif (pairp(pat) and symbolp(head(pat))):
-        vinfo = xar_kt_prescan_lookup("__kt_adts", str(head(pat)), env, stbl)
+        vinfo = xar_sw_prescan_lookup("__kt_adts", str(head(pat)), env, stbl)
         if (not (vinfo is None)):
             return ("is " + xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw) + "." + al_at(vinfo, 2))
         else:
@@ -597,7 +597,7 @@ def xar_kt_pat_cond(pat, scrut: str, env, stbl) -> str:
         return (scrut + " == " + xar_kt_render_expr(pat, env, stbl))
     elif symbolp(pat):
         nm = str(pat)
-        vinfo = xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)
+        vinfo = xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)
         if (not (vinfo is None)):
             return (scrut + " is " + xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw) + "." + al_at(vinfo, 2))
         elif al_equal(nm, "nil"):
@@ -629,7 +629,7 @@ def xar_kt_pat_cond(pat, scrut: str, env, stbl) -> str:
             xar_kt_pat_idx_conds(tail(pat), 0, scrut, env, stbl, None)
         ))
     elif symbolp(head(pat)):
-        vinfo = xar_kt_prescan_lookup("__kt_adts", str(head(pat)), env, stbl)
+        vinfo = xar_sw_prescan_lookup("__kt_adts", str(head(pat)), env, stbl)
         if (not (vinfo is None)):
             return xar_kt_join_conds(cons(
                 (scrut + " is " + xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw) + "." + al_at(vinfo, 2)),
@@ -645,24 +645,6 @@ def xar_kt_pat_cond(pat, scrut: str, env, stbl) -> str:
             return "true"
     else:
         return "true"
-
-# Map pattern variable symbols directly to their `scrut.field` expressions inside a Kotlin `:when` guard.
-# local
-def xar_kt_guard_env(bnds, env):
-    if (bnds is None):
-        return env
-    else:
-        sym_2 = head(head(bnds))
-        ax = tail(head(bnds))
-        rm = map_put(xar_env_rmap(env), str(sym_2), ax)
-        return xar_kt_guard_env(tail(bnds), [
-            rm,
-            xar_env_used(env),
-            xar_env_kw(env),
-            xar_env_curmod(env),
-            xar_env_aliases(env),
-            xar_env_unqual(env)
-        ])
 
 # Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 # local
@@ -688,7 +670,7 @@ def xar_kt_render_match_when_clauses(scrut: str, clauses, mode: str, lvl: int, e
             cbase = ("true" if al_truthy(is_wild) else xar_kt_pat_cond(pat, scrut, env, stbl))
             bnds = (None if al_truthy(is_wild) else reverse(xar_kt_pat_binds(pat, scrut, env, stbl, None)))
             is_else = (al_bool((not al_truthy(has_g))) and al_equal(cbase, "true"))
-            genv = (xar_kt_guard_env(bnds, env) if al_truthy(has_g) else env)
+            genv = (xar_sw_guard_env(bnds, env) if al_truthy(has_g) else env)
             gstr = (xar_kt_render_cond(guard, genv, stbl) if al_truthy(has_g) else None)
             lhs = ("else" if al_truthy(is_else) else (cbase if (not al_truthy(has_g)) else (gstr if al_equal(cbase, "true") else (cbase + " && " + gstr))))
             env2, bs = xar_kt_emit_pat_binds(bnds, al_wrap((lvl + 1)), env, None)
@@ -716,7 +698,7 @@ def xar_kt_pat_has_bind_p(pat, env, stbl) -> bool:
                 al_bool((not al_equal(nm, "nil"))) and
                 (
                     al_bool((not al_equal(nm, "t"))) and
-                    al_bool((xar_kt_prescan_lookup("__kt_adts", nm, env, stbl) is None))
+                    al_bool((xar_sw_prescan_lookup("__kt_adts", nm, env, stbl) is None))
                 )
             )
         )

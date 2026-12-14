@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 223 fns, 0 structs | 96 effectful]
+# [Alien pure view (python) | 214 fns, 0 structs | 89 effectful]
 # effects: sys-exec=5, io=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1112,12 +1112,6 @@ def xac_macro_source_input_src(opts: XacOpts, runner: Any, src_path: str, bundle
         else:
             return cons(sym("direct"), src_path)
 
-# Skip expansion when the source has no macro token. Report required reads as tagged errors so callers can clean up.
-# local
-# !caps: (!fs !exec !try)
-def xac_macro_source_input(opts: XacOpts, runner: Any, src_path: str, bundle: Any, required: bool) -> XacTagged[Any]:
-    return xac_macro_source_input_src(opts, runner, src_path, bundle, required, None)
-
 # Opportunistically expand for compile/JIT using pre-read `pre-src` when available, avoiding env/file I/O on macro-free files.
 # local
 # !caps: (!fs !exec !try)
@@ -1541,24 +1535,6 @@ def xac_find_import_pos(s: str, start: int, n: int) -> int:
     else:
         return xac_find_import_ci_from(s, al_wrap((start + 2)), al_wrap((n - 4)), -2, -2)
 
-# Search only at a candidate i/I. Folding bit 5 matches ASCII case pairs without copying the source.
-def xac_find_import_case(s: str, i: int, last: int, lead: int) -> bool:
-    p = bytes_find_byte(s, i, lead)
-    return (
-        (
-            (
-                True
-                if (al_num_eq((bytes_u32_at(s, p) & 3755991007), 1330662729) and
-                    al_num_eq((bytes_u32_at(s, al_wrap((p + 2))) & 3755991007), 1414680400))
-                else xac_find_import_case(s, al_wrap((p + 1)), last, lead)
-            )
-            if (p <= last)
-            else None
-        )
-        if (p >= 0)
-        else None
-    )
-
 # Strictly O(n) string-body skipper retaining the next '"' position across non-quote escapes (\n, \\, etc.).
 # local
 def xac_skip_str_body_q(s: str, i: int, n: int, q: int) -> int:
@@ -1676,18 +1652,9 @@ def xac_valid_mod_name_p(name: Any) -> bool:
         else:
             return xac_valid_mod_name_loop(name, 0, n, 0, 1)
 
-# Tail-recursively split a validated dotted module name on '.' into path segments.
-def xac_split_mod_segs_loop(s: str, i: int, n: int, start: int, acc: XacStrlist) -> XacStrlist:
-    if (i >= n):
-        return reverse(cons(al_sub(s, start, n), acc))
-    elif al_num_eq(al_at(s, i), 46):
-        return xac_split_mod_segs_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(al_sub(s, start, i), acc))
-    else:
-        return xac_split_mod_segs_loop(s, al_wrap((i + 1)), n, start, acc)
-
 # Split a module name like 'a.b.c' into relative directory/file segments.
 def xac_split_mod_segs(name: str) -> XacStrlist:
-    return xac_split_mod_segs_loop(name, 0, al_len(name), 0, None)
+    return xac_split_dots_loop(name, 0, al_len(name), 0, None)
 
 # Test via sys-lstat whether a path (with trailing slashes stripped) is itself a symbolic link.
 # !caps: (!fs-ro !try)
@@ -1985,16 +1952,6 @@ def xac_find_mod_file_prepped(mod_name: str, entry_r: XacTagged[Any], lib_r: Xac
         else:
             return cons(sym("err"), ("Module error: module '" + mod_name + "' not found in " + entry_dir))
 
-# Safely resolve a module under a trusted root via native sys-lstat, refusing symlinks at any ancestor or leaf and requiring a regular file.
-# !caps: (!fs-ro !try)
-def xac_probe_mod_in_root(root: str, segs: XacStrlist) -> XacTagged[Any]:
-    return xac_probe_prepped_root(xac_prep_mod_root(root), segs)
-
-# Locate an imported module file by probing the entry directory first and optional --lib-dir second.
-# !caps: (!fs-ro !try)
-def xac_find_mod_file(mod_name: str, entry_dir: str, lib_dir: Any) -> XacTagged[str]:
-    return xac_find_mod_file_prepped(mod_name, xac_prep_mod_root(entry_dir), xac_prep_mod_root(lib_dir), entry_dir, lib_dir)
-
 # Format a non-symbol (import ...) argument for security error reporting.
 def xac_format_bad_mod_arg(arg: Any) -> str:
     if stringp(arg):
@@ -2115,12 +2072,6 @@ def xac_mc_enabled_buf_p(eb: Any) -> bool:
             )
         )
     )
-
-# Return true when `--mod-cache` is not disabled by global or script cache bypass env vars.
-# local
-# !caps: (!fs-ro !exec !try)
-def xac_mc_enabled_p() -> bool:
-    return xac_mc_enabled_buf_p(xac_read_proc_env())
 
 # Build private user-owned candidate roots for bare `--mod-cache` (never falling back to world-shared `/tmp`).
 # local
@@ -2385,17 +2336,6 @@ def xac_mc_prune_files(names: XacStrlist, acc: XacStrlist) -> XacStrlist:
         )
         return xac_mc_prune_files(tail(names), (cons(nm, acc) if al_truthy(ok) else acc))
 
-# Unlink excess `--mod-cache` files beyond the per-directory cap, never removing `keep`.
-# local
-# !caps: !fs
-def xac_mc_prune_loop(dir: str, files: XacStrlist, keep: str, excess: int) -> Any:
-    if ((files is None) or (excess <= 0)):
-        return None
-    else:
-        p = xac_path_join(dir, head(files))
-        rm = (0 if al_equal(p, keep) else (1 if al_truthy(sys_unlink(p)) else 0))
-        return xac_mc_prune_loop(dir, tail(files), keep, al_wrap((excess - rm)))
-
 # Best-effort bounded pruning of `--mod-cache` entries (cap 1024 entries) after publication.
 # !caps: (!fs !try)
 def xac_mc_prune_dir(dir: str, keep: str) -> Any:
@@ -2406,7 +2346,7 @@ def xac_mc_prune_dir(dir: str, keep: str) -> Any:
                     lambda files:
                         (
                             lambda n:
-                                (xac_mc_prune_loop(dir, files, keep, al_wrap((n - 1024))) if (n > 1024) else None)
+                                (xac_macro_prune_comp_loop(dir, files, keep, al_wrap((n - 1024))) if (n > 1024) else None)
                         )(al_len(files))
                 )(xac_mc_prune_files(names, None))
         )(sys_readdir(dir)))
@@ -2598,11 +2538,6 @@ def xac_resolve_dfs_prepped(stack: list[Any], visiting: XacStrset, active: XacSt
                     )
                 )
 
-# Resolve dependencies in topological order, retaining each file's name, imports and single-module flag for Tier 1.
-# !caps: (!fs !exec !try)
-def xac_resolve_dfs_loop(stack: list[Any], visiting: XacStrset, active: XacStrlist, visited: XacStrset, cnt: int, ordered_rev: list[Any], entry_dir: str, lib_dir: Any, mc_ctx: Any) -> XacResult[Any]:
-    return xac_resolve_dfs_prepped(stack, visiting, active, visited, cnt, ordered_rev, entry_dir, lib_dir, xac_prep_mod_root(entry_dir), xac_prep_mod_root(lib_dir), mc_ctx)
-
 # Tail-recursively check whether output (with precomputed sys-stat tuple out-st) aliases any resolved module path.
 # !caps: (!fs-ro !exec !try)
 def xac_module_output_alias_loop(output, out_st, modules):
@@ -2730,11 +2665,6 @@ def xac_resolve_entry_deps_ex(opts: XacOpts, entry_path: str, lib_ok: bool) -> X
         return cons(sym("mods"), xac_dep_source_pairs(tail(r), None))
     else:
         return r
-
-# Resolve transitive external imports for an entry file, guarding --lib-dir and output aliasing.
-# !caps: (!fs !exec !try)
-def xac_resolve_entry_deps(opts: XacOpts, entry_path: str) -> XacTagged[Any]:
-    return xac_resolve_entry_deps_ex(opts, entry_path, None)
 
 # Concatenate ordered (path . source) module pairs with trailing newlines into a single bundle string,
 # stripping any byte-0 `#!` shebang from each file (replacing with LF so line 2 cannot become a shebang).

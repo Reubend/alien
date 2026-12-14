@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 143 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -909,21 +909,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return al_cat(xar_hex_nibble((al_shr(h, int64_t{28}) & int64_t{15})), xar_hex_nibble((al_shr(h, int64_t{24}) & int64_t{15})), xar_hex_nibble((al_shr(h, int64_t{20}) & int64_t{15})), xar_hex_nibble((al_shr(h, int64_t{16}) & int64_t{15})), xar_hex_nibble((al_shr(h, int64_t{12}) & int64_t{15})), xar_hex_nibble((al_shr(h, int64_t{8}) & int64_t{15})), xar_hex_nibble((al_shr(h, int64_t{4}) & int64_t{15})), xar_hex_nibble((h & int64_t{15})));
 }
 
-/// Step back from `lim` past UTF-8 continuation bytes so slicing `s` at the returned offset never splits
-/// a valid multi-byte UTF-8 sequence.
-[[nodiscard]] AlVal xar_utf8_safe_cut(auto s, auto lim) {
-  if (lim <= int64_t{0}) {
-    return int64_t{0};
-  } else {
-    const auto b = al_at(s, lim);
-    if ((b >= int64_t{128}) && (b <= int64_t{191})) {
-      return xar_utf8_safe_cut(s, al_fx_sub(lim, int64_t{1}));
-    } else {
-      return lim;
-    }
-  }
-}
-
 /// Measure the BEAM UTF-8 byte length of an escaped Erlang atom (valid UTF-8 sequences keep their
 /// byte length; ill-formed bytes `>= 128` escape to `\x{XX}` which occupies 2 UTF-8 bytes in BEAM).
 [[nodiscard]] AlVal xar_erl_atom_utf8_len(auto s, auto i, auto n, auto acc) {
@@ -1317,16 +1302,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Probe `Base_1`, `Base_2`, ... until finding an unused Erlang variable name to preserve single-assignment semantics.
-[[nodiscard]] AlVal xar_erl_fresh_var_loop(auto base, auto k, auto used) {
-  const auto cand = al_cat(base, "_", al_str(k));
-  if (al_has(used, cand)) {
-    return xar_erl_fresh_var_loop(base, al_fx_add(k, int64_t{1}), used);
-  } else {
-    return cand;
-  }
-}
-
 /// Allocate a fresh single-assignment Erlang variable for a binding (keeping `_` blank) and record it in the scope.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_alloc_var(auto raw_sym, auto env) {
   const auto raw = al_if(al_is_sym(raw_sym), [&]() { return al_str(raw_sym); }, [&]() { return "_v"; });
@@ -1335,7 +1310,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else {
     const auto base = xar_erl_var_base(raw);
     const auto used = xar_erl_env_used(env);
-    const auto chosen = al_if(al_has(used, base), [&]() { return xar_erl_fresh_var_loop(base, int64_t{1}, used); }, [&]() { return base; });
+    const auto chosen = al_if(al_has(used, base), [&]() { return xar_ts_fresh_imp_id(base, int64_t{1}, used); }, [&]() { return base; });
     const auto nrmap = al_put(xar_erl_env_rmap(env), raw, chosen);
     const auto nused = al_put(used, chosen, true);
     return std::make_tuple(chosen, xar_erl_env_make(
@@ -1354,7 +1329,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Allocate a fresh synthetic Erlang temporary variable (e.g. `AlCond_1`, `Result_1`) and mark it used.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_fresh_tmp(auto pfx, auto env) {
   const auto used = xar_erl_env_used(env);
-  const auto chosen = xar_erl_fresh_var_loop(pfx, int64_t{1}, used);
+  const auto chosen = xar_ts_fresh_imp_id(pfx, int64_t{1}, used);
   return std::make_tuple(chosen, xar_erl_env_with_used(env, al_put(used, chosen, true)));
 }
 
@@ -1404,15 +1379,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return "al_neg_inf";
   } else {
     return xar_erl_fix_float_str(t0);
-  }
-}
-
-/// Dispatch numeric literals to Erlang's float normalizer or exact arbitrary-precision integer printing.
-[[nodiscard]] AlVal xar_erl_num_lit(auto x) {
-  if (al_is_f64(x)) {
-    return xar_erl_f64_lit(x);
-  } else {
-    return al_str(x);
   }
 }
 

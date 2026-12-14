@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 143 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -319,21 +319,6 @@ pub fn xar_fnv1a_loop(s: Val, i: Val, n: Val, h: Val) -> Val {
 pub fn xar_hash_hex8(s: Val) -> Val {
     let h = xar_fnv1a_loop(s, 0, s.len(), 2166136261);
     concat(xar_hex_nibble(((h >> 28) & 15)), xar_hex_nibble(((h >> 24) & 15)), xar_hex_nibble(((h >> 20) & 15)), xar_hex_nibble(((h >> 16) & 15)), xar_hex_nibble(((h >> 12) & 15)), xar_hex_nibble(((h >> 8) & 15)), xar_hex_nibble(((h >> 4) & 15)), xar_hex_nibble((h & 15)))
-}
-
-/// Step back from `lim` past UTF-8 continuation bytes so slicing `s` at the returned offset never splits
-/// a valid multi-byte UTF-8 sequence.
-pub fn xar_utf8_safe_cut(s: Val, lim: Val) -> Val {
-    if (lim <= 0) {
-        0
-    } else {
-        let b = al_at(s, lim);
-        if ((b >= 128) && (b <= 191)) {
-            xar_utf8_safe_cut(s, al_wrap((lim - 1)))
-        } else {
-            lim
-        }
-    }
 }
 
 /// Measure the BEAM UTF-8 byte length of an escaped Erlang atom (valid UTF-8 sequences keep their
@@ -678,16 +663,6 @@ pub fn xar_erl_env_with_mod(e: Val, curmod: Val, aliases: Val, unqual: Val) -> V
     xar_erl_env_make(xar_erl_env_rmap(e), xar_erl_env_used(e), xar_erl_env_kw(e), curmod, aliases, unqual, xar_erl_env_funs(e), xar_erl_env_vars(e))
 }
 
-/// Probe `Base_1`, `Base_2`, ... until finding an unused Erlang variable name to preserve single-assignment semantics.
-pub fn xar_erl_fresh_var_loop(base: Val, k: Val, used: Val) -> Val {
-    let cand = concat(base, "_", k.to_string());
-    if used.contains_key(cand) {
-        xar_erl_fresh_var_loop(base, al_wrap((k + 1)), used)
-    } else {
-        cand
-    }
-}
-
 /// Allocate a fresh single-assignment Erlang variable for a binding (keeping `_` blank) and record it in the scope.
 pub fn xar_erl_alloc_var(raw_sym: Val, env: Val) -> Val {
     let raw = (if symbolp(raw_sym) { raw_sym.to_string() } else { "_v" });
@@ -696,7 +671,7 @@ pub fn xar_erl_alloc_var(raw_sym: Val, env: Val) -> Val {
     } else {
         let base = xar_erl_var_base(raw);
         let used = xar_erl_env_used(env);
-        let chosen = (if used.contains_key(base) { xar_erl_fresh_var_loop(base, 1, used) } else { base });
+        let chosen = (if used.contains_key(base) { xar_ts_fresh_imp_id(base, 1, used) } else { base });
         let nrmap = map_put(xar_erl_env_rmap(env), raw, chosen);
         let nused = map_put(used, chosen, true);
         (chosen, xar_erl_env_make(nrmap, nused, xar_erl_env_kw(env), xar_erl_env_curmod(env), xar_erl_env_aliases(env), xar_erl_env_unqual(env), xar_erl_env_funs(env), xar_erl_env_vars(env)))
@@ -706,7 +681,7 @@ pub fn xar_erl_alloc_var(raw_sym: Val, env: Val) -> Val {
 /// Allocate a fresh synthetic Erlang temporary variable (e.g. `AlCond_1`, `Result_1`) and mark it used.
 pub fn xar_erl_fresh_tmp(pfx: Val, env: Val) -> Val {
     let used = xar_erl_env_used(env);
-    let chosen = xar_erl_fresh_var_loop(pfx, 1, used);
+    let chosen = xar_ts_fresh_imp_id(pfx, 1, used);
     (chosen, xar_erl_env_with_used(env, map_put(used, chosen, true)))
 }
 
@@ -756,15 +731,6 @@ pub fn xar_erl_f64_lit(x: Val) -> Val {
         "al_neg_inf"
     } else {
         xar_erl_fix_float_str(t0)
-    }
-}
-
-/// Dispatch numeric literals to Erlang's float normalizer or exact arbitrary-precision integer printing.
-pub fn xar_erl_num_lit(x: Val) -> Val {
-    if f64p(x) {
-        xar_erl_f64_lit(x)
-    } else {
-        x.to_string()
     }
 }
 

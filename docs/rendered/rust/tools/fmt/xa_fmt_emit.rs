@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 77 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 75 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -596,23 +596,6 @@ pub fn xaf_base_sym_name(hn: Val) -> Val {
             hn
         } else {
             (&hn[al_wrap((sl + 1))..hn.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-        }
-    }
-}
-
-/// Try rendering call arguments onto one line; return nil if any argument has comments or newlines.
-pub fn xaf_emit_inline_args(src: Val, items: Val, col: Val, acc: Val) -> Val {
-    if items.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        let it = head(items);
-        let tr = xaf_item_triv(it);
-        let eol = xaf_item_eol(it);
-        let s = xaf_emit_node(src, xaf_item_node(it), col);
-        if ((!tr.is_none()) || (eol.len() > 0) || al_truthy(&(xaf_has_nl(s)))) {
-            None
-        } else {
-            xaf_emit_inline_args(src, tail(items), (col + 1 + s.len()), cons(concat(" ", s), acc))
         }
     }
 }
@@ -1644,16 +1627,6 @@ fn xaf_format_parsed(src: String, flags: Vec<Val>, items: Val, trail: Val) -> Va
         } else {
             xaf_emit_checked(src, sb_pfx, items2, trail)
         }
-    }
-}
-
-/// Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string.
-pub fn xaf_format_checked(src: String, flags: Vec<Val>) -> Val {
-    let (ok, items, trail) = xaf_parse_cst(src);
-    if ok.is_none() {
-        (None, concat("internal reader disagreement (parse-lisp accepts this source): ", items), None)
-    } else {
-        xaf_format_parsed(src, flags, items, trail)
     }
 }
 

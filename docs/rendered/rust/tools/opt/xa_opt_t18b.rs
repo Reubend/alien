@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 17 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 15 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -243,11 +243,6 @@ pub fn xao_t18b_litget_pack_d(e: Val, shadow: Val, int_vars: Val, impure_fns: Va
     }
 }
 
-/// Rewrite literal map accesses in the receiver without traversing the static trait specification.
-pub fn xao_t18b_litget_pack(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
-    xao_t18b_litget_pack_d(e, shadow, int_vars, impure_fns, 0)
-}
-
 /// Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node.
 pub fn xao_t18b_opt_pack_d(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: Val, epset: Val, depth: i64) -> Val {
     if al_truthy(&(xao_list_len_eq(expr, 3))) {
@@ -267,10 +262,5 @@ pub fn xao_t18b_opt_pack_d(expr: Val, laws: Val, max_iters: Val, node_cap: Val, 
     } else {
         (expr, None, true, None, None)
     }
-}
-
-/// Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node.
-pub fn xao_t18b_opt_pack(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: Val, epset: Val) -> Val {
-    xao_t18b_opt_pack_d(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0)
 }
 

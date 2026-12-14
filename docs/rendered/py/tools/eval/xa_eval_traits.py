@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 237 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 234 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -320,10 +320,6 @@ def xae_trait_disp_key_trec(trec, tr: str, m: str, self: int, arg_vals, smap):
     else:
         return xae_trait_resolve_val(tr, nth(self, arg_vals), smap)
 
-# Resolves the concrete impl type name for a trait method call via `xae-lookup-trait` and `xae-trait-disp-key-trec`.
-def xae_trait_disp_key(tr: str, m: str, self: int, arg_vals, smap):
-    return xae_trait_disp_key_trec(xae_lookup_trait(tr, smap), tr, m, self, arg_vals, smap)
-
 # Registry key of a parameterized impl's element constraints #(kind position-names position-traits).
 def xae_impl_par_key(tr: str, ty: str) -> str:
     return string_to_symbol(("__impl_par:" + tr + ":" + ty))
@@ -545,10 +541,6 @@ def xae_trait_chk_arg_tys_trec(trec, tr: str, m: str, ty: str, arg_vals, smap) -
         else:
             return xae_trait_chk_arg_loop(al_at(rec, 1), arg_vals, al_at(trec, 1), ty, tr, m, 1, smap)
 
-# Checks dispatched trait-method arguments against the trait signature, delegating to `xae-trait-chk-arg-tys-trec`.
-def xae_trait_chk_arg_tys(tr: str, m: str, ty: str, arg_vals, smap) -> bool:
-    return xae_trait_chk_arg_tys_trec(xae_lookup_trait(tr, smap), tr, m, ty, arg_vals, smap)
-
 # Wraps a trait method in a dispatcher descriptor closure with pre-interned trait registry key and method symbol.
 def xae_make_trait_disp(tr: str, m: str, self: int, ar: int) -> XaeCallable:
     desc = [sym("xae-trait-disp"), tr, m, self, ar, xae_trait_key(tr), string_to_symbol(m)]
@@ -557,7 +549,7 @@ def xae_make_trait_disp(tr: str, m: str, self: int, ar: int) -> XaeCallable:
 # Validates the `(Name a)` header of a trait declaration, returning (values lowercase-name tparam).
 def xae_parse_trait_hdr(hdr, smap):
     if ((not pairp(hdr)) or
-        (not al_truthy(xae_proper_list_p(hdr))) or
+        (not al_truthy(xae_case_proper_p(hdr))) or
         (not symbolp(head(hdr))) or
         (head(hdr) is None)):
         return xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
@@ -630,7 +622,7 @@ def xae_trait_chk_contracts(cs, mlow: str, tname: str) -> bool:
     if (not pairp(cs)):
         return True
     elif (pairp(head(cs)) and
-        al_truthy(xae_proper_list_p(head(cs))) and
+        al_truthy(xae_case_proper_p(head(cs))) and
         symbolp(head(head(cs))) and
         pairp(tail(head(cs))) and
         al_truthy((
@@ -847,7 +839,7 @@ def xae_trait_item_head(m):
 def xae_super_spec_entries(spec):
     if (pairp(spec) and symbolp(head(spec)) and (not (head(spec) is None))):
         return [spec]
-    elif (pairp(spec) and al_truthy(xae_proper_list_p(spec))):
+    elif (pairp(spec) and al_truthy(xae_case_proper_p(spec))):
         return spec
     else:
         return None
@@ -917,7 +909,7 @@ def xae_trait_chk_defaults(ms, tname: str, tp: str, sups, smap) -> bool:
 # registering the trait record #(name tparam methods supertraits), its method signatures and default bodies, and
 # one dispatcher per method. A trait with supertraits may declare no methods of its own.
 def xae_eval_trait(args, genv):
-    if ((not pairp(args)) or (not al_truthy(xae_proper_list_p(args)))):
+    if ((not pairp(args)) or (not al_truthy(xae_case_proper_p(args)))):
         return xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
     elif al_truthy(xae_t18b_trait_has_eff_p(args)):
         return xae_t18b_eval_trait(args, genv)
@@ -1110,8 +1102,8 @@ def xae_ty_flows_p(src, dst, smap) -> bool:
         symbolp(head(dst)) and
         (not (head(src) is None)) and
         (not (head(dst) is None)) and
-        al_truthy(xae_proper_list_p(src)) and
-        al_truthy(xae_proper_list_p(dst)) and
+        al_truthy(xae_case_proper_p(src)) and
+        al_truthy(xae_case_proper_p(dst)) and
         al_equal(string_downcase(str(head(src))), string_downcase(str(head(dst))))):
         h = string_downcase(str(head(src)))
         if (al_equal(h, "fn") or al_equal(h, "function")):
@@ -1173,8 +1165,8 @@ def xae_ty_join(a, b, smap):
         symbolp(head(b)) and
         (not (head(a) is None)) and
         (not (head(b) is None)) and
-        al_truthy(xae_proper_list_p(a)) and
-        al_truthy(xae_proper_list_p(b)) and
+        al_truthy(xae_case_proper_p(a)) and
+        al_truthy(xae_case_proper_p(b)) and
         al_equal(string_downcase(str(head(a))), string_downcase(str(head(b)))) and
         (not al_truthy((lambda h: (al_equal(h, "fn") or al_equal(h, "function")))(string_downcase(str(head(a))))))):
         js = xae_ty_list_join(tail(a), tail(b), smap.get(xae_evar_key(string_downcase(str(head(a))))), None)
@@ -1239,7 +1231,7 @@ def xae_evar_walk(ty, pol: int, effps, self: str, smap, acc):
         return xae_evar_mark(ty, pol, effps, acc)
     elif (not pairp(ty)):
         return acc
-    elif (not al_truthy(xae_proper_list_p(ty))):
+    elif (not al_truthy(xae_case_proper_p(ty))):
         return acc
     elif al_truthy(xae_eff_arg_shape_p(ty)):
         return xae_evar_walk_l(ty, pol, effps, self, smap, acc)
@@ -1347,7 +1339,7 @@ def xae_type_has_unique_p(texpr) -> bool:
         return True
     elif (not pairp(texpr)):
         return None
-    elif (not al_truthy(xae_proper_list_p(texpr))):
+    elif (not al_truthy(xae_case_proper_p(texpr))):
         return al_or(xae_type_has_unique_p(head(texpr)), lambda: xae_type_has_unique_p(tail(texpr)))
     elif al_truthy(xae_sym_bang_p(head(texpr))):
         return True
@@ -1934,7 +1926,7 @@ def xae_t15_match_epats(epats, req, tpset, smap, sub):
                 return (None, sub)
         elif al_eq(k, sym("ctor")):
             if (pairp(a) and
-                al_truthy(xae_proper_list_p(a)) and
+                al_truthy(xae_case_proper_p(a)) and
                 symbolp(head(a)) and
                 (not (head(a) is None)) and
                 al_equal(string_downcase(str(head(a))), al_at(pat, 1)) and
@@ -2013,7 +2005,7 @@ def xae_t15_entail_tuple_p(tr: str, req, tpset, cns, smap, depth: int) -> bool:
                 else xae_t15_entail_pats_loop(al_map_get_or(smap, string_to_symbol(("__impl_pats:" + tr)), None), [ty], tpset, cns, smap, depth)
             )
         elif (pairp(ty) and
-            al_truthy(xae_proper_list_p(ty)) and
+            al_truthy(xae_case_proper_p(ty)) and
             symbolp(head(ty)) and
             (not (head(ty) is None))):
             ctor = string_downcase(str(head(ty)))
@@ -2141,7 +2133,7 @@ def xae_eval_impl(args, genv):
         (not al_truthy(xae_impl_plain_hdr_p(head(args), xae_genv_structs(genv))))):
         return xae_eval_impl_par(args, genv)
     elif ((not pairp(args)) or
-        (not al_truthy(xae_proper_list_p(args))) or
+        (not al_truthy(xae_case_proper_p(args))) or
         (not pairp(head(args))) or
         (not al_num_eq(xae_proper_list_len_loop(head(args), 0), 2)) or
         (not symbolp(head(head(args)))) or
@@ -2278,7 +2270,7 @@ def xae_eval_impl_par(args, genv):
     trec = xae_lookup_trait(tname, smap)
     if (trec is None):
         return xae_raise(("Impl error: unknown trait " + tname))
-    elif ((not al_truthy(xae_proper_list_p(tysym))) or
+    elif ((not al_truthy(xae_case_proper_p(tysym))) or
         (not symbolp(head(tysym))) or
         (head(tysym) is None)):
         return xae_raise(("Impl error: invalid target type " + xae_format_sexp(tysym) + " for trait " + tname))
@@ -2644,7 +2636,7 @@ def xae_tcall_walk_one(f, pmap, smap):
         return True
     elif (not pairp(f)):
         return True
-    elif (not al_truthy(xae_proper_list_p(f))):
+    elif (not al_truthy(xae_case_proper_p(f))):
         return True
     elif (not (symbolp(head(f)) and (not (head(f) is None)))):
         return xae_tcall_walk(f, pmap, smap)
@@ -2738,14 +2730,6 @@ def xae_xat_sanitize_chunks(s: str, i: int, n: int, seg: int, acc) -> str:
             acc1 = (cons(al_sub(s, seg, i), acc) if (i > seg) else acc)
             esc = ("zz" if al_num_eq(c, 122) else ("z" + xae_xat_hex((c >> 4)) + xae_xat_hex((c & 15))))
             return xae_xat_sanitize_chunks(s, al_wrap((i + 1)), n, al_wrap((i + 1)), cons(esc, acc1))
-
-# Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-def xae_xat_sanitize_loop(s: str, i: int, n: int, acc: str) -> str:
-    body = xae_xat_sanitize_chunks(s, i, n, i, None)
-    if al_num_eq(al_len(acc), 0):
-        return body
-    else:
-        return (acc + body)
 
 # Lowercases and z-encodes a trait, type or method component of a generated name.
 def xae_xat_sanitize(s: str) -> str:
@@ -2931,7 +2915,7 @@ def xae_xat_spec_lookup(s: str, genv: list[Any]):
 def xae_xat_heads(f, acc):
     if (not pairp(f)):
         return acc
-    elif (not al_truthy(xae_proper_list_p(f))):
+    elif (not al_truthy(xae_case_proper_p(f))):
         return acc
     elif (not (symbolp(head(f)) and (not (head(f) is None)))):
         return xae_xat_heads_l(f, acc)
@@ -2959,7 +2943,7 @@ def xae_xat_heads_all(body):
 def xae_xat_ty_known_p(e, smap) -> bool:
     if (not pairp(e)):
         return True
-    elif (not al_truthy(xae_proper_list_p(e))):
+    elif (not al_truthy(xae_case_proper_p(e))):
         return True
     elif (not (symbolp(head(e)) and (not (head(e) is None)))):
         return True
@@ -3396,7 +3380,7 @@ def xae_xat_audit_thread(steps, cur_expr, cur_ty: str, sh, smap, chk_impls: bool
             hn = string_downcase(str(s))
             nt = xae_xat_audit_call(hn, [cur_expr], [cur_ty], sh, smap, chk_impls)
             return xae_xat_audit_thread(tail(steps), [s, cur_expr], nt, sh, smap, chk_impls)
-        elif (pairp(s) and al_truthy(xae_proper_list_p(s)) and symbolp(head(s)) and (not (head(s) is None))):
+        elif (pairp(s) and al_truthy(xae_case_proper_p(s)) and symbolp(head(s)) and (not (head(s) is None))):
             hn = string_downcase(str(head(s)))
             if (al_equal(hn, "quote") or al_equal(hn, "quasiquote")):
                 return xae_xat_audit_thread(tail(steps), s, "", sh, smap, chk_impls)
@@ -3533,7 +3517,7 @@ def xae_xat_audit_form(f, sh, smap, chk_impls: bool) -> str:
             return ""
     elif (not pairp(f)):
         return ""
-    elif (not al_truthy(xae_proper_list_p(f))):
+    elif (not al_truthy(xae_case_proper_p(f))):
         return ""
     elif (not (symbolp(head(f)) and (not (head(f) is None)))):
         xae_xat_audit_seq(f, sh, smap, chk_impls)

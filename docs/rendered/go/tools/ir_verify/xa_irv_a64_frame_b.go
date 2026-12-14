@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 151 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4759,12 +4759,6 @@ func xavA64GcRegTagP(r int64, rr int64) bool {
 // local
 func xavA64GcRegNfxP(r int64, nfx int64) bool {
 	return ((r >= 0) && (r < 31) && (!((nfx & xavBit(r)) == 0)))
-}
-
-// True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`).
-// local
-func xavA64GcRegFxcandP(r int64, rr int64, nfx int64) bool {
-	return (alTruthy(xavA64GcRegTagP(r, rr)) && (!(alTruthy(xavA64GcRegNfxP(r, nfx)))))
 }
 
 // Set or clear bit `r` (0..30) in bitmask `m`.

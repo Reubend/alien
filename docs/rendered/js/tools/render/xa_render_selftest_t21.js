@@ -501,7 +501,7 @@ function xarT21bCheckToolchains(td, py, js, ts, rs, cpp, goS, erl, sw, kt) {
   })();
   const _uj = xarSafeUnlink(fJs);
   const tsOk = (() => {
-    const [ok, _e] = xarT18StCheckTsc(td, "t21b_bor", ts);
+    const [ok, _e] = xarT15TestCheckTsc(td, "t21b_bor", ts);
     return ok;
   })();
   const rsTail = "fn main() { println!(\"{}\", run_bor()); }\n";

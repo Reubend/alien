@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 204 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1698,21 +1698,6 @@ function xanT18bOtherImplP(tn: string, tup: unknown, st: unknown): boolean {
   return al_bool((!(member(formatSexp(tup), al_map_get_or(al_at(st, 5n), tn, null)) === null)));
 }
 
-/** Match a list of pattern types against concrete types over `vars`. */
-// local
-function xanT18bMatchList(ps: unknown, as: unknown, vars: unknown, bm: unknown, assocs: unknown): unknown {
-  if ((!pairp(ps))) {
-    return cons(true, bm);
-  } else {
-    const r = xanT15Match(head(ps), head(as), vars, bm, assocs);
-    if ((head(r) === null)) {
-      return r;
-    } else {
-      return xanT18bMatchList(tail(ps), tail(as), vars, tail(r), assocs);
-    }
-  }
-}
-
 /** True when every variable in `vars` is bound in `bm`. */
 // local
 function xanT18bAllBound(vars: unknown, bm: unknown): boolean {
@@ -1840,7 +1825,7 @@ function xanT18bHasAllOther(trs: unknown, ty: unknown, st: unknown): boolean {
 // local
 function xanT18bPimplTry(pi: unknown, tup: unknown, st: unknown): unknown {
   const vars = xanT18bMapCar(al_at(pi, 1n));
-  const m = xanT18bMatchList(al_at(pi, 4n), tup, vars, new Map(), new Map());
+  const m = xanT15MatchList(al_at(pi, 4n), tup, vars, new Map(), new Map());
   if (((head(m) === null) ||
     (!(al_truthy(xanT18bAllBound(vars, tail(m))))) ||
     (!(al_truthy(xanT18bPimplShorthandOk(al_at(pi, 1n), tail(m), st)))))) {
@@ -2109,20 +2094,8 @@ function xanT18bServeLoop(pis: unknown, tup: unknown, st: unknown): unknown {
 // local
 function xanT18bParseGenHdr(hdr: unknown): unknown {
   const g = stringDowncase(al_str(head(hdr)));
-  const sw = xanT18bSplitWhere(tail(hdr), null);
+  const sw = xanT15SplitWhere(tail(hdr), null);
   return xanT18bSplitGenPre(head(sw), g, null, null, (al_eq(tail(sw), sym("none")) ? null : tail(sw)));
-}
-
-/** Split a list at `:where` into `(cons pre post)` (`'none` if absent). */
-// local
-function xanT18bSplitWhere(xs: unknown, acc: unknown): unknown {
-  if ((!pairp(xs))) {
-    return cons(reverse(acc), sym("none"));
-  } else if (al_eq(head(xs), sym(":where"))) {
-    return cons(reverse(acc), tail(xs));
-  } else {
-    return xanT18bSplitWhere(tail(xs), cons(head(xs), acc));
-  }
 }
 
 /** Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars. */
@@ -2267,7 +2240,7 @@ function xanT18bExtEtrait(tr: unknown, targs: unknown, eargs: unknown, tvars: un
     return acc;
   } else {
     const inst = head(is);
-    const m = xanT18bMatchList(targs, al_at(inst, 1n), tvars, tm, new Map());
+    const m = xanT15MatchList(targs, al_at(inst, 1n), tvars, tm, new Map());
     if ((head(m) === null)) {
       return xanT18bExtEtrait(tr, targs, eargs, tvars, geps, tm, em, imp, tail(is), acc);
     } else {
@@ -2738,7 +2711,7 @@ function xanT18bWbad(msg: string, need: unknown): unknown {
 function xanT18bResMethod(tr: unknown, mrec: unknown, atys: unknown, want: unknown, st: unknown): unknown {
   const tps = al_at(tr, 1n);
   const ptys = xanT18bParamTys(al_at(mrec, 1n), null);
-  const m1 = xanT18bMatchList(ptys, atys, tps, new Map(), al_at(st, 6n));
+  const m1 = xanT15MatchList(ptys, atys, tps, new Map(), al_at(st, 6n));
   const m2 = (
     (al_truthy(head(m1)) && (!(want === null)) && (!(al_at(mrec, 2n) === null)))
       ? xanT15Match(al_at(mrec, 2n), want, tps, tail(m1), al_at(st, 6n))
@@ -2832,7 +2805,7 @@ function xanT18bResGen(gr: unknown, atys: unknown, want: unknown, st: unknown): 
       ? head(tail(rest0))
       : null
   );
-  const m1 = xanT18bMatchList(ptys, atys, al_at(gr, 1n), new Map(), al_at(st, 6n));
+  const m1 = xanT15MatchList(ptys, atys, al_at(gr, 1n), new Map(), al_at(st, 6n));
   const m2 = (
     (al_truthy(head(m1)) && (!(want === null)) && (!(rt === null)))
       ? xanT15Match(rt, want, al_at(gr, 1n), tail(m1), al_at(st, 6n))
@@ -2953,7 +2926,7 @@ function xanT18bPlainRet(hd: unknown, atys: unknown, st: unknown): unknown {
     } else if ((tvs === null)) {
       return rt;
     } else {
-      const m = xanT18bMatchList(ptys, atys, tvs, new Map(), new Map());
+      const m = xanT15MatchList(ptys, atys, tvs, new Map(), new Map());
       if (al_truthy(head(m))) {
         return xanT15Tsubst(rt, tail(m));
       } else {
@@ -3140,7 +3113,7 @@ function xanT18bTwLambda(e: unknown, env: unknown, st: unknown): unknown {
         : [sym("lambda"), head(tail(e))]
     );
     const body = (al_truthy(hasRet) ? tail(tail(tail(tail(e)))) : tail(tail(e)));
-    const r = xanT18bTwTails(body, xanT18bParamEnv(head(tail(e)), env), (al_truthy(hasRet) ? nth(3n, e) : null), st, null, null);
+    const r = xanT18bTwTails(body, xanT15ParamEnv(head(tail(e)), env), (al_truthy(hasRet) ? nth(3n, e) : null), st, null, null);
     if ((al_at(r, 0n) === null)) {
       return r;
     } else {
@@ -3227,20 +3200,6 @@ function xanT18bTwCls(cls: unknown, env: unknown, want: unknown, st: unknown, ac
   }
 }
 
-/** Bind declared parameter types into `env`. */
-// local
-function xanT18bParamEnv(ps: unknown, env: unknown): unknown {
-  if ((!pairp(ps))) {
-    return env;
-  } else if ((symbolp(head(ps)) && (!(head(ps) === null)))) {
-    return xanT18bParamEnv(tail(ps), mapPut(env, head(ps), sym("none")));
-  } else if ((pairp(head(ps)) && symbolp(head(head(ps))) && pairp(tail(head(ps))))) {
-    return xanT18bParamEnv(tail(ps), mapPut(env, head(head(ps)), head(tail(head(ps)))));
-  } else {
-    return xanT18bParamEnv(tail(ps), env);
-  }
-}
-
 /**
  * Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
  * contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
@@ -3311,7 +3270,7 @@ function xanT18bTwDef(d: unknown, st: unknown): unknown {
     const rest1 = (al_truthy(hasRet) ? tail(tail(rest0)) : rest0);
     const hasCap = (pairp(rest1) ? (al_truthy(xanCapFormP(head(rest1))) ? pairp(tail(rest1)) : null) : null);
     const body = (al_truthy(hasCap) ? tail(rest1) : rest1);
-    const r = xanT18bTwTails(body, xanT18bParamEnv(nth(2n, d), new Map()), xanT18bWantRet(rt), st, null, null);
+    const r = xanT18bTwTails(body, xanT15ParamEnv(nth(2n, d), new Map()), xanT18bWantRet(rt), st, null, null);
     if ((al_at(r, 0n) === null)) {
       return r;
     } else {
@@ -3568,11 +3527,11 @@ function xanT18bEmitForms(forms: unknown, st: unknown, reach: unknown, dts: unkn
       }
     } else if ((al_truthy(member(head(f), [sym("law"), sym("bidi-law"), sym("verify-theorem")])) &&
       (xanProperListLen(f) === 5n))) {
-      const rl = xanT18bTw(nth(3n, f), xanT18bParamEnv(nth(2n, f), new Map()), null, st);
+      const rl = xanT18bTw(nth(3n, f), xanT15ParamEnv(nth(2n, f), new Map()), null, st);
       if ((al_at(rl, 0n) === null)) {
         return rl;
       } else {
-        const rr = xanT18bTw(nth(4n, f), xanT18bParamEnv(nth(2n, f), new Map()), null, st);
+        const rr = xanT18bTw(nth(4n, f), xanT15ParamEnv(nth(2n, f), new Map()), null, st);
         if ((al_at(rr, 0n) === null)) {
           return rr;
         } else {
@@ -3808,7 +3767,13 @@ function xanT18bPimplHasInstP(pi: unknown, is: unknown): boolean {
   if ((is === null)) {
     return null;
   } else if ((al_eq(al_at(head(is), 5n), sym("param")) &&
-    al_truthy(head(xanT18bMatchList(al_at(pi, 4n), al_at(head(is), 1n), xanT18bMapCar(al_at(pi, 1n)), new Map(), new Map()))))) {
+    al_truthy(head(xanT15MatchList(
+      al_at(pi, 4n),
+      al_at(head(is), 1n),
+      xanT18bMapCar(al_at(pi, 1n)),
+      new Map(),
+      new Map()
+    ))))) {
     return true;
   } else {
     return xanT18bPimplHasInstP(pi, tail(is));

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 231 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 227 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -63,7 +63,7 @@ function xaeT18bDynFormP(texpr) {
   return (
     pairp(texpr)
       ? (
-        al_truthy(xaeProperListP(texpr))
+        al_truthy(xaeCaseProperP(texpr))
           ? (
             symbolp(head(texpr)) &&
             (al_bool((!(head(texpr) === null))) && al_equal(stringDowncase(al_str(head(texpr))), "dyn"))
@@ -349,17 +349,6 @@ function xaeT18bTraitVars(tname, smap) {
   }
 }
 
-/** Returns the `((super-name . super-eff-args) ...)` list of trait `tname` (or nil). */
-/** @param {string} tname */
-function xaeT18bTraitSupEffs(tname, smap) {
-  const r = xaeT18bTraitEffRec(tname, smap);
-  if ((r === null)) {
-    return null;
-  } else {
-    return al_at(r, 2n);
-  }
-}
-
 /** True when any element in normalized effect list `nf` is an effect variable (not a builtin capability). */
 // local
 /** @returns {boolean} */
@@ -432,7 +421,7 @@ function xaeT18bTraitHasEffP(args) {
     pairp(args)
       ? (
         pairp(head(args))
-          ? (al_truthy(xaeProperListP(head(args))) ? xaeT18bListHasEffParamP(tail(head(args))) : null)
+          ? (al_truthy(xaeCaseProperP(head(args))) ? xaeT18bListHasEffParamP(tail(head(args))) : null)
           : null
       )
       : null
@@ -495,7 +484,7 @@ function xaeT18bChkMethodEff(eff, effset, mlow, tname) {
     return true;
   } else if (symbolp(eff)) {
     return xaeT18bChkMethodEffAtom(eff, effset, mlow, tname);
-  } else if ((pairp(eff) && al_truthy(xaeProperListP(eff)))) {
+  } else if ((pairp(eff) && al_truthy(xaeCaseProperP(eff)))) {
     return xaeT18bChkMethodEffList(eff, effset, mlow, tname);
   } else {
     return xaeRaise(("Trait error: method " + mlow + " of trait " + tname + " has a malformed effect clause"));
@@ -552,7 +541,7 @@ function xaeT18bParseTraitParams(ps, tname, seen, tpacc, epacc) {
 // local
 function xaeT18bParseTraitHdr(hdr, smap) {
   if (((!pairp(hdr)) ||
-    (!al_truthy(xaeProperListP(hdr))) ||
+    (!al_truthy(xaeCaseProperP(hdr))) ||
     (!symbolp(head(hdr))) ||
     (head(hdr) === null) ||
     (!pairp(tail(hdr))))) {
@@ -597,7 +586,7 @@ function xaeT18bChkEffArg(e, effset, ctx) {
         return xaeRaise(("Type error: unknown effect " + low));
       }
     }
-  } else if ((pairp(e) && al_truthy(xaeProperListP(e)))) {
+  } else if ((pairp(e) && al_truthy(xaeCaseProperP(e)))) {
     return xaeT18bChkEffArgList(e, effset, ctx);
   } else {
     return xaeRaise(("Type error: invalid effect argument " + xaeFormatSexp(e) + " in " + ctx));
@@ -616,24 +605,6 @@ function xaeT18bChkEffArgList(es, effset, ctx) {
   }
 }
 
-/** Maps each supertrait type-argument symbol to its 0-based index in `tps`. */
-// local
-/** @param {string} sn @param {string} tname */
-function xaeT18bSuperIdxs(args, tps, sn, tname, acc) {
-  if ((!pairp(args))) {
-    return reverse(acc);
-  } else {
-    const a = head(args);
-    const alow = ((symbolp(a) && (!(a === null))) ? stringDowncase(al_str(a)) : "");
-    const idx = xaeStrIndex(alow, tps, 0n);
-    if ((idx < 0n)) {
-      return xaeRaise(("Trait error: supertrait " + sn + " of trait " + tname + " must be applied to type parameters of " + tname));
-    } else {
-      return xaeT18bSuperIdxs(tail(args), tps, sn, tname, cons(idx, acc));
-    }
-  }
-}
-
 /** Parses `:super` entries that may carry trailing effect arguments into `(values sups smaps seffs)`. */
 // local
 /** @param {string} tname */
@@ -643,7 +614,7 @@ function xaeT18bParseSupers(es, tname, tps, effset, smap, seen, nacc, macc, eacc
   } else {
     const e = head(es);
     if ((!(pairp(e) &&
-      al_truthy(xaeProperListP(e)) &&
+      al_truthy(xaeCaseProperP(e)) &&
       symbolp(head(e)) &&
       (!(head(e) === null)) &&
       pairp(tail(e))))) {
@@ -669,7 +640,7 @@ function xaeT18bParseSupers(es, tname, tps, effset, smap, seen, nacc, macc, eacc
           return xaeRaise(("Trait error: supertrait " + sn + " of trait " + tname + " expects at most " + al_str(wantE) + " effect arguments, got " + al_str(gotE)));
         } else {
           const _ec = xaeT18bChkEffArgList(eargs, effset, ("supertrait " + sn));
-          const idxs = xaeT18bSuperIdxs(targs, tps, sn, tname, null);
+          const idxs = xaeT15SuperArgIdxs(targs, tps, sn, tname, null);
           const skey = (sn + ":" + xaeFormatSexp(idxs));
           const padded = xaeT18bPadEffs(eargs, wantE);
           if (seen.has(skey)) {
@@ -785,19 +756,6 @@ function xaeT18bParseTraitMethods(ms, tname, tps, tpset, effset, amap, seen, sma
   }
 }
 
-/** True when S-expression `x` contains a symbol whose lowercase spelling equals `ep`. */
-// local
-/** @param {string} ep @returns {boolean} */
-function xaeT18bSexpHasEpP(x, ep) {
-  if ((symbolp(x) && (!(x === null)))) {
-    return al_equal(stringDowncase(al_str(x)), ep);
-  } else if (pairp(x)) {
-    return al_or(xaeT18bSexpHasEpP(head(x), ep), () => xaeT18bSexpHasEpP(tail(x), ep));
-  } else {
-    return null;
-  }
-}
-
 /** True when any method in `ms` mentions effect parameter `ep` in its params, return type, or effect clause. */
 // local
 /** @param {string} ep @returns {boolean} */
@@ -807,8 +765,8 @@ function xaeT18bMsUseEpP(ms, ep) {
   } else if (al_truthy((() => {
     const m = head(ms);
     return al_or(
-      xaeT18bSexpHasEpP(al_at(m, 3n), ep),
-      () => al_or(xaeT18bSexpHasEpP(al_at(m, 2n), ep), () => xaeT18bSexpHasEpP(al_at(m, 1n), ep))
+      xaeT12MentionsP(al_at(m, 3n), ep),
+      () => al_or(xaeT12MentionsP(al_at(m, 2n), ep), () => xaeT12MentionsP(al_at(m, 1n), ep))
     );
   })())) {
     return true;
@@ -823,7 +781,7 @@ function xaeT18bMsUseEpP(ms, ep) {
 function xaeT18bSeffsUseEpP(seffs, ep) {
   if ((!pairp(seffs))) {
     return null;
-  } else if (al_truthy(xaeT18bSexpHasEpP(tail(head(seffs)), ep))) {
+  } else if (al_truthy(xaeT12MentionsP(tail(head(seffs)), ep))) {
     return true;
   } else {
     return xaeT18bSeffsUseEpP(tail(seffs), ep);
@@ -851,7 +809,7 @@ function xaeT18bEvarWalk(ty, pol, effps, smap, acc) {
     return xaeEvarMark(ty, pol, effps, acc);
   } else if ((!pairp(ty))) {
     return acc;
-  } else if ((!al_truthy(xaeProperListP(ty)))) {
+  } else if ((!al_truthy(xaeCaseProperP(ty)))) {
     return acc;
   } else if (al_truthy(xaeT18bEffArgP(ty))) {
     return xaeT18bEvarWalkList(ty, pol, effps, smap, acc);
@@ -1150,7 +1108,7 @@ function xaeT18bValidateWhereCons(wcons, ctx, tpset, effset, smap) {
 /** True when an `(impl ...)` form involves Wave-T18B effect traits, impl effect args, impl effect params, or `:where`. */
 /** @returns {boolean} */
 function xaeT18bImplNeedsP(args, smap) {
-  if ((!(pairp(args) && al_truthy(xaeProperListP(args))))) {
+  if ((!(pairp(args) && al_truthy(xaeCaseProperP(args))))) {
     return null;
   } else {
     const isp = (
@@ -1239,7 +1197,7 @@ function xaeT18bSubstEffType(texpr, esub) {
     }
   } else if ((!pairp(texpr))) {
     return texpr;
-  } else if ((!al_truthy(xaeProperListP(texpr)))) {
+  } else if ((!al_truthy(xaeCaseProperP(texpr)))) {
     return texpr;
   } else if (al_truthy(xaeT18bEffArgP(texpr))) {
     return xaeT18bNfToSexp(xaeT18bNormEff(texpr, esub));
@@ -1302,7 +1260,7 @@ function xaeT18bWconsDetEpP(wcons, ep) {
     const c = head(wcons);
     if (al_eq(al_at(c, 0n), sym("trait"))) {
       const [_ta, ea, _b] = xaeT18bSplitEffArgs(al_at(c, 2n));
-      if (al_truthy(xaeT18bSexpHasEpP(ea, ep))) {
+      if (al_truthy(xaeT12MentionsP(ea, ep))) {
         return true;
       } else {
         return xaeT18bWconsDetEpP(tail(wcons), ep);
@@ -1322,7 +1280,7 @@ function xaeT18bInstallImplDefs(dfs, trec, tname, key, tpset, effset, esub, abin
   } else {
     const d = head(dfs);
     if ((!(pairp(d) &&
-      al_truthy(xaeProperListP(d)) &&
+      al_truthy(xaeCaseProperP(d)) &&
       al_truthy(xaeImplDefHeadP(head(d))) &&
       pairp(tail(d)) &&
       symbolp(head(tail(d))) &&
@@ -1458,7 +1416,7 @@ function xaeT18bEvalImpl(args, genv) {
   );
   const hdr = (al_truthy(isp) ? head(tail(args)) : head(args));
   const items = (al_truthy(isp) ? tail(tail(args)) : tail(args));
-  if ((!(pairp(hdr) && al_truthy(xaeProperListP(hdr)) && symbolp(head(hdr)) && (!(head(hdr) === null))))) {
+  if ((!(pairp(hdr) && al_truthy(xaeCaseProperP(hdr)) && symbolp(head(hdr)) && (!(head(hdr) === null))))) {
     return xaeRaise("Impl error: expected (impl (Trait Type ...) ...)");
   } else {
     const tname = stringDowncase(al_str(head(hdr)));
@@ -1520,7 +1478,7 @@ function xaeT18bEvalImplConc(targets, eargs, items, trec, tname, eps, smap, genv
   );
   const esub = xaeT18bBuildEsub(eps, eargs, new Map());
   const neffs = xaeT18bNormEffList(eargs, null);
-  const [abs_2, dfs] = xaeT15SplitImplItems(items, null, null);
+  const [abs_2, dfs] = xaeT15SplitTraitItems(items, null, null);
   const abinds = xaeT15ParseImplAssocs(abs_2, trec, tname, key, new Map(), smap, new Map());
   const submap = xaeT15BuildSubmap(xaeT15TrecTps(trec), targets, abinds, new Map());
   const [tbl1, g1] = xaeT18bInstallImplDefs(dfs, trec, tname, key, new Map(), new Map(), esub, abinds, genv, new Map());
@@ -1559,7 +1517,7 @@ function xaeT18bEvalImplPar(tpdecls, targets, eargs, items, trec, tname, traitEp
     );
     const _cv = xaeImplParChkCons(cns2, tname, key, smap);
     const esub = xaeT18bBuildEsub(traitEps, eargs, new Map());
-    const [abs_2, dfs] = xaeT15SplitImplItems(items, null, null);
+    const [abs_2, dfs] = xaeT15SplitTraitItems(items, null, null);
     const abinds = xaeT15ParseImplAssocs(abs_2, trec, tname, key, tpset, smap, new Map());
     const submap = xaeT15BuildSubmap(xaeT15TrecTps(trec), targets, abinds, new Map());
     const [tbl1, g1] = xaeT18bInstallImplDefs(dfs, trec, tname, key, tpset, effset, esub, abinds, genv, new Map());
@@ -1599,13 +1557,13 @@ function xaeT18bChkNoDynEff(e, tname) {
 /** @param {string} tname */
 function xaeT18bParseDynAssoc(x, tname) {
   if ((pairp(x) &&
-    al_truthy(xaeProperListP(x)) &&
+    al_truthy(xaeCaseProperP(x)) &&
     (xaeProperListLenLoop(x, 0n) === 3n) &&
     symbolp(head(x)) &&
     (!(head(x) === null)) &&
     al_equal(stringDowncase(al_str(head(x))), "=") &&
     pairp(head(tail(x))) &&
-    al_truthy(xaeProperListP(head(tail(x)))) &&
+    al_truthy(xaeCaseProperP(head(tail(x)))) &&
     (xaeProperListLenLoop(head(tail(x)), 0n) === 1n) &&
     symbolp(head(head(tail(x)))) &&
     (!(head(head(tail(x))) === null)))) {
@@ -1647,7 +1605,7 @@ function xaeT18bParseDynSpec(spec) {
   if ((symbolp(spec) && (!(spec === null)))) {
     return [stringDowncase(al_str(spec)), null, null];
   } else if ((pairp(spec) &&
-    al_truthy(xaeProperListP(spec)) &&
+    al_truthy(xaeCaseProperP(spec)) &&
     symbolp(head(spec)) &&
     (!(head(spec) === null)))) {
     const tname = stringDowncase(al_str(head(spec)));
@@ -1663,7 +1621,7 @@ function xaeT18bTryParseDynSpec(spec) {
   if ((symbolp(spec) && (!(spec === null)))) {
     return [stringDowncase(al_str(spec)), null, null];
   } else if ((pairp(spec) &&
-    al_truthy(xaeProperListP(spec)) &&
+    al_truthy(xaeCaseProperP(spec)) &&
     symbolp(head(spec)) &&
     (!(head(spec) === null)))) {
     return xaeT18bTryDynItems(tail(spec), stringDowncase(al_str(head(spec))), null, null, null);
@@ -1683,13 +1641,13 @@ function xaeT18bTryDynItems(xs, tname, eacc, aacc, inAssoc) {
     if (((!al_truthy(inAssoc)) && al_truthy(xaeT18bEffArgP(x)))) {
       return xaeT18bTryDynItems(tail(xs), tname, cons(x, eacc), aacc, null);
     } else if ((pairp(x) &&
-      al_truthy(xaeProperListP(x)) &&
+      al_truthy(xaeCaseProperP(x)) &&
       (xaeProperListLenLoop(x, 0n) === 3n) &&
       symbolp(head(x)) &&
       (!(head(x) === null)) &&
       al_equal(stringDowncase(al_str(head(x))), "=") &&
       pairp(head(tail(x))) &&
-      al_truthy(xaeProperListP(head(tail(x)))) &&
+      al_truthy(xaeCaseProperP(head(tail(x)))) &&
       (xaeProperListLenLoop(head(tail(x)), 0n) === 1n) &&
       symbolp(head(head(tail(x)))) &&
       (!(head(head(tail(x))) === null)))) {
@@ -1815,7 +1773,7 @@ function xaeT18bExpandDynIn(texpr, smap, tpset, submap, visiting, budget) {
     const spec = head(args);
     if (symbolp(spec)) {
       return [texpr, 1n, budget];
-    } else if ((!(pairp(spec) && al_truthy(xaeProperListP(spec)) && symbolp(head(spec))))) {
+    } else if ((!(pairp(spec) && al_truthy(xaeCaseProperP(spec)) && symbolp(head(spec))))) {
       return [texpr, 1n, budget];
     } else {
       const [nitems, sz, b1] = xaeT18bExpandDynItems(tail(spec), smap, tpset, submap, visiting, budget, null, 1n);
@@ -1853,7 +1811,7 @@ function xaeT18bModRwDynSpec(spec, tpset, env) {
   if ((symbolp(spec) && (!(spec === null)))) {
     return xaeModRwSym(spec, new Map(), null, env);
   } else if ((pairp(spec) &&
-    al_truthy(xaeProperListP(spec)) &&
+    al_truthy(xaeCaseProperP(spec)) &&
     symbolp(head(spec)) &&
     (!(head(spec) === null)))) {
     return cons(
@@ -2218,28 +2176,6 @@ function xaeT18bAbindMap(abinds, acc) {
     return acc;
   } else {
     return xaeT18bAbindMap(tail(abinds), mapPut(acc, head(head(abinds)), tail(head(abinds))));
-  }
-}
-
-/** Finds the first associated type in `amap` referenced inside type expression `texpr`, or nil. */
-// local
-function xaeT18bFirstUsedAssoc(texpr, amap) {
-  if ((symbolp(texpr) && (!(texpr === null)))) {
-    const low = stringDowncase(al_str(texpr));
-    if (amap.has(low)) {
-      return low;
-    } else {
-      return null;
-    }
-  } else if (pairp(texpr)) {
-    const h = xaeT18bFirstUsedAssoc(head(texpr), amap);
-    if ((!(h === null))) {
-      return h;
-    } else {
-      return xaeT18bFirstUsedAssoc(tail(texpr), amap);
-    }
-  } else {
-    return null;
   }
 }
 
@@ -3167,7 +3103,7 @@ function xaeT18bInferTy(e, env, tpset, ctx) {
     }
   } else if (symbolp(e)) {
     return al_map_get_or(env, stringDowncase(al_str(e)), null);
-  } else if ((pairp(e) && al_truthy(xaeProperListP(e)) && symbolp(head(e)) && (!(head(e) === null)))) {
+  } else if ((pairp(e) && al_truthy(xaeCaseProperP(e)) && symbolp(head(e)) && (!(head(e) === null)))) {
     return xaeT18bInferCall(stringDowncase(al_str(head(e))), tail(e), env, tpset, ctx);
   } else {
     return null;
@@ -3200,7 +3136,7 @@ function xaeT18bInferCond(cls, env, tpset, ctx, first) {
   } else {
     const cl = head(cls);
     const rem = tail(cls);
-    if ((!(pairp(cl) && al_truthy(xaeProperListP(cl)) && pairp(tail(cl))))) {
+    if ((!(pairp(cl) && al_truthy(xaeCaseProperP(cl)) && pairp(tail(cl))))) {
       return null;
     } else {
       const ty = xaeT18bInferSeq(tail(cl), env, tpset, ctx);
@@ -3234,7 +3170,7 @@ function xaeT18bInferMatch(cls, env, tpset, ctx, first) {
     return first;
   } else {
     const cl = head(cls);
-    if ((!(pairp(cl) && al_truthy(xaeProperListP(cl)) && pairp(tail(cl))))) {
+    if ((!(pairp(cl) && al_truthy(xaeCaseProperP(cl)) && pairp(tail(cl))))) {
       return null;
     } else {
       const env2 = xaeT18bShadowPat(head(cl), env);
@@ -3266,7 +3202,7 @@ function xaeT18bInferCase(cls, env, tpset, ctx, first) {
     return first;
   } else {
     const cl = head(cls);
-    if ((!(pairp(cl) && al_truthy(xaeProperListP(cl)) && pairp(tail(cl))))) {
+    if ((!(pairp(cl) && al_truthy(xaeCaseProperP(cl)) && pairp(tail(cl))))) {
       return null;
     } else {
       const ty = xaeT18bInferSeq(tail(cl), env, tpset, ctx);
@@ -3607,7 +3543,7 @@ function xaeT18bInferCtor(crec, args, env, tpset, ctx) {
     const ctpset = xaeTparamSet(tps, new Map());
     const atys = xaeT18bInferList(args, env, tpset, ctx, null);
     const [ok, b] = xaeT15MatchTyList(ftys, atys, ctpset, al_at(ctx, 0n), new Map());
-    if ((al_truthy(ok) && al_truthy(xaeT15AllTpsBoundP(tps, b)))) {
+    if ((al_truthy(ok) && al_truthy(xaeT12sSubsetMapP(tps, b)))) {
       return cons(stringToSymbol(sn), xaeT18bLookupTps(tps, b, null));
     } else {
       return null;
@@ -3653,7 +3589,7 @@ function xaeT18bInferFnCall(sig, args, env, tpset, ctx) {
     const ftpset = xaeTparamSet(tps, new Map());
     const atys = xaeT18bInferList(args, env, tpset, ctx, null);
     const [ok, b] = xaeT15MatchTyList(al_at(sig, 3n), atys, ftpset, al_at(ctx, 0n), new Map());
-    if ((al_truthy(ok) && al_truthy(xaeT15AllTpsBoundP(tps, b)))) {
+    if ((al_truthy(ok) && al_truthy(xaeT12sSubsetMapP(tps, b)))) {
       return xaeT15SubstMany(rty, b);
     } else {
       return null;
@@ -4141,7 +4077,7 @@ function xaeT18bAuditExpr(e, env, tpset, effset, cns, wcons, ctx) {
     } else {
       return true;
     }
-  } else if ((!(pairp(e) && al_truthy(xaeProperListP(e))))) {
+  } else if ((!(pairp(e) && al_truthy(xaeCaseProperP(e))))) {
     return true;
   } else {
     const hd = head(e);
@@ -4540,7 +4476,7 @@ function xaeT18bInferT15Gctor(grec, args, env, ctx) {
   const ctpset = xaeTparamSet(tps, new Map());
   const atys = xaeT15InferArgTys(args, env, ctx, null);
   const [ok, b] = xaeT15MatchTyList(ftys, atys, ctpset, al_at(ctx, 0n), new Map());
-  if ((al_truthy(ok) && al_truthy(xaeT15AllTpsBoundP(tps, b)))) {
+  if ((al_truthy(ok) && al_truthy(xaeT12sSubsetMapP(tps, b)))) {
     return cons(stringToSymbol(sn), xaeT18bLookupTps(tps, b, null));
   } else {
     return null;

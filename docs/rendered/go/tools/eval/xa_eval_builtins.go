@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 179 fns, 0 structs | 12 effectful]
+// [Alien pure view (go) | 178 fns, 0 structs | 12 effectful]
 // effects: spawn=1
 package alien
 
@@ -1078,16 +1078,6 @@ func xaeEqual(a any, b any) bool {
 func xaeBEqual(args any, genv any) any {
 	xaeArity2(args, "equal")
 	return xaeEqualMode(alHead(args), alHead(alTail(args)), xaeGenvPlainMapsP(genv))
-}
-
-// Validates that all non-final arguments to append are proper lists.
-func xaeAppendCheckPrefix(xs any) any {
-	if (alTail(xs) == nil) {
-		return true
-	} else {
-		xaeCheckProperList(alHead(xs), "append")
-		return xaeAppendCheckPrefix(alTail(xs))
-	}
 }
 
 // Checks prefix arguments for >1030-arg append calls with compiled-runtime type error parity.
@@ -2622,7 +2612,7 @@ func xaeModPrescanModExptyps(forms any, acc any) any {
 			alEqual(stringDowncase(alStr(alHead(f))), "module") &&
 			pairp(alTail(f)) &&
 			symbolp(alHead(alTail(f))) &&
-			alTruthy(xaeProperListP(f))) {
+			alTruthy(xaeCaseProperP(f))) {
 			mname := stringDowncase(alStr(alHead(alTail(f))))
 			if (alTruthy(xaeModValidNameP(mname)) && (!(alHas(acc, mname)))) {
 				body := alTail(alTail(f))
@@ -2656,7 +2646,7 @@ func xaeModScanImpOpts(opts any, hasas any, hasonly any, onlyset any) any {
 					return []any{true, nil, map[any]any{}}
 				}
 			} else if alEqual(ks, ":only") {
-				if (pairp(alTail(opts)) && alTruthy(xaeProperListP(alHead(alTail(opts))))) {
+				if (pairp(alTail(opts)) && alTruthy(xaeCaseProperP(alHead(alTail(opts))))) {
 					return xaeModScanImpOpts(
 						alTail(alTail(opts)),
 						hasas,
@@ -2689,7 +2679,7 @@ func xaeModPutImpTypes(ks any, exptyps any, hasonly any, onlyset any, acc any) a
 
 // Updates a module body's field-type map when an unqualified `(import mod ...)` brings exported types in scope.
 func xaeModScanImpTypes(impform any, modExptyps any, fieldTypes any) any {
-	if (alTruthy(xaeProperListP(impform)) &&
+	if (alTruthy(xaeCaseProperP(impform)) &&
 		pairp(alTail(impform)) &&
 		symbolp(alHead(alTail(impform)))) {
 		tname := stringDowncase(alStr(alHead(alTail(impform))))
@@ -2849,7 +2839,7 @@ func xaeModScanBody(fieldTypes any, modExptyps any, body any, mname any, exps an
 					sname := alAt(hinfo, 0)
 					ntparams := alAt(hinfo, 1)
 					_chk := func() any { if (stringFind(sname, "/", 0) >= 0) { return xaeRaise(alCat("Module error: struct name cannot contain '/': ", sname)) }; return true }()
-					_pchk := func() any { if alTruthy(xaeProperListP(f)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
+					_pchk := func() any { if alTruthy(xaeCaseProperP(f)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
 					tpset := xaeTparamSet(alAt(hinfo, 2), map[any]any{})
 					fields := xaeModRawStructFields(alTail(alTail(f)), tpset, mapMerge(fieldTypes, typmap))
 					_fchk := xaeModChkNoSlashNames(fields)
@@ -3121,7 +3111,7 @@ func xaeModCollectLoop(outerTypes any, modExptyps any, forms any, modmap any, to
 					sname := alAt(hinfo, 0)
 					ntparams := alAt(hinfo, 1)
 					_chk := func() any { if (stringFind(sname, "/", 0) >= 0) { return xaeRaise(alCat("Module error: identifier cannot contain '/': ", sname)) }; return true }()
-					_pchk := func() any { if alTruthy(xaeProperListP(f)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
+					_pchk := func() any { if alTruthy(xaeCaseProperP(f)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
 					return xaeModCollectLoop(
 						outerTypes,
 						modExptyps,
@@ -3508,7 +3498,7 @@ func xaeModSubpatEval(pat any, headp any, env any, pvars any, baseLex any) any {
 			hn := stringDowncase(alStr(hd))
 			if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
 				return alCons(pat, pvars)
-			} else if (!alTruthy(xaeProperListP(alTail(pat)))) {
+			} else if (!alTruthy(xaeCaseProperP(alTail(pat)))) {
 				return xaeRaise(func() any { if alEqual(hn, "or") { return "match: invalid or pattern" }; return "match: invalid pattern list" }())
 			} else if (alEqual(hn, ":") && pairp(alTail(pat)) && pairp(alTail(alTail(pat)))) {
 				r1 := xaeModSubpatEval(alHead(alTail(pat)), nil, env, pvars, baseLex)
@@ -3649,7 +3639,7 @@ func xaeModRwMatchCls(cls any, isrecv any, lex any, env any, acc any) any {
 // Extends lexical scope with function parameter names and rewrites parameter type/refinement expressions (a bare-symbol
 // or dotted parameter list adds no names and keeps its tail, so the post-expansion validation rejects it like the compiler).
 func xaeModRwParams(ps any, lex any, env any) any {
-	nlex := func() any { if alTruthy(xaeProperListP(ps)) { return xaeModAddSymsLex(xaeModParamsBinders(ps, nil), lex) }; return lex }()
+	nlex := func() any { if alTruthy(xaeCaseProperP(ps)) { return xaeModAddSymsLex(xaeModParamsBinders(ps, nil), lex) }; return lex }()
 	return alCons(xaeModRwParamsLoop(ps, nlex, env, nil), nlex)
 }
 

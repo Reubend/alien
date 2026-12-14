@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 150 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1067,11 +1067,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Alias delegating typed vector index bounds checking to `xal-vec-idx-safe-p`.
-[[nodiscard]] AlVal xal_i64vec_idx_safe_p(auto vexpr, auto iexpr, auto vt) {
-  return xal_vec_idx_safe_p(vexpr, iexpr, vt);
-}
-
 /// Proves a `u8-vec-find` start offset satisfies `0 <= start <= len(v)` so it cannot trigger an OOB trap.
 [[nodiscard]] AlVal xal_vec_start_safe_p(auto vexpr, auto sexpr, auto vt) {
   const auto sb = xal_expr_ibound(sexpr, vt);
@@ -1622,17 +1617,6 @@ inline std::string al_string_downcase(std::string s) {
     return al_cat("(", aop, " ", al_nth(int64_t{0}, rs), " ", al_nth(int64_t{1}, rs), ")");
   } else {
     return xal_fold_infix(aop, al_tail(rs), al_head(rs));
-  }
-}
-
-/// Check that every operand kind is 'int or an unvalidated int.
-[[nodiscard]] AlVal xal_int_kinds_loop(auto ks) {
-  if (al_is_null(ks)) {
-    return true;
-  } else if (al_eq(al_head(ks), al_sym("int")) || al_truthy(xal_utd_int_p(al_head(ks)))) {
-    return xal_int_kinds_loop(al_tail(ks));
-  } else {
-    return nullptr;
   }
 }
 
@@ -4176,19 +4160,10 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Rebinds parallel `let` variables from temporary `__xal_pb_N` names after all initializers have been evaluated.
-[[nodiscard]] AlVal xal_emit_par_let_rebinds(auto pnames, auto tnames, auto bstr) {
-  if (al_is_null(pnames)) {
-    return bstr;
-  } else {
-    return al_cat("(let ", al_head(pnames), " := ", al_head(tnames), "; ", xal_emit_par_let_rebinds(al_tail(pnames), al_tail(tnames), bstr), ")");
-  }
-}
-
 /// Evaluates parallel `let` initializers into sequential `__xal_pb_N` temps to preserve non-recursive scoping in Lean.
 [[nodiscard]] AlVal xal_emit_par_let_temps(auto pnames, auto vstrs, auto bstr, auto idx, auto tnames) {
   if (al_is_null(vstrs)) {
-    return xal_emit_par_let_rebinds(pnames, al_reverse(tnames), bstr);
+    return xal_typed_let_star_emit(pnames, al_reverse(tnames), bstr);
   } else {
     const auto tn = al_cat("__xal_pb_", al_str(idx));
     return al_cat("(let ", tn, " := ", al_head(vstrs), "; ", xal_emit_par_let_temps(
@@ -5240,25 +5215,6 @@ inline std::string al_string_downcase(std::string s) {
         dmap
       );
     }
-  }
-}
-
-/// Contract Prop / Term Translator for <name>_spec theorem emission
-/// Maps integer arithmetic operators in contract clauses to Lean infix operators or `Int.fdiv`/`Int.fmod`.
-[[nodiscard]] AlVal xal_contract_arith_op(auto op) {
-  const auto xar_case_k = op;
-  if (al_equal(xar_case_k, al_sym("+"))) {
-    return "+";
-  } else if (al_equal(xar_case_k, al_sym("-"))) {
-    return "-";
-  } else if (al_equal(xar_case_k, al_sym("*"))) {
-    return "*";
-  } else if (al_equal(xar_case_k, al_sym("/"))) {
-    return "Int.fdiv";
-  } else if (al_equal(xar_case_k, al_sym("mod"))) {
-    return "Int.fmod";
-  } else {
-    return nullptr;
   }
 }
 

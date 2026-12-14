@@ -1,16 +1,13 @@
-// [Alien pure view (go) | 20 fns, 0 structs | 12 effectful]
-// effects: sys-exec=7
+// [Alien pure view (go) | 14 fns, 0 structs | 8 effectful]
+// effects: sys-exec=3
 package alien
 
 // Alien semantics helpers used below
-type AlSym string
-
 type AlPair struct {
 	Head any
 	Tail any
 }
 
-func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
 func alEq(a, b any) (eq bool) {
@@ -57,34 +54,6 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
-func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
-func alAt(v any, i int64) any {
-	switch x := v.(type) {
-	case string:
-		if i < 0 { i += int64(len(x)) }
-		return int64(x[i])
-	case []any:
-		if i < 0 { i += int64(len(x)) }
-		return x[i]
-	case []float64:
-		if i < 0 { i += int64(len(x)) }
-		return x[i]
-	case []int64:
-		if i < 0 { i += int64(len(x)) }
-		return x[i]
-	case []float32:
-		if i < 0 { i += int64(len(x)) }
-		return float64(x[i])
-	case []int32:
-		if i < 0 { i += int64(len(x)) }
-		return int64(x[i])
-	case []uint8:
-		if i < 0 { i += int64(len(x)) }
-		return int64(x[i])
-	default:
-		return nil
-	}
-}
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -118,88 +87,9 @@ func alLen(v any) int64 {
 		return 0
 	}
 }
-func alSub(s any, i, j int64) any {
-	switch x := s.(type) {
-	case string:
-		return x[i:j]
-	case []any:
-		return x[i:j]
-	default:
-		return nil
-	}
-}
-func alStr(x any) string {
-	switch v := x.(type) {
-	case string:
-		return v
-	case int64:
-		if v == 0 { return "0" }
-		neg := v < 0
-		var u uint64
-		if neg { u = uint64(-v) } else { u = uint64(v) }
-		var buf [20]byte
-		i := len(buf)
-		for u > 0 { i--; buf[i] = byte('0' + u%10); u /= 10 }
-		if neg { i--; buf[i] = '-' }
-		return string(buf[i:])
-	case int:
-		return alStr(int64(v))
-	case bool:
-		if v { return "t" }
-		return "nil"
-	case nil:
-		return "nil"
-	default:
-		return ""
-	}
-}
 func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
-
-// Render Alien source to one target, returning the rendered text or empty string on parse error.
-// local
-func xarT18bTestRender(src string, lang string) string {
-	pres := xarParseLisp(src)
-	if (alHead(pres) == nil) {
-		return ""
-	} else {
-		forms := alTail(pres)
-		if alEqual(lang, "compact-src") {
-			return xarStMRcmpSrc(src, forms, map[any]any{})
-		} else if alEqual(lang, "compact-ast") {
-			return xarStMRcmp(forms, "", map[any]any{})
-		} else {
-			return xarStMRs(src, forms, lang, nil)
-		}
-	}
-}
-
-// Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors.
-// local
-// !caps: !try
-func xarT18bTestTryRender(src string, lang string) (any, any) {
-	pres := xarParseLisp(src)
-	if (alHead(pres) == nil) {
-		return nil, alTail(pres)
-	} else {
-		forms := alTail(pres)
-		tr := xaTry(
-			func() any {
-				if alEqual(lang, "compact") {
-					return xarStMRcmpSrc(src, forms, map[any]any{})
-				} else {
-					return xarStMRs(src, forms, lang, nil)
-				}
-			},
-		)
-		if (vecp(tr) && alEq(alAt(tr, 0), alSym("ok"))) {
-			return true, alStr(alAt(tr, 1))
-		} else {
-			return nil, alStr(func() any { if vecp(tr) { return alAt(tr, 1) }; return tr }())
-		}
-	}
-}
 
 // Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code.
 // local
@@ -214,18 +104,6 @@ func xarT18bTestCleanP(out string) bool {
 			"BangE",
 			"bang_e",
 		)))
-}
-
-// Check that every substring in `needles` appears in `hay`.
-// local
-func xarT18bTestHasAll(hay string, needles any) bool {
-	if (needles == nil) {
-		return true
-	} else if alTruthy(xarStrContainsP(hay, alHead(needles))) {
-		return xarT18bTestHasAll(hay, alTail(needles))
-	} else {
-		return nil
-	}
 }
 
 // Compile and run a rendered Rust view with a custom `main` tail via `rustc` (`[SKIP]` when absent).
@@ -258,36 +136,6 @@ func xarT18bTestRunRust(td any, stem string, rs string, tail string, want string
 	}
 }
 
-// Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent).
-// local
-// !caps: (!io !fs !exec)
-func xarT18bTestRunGo(td any, tag string, goSrc string, driverBody string, want string) bool {
-	gob := xarWhichCached("go", alCat(td, "/x"))
-	if alEqual(gob, "") {
-		xarSkip("go", alCat(tag, " go build+run"), alCat(td, "/x"))
-		return true
-	} else {
-		dir := xarPathJoin(td, alCat(tag, "_go"))
-		_mk := sysMkdir(dir)
-		pkgLine := "package alien\n"
-		pos := stringFind(goSrc, pkgLine, 0)
-		view := func() any { if (pos >= 0) { return alCat(alSub(goSrc, 0, pos), "package main\n", alSub(goSrc, alWrap((pos + alLen(pkgLine))), alLen(goSrc))) }; return goSrc }()
-		drv := alCat("package main\nimport \"fmt\"\nfunc main() {\n", driverBody, "\n}\n")
-		_m := writeFile(xarPathJoin(dir, "go.mod"), alCat("module ", tag, "\n\ngo 1.21\n"))
-		_v := writeFile(xarPathJoin(dir, "view.go"), view)
-		_d := writeFile(xarPathJoin(dir, "driver_main.go"), drv)
-		sh := "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin"
-		r := sysExec([]any{"/bin/sh", "-c", sh, "_", gob, dir}, "")
-		sysExec([]any{"/bin/rm", "-rf", "--", dir}, "")
-		if ((alHead(r) == 0) && alEqual(xarTrim(alHead(alTail(r))), want)) {
-			return true
-		} else {
-			print(alCat("  ", tag, " go run: rc=", alStr(alHead(r)), " out=", xarTrim(alHead(alTail(r))), " err=", xarTrim(nth(2, r))))
-			return nil
-		}
-	}
-}
-
 // Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent.
 // local
 // !caps: (!io !fs !exec)
@@ -305,58 +153,22 @@ func xarT18bTestCheckTsc(td any, stem string, ts string) bool {
 	}
 }
 
-// Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent.
-// local
-// !caps: (!io !fs !exec)
-func xarT18bTestSwiftTool(td any, stem string, code string) bool {
-	swb := xarWhichCached("swiftc", td)
-	if alEqual(swb, "") {
-		xarSkip("swiftc", alCat(stem, " swift syntax check"), alCat(td, "/x"))
-		return true
-	} else {
-		p := xarPathJoin(td, alCat(stem, ".swift"))
-		_w := writeFile(p, code)
-		r := sysExec([]any{swb, "-parse", p}, "")
-		xarSafeUnlink(p)
-		return (alHead(r) == 0)
-	}
-}
-
-// Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent.
-// local
-// !caps: (!io !fs !exec)
-func xarT18bTestKotlinTool(td any, stem string, code string) bool {
-	ktb := xarWhichCached("kotlinc", td)
-	if alEqual(ktb, "") {
-		xarSkip("kotlinc", alCat(stem, " kotlin syntax check"), alCat(td, "/x"))
-		return true
-	} else {
-		p := xarPathJoin(td, alCat(stem, ".kt"))
-		jar := xarPathJoin(td, alCat(stem, ".jar"))
-		_w := writeFile(p, code)
-		r := sysExec([]any{ktb, p, "-d", jar}, "")
-		xarSafeUnlink(p)
-		xarSafeUnlink(jar)
-		return (alHead(r) == 0)
-	}
-}
-
 // Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent).
 // local
 // !caps: (!io !fs !exec)
 func xarT18bTestCheckSk(td any, stem string, src string, sw string, kt string) bool {
-	sw2 := xarT18bTestRender(src, "swift")
-	kt2 := xarT18bTestRender(src, "kotlin")
+	sw2 := xarT15TestRender(src, "swift")
+	kt2 := xarT15TestRender(src, "kotlin")
 	swOk := alAnd(
 		alEqual(sw, sw2),
 		func() any {
-			return alAnd(xarStSkBalancedP(sw), func() any { return xarT18bTestSwiftTool(td, stem, sw) })
+			return alAnd(xarStSkBalancedP(sw), func() any { return xarT15TestSwiftTool(td, stem, sw) })
 		},
 	)
 	ktOk := alAnd(
 		alEqual(kt, kt2),
 		func() any {
-			return alAnd(xarStSkBalancedP(kt), func() any { return xarT18bTestKotlinTool(td, stem, kt) })
+			return alAnd(xarStSkBalancedP(kt), func() any { return xarT15TestKotlinTool(td, stem, kt) })
 		},
 	)
 	return (alTruthy(swOk) && alTruthy(ktOk))
@@ -365,14 +177,14 @@ func xarT18bTestCheckSk(td any, stem string, src string, sw string, kt string) b
 // Verify compact-src and compact-ast both preserve all expected syntax substrings and re-parse cleanly.
 // local
 func xarT18bTestCheckCompact(src string, srcNeedles any, astNeedles any) bool {
-	csrc := xarT18bTestRender(src, "compact-src")
-	cast := xarT18bTestRender(src, "compact-ast")
+	csrc := xarT15TestRender(src, "compact-src")
+	cast := xarT15TestRender(src, "compact-ast")
 	p1 := xarParseLisp(csrc)
 	p2 := xarParseLisp(cast)
 	return ((!(alHead(p1) == nil)) &&
 		(!(alHead(p2) == nil)) &&
-		alTruthy(xarT18bTestHasAll(csrc, srcNeedles)) &&
-		alTruthy(xarT18bTestHasAll(cast, astNeedles)))
+		alTruthy(xarT15TestHasList(csrc, srcNeedles)) &&
+		alTruthy(xarT15TestHasList(cast, astNeedles)))
 }
 
 // Executable effect-polymorphic trait fixture covering pure, `!io`, `(!io !fs)`, parameterized `:where`, and default methods.
@@ -429,15 +241,15 @@ func xarT18bTestEffTextOk(py string, js string, ts string, rs string, go_ string
 // !caps: (!io !fs !exec)
 func xarT18bTestEffRun(td any) bool {
 	src := xarT18bTestEffSrc()
-	py := xarT18bTestRender(src, "py")
-	js := xarT18bTestRender(src, "js")
-	ts := xarT18bTestRender(src, "ts")
-	rs := xarT18bTestRender(src, "rust")
-	go_ := xarT18bTestRender(src, "go")
-	erl := xarT18bTestRender(src, "erl")
-	cpp := xarT18bTestRender(src, "cpp")
-	sw := xarT18bTestRender(src, "swift")
-	kt := xarT18bTestRender(src, "kotlin")
+	py := xarT15TestRender(src, "py")
+	js := xarT15TestRender(src, "js")
+	ts := xarT15TestRender(src, "ts")
+	rs := xarT15TestRender(src, "rust")
+	go_ := xarT15TestRender(src, "go")
+	erl := xarT15TestRender(src, "erl")
+	cpp := xarT15TestRender(src, "cpp")
+	sw := xarT15TestRender(src, "swift")
+	kt := xarT15TestRender(src, "kotlin")
 	want := "57"
 	pyShim := alCat("make_fixed = Fixed; fixed_val = lambda x: x.val\n", "make_adder = Adder; adder_bias = lambda x: x.bias\n", "make_mult = Mult; mult_fac = lambda x: x.fac\n", "make_wrap = Wrap; wrap_inner = lambda x: x.inner\n", "print(run_eff())")
 	jsShim := alCat("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n", "const makeAdder=(bias)=>new Adder(bias), adderBias=x=>x.bias;\n", "const makeMult=(fac)=>new Mult(fac), multFac=x=>x.fac;\n", "const makeWrap=(inner)=>new Wrap(inner), wrapInner=x=>x.inner;\n", "console.log(String(runEff()));")
@@ -450,7 +262,7 @@ func xarT18bTestEffRun(td any) bool {
 	okTs := xarStRunTs(td, "t18b-eff-ts", ts, tsShim, want)
 	okErl := xarStRunErl(td, "t18b-eff-erl", erl, "alien_mod:run_eff()", want)
 	okRs := xarT18bTestRunRust(td, "t18b_eff_rs", rs, rsTail, want)
-	okGo := xarT18bTestRunGo(td, "t18beff", goWithAcc, "fmt.Println(runEff())", want)
+	okGo := xarT15TestRunGo(td, "t18beff", goWithAcc, "fmt.Println(runEff())", want)
 	okCpp := xarStRunCppOne(td, "t18b_eff_cpp", cpp, cppTail, want)
 	okTsc := xarT18bTestCheckTsc(td, "t18b_eff", ts)
 	okSk := xarT18bTestCheckSk(td, "t18b_eff", src, sw, kt)
@@ -617,15 +429,15 @@ func xarT18bTestDynTextOk(py string, js string, ts string, rs string, go_ string
 // !caps: (!io !fs !exec)
 func xarT18bTestDynRun(td any) bool {
 	src := xarT18bTestDynSrc()
-	py := xarT18bTestRender(src, "py")
-	js := xarT18bTestRender(src, "js")
-	ts := xarT18bTestRender(src, "ts")
-	rs := xarT18bTestRender(src, "rust")
-	go_ := xarT18bTestRender(src, "go")
-	erl := xarT18bTestRender(src, "erl")
-	cpp := xarT18bTestRender(src, "cpp")
-	sw := xarT18bTestRender(src, "swift")
-	kt := xarT18bTestRender(src, "kotlin")
+	py := xarT15TestRender(src, "py")
+	js := xarT15TestRender(src, "js")
+	ts := xarT15TestRender(src, "ts")
+	rs := xarT15TestRender(src, "rust")
+	go_ := xarT15TestRender(src, "go")
+	erl := xarT15TestRender(src, "erl")
+	cpp := xarT15TestRender(src, "cpp")
+	sw := xarT15TestRender(src, "swift")
+	kt := xarT15TestRender(src, "kotlin")
 	wantAll := "380|18"
 	pyShim := alCat("make_fixed = Fixed; fixed_val = lambda x: x.val\n", "make_bias = Bias; bias_bias = lambda x: x.bias\n", "make_boxed = Boxed; boxed_n = lambda x: x.n\n", "print(f\"{run_dyn()}|{run_vec()}\")")
 	jsShim := alCat("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n", "const makeBias=(bias)=>new Bias(bias), biasBias=x=>x.bias;\n", "const makeBoxed=(n)=>new Boxed(n), boxedN=x=>x.n;\n", "console.log(String(runDyn()) + '|' + String(runVec()));")
@@ -638,7 +450,7 @@ func xarT18bTestDynRun(td any) bool {
 	okTs := xarStRunTs(td, "t18b-dyn-ts", ts, tsShim, wantAll)
 	okErl := xarStRunErl(td, "t18b-dyn-erl", erl, "{alien_mod:run_dyn(), alien_mod:run_vec()}", "{380,18}")
 	okRs := xarT18bTestRunRust(td, "t18b_dyn_rs", rs, rsTail, wantAll)
-	okGo := xarT18bTestRunGo(
+	okGo := xarT15TestRunGo(
 		td,
 		"t18bdyn",
 		goWithAcc,
@@ -737,7 +549,7 @@ func xarT18bTestRaisesAll(src string, langs any, needle string) bool {
 	if (langs == nil) {
 		return true
 	} else {
-		ok, msg := xarT18bTestTryRender(src, alHead(langs))
+		ok, msg := xarT15TestTryRender(src, alHead(langs))
 		if ((!alTruthy(ok)) && alTruthy(xarStrContainsP(msg, needle))) {
 			return xarT18bTestRaisesAll(src, alTail(langs), needle)
 		} else {
@@ -764,7 +576,7 @@ func xarT18bTestDiagRun() bool {
 	okO2 := xarT18bTestRaisesAll(o2Src, all9, "not object safe")
 	okO3 := xarT18bTestRaisesAll(o3Src, all9, "not object safe")
 	okO3Cmp := func() any {
-		ok, _ := xarT18bTestTryRender(o3Src, "compact")
+		ok, _ := xarT15TestTryRender(o3Src, "compact")
 		return ok
 	}()
 	okAssoc := xarT18bTestRaisesAll(assocSrc, all9, "must bind associated type")

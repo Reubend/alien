@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 51 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 50 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -225,7 +225,7 @@ def xar_erl_struct_ctor_args(fatoms, used, acc_v, acc_p):
     else:
         fa = head(fatoms)
         base = xar_erl_var_base(fa)
-        vn = (xar_erl_fresh_var_loop(base, 1, used) if (base in used) else base)
+        vn = (xar_ts_fresh_imp_id(base, 1, used) if (base in used) else base)
         return xar_erl_struct_ctor_args(tail(fatoms), map_put(used, vn, True), cons(vn, acc_v), cons((fa + " = " + vn), acc_p))
 
 # Emit non-colliding per-field record getter and functional-update (`with_`) helper functions for an
@@ -1547,8 +1547,4 @@ def xar_render_erl_program_docs(forms0, annotate, cases, docs):
             )(xar_prescan_with_cases(forms, cases))
     )(*(xar_t11_prepare(forms0, "erl")))
     return (al_at(r, 0), al_at(r, 1), al_at(r, 2), al_at(r, 3), al_at(r, 4))
-
-# Render parsed Alien forms to Erlang without raw-source docblocks.
-def xar_render_erl_program(forms, annotate, cases):
-    return xar_render_erl_program_docs(forms, annotate, cases, {})
 

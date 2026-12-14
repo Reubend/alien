@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 53 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 52 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -119,13 +119,6 @@ def xal_bind_one(nm, bnd: XalStrset) -> XalStrset:
         return bnd
     else:
         return map_put(bnd, string_downcase(str(nm)), True)
-
-# Prepends every element of a possibly improper list onto `acc`.
-def xal_prepend_elems(xs, acc: list[Any]) -> list[Any]:
-    if (not pairp(xs)):
-        return acc
-    else:
-        return xal_prepend_elems(tail(xs), cons(head(xs), acc))
 
 # Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 def xal_uses_push(xs, bnd: XalStrset, stk: list[Any]) -> list[Any]:

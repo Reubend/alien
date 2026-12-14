@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 129 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -745,15 +745,6 @@ def xal_expand_type_aliases(forms):
         )(map_put(al_at(col, 0), 0, xal_t14_data_names(forms, {})), al_at(col, 1), al_at(col, 2), al_at(col, 3), al_at(col, 4))
     )
 
-# Checks whether a lowercased parameter name already occurs among a function's fixed parameter symbols.
-def xal_param_dup_ci_p(ps, target_low):
-    if (ps is None):
-        return None
-    elif al_equal(string_downcase(str(head(ps))), target_low):
-        return True
-    else:
-        return xal_param_dup_ci_p(tail(ps), target_low)
-
 # Enforce Lean-extraction purity and type-annotation validity across pre-parsed `defun`, `struct`, `data`, laws, and top-level forms.
 def xal_verify_purity_with_parsed(parsed, tmap, fn_tmap, allowed, effects, vmap):
     if (parsed is None):
@@ -778,7 +769,7 @@ def xal_verify_purity_with_parsed(parsed, tmap, fn_tmap, allowed, effects, vmap)
                     al_truthy(xal_type_expr_p_with_eff(al_at(drec, 4), local_fn_tmap, epset, True, None))))):
                 return cons(None, ("invalid type annotation in defun " + str(al_at(drec, 0))))
             elif (al_truthy(has_rest) and
-                al_truthy(xal_param_dup_ci_p(al_at(drec, 1), string_downcase(str(rest_name))))):
+                al_truthy(xal_tparams_has_name_p(al_at(drec, 1), string_downcase(str(rest_name))))):
                 return cons(
                     None,
                     ("Type error: duplicate &rest parameter " + str(rest_name) + " in defun " + str(al_at(drec, 0)))

@@ -2149,13 +2149,6 @@
           (values nil hdr))))
     (values nil hdr)))
 
-;; Transform field type annotations inside a `struct` or `data` variant field list.
-(def- xaf-xform-struct-fields (fields bound flags acc any-chg)
-  (if (null fields)
-    (values any-chg (reverse acc))
-    (bind (chg it2) (xaf-xform-typed-binder-item (car fields) bound flags)
-      (xaf-xform-struct-fields (cdr fields) bound flags (cons it2 acc) (or any-chg chg)))))
-
 ;; Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names.
 (def- xaf-xform-struct-form (nd items bound flags)
   (if (or (null (cdr items)) (null (cddr items)))
@@ -2173,11 +2166,11 @@
                       (eq (at (xaf-item-node (car (at f0 1))) 0) 'list))))
         (let ((f0-it (car fields))
               (f0-nd (xaf-item-node (car fields))))
-          (bind (chg fs2) (xaf-xform-struct-fields (at f0-nd 1) b1 flags nil nil)
+          (bind (chg fs2) (xaf-xform-typed-binders-loop (at f0-nd 1) b1 flags nil nil)
             (xaf-ret-list-if chg
               (list (car items) (cadr items) (xaf-item-with-node f0-it (xaf-mk-list-node fs2 (at f0-nd 2))))
               (at nd 2) nd)))
-        (bind (chg fs2) (xaf-xform-struct-fields fields b1 flags nil nil)
+        (bind (chg fs2) (xaf-xform-typed-binders-loop fields b1 flags nil nil)
           (xaf-ret-list-if chg (cons (car items) (cons (cadr items) fs2)) (at nd 2) nd))))))
 
 ;; Transform payload field types across all variants of a `data` declaration.
@@ -2188,7 +2181,7 @@
            (vnd (xaf-item-node it)))
       (if (and (eq (at vnd 0) 'list) (pairp (at vnd 1)) (pairp (cdr (at vnd 1))))
         (let ((xs (at vnd 1)))
-          (bind (chg fs2) (xaf-xform-struct-fields (cdr xs) bound flags nil nil)
+          (bind (chg fs2) (xaf-xform-typed-binders-loop (cdr xs) bound flags nil nil)
             (let ((it2 (if chg (xaf-item-with-node it (xaf-mk-list-node (cons (car xs) fs2) (at vnd 2))) it)))
               (xaf-xform-data-variants (cdr vars) bound flags (cons it2 acc) (or any-chg chg)))))
         (xaf-xform-data-variants (cdr vars) bound flags (cons it acc) any-chg)))))

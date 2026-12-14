@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -489,40 +489,6 @@ func xavA64CspEdgeRen(ax []any, o any, bid int64, tw any) []any {
 // local
 func xavA64CspEdgePath(ax []any, x int64, bid int64, fuel int64) any {
 	return xavA64CspEdgePaths(ax, x, bid)
-}
-
-// Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
-// block to `(parent . edge-args)`, `k` blocks visited).
-// local
-func xavA64CspEdgeBfs(ax []any, bid int64, cur []any, nxt []any, par map[any]any, k int64) any {
-	if ((cur == nil) && (nxt == nil)) {
-		return alSym("none")
-	} else if (cur == nil) {
-		return xavA64CspEdgeBfs(ax, bid, reverse(nxt), nil, par, k)
-	} else if (k > 256) {
-		return alSym("none")
-	} else {
-		af := alAt(ax, 0)
-		u := alHead(cur)
-		es := alAt(alAt(af, 7), u)
-		hit := xavA64CspAlist(bid, es)
-		if pairp(hit) {
-			return xavA64CspEdgeChain(ax, par, u, []any{xavA64CspEdgesRen(ax, es, bid)})
-		} else {
-			r := xavListFold(
-				func(acc any, e2 any) any {
-					if (alHas(alHead(acc), alHead(e2)) || (!(alTruthy(xavA64CspCodelessP(ax, alHead(e2), 0))))) {
-						return acc
-					} else {
-						return alCons(alPut(alHead(acc), alHead(e2), alCons(u, alTail(e2))), alCons(alHead(e2), alTail(acc)))
-					}
-				},
-				alCons(par, nxt),
-				es,
-			)
-			return xavA64CspEdgeBfs(ax, bid, alTail(cur), alTail(r), alHead(r), alWrap((k + 1)))
-		}
-	}
 }
 
 // True when the hot ranges of block `bid` from position `i` through its terminator hold labels and unconditional
@@ -1679,18 +1645,6 @@ func xavA64CspRunStart(v []any, k int64) int64 {
 	}
 }
 
-// First index at or after `i` ending the site scan (a site cut), or `n`.
-// local
-func xavA64CspRunEnd(v []any, i int64, n int64) int64 {
-	if (i >= n) {
-		return n
-	} else if alTruthy(xavA64CspSiteCutP(alAt(v, i))) {
-		return i
-	} else {
-		return xavA64CspRunEnd(v, alWrap((i + 1)), n)
-	}
-}
-
 // True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`.
 // local
 func xavA64CspSpanHitsP(s any, off int64, wP bool) bool {
@@ -2534,34 +2488,6 @@ func xavA64CspDefsFold(af []any, v []any, ov []any, bound map[any]any, sp []any,
 	)
 }
 
-// AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`).
-// local
-func xavA64CspUsePos(af []any, li any, nm string) []any {
-	return xavListFold(
-		func(acc []any, b any) []any {
-			iv := alAt(b, 6)
-			a1 := xavListFold(
-				func(a []any, i any) []any {
-					if alTruthy(member(nm, xavA64CspUses(alAt(iv, i), nil))) {
-						return alCons(alCons(alAt(b, 0), i), a)
-					} else {
-						return a
-					}
-				},
-				acc,
-				xavA64CspRange(0, alLen(iv), nil),
-			)
-			if alTruthy(member(nm, xavA64CspTermUses(af, li, alAt(b, 4)))) {
-				return alCons(alCons(alAt(b, 0), alLen(iv)), a1)
-			} else {
-				return a1
-			}
-		},
-		nil,
-		alAt(af, 1),
-	)
-}
-
 // Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
 // some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
 // `L(c)` rooted (xav-a64-csp-r1-err), and every value of `L(c)` held before the call and every result of the call still
@@ -2810,18 +2736,6 @@ func xavA64CspBlkLastEnd(hm map[any]any, bid int64, i int64, best int64) int64 {
 			func() any { if (pairp(h) && (nth(0, h) < nth(1, h)) && (nth(1, h) > best)) { return nth(1, h) }; return best }(),
 		)
 	}
-}
-
-// AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members).
-// local
-func xavA64CspUsePosRoot(af []any, li any, nm string, al map[any]any) []any {
-	return alMapFold(func(acc []any, k string, ty any) []any {
-		if alEqual(xavA64CspRoot(al, k, 16), nm) {
-			return append(xavA64CspUsePos(af, li, k), acc)
-		} else {
-			return acc
-		}
-	}, xavA64CspUsePos(af, li, nm), alAt(af, 3))
 }
 
 // `(vec af ranges)` of the imap section `im` under prepared module `prep`: the bound AIR function (nil for an AIR-free

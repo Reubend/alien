@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 10 fns, 0 structs | 5 effectful]
+// [Alien pure view (js) | 9 fns, 0 structs | 5 effectful]
 // effects: sys-exec=5
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -54,19 +54,6 @@ function xarT21aTestRender(src, lang) {
     } else {
       return xarStMRs(src, forms, lang, null);
     }
-  }
-}
-
-/** True when every needle in `needles` occurs in `hay`. */
-// local
-/** @param {string} hay @returns {boolean} */
-function xarT21aHasAll(hay, needles) {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xarStrContainsP(hay, head(needles)))) {
-    return xarT21aHasAll(hay, tail(needles));
-  } else {
-    return null;
   }
 }
 
@@ -185,88 +172,112 @@ function xarT21aFixtureSrc() {
 function xarT21aTextOk(py, js, ts, rs, go, cpp, sw, kt, erl) {
   const noBroken = ["newtype(", "al_toplevel"];
   return (
-    al_truthy(xarT21aHasAll(py, [
-      "from typing import Any, NewType",
-      "UserId = NewType(\"UserId\", int)",
-      "Price = NewType(\"Price\", float)",
-      "UserId("
-    ]))
+    al_truthy(xarT15TestHasList(
+      py,
+      [
+        "from typing import Any, NewType",
+        "UserId = NewType(\"UserId\", int)",
+        "Price = NewType(\"Price\", float)",
+        "UserId("
+      ]
+    ))
       ? (
         al_truthy(xarT21aHasNone(py, noBroken))
           ? (
-            al_truthy(xarT21aHasAll(js, ["@typedef {bigint} UserId", "@typedef {number} Price"]))
+            al_truthy(xarT15TestHasList(js, ["@typedef {bigint} UserId", "@typedef {number} Price"]))
               ? (
                 al_truthy(xarT21aHasNone(js, noBroken))
                   ? (
-                    al_truthy(xarT21aHasAll(ts, [
-                      "type UserId = bigint & { readonly __brand: \"UserId\" };",
-                      "type Price = number & { readonly __brand: \"Price\" };",
-                      "type Tagged<A> = A & { readonly __brand: \"Tagged\" };",
-                      "as UserId)",
-                      "as bigint)"
-                    ]))
+                    al_truthy(xarT15TestHasList(
+                      ts,
+                      [
+                        "type UserId = bigint & { readonly __brand: \"UserId\" };",
+                        "type Price = number & { readonly __brand: \"Price\" };",
+                        "type Tagged<A> = A & { readonly __brand: \"Tagged\" };",
+                        "as UserId)",
+                        "as bigint)"
+                      ]
+                    ))
                       ? (
                         al_truthy(xarT21aHasNone(ts, noBroken))
                           ? (
-                            al_truthy(xarT21aHasAll(rs, [
-                              "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
-                              "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);",
-                              "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);",
-                              "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Scores(pub Vec<i64>);",
-                              "#[repr(transparent)]\n#[derive(Debug)]\npub struct Buf(pub Vec<i64>);",
-                              "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);",
-                              "pub fn first_score(s: &Scores) -> i64",
-                              "UserId(",
-                              ".0"
-                            ]))
+                            al_truthy(xarT15TestHasList(
+                              rs,
+                              [
+                                "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
+                                "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);",
+                                "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);",
+                                "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Scores(pub Vec<i64>);",
+                                "#[repr(transparent)]\n#[derive(Debug)]\npub struct Buf(pub Vec<i64>);",
+                                "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);",
+                                "pub fn first_score(s: &Scores) -> i64",
+                                "UserId(",
+                                ".0"
+                              ]
+                            ))
                               ? (
                                 al_truthy(xarT21aHasNone(rs, noBroken))
                                   ? (
-                                    al_truthy(xarT21aHasAll(go, [
-                                      "type UserId int64",
-                                      "type Price float64",
-                                      "type Tagged[A any] struct{ Val A }",
-                                      "UserId(",
-                                      "int64(",
-                                      ".Val"
-                                    ]))
+                                    al_truthy(xarT15TestHasList(
+                                      go,
+                                      [
+                                        "type UserId int64",
+                                        "type Price float64",
+                                        "type Tagged[A any] struct{ Val A }",
+                                        "UserId(",
+                                        "int64(",
+                                        ".Val"
+                                      ]
+                                    ))
                                       ? (
                                         al_truthy(xarT21aHasNone(go, noBroken))
                                           ? (
-                                            al_truthy(xarT21aHasAll(cpp, [
-                                              "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
-                                              "struct Price { double amount; bool operator==(const Price&) const = default; };",
-                                              "struct Tagged { A val; bool operator==(const Tagged&) const = default; };",
-                                              "UserId{",
-                                              ".val",
-                                              ".amount"
-                                            ]))
+                                            al_truthy(xarT15TestHasList(
+                                              cpp,
+                                              [
+                                                "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
+                                                "struct Price { double amount; bool operator==(const Price&) const = default; };",
+                                                "struct Tagged { A val; bool operator==(const Tagged&) const = default; };",
+                                                "UserId{",
+                                                ".val",
+                                                ".amount"
+                                              ]
+                                            ))
                                               ? (
                                                 al_truthy(xarT21aHasNone(cpp, noBroken))
                                                   ? (
-                                                    al_truthy(xarT21aHasAll(sw, [
-                                                      "struct UserId: Hashable { var val: Int64 }",
-                                                      "struct Price: Equatable { var amount: Double }",
-                                                      "struct Tagged<A> { var val: A }",
-                                                      "UserId(val: ",
-                                                      ".val",
-                                                      ".amount"
-                                                    ]))
+                                                    al_truthy(xarT15TestHasList(
+                                                      sw,
+                                                      [
+                                                        "struct UserId: Hashable { var val: Int64 }",
+                                                        "struct Price: Equatable { var amount: Double }",
+                                                        "struct Tagged<A> { var val: A }",
+                                                        "UserId(val: ",
+                                                        ".val",
+                                                        ".amount"
+                                                      ]
+                                                    ))
                                                       ? (
                                                         al_truthy(xarT21aHasNone(sw, noBroken))
                                                           ? (
-                                                            al_truthy(xarT21aHasAll(kt, [
-                                                              "@JvmInline value class UserId(val `val`: Long)",
-                                                              "@JvmInline value class Price(val amount: Double)",
-                                                              "@JvmInline value class Tagged<A>(val `val`: A)",
-                                                              "UserId(",
-                                                              ".`val`",
-                                                              ".amount"
-                                                            ]))
+                                                            al_truthy(xarT15TestHasList(
+                                                              kt,
+                                                              [
+                                                                "@JvmInline value class UserId(val `val`: Long)",
+                                                                "@JvmInline value class Price(val amount: Double)",
+                                                                "@JvmInline value class Tagged<A>(val `val`: A)",
+                                                                "UserId(",
+                                                                ".`val`",
+                                                                ".amount"
+                                                              ]
+                                                            ))
                                                               ? (
                                                                 al_truthy(xarT21aHasNone(kt, noBroken))
                                                                   ? (
-                                                                    al_truthy(xarT21aHasAll(erl, ["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]))
+                                                                    al_truthy(xarT15TestHasList(
+                                                                      erl,
+                                                                      ["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]
+                                                                    ))
                                                                       ? xarT21aHasNone(erl, noBroken)
                                                                       : null
                                                                   )
@@ -321,8 +332,8 @@ function xarT21aTestRun(td) {
   const cast = xarT21aTestRender(src, "compact-ast");
   const txtOk = xarT21aTextOk(py, js, ts, rs, go, cpp, sw, kt, erl);
   const cmpOk = (
-    al_truthy(xarT21aHasAll(csrc, ["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"]))
-      ? xarT21aHasAll(cast, ["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"])
+    al_truthy(xarT15TestHasList(csrc, ["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"]))
+      ? xarT15TestHasList(cast, ["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"])
       : null
   );
   const thOk = (

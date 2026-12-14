@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 91 fns, 0 structs | 43 effectful]
+// [Alien pure view (ts) | 89 fns, 0 structs | 43 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -235,7 +235,7 @@ export function xaeXatPrescanDef(f: unknown, smap: unknown): unknown {
       );
       const rty = (
         (al_truthy(hasRet) &&
-          (symbolp(head(tail(after))) || al_truthy(xaeProperListP(head(tail(after))))))
+          (symbolp(head(tail(after))) || al_truthy(xaeCaseProperP(head(tail(after))))))
           ? (() => {
             const rpair = xaeSplitRetRefinement(head(tail(after)), smap, tpset);
             return xaeXatDeclTyname(head(rpair), tpset, smap);
@@ -275,7 +275,7 @@ export function xaeXatPrescanDefs(forms: unknown, smap: unknown): unknown {
         symbolp(head(tail(f))) &&
         (!(head(tail(f)) === null)))) {
         return xaeXatPrescanDefs(tail(forms), xaeXatPut(smap, ("__xat_fn:" + stringDowncase(al_str(head(tail(f))))), ""));
-      } else if ((al_equal(hn, "progn") && al_truthy(xaeProperListP(f)))) {
+      } else if ((al_equal(hn, "progn") && al_truthy(xaeCaseProperP(f)))) {
         return xaeXatPrescanDefs(tail(forms), xaeXatPrescanDefs(tail(f), smap));
       } else if ((al_equal(hn, "__xa_mod_top") && pairp(tail(f)) && pairp(tail(tail(f))))) {
         return xaeXatPrescanDefs(tail(forms), xaeXatPrescanDefs([nth(2n, f)], smap));
@@ -376,23 +376,6 @@ export function xaeXatAuditTopDef(f: unknown, smap: unknown): unknown {
     } else {
       return true;
     }
-  }
-}
-
-/** Audits the method bodies of one top-level `impl` form during the post-load whole-program pass. */
-export function xaeXatAuditTopImpl(dfs: unknown, smap: unknown): unknown {
-  if ((!pairp(dfs))) {
-    return true;
-  } else {
-    {
-      const d = head(dfs);
-      if ((pairp(d) && al_truthy(xaeImplDefHeadP(head(d))))) {
-        xaeXatAuditTopDef(d, smap);
-      } else {
-        true;
-      }
-    }
-    return xaeXatAuditTopImpl(tail(dfs), smap);
   }
 }
 
@@ -1227,7 +1210,7 @@ function xaeEvalQuasiquoteD(args: unknown, lenv: unknown, genv: unknown, d: bigi
 // local
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeEvalThreadD(args: unknown, lenv: unknown, genv: unknown, d: bigint): unknown {
-  if (((!pairp(args)) || (!al_truthy(xaeProperListP(args))))) {
+  if (((!pairp(args)) || (!al_truthy(xaeCaseProperP(args))))) {
     return xaeRaise("Syntax error: ->> requires at least 1 argument");
   } else if ((tail(args) === null)) {
     return xaeEvalRawD(head(args), lenv, genv, d);
@@ -1969,17 +1952,6 @@ export function xaeEvalQq(form: unknown, depth: unknown, lenv: unknown, genv: un
   }
 }
 
-/** Returns true iff a value is nil or a nil-terminated pair chain. */
-export function xaeProperListP(xs: unknown): unknown {
-  if ((xs === null)) {
-    return true;
-  } else if (pairp(xs)) {
-    return xaeProperListP(tail(xs));
-  } else {
-    return null;
-  }
-}
-
 /** Rejects special forms and reserved keywords as ->> thread-last step heads for compiler parity. */
 export function xaeThreadBadHeadP(hn: unknown): unknown {
   return (
@@ -2128,7 +2100,7 @@ export function xaeThreadValidateStep(step: unknown): unknown {
     } else {
       return true;
     }
-  } else if ((pairp(step) && al_truthy(xaeProperListP(step)))) {
+  } else if ((pairp(step) && al_truthy(xaeCaseProperP(step)))) {
     const shd = head(step);
     if ((pairp(shd) ||
       (symbolp(shd) &&
@@ -2306,7 +2278,7 @@ export function xaeEval(expr: unknown, genv: unknown): unknown {
   } else if ((pairp(expr) &&
     symbolp(head(expr)) &&
     al_eq(head(expr), sym("progn")) &&
-    al_truthy(xaeProperListP(expr)))) {
+    al_truthy(xaeCaseProperP(expr)))) {
     return xaeEvalTopProgn(tail(expr), genv, null);
   } else if ((pairp(expr) && symbolp(head(expr)) && al_truthy(xaeTopDeclHeadP(head(expr))))) {
     return xaeEvalTopDecl(head(expr), tail(expr), genv);

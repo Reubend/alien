@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 30 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1145,17 +1145,9 @@ pub fn xar_cpp_prelude_code(used: Val) -> Val {
     concat(xar_cpp_prelude_base_types(used), xar_cpp_prelude_dynamic_value(used), xar_cpp_prelude_value_helpers(used), xar_cpp_prelude_arithmetic(used), xar_cpp_prelude_list_and_scalar(used), xar_cpp_prelude_sequences(used), xar_cpp_prelude_maps(used), xar_cpp_prelude_control(used), xar_cpp_prelude_text_and_bytes(used), xar_cpp_prelude_runtime(used), xar_cpp_prelude_variants(used))
 }
 
-/// Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`).
-pub fn xar_cpp_ident_byte_p(c: Val) -> Val {
-    (
-        ((c >= 97) && (c <= 122)) ||
-        (((c >= 65) && (c <= 90)) || (((c >= 48) && (c <= 57)) || (c == 95)))
-    )
-}
-
 /// Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 pub fn xar_cpp_scan_ident_end(s: Val, i: Val, n: Val) -> Val {
-    if ((i < n) && al_truthy(&(xar_cpp_ident_byte_p(al_at(s, i))))) {
+    if ((i < n) && al_truthy(&(xar_is_alnum_or_under(al_at(s, i))))) {
         xar_cpp_scan_ident_end(s, al_wrap((i + 1)), n)
     } else {
         i
@@ -1168,7 +1160,7 @@ pub fn xar_cpp_scan_al_loop(body: Val, pos: Val, n: Val, hset: Val, acc: Val) ->
     if (hit < 0) {
         acc
     } else {
-        let prev_ok = ((hit == 0) || (!(al_truthy(&(xar_cpp_ident_byte_p(al_at(body, al_wrap((hit - 1)))))))));
+        let prev_ok = ((hit == 0) || (!(al_truthy(&(xar_is_alnum_or_under(al_at(body, al_wrap((hit - 1)))))))));
         let end = xar_cpp_scan_ident_end(body, al_wrap((hit + 3)), n);
         let next_ok = if (end < n) {
             {
@@ -1200,7 +1192,7 @@ pub fn xar_cpp_scan_altypes_loop(body: Val, pos: Val, n: Val, tset: Val, acc: Va
     if (hit < 0) {
         acc
     } else {
-        let prev_ok = ((hit == 0) || (!(al_truthy(&(xar_cpp_ident_byte_p(al_at(body, al_wrap((hit - 1)))))))));
+        let prev_ok = ((hit == 0) || (!(al_truthy(&(xar_is_alnum_or_under(al_at(body, al_wrap((hit - 1)))))))));
         let end = xar_cpp_scan_ident_end(body, al_wrap((hit + 2)), n);
         let acc2 = if al_truthy(&(prev_ok)) {
             {
@@ -1943,15 +1935,5 @@ pub fn xar_render_cpp_program_full(forms0: Val, annotate: Val, cases: Val, docs:
         vec![out, al_at(stats, 0), al_at(stats, 1), al_at(stats, 2), xar_count_lines(out)]
     };
     (al_at(r, 0), al_at(r, 1), al_at(r, 2), al_at(r, 3), al_at(r, 4))
-}
-
-/// Render parsed Alien forms to C++20 without raw-source docblocks.
-pub fn xar_render_cpp_program(forms: Val, annotate: Val, cases: Val) -> Val {
-    xar_render_cpp_program_full(forms, annotate, cases, HashMap::new())
-}
-
-/// Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks.
-pub fn xar_render_cpp_program_src(src: Val, forms: Val, annotate: Val) -> Val {
-    xar_render_cpp_program_full(forms, annotate, xar_scan_decl_cases(src), xar_scan_docblocks(src))
 }
 

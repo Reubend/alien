@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 143 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -64,30 +64,6 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Drop laws referencing any lexically shadowed symbol before proof verification. */
-function xaoFilterUnshadowedLawsLoop(laws, shadow, acc) {
-  if ((laws === null)) {
-    return reverse(acc);
-  } else {
-    const law = head(laws);
-    if ((al_truthy(xaoPatUsesShadowP(xaoLawLhs(law), shadow)) ||
-      al_truthy(xaoPatUsesShadowP(xaoLawRhs(law), shadow)))) {
-      return xaoFilterUnshadowedLawsLoop(tail(laws), shadow, acc);
-    } else {
-      return xaoFilterUnshadowedLawsLoop(tail(laws), shadow, cons(law, acc));
-    }
-  }
-}
-
-/** Filter the law list to only unshadowed laws, short-circuiting when the shadow map is empty. */
-function xaoFilterUnshadowedLaws(laws, shadow) {
-  if (((shadow === null) || (al_len(shadow) === 0n))) {
-    return laws;
-  } else {
-    return xaoFilterUnshadowedLawsLoop(laws, shadow, null);
-  }
-}
 
 /** Iterative pre-scan checking whether an expression calls any unshadowed law-indexed or constant-foldable operator so irrelevant expressions bypass e-graph building. */
 function xaoExprHasRelevantOpLoop(stk, relOps, shadow) {
@@ -285,14 +261,6 @@ function xaoExtractRoot(rootNid, eg, impureFns, shadow) {
   }
 }
 
-/**
- * Run proof-carrying e-graph saturation on a single expression (with opaque subforms already optimized)
- * Returns (values opt-expr steps verified-p changed-p)
- */
-function xaoEgraphOptimizeSingle(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars) {
-  return xaoEgraphOptimizeSingleK(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, null);
-}
-
 /** E-graph optimization under root class `k` and effect/alias context `tctx`. */
 function xaoEgraphOptimizeSingleKCtx(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, k, tctx) {
   if (((maxIters <= 0n) ||
@@ -363,11 +331,6 @@ function xaoEgraphOptimizeSingleKCtx(expr, laws, maxIters, nodeCap, impureFns, s
       }
     }
   }
-}
-
-/** E-graph optimization where k (nil or the declared return class) marks expr as a def body root for the root exception. */
-function xaoEgraphOptimizeSingleK(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, k) {
-  return xaoEgraphOptimizeSingleKCtx(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, k, null);
 }
 
 /**
@@ -1266,11 +1229,6 @@ function xaoExtractStructFieldsWith(r2, tpset) {
   }
 }
 
-/** Extract struct field specifications with an empty generic type-parameter set. */
-function xaoExtractStructFields(r2) {
-  return xaoExtractStructFieldsWith(r2, new Map());
-}
-
 /**
  * Recognize the Traits v2 `:super` header option keyword, whose following element lists supertraits rather than a
  * method spec, so neither contributes a dispatchable method name.
@@ -1606,12 +1564,6 @@ function xaoCollectModuleTaintsAl(body, mpfx, acc, aliases) {
   return xaoTaintsPrefixAll(mapKeys(sub), sub, mpfx, xaoTaintsMerge(mapKeys(sub), sub, acc));
 }
 
-/** Index a module body's declared result positions with no alias scope. */
-/** @param {readonly unknown[]} body @param {string} mpfx @param {XaoSymAnyMap} acc @returns {XaoSymAnyMap} */
-function xaoCollectModuleTaints(body, mpfx, acc) {
-  return xaoCollectModuleTaintsAl(body, mpfx, acc, null);
-}
-
 /** Merge one taint map into another, keeping every entry of both. */
 /** @param {readonly unknown[]} ks @param {XaoSymAnyMap} src @param {XaoSymAnyMap} dst @returns {XaoSymAnyMap} */
 function xaoTaintsMerge(ks, src, dst) {
@@ -1808,11 +1760,6 @@ function xaoDefunCertifiablePCtx(params, allowBig, origBody, optBody, bodyCerts,
       );
     }
   }
-}
-
-/** Check whether a rewritten defun can emit a complete Lean 4 soundness theorem */
-function xaoDefunCertifiableP(params, allowBig, origBody, optBody, bodyCerts, chg, ok, psh, bmap) {
-  return xaoDefunCertifiablePCtx(params, allowBig, origBody, optBody, bodyCerts, chg, ok, psh, null, null, bmap, null);
 }
 
 /** Gather explicitly exported symbol names from (export ...) forms inside a module body. */
@@ -2327,12 +2274,6 @@ function xaoUserStructBaseWithP(base, _tpset) {
   }
 }
 
-/** Check whether an already-split return base type names a user-defined struct, ADT, or type parameter. */
-/** @returns {boolean} */
-function xaoUserStructBaseP(base) {
-  return xaoUserStructBaseWithP(base, null);
-}
-
 /** Pure per-defun optimizer with `(type ...)` alias map `aliases`, returning (values opt-form dcnt rcnt vcnt crecs-list). */
 function xaoOptOneDefunFormA(f, laws, maxIters, nodeCap, impureFns, topShadow, requireLeanCert, bmap, aliases) {
   const kw = nth(0n, f);
@@ -2430,11 +2371,6 @@ function xaoOptOneDefunFormA(f, laws, maxIters, nodeCap, impureFns, topShadow, r
   }
 }
 
-/** Pure per-defun optimizer without pre-collected aliases. */
-function xaoOptOneDefunForm(f, laws, maxIters, nodeCap, impureFns, topShadow, requireLeanCert, bmap) {
-  return xaoOptOneDefunFormA(f, laws, maxIters, nodeCap, impureFns, topShadow, requireLeanCert, bmap, null);
-}
-
 /**
  * Optimize the `def` members of an `(impl (Trait Type) ...)` block with the per-defun optimizer, keeping every
  * non-def member verbatim, and accumulate defun/rewrite/verified counts and Lean certificate records in source order.
@@ -2486,11 +2422,6 @@ function xaoOptOneTopFormA(f, laws, maxIters, nodeCap, impureFns, topShadow, mod
   }
 }
 
-/** Pure per-form optimizer returning (values opt-form dcnt rcnt vcnt crecs-list) */
-function xaoOptOneTopForm(f, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar) {
-  return xaoOptOneTopFormA(f, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar, null);
-}
-
 /** Packed single-form task wrapper returning (vec opt-form dcnt rcnt vcnt crecs-list) */
 function xaoOptOneFormTask(f, laws, maxIters, nodeCap, impureFns, topShadow, requireLeanCert, bmap) {
   const [nf, dd, dr, dv, fcrecs] = xaoOptOneTopFormA(f, laws, maxIters, nodeCap, impureFns, topShadow, new Map(), requireLeanCert, bmap, null, null);
@@ -2511,11 +2442,6 @@ function xaoOptProgramSeqLoopMA(forms, laws, maxIters, nodeCap, impureFns, topSh
       return xaoOptProgramSeqLoopMA(tail(forms), laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar, aliases, cons(nf, acc), ((fcrecs === null) ? crecs : xaoRevAppend(fcrecs, crecs)), al_wrap((dcnt + dd)), al_wrap((rcnt + dr)), al_wrap((vcnt + dv)));
     }
   }
-}
-
-/** Sequential program loop returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs) */
-function xaoOptProgramSeqLoopM(forms, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar, acc, crecs, dcnt, rcnt, vcnt) {
-  return xaoOptProgramSeqLoopMA(forms, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar, null, acc, crecs, dcnt, rcnt, vcnt);
 }
 
 /** Sequential whole-program optimization driver collecting in-file module exports and type declarations first. */
@@ -2560,11 +2486,6 @@ function xaoOptPformsSeqLoopA(pforms, laws, maxIters, nodeCap, impureFns, modExp
 function xaoOptProgramChunkA(pforms, laws, maxIters, nodeCap, impureFns, modExps, requireLeanCert, bmap, aliases) {
   const [oforms, cnts, crecs] = xaoOptPformsSeqLoopA(pforms, laws, maxIters, nodeCap, impureFns, modExps, requireLeanCert, bmap, aliases, null, null, 0n, 0n, 0n);
   return [oforms, cnts, crecs];
-}
-
-/** Worker entrypoint optimizing one AST-weighted chunk of top-level forms without pre-collected aliases. */
-function xaoOptProgramChunk(pforms, laws, maxIters, nodeCap, impureFns, modExps, requireLeanCert, bmap) {
-  return xaoOptProgramChunkA(pforms, laws, maxIters, nodeCap, impureFns, modExps, requireLeanCert, bmap, null);
 }
 
 /**
@@ -2697,12 +2618,6 @@ function xaoOptFormsChunkUniformA(forms, laws, maxIters, nodeCap, impureFns, top
   return [oforms, cnts, crecs];
 }
 
-/** Optimize one chunk of top-level forms sharing a uniform `top-shadow` map without pre-collected aliases. */
-/** @param {readonly unknown[]} forms @param {bigint} maxIters @param {bigint} nodeCap @param {XaoShadowSet} topShadow @param {XaoModExports} modExps @param {boolean} requireLeanCert @param {XaoSymSet} bmap @returns {readonly unknown[]} */
-function xaoOptFormsChunkUniform(forms, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap) {
-  return xaoOptFormsChunkUniformA(forms, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, null);
-}
-
 /** Partition plain top-level forms into 4 weight-balanced chunks for parallel optimization via `pmap-vec`. */
 /** @param {readonly unknown[]} forms @returns {readonly (readonly unknown[])[]} */
 function xaoSplit4ChunksPlain(forms) {
@@ -2729,23 +2644,6 @@ function xaoOptProgramLoopExA(forms, laws, maxIters, nodeCap, impureFns, topShad
       return xaoOptFormsChunkUniformA(ch, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, aliases);
     }), __th_2);
     return xaoMergeChunkResults(__th_3);
-  }
-}
-
-/** Whole-program optimizer without pre-collected aliases, returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs). */
-/** @param {readonly unknown[]} forms @param {bigint} maxIters @param {bigint} nodeCap @param {XaoShadowSet} topShadow @param {XaoModExports} modExps @param {boolean} requireLeanCert @param {XaoSymSet} bmap @param {boolean} allowPar */
-function xaoOptProgramLoopEx(forms, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar) {
-  return xaoOptProgramLoopExA(forms, laws, maxIters, nodeCap, impureFns, topShadow, modExps, requireLeanCert, bmap, allowPar, null);
-}
-
-/** Top-level program optimization loop with module-export and type-declaration resolution and parallel dispatch enabled. */
-/** @param {readonly unknown[]} forms @param {bigint} maxIters @param {bigint} nodeCap @param {XaoShadowSet} topShadow @param {boolean} requireLeanCert @param {XaoSymSet} bmap */
-function xaoOptProgramLoop(forms, laws, maxIters, nodeCap, impureFns, topShadow, requireLeanCert, bmap) {
-  const ar = xaoCollectAndValidateAliasesWith(forms, new Map(), new Map());
-  if ((al_at(ar, 0n) === null)) {
-    return [forms, [xaoCountDefuns(forms, 0n), 0n, 0n], null];
-  } else {
-    return xaoOptProgramLoopExA(forms, laws, maxIters, nodeCap, impureFns, topShadow, xaoCollectModExports(forms, new Map()), requireLeanCert, bmap, true, xaoPackTdecls(al_at(ar, 1n), al_at(ar, 2n), xaoCollectTaintDeclsAl(forms, new Map(), al_at(ar, 1n))));
   }
 }
 

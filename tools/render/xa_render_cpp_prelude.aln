@@ -913,16 +913,9 @@
     (xar-cpp-prelude-runtime used)
     (xar-cpp-prelude-variants used)))
 
-;; Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`).
-(def xar-cpp-ident-byte-p (c)
-  (or (and (fx>= c 97) (fx<= c 122))
-      (and (fx>= c 65) (fx<= c 90))
-      (and (fx>= c 48) (fx<= c 57))
-      (fx= c 95)))
-
 ;; Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 (def xar-cpp-scan-ident-end (s i n)
-  (if (and (fx< i n) (xar-cpp-ident-byte-p (at s i)))
+  (if (and (fx< i n) (xar-is-alnum-or-under (at s i)))
     (xar-cpp-scan-ident-end s (fx+ i 1) n)
     i))
 
@@ -931,7 +924,7 @@
   (let ((hit (string-find body "al_" pos)))
     (if (fx< hit 0)
       acc
-      (let* ((prev-ok (or (fx= hit 0) (not (xar-cpp-ident-byte-p (at body (fx- hit 1))))))
+      (let* ((prev-ok (or (fx= hit 0) (not (xar-is-alnum-or-under (at body (fx- hit 1))))))
              (end (xar-cpp-scan-ident-end body (fx+ hit 3) n))
              (next-ok (and (fx< end n) (let ((c (at body end))) (or (fx= c 40) (fx= c 60)))))
              (acc2 (if (and prev-ok next-ok)
@@ -945,7 +938,7 @@
   (let ((hit (string-find body "Al" pos)))
     (if (fx< hit 0)
       acc
-      (let* ((prev-ok (or (fx= hit 0) (not (xar-cpp-ident-byte-p (at body (fx- hit 1))))))
+      (let* ((prev-ok (or (fx= hit 0) (not (xar-is-alnum-or-under (at body (fx- hit 1))))))
              (end (xar-cpp-scan-ident-end body (fx+ hit 2) n))
              (acc2 (if prev-ok
                      (let ((tok (sub body hit end)))
@@ -1324,12 +1317,4 @@
                              (cat banner incs full)))))
                (vec out (at stats 0) (at stats 1) (at stats 2) (xar-count-lines out)))))))
     (values (at r 0) (at r 1) (at r 2) (at r 3) (at r 4))))
-
-;; Render parsed Alien forms to C++20 without raw-source docblocks.
-(def xar-render-cpp-program (forms annotate cases)
-  (xar-render-cpp-program-full forms annotate cases (map)))
-
-;; Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks.
-(def xar-render-cpp-program-src (src forms annotate)
-  (xar-render-cpp-program-full forms annotate (xar-scan-decl-cases src) (xar-scan-docblocks src)))
 

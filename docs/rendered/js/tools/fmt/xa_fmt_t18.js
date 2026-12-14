@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 36 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 34 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -44,24 +44,6 @@ function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside 
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** True when CST node `nd` is a `(record ...)` pattern list. */
-/** @returns {boolean} */
-function xafT18RecPatP(nd) {
-  return (
-    al_eq(al_at(nd, 0n), sym("list")) &&
-    (pairp(al_at(nd, 1n)) && al_equal(xafSymLow(xafItemNode(head(al_at(nd, 1n)))), "record"))
-  );
-}
-
-/** True when CST node `nd` is a `(: ...)` type pattern list. */
-/** @returns {boolean} */
-function xafT18TyPatP(nd) {
-  return (
-    al_eq(al_at(nd, 0n), sym("list")) &&
-    (pairp(al_at(nd, 1n)) && al_equal(xafSymLow(xafItemNode(head(al_at(nd, 1n)))), ":"))
-  );
-}
 
 /** True when CST node `nd` is the keyword symbol `:opt`. */
 // local

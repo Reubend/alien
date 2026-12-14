@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 178 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 174 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xal_check_i64vec_expr/4, xal_check_i64vec_reqs/4, xal_has_vec_safe_op_loop/1, xal_check_i64vec_defuns/4, xal_check_i64vec_laws/2, xal_check_i64vec_top_other/2, xal_check_i64vec_parsed/4, xal_check_i64vec_top_nondefuns/3, xal_check_i64vec_forms/4, xal_in_tag_of_type/1, xal_in_tag_of_list/2, xal_in_elem_ty/1, xal_in_fx_op_p/1, xal_in_arith_op_p/1, xal_in_arith_head_p/1, xal_in_elem_read_p/1, xal_in_packed_op_p/1, xal_in_join_ty/2, xal_in_join_list/3, xal_in_last_ty/2, xal_in_clauses_ty/4, xal_in_bind_env/4, xal_in_env_put/3, xal_in_env_clear/2, xal_in_env_params/2, xal_in_bind_pat/3, xal_in_bind_pat_fields/3, xal_in_bind_pat_args/4, xal_in_bind_pat_list/3, xal_in_match_ty/4, xal_in_bind_mv/3, xal_in_bind_mv_loop/3, xal_in_lambda_app_ty/3, xal_in_lambda_env/3, xal_in_ty_of/2, xal_in_tag/2, xal_in_bad_arg/3, xal_in_check_op/4, xal_in_check_narrow/5, xal_in_check_args/5, xal_in_check_packed/4, xal_in_check_list/3, xal_in_check_binds/5, xal_in_check_match/4, xal_in_check_case/3, xal_in_param_syms/2, xal_in_fixnump_test_p/2, xal_in_check_expr/3, xal_in_check_no_num/4, xal_in_pats_all_var_p/1, xal_in_check_sop/5, xal_in_collect_sigs/3, xal_in_zip_params/3, xal_in_check_defuns/2, xal_in_body_expr/1, xal_in_check_laws/2, xal_check_intnum_parsed/4, xal_mod_seg_start_p/1, xal_mod_seg_char_p/1, xal_mod_valid_seg_loop/3, xal_mod_valid_seg_p/1, xal_mod_valid_name_loop/5, xal_mod_valid_name_p/1, xal_mod_has_forms_p/1, xal_mod_check_no_slash_sym/2, xal_mod_str_list_to_map/2, xal_mod_sym_list_to_str_map/2, xal_mod_merge_maps/3, xal_mod_collect_body_tnames/2, xal_mod_field_name_sym/1, xal_mod_add_struct_defs/3, xal_mod_add_data_var_defs/3, xal_mod_add_data_vars/5, xal_mod_add_exports_loop/3, xal_mod_scan_trait_methods/3, xal_mod_scan_body/8, xal_mod_trait_methods_map/2, xal_mod_trait_method_names/2, xal_mod_add_trait_exports/3, xal_mod_verify_exports/4, xal_mod_collect_loop/7, xal_mod_fmt_cycle_loop/3, xal_mod_push_cycle_deps/3, xal_mod_cycle_dfs_loop/5, xal_mod_init_cycle_stk/2, xal_mod_check_cycles/2, xal_mod_parse_only_list/4, xal_mod_parse_imp_opts/6, xal_mod_bind_unqual_keys/5, xal_mod_process_import/6, xal_mod_type_arity_in_mod/3, xal_mod_is_exported_type_p/3, xal_mod_is_nullary_adt_p/2, xal_mod_is_adt_ctor_p/3, xal_mod_rw_sym/4, xal_mod_collect_typs_unqual/4, xal_mod_all_types_env/1, xal_mod_to_sym_tmap/3, xal_mod_type_arity_sym/2, xal_mod_type_expr_list_p/3, xal_mod_or_member_list_p/3, xal_mod_type_expr_p_with/4, xal_mod_type_expr_p/2, xal_mod_looks_like_type_p/2, xal_mod_rw_type_list/4, xal_mod_rw_type_eval/4, xal_mod_rw_type_cont/4, xal_mod_rw_type/3, xal_mod_pat_eval/5, xal_mod_pat_list/4, xal_mod_pat_cont/4, xal_mod_rw_mv_binders/4, xal_mod_rw_bnd_pair/3, xal_mod_bnd_var_name/1, xal_mod_add_bnds_lex/2, xal_mod_rw_params_loop/4, xal_mod_rw_params/3, xal_mod_rw_expr_list/4, xal_mod_rw_cond_step/5, xal_mod_rw_case_step/5, xal_mod_rw_match_step/5, xal_mod_rw_expr_eval/4, xal_mod_rw_expr_cont/4, xal_mod_rw_expr/3, xal_mod_rw_exprs_loop/4, xal_mod_ret_is_refinement_p/2, xal_mod_rw_ret_sig/3, xal_mod_split_defun_sig/1, xal_mod_rw_contracts_body/4, xal_mod_rw_struct_fields/4, xal_mod_rw_data_vars/5, xal_mod_rw_top_hdr/2, xal_mod_rw_def_form/2, xal_mod_rw_law_form/2, xal_mod_qual_name/2, xal_mod_env_with_tpset/2, xal_mod_super_kw_p/1, xal_mod_rw_super_one/2, xal_mod_rw_super_many/3, xal_mod_rw_super_list/2, xal_mod_check_trait_name/4, xal_mod_rw_trait_spec/3, xal_mod_rw_trait_body/4, xal_mod_tyvar_list_p/1, xal_mod_assoc_entry_p/1, xal_mod_assoc_typmap/3, xal_mod_rw_assoc_decl/3, xal_mod_rw_assoc_bind/3, xal_mod_rw_trait_form/2, xal_mod_rw_impl_member/3, xal_mod_rw_impl_members/4, xal_mod_trait_prefix/1, xal_mod_rw_impl_head/3, xal_mod_rw_type_all/4, xal_mod_impl_cstr_tvs/2, xal_mod_rw_impl_cstrs/3, xal_mod_rw_impl_form/2, xal_mod_rw_gen_hdr/4, xal_mod_rev_onto/2, xal_mod_rw_where_cons/3, xal_mod_gen_tvs/2, xal_mod_rw_generic_def/2, xal_mod_where_def_p/1, xal_mod_constrained_def_p/1, xal_mod_rw_top_list/4, xal_expand_modules/1, xal_t18c_lean_bor_head_p/1, xal_t18c_lean_erase_type/1, xal_t18c_lean_rev_tail/2, xal_t18c_lean_erase_params/2, xal_t18c_lean_erase_form/1, xal_t18c_lean_erase_forms/2, xal_t18c_lean_st_src/1, xal_st_t18c_lean_erasure/0]).
+-export([xal_check_i64vec_expr/4, xal_check_i64vec_reqs/4, xal_has_vec_safe_op_loop/1, xal_check_i64vec_defuns/4, xal_check_i64vec_laws/2, xal_check_i64vec_top_other/2, xal_check_i64vec_parsed/4, xal_in_tag_of_type/1, xal_in_tag_of_list/2, xal_in_elem_ty/1, xal_in_fx_op_p/1, xal_in_arith_op_p/1, xal_in_arith_head_p/1, xal_in_elem_read_p/1, xal_in_packed_op_p/1, xal_in_join_ty/2, xal_in_join_list/3, xal_in_last_ty/2, xal_in_clauses_ty/4, xal_in_bind_env/4, xal_in_env_put/3, xal_in_env_clear/2, xal_in_env_params/2, xal_in_bind_pat/3, xal_in_bind_pat_fields/3, xal_in_bind_pat_args/4, xal_in_bind_pat_list/3, xal_in_match_ty/4, xal_in_bind_mv/3, xal_in_bind_mv_loop/3, xal_in_lambda_app_ty/3, xal_in_lambda_env/3, xal_in_ty_of/2, xal_in_tag/2, xal_in_bad_arg/3, xal_in_check_op/4, xal_in_check_narrow/5, xal_in_check_args/5, xal_in_check_packed/4, xal_in_check_list/3, xal_in_check_binds/5, xal_in_check_match/4, xal_in_check_case/3, xal_in_param_syms/2, xal_in_fixnump_test_p/2, xal_in_check_expr/3, xal_in_check_no_num/4, xal_in_pats_all_var_p/1, xal_in_check_sop/5, xal_in_collect_sigs/3, xal_in_zip_params/3, xal_in_check_defuns/2, xal_in_body_expr/1, xal_in_check_laws/2, xal_check_intnum_parsed/4, xal_mod_seg_start_p/1, xal_mod_seg_char_p/1, xal_mod_valid_seg_loop/3, xal_mod_valid_seg_p/1, xal_mod_valid_name_loop/5, xal_mod_valid_name_p/1, xal_mod_has_forms_p/1, xal_mod_check_no_slash_sym/2, xal_mod_str_list_to_map/2, xal_mod_sym_list_to_str_map/2, xal_mod_merge_maps/3, xal_mod_collect_body_tnames/2, xal_mod_field_name_sym/1, xal_mod_add_struct_defs/3, xal_mod_add_data_var_defs/3, xal_mod_add_data_vars/5, xal_mod_add_exports_loop/3, xal_mod_scan_trait_methods/3, xal_mod_scan_body/8, xal_mod_trait_methods_map/2, xal_mod_trait_method_names/2, xal_mod_add_trait_exports/3, xal_mod_verify_exports/4, xal_mod_collect_loop/7, xal_mod_fmt_cycle_loop/3, xal_mod_push_cycle_deps/3, xal_mod_cycle_dfs_loop/5, xal_mod_init_cycle_stk/2, xal_mod_check_cycles/2, xal_mod_parse_only_list/4, xal_mod_parse_imp_opts/6, xal_mod_bind_unqual_keys/5, xal_mod_process_import/6, xal_mod_type_arity_in_mod/3, xal_mod_is_exported_type_p/3, xal_mod_is_nullary_adt_p/2, xal_mod_is_adt_ctor_p/3, xal_mod_rw_sym/4, xal_mod_collect_typs_unqual/4, xal_mod_all_types_env/1, xal_mod_to_sym_tmap/3, xal_mod_type_arity_sym/2, xal_mod_type_expr_list_p/3, xal_mod_or_member_list_p/3, xal_mod_type_expr_p_with/4, xal_mod_rw_type_list/4, xal_mod_rw_type_eval/4, xal_mod_rw_type_cont/4, xal_mod_rw_type/3, xal_mod_pat_eval/5, xal_mod_pat_list/4, xal_mod_pat_cont/4, xal_mod_rw_mv_binders/4, xal_mod_rw_bnd_pair/3, xal_mod_bnd_var_name/1, xal_mod_add_bnds_lex/2, xal_mod_rw_params_loop/4, xal_mod_rw_params/3, xal_mod_rw_expr_list/4, xal_mod_rw_cond_step/5, xal_mod_rw_case_step/5, xal_mod_rw_match_step/5, xal_mod_rw_expr_eval/4, xal_mod_rw_expr_cont/4, xal_mod_rw_expr/3, xal_mod_rw_exprs_loop/4, xal_mod_ret_is_refinement_p/2, xal_mod_rw_ret_sig/3, xal_mod_split_defun_sig/1, xal_mod_rw_contracts_body/4, xal_mod_rw_struct_fields/4, xal_mod_rw_data_vars/5, xal_mod_rw_top_hdr/2, xal_mod_rw_def_form/2, xal_mod_rw_law_form/2, xal_mod_qual_name/2, xal_mod_env_with_tpset/2, xal_mod_super_kw_p/1, xal_mod_rw_super_one/2, xal_mod_rw_super_many/3, xal_mod_rw_super_list/2, xal_mod_check_trait_name/4, xal_mod_rw_trait_spec/3, xal_mod_rw_trait_body/4, xal_mod_tyvar_list_p/1, xal_mod_assoc_entry_p/1, xal_mod_assoc_typmap/3, xal_mod_rw_assoc_decl/3, xal_mod_rw_assoc_bind/3, xal_mod_rw_trait_form/2, xal_mod_rw_impl_member/3, xal_mod_rw_impl_members/4, xal_mod_trait_prefix/1, xal_mod_rw_impl_head/3, xal_mod_rw_type_all/4, xal_mod_impl_cstr_tvs/2, xal_mod_rw_impl_cstrs/3, xal_mod_rw_impl_form/2, xal_mod_rw_gen_hdr/4, xal_mod_rev_onto/2, xal_mod_rw_where_cons/3, xal_mod_gen_tvs/2, xal_mod_rw_generic_def/2, xal_mod_where_def_p/1, xal_mod_constrained_def_p/1, xal_mod_rw_top_list/4, xal_expand_modules/1, xal_t18c_lean_bor_head_p/1, xal_t18c_lean_erase_type/1, xal_t18c_lean_rev_tail/2, xal_t18c_lean_erase_params/2, xal_t18c_lean_erase_form/1, xal_t18c_lean_erase_forms/2, xal_t18c_lean_st_src/1, xal_st_t18c_lean_erasure/0]).
 
 %% Recursively verifies that every typed-vector op (`i64`/`i32`/`u8`/`f32`) has provable bounds, ranges, or matching lengths.
 xal_check_i64vec_expr(Expr, Vt, FnName, Vmap) ->
@@ -308,56 +308,6 @@ xal_check_i64vec_parsed(Defuns, Laws, TopOther, Tenv) ->
             true -> [true];
             false -> xal_check_i64vec_top_other(TopOther, Vmap)
         end
-    ).
-
-%% Runs the typed-vector soundness audit across law sides and top-level pure expressions.
-xal_check_i64vec_top_nondefuns(Forms, Tmap, Vmap) ->
-    case (Forms =:= nil orelse Forms =:= []) of
-        true -> [true];
-        false ->
-            F = al_car(Forms),
-            case ((not al_null(xal_parse_defun_form_with(F, Tmap))) orelse
-                (not al_null(xal_parse_defstruct_form_with(F, Tmap))) orelse
-                (not al_null(xal_parse_data_form(F))) orelse
-                ((is_list(F) andalso F =/= []) andalso
-                    (al_truthy(xaln_tag_p(F, export)) orelse
-                        al_truthy(xaln_tag_p(F, type)) orelse
-                        al_truthy(xaln_tag_p(F, 'extern-c')) orelse
-                        al_truthy(xaln_tag_p(F, 'export-c'))))) of
-                true -> xal_check_i64vec_top_nondefuns(al_cdr(Forms), Tmap, Vmap);
-                false -> case ((is_list(F) andalso F =/= []) andalso
-                    (al_truthy(xaln_tag_p(F, law)) orelse
-                        al_truthy(xaln_tag_p(F, 'bidi-law')) orelse
-                        al_truthy(xaln_tag_p(F, 'verify-theorem'))) andalso
-                    (xal_proper_list_len(F) >= 5) andalso
-                    is_atom(al_car(al_cdr(F)))) of
-                    true -> xal_let_ok(
-                        (r(
-                            xal_check_i64vec_list(
-                                [al_nth(3, F), al_nth(4, F)],
-                                #{},
-                                ("law " ++ al_str(al_car(al_cdr(F)))),
-                                Vmap
-                            )
-                        ))(),
-                        xal_check_i64vec_top_nondefuns(al_cdr(Forms), Tmap, Vmap)
-                    );
-                    false -> xal_let_ok(
-                        (r(xal_check_i64vec_expr(F, #{}, "top-level", Vmap)))(),
-                        xal_check_i64vec_top_nondefuns(al_cdr(Forms), Tmap, Vmap)
-                    )
-                end
-            end
-    end.
-
-%% Top-level soundness gate ensuring no typed-vector operation can trap due to unprovable bounds or length mismatch.
-xal_check_i64vec_forms(Defuns, Forms, Tmap, Tenv) ->
-    Smap = xal_tenv_smap(Tenv),
-    Dmap = xal_tenv_dmap(Tenv),
-    Vmap = xal_tenv_vmap(Tenv),
-    xal_let_ok(
-        (rd(xal_check_i64vec_defuns(Defuns, Smap, Dmap, Vmap)))(),
-        xal_check_i64vec_top_nondefuns(Forms, Tmap, Vmap)
     ).
 
 %% Classifies a type annotation as the exact `int` ('intx), the numeric union `num` ('num), or neither,
@@ -2727,14 +2677,6 @@ xal_mod_type_expr_p_with(Expr, Env, AllowBang, InArg) ->
             end
         end
     end.
-
-%% Recognizes top-level built-in and module-visible user type expressions so return refinements split accurately.
-xal_mod_type_expr_p(Expr, Env) ->
-    xal_mod_type_expr_p_with(Expr, Env, true, nil).
-
-%% Alias delegating module-aware type-expression recognition to `xal-mod-type-expr-p`.
-xal_mod_looks_like_type_p(Expr, Env) ->
-    xal_mod_type_expr_p(Expr, Env).
 
 %% Tail-recursive type rewriter: returns (cons t new-type) or (cons nil err)
 %% CPS helper initiating tail-recursive rewriting over a list of type-expression components.

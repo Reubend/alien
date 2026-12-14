@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -571,7 +571,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xae_mod_gen_pin_walk(std::vector<AlVal> stk, auto acc);
 [[nodiscard]] std::vector<AlVal> xae_mod_gen_pin_rec(auto its, auto d, std::vector<AlVal> rem);
 [[nodiscard]] std::vector<AlVal> xae_mod_gen_pin_vec(auto v, int64_t i, int64_t n, std::vector<AlVal> rem);
-[[nodiscard]] std::vector<AlVal> xae_mod_gen_pin_clauses(auto cls, auto d, std::vector<AlVal> rem);
 [[nodiscard]] AlVal xae_mres_field_sym(auto spec);
 [[nodiscard]] AlVal xae_mres_field_names(auto s, auto fields, auto acc);
 [[nodiscard]] AlVal xae_mres_vfield_names(auto v, auto fields, auto acc);
@@ -1333,7 +1332,7 @@ template <typename A = AlVal>
       (al_is_pair(p) &&
         (al_is_sym(al_head(p)) || al_truthy(xae_mtp_hole_p(al_head(p)))) &&
         al_is_pair(al_tail(p)) &&
-        al_truthy(xae_proper_list_p(p)) &&
+        al_truthy(xae_case_proper_p(p)) &&
         (xae_proper_list_len_loop(p, int64_t{0}) <= int64_t{3}))) {
       return xae_mtp_params_ok(al_tail(ps));
     } else {
@@ -1369,7 +1368,7 @@ template <typename A = AlVal>
   } else if (al_truthy(xae_t12_refine_shape_p(texpr)) &&
     al_truthy(xae_t12_mod_refine_base_p(al_head(texpr), xae_mod_env_tpset(env), env))) {
     return al_cons(xae_mtp_rw_type(al_head(texpr), mlex, env), xae_mtp_opaque(al_tail(texpr), mlex, env));
-  } else if (al_is_pair(texpr) && al_truthy(xae_proper_list_p(texpr))) {
+  } else if (al_is_pair(texpr) && al_truthy(xae_case_proper_p(texpr))) {
     const auto hd = al_head(texpr);
     const auto args = al_tail(texpr);
     if (al_is_sym(hd) &&
@@ -1385,7 +1384,7 @@ template <typename A = AlVal>
       const auto rps = [&]() -> AlVal {
         if (al_truthy(xae_mtp_hole_p(ps))) {
           return xae_mtp_hole(ps, mlex, env);
-        } else if (al_is_pair(ps) && al_truthy(xae_proper_list_p(ps))) {
+        } else if (al_is_pair(ps) && al_truthy(xae_case_proper_p(ps))) {
           return xae_mtp_rw_type_list(ps, mlex, env, nullptr);
         } else {
           return xae_mtp_rw_type(ps, mlex, env);
@@ -1431,7 +1430,7 @@ template <typename A = AlVal>
             al_is_pair(hdr),
             [&]() -> AlVal {
               return al_and(
-                xae_proper_list_p(hdr),
+                xae_case_proper_p(hdr),
                 [&]() -> AlVal {
                   return al_and(
                     al_is_pair(al_tail(hdr)),
@@ -1671,7 +1670,7 @@ template <typename A = AlVal>
 /// application of a builtin or parameterized module type, never a predicate call. Mirrors `xa-ret-or-type-union-p`.
 [[nodiscard]] bool xae_mtp_or_type_p(auto p0, auto typs, auto aliases, auto modmap) {
   return (al_truthy(xae_or_head_p(p0)) &&
-    al_truthy(xae_proper_list_p(p0)) &&
+    al_truthy(xae_case_proper_p(p0)) &&
     (xae_proper_list_len_loop(al_tail(p0), int64_t{0}) >= int64_t{2}) &&
     xae_mtp_or_args_p(al_tail(p0), typs, aliases, modmap));
 }
@@ -1892,7 +1891,7 @@ template <typename A = AlVal>
     if ((al_is_sym(b) && (!al_is_null(b))) ||
       al_truthy(xae_mtp_hole_p(b)) ||
       (al_is_pair(b) &&
-        al_truthy(xae_proper_list_p(b)) &&
+        al_truthy(xae_case_proper_p(b)) &&
         al_is_pair(al_tail(b)) &&
         al_is_null(al_tail(al_tail(b))) &&
         (al_is_sym(al_head(b)) ||
@@ -2177,7 +2176,7 @@ template <typename A = AlVal>
       return al_cons(al_head(f), al_cons(xae_mtp_hole(spec, mlex, env), xae_mtp_list(rest, sc, mlex, env)));
     } else if (al_is_pair(spec) &&
       (al_is_sym(al_head(spec)) || al_truthy(xae_mtp_hole_p(al_head(spec)))) &&
-      al_truthy(xae_proper_list_p(spec)) &&
+      al_truthy(xae_case_proper_p(spec)) &&
       (xae_proper_list_len_loop(spec, int64_t{0}) == int64_t{2})) {
       const auto br = xae_mtp_bnds_loop(al_list(spec), sc, true, sc, mlex, env, nullptr);
       const auto nspec = al_head(al_head(br));
@@ -2232,7 +2231,7 @@ template <typename A = AlVal>
     }
   } else if (al_truthy(xae_mtp_hole_p(f))) {
     return xae_mtp_hole(f, mlex, env);
-  } else if (al_is_null(xae_proper_list_p(f))) {
+  } else if (al_is_null(xae_case_proper_p(f))) {
     return xae_mtp_opaque(f, mlex, env);
   } else if (al_is_null(al_is_sym(al_head(f)))) {
     return xae_mtp_list(f, sc, mlex, env);
@@ -2436,7 +2435,7 @@ template <typename A = AlVal>
     return true;
   } else if (!al_is_pair(xs)) {
     return nullptr;
-  } else if (al_is_pair(al_head(xs)) && al_truthy(xae_proper_list_p(al_head(xs)))) {
+  } else if (al_is_pair(al_head(xs)) && al_truthy(xae_case_proper_p(al_head(xs)))) {
     return xae_mod_all_proper_pairs_p(al_tail(xs));
   } else {
     return nullptr;
@@ -2451,7 +2450,7 @@ template <typename A = AlVal>
     } else {
       return expr;
     }
-  } else if (!al_truthy(xae_proper_list_p(al_tail(expr)))) {
+  } else if (!al_truthy(xae_case_proper_p(al_tail(expr)))) {
     return expr;
   } else {
     const auto hd = al_head(expr);
@@ -2501,12 +2500,12 @@ template <typename A = AlVal>
       } else if ((al_equal(hn, "mv-let") || al_equal(hn, "bind")) &&
         al_is_pair(args) &&
         al_is_pair(al_tail(args)) &&
-        al_truthy(xae_proper_list_p(al_head(args)))) {
+        al_truthy(xae_case_proper_p(al_head(args)))) {
         const auto pr = xae_mod_rw_params(al_head(args), lex, env);
         const auto nbnds = al_head(pr);
         const auto nlex = al_tail(pr);
         return al_cons(hd, al_cons(nbnds, al_cons(xae_mod_rw_expr(al_head(al_tail(args)), lex, env), xae_mod_rw_exprs(al_tail(al_tail(args)), nlex, env))));
-      } else if (al_equal(hn, "lambda") && al_is_pair(args) && al_truthy(xae_proper_list_p(al_head(args)))) {
+      } else if (al_equal(hn, "lambda") && al_is_pair(args) && al_truthy(xae_case_proper_p(al_head(args)))) {
         const auto pr = xae_mod_rw_params(al_head(args), lex, env);
         const auto nparams = al_head(pr);
         const auto nlex = al_tail(pr);
@@ -3272,7 +3271,7 @@ template <typename A = AlVal>
     return al_reverse(acc);
   } else {
     const auto c = al_head(cs);
-    if (al_is_pair(c) && al_is_sym(al_head(c)) && al_truthy(xae_proper_list_p(c))) {
+    if (al_is_pair(c) && al_is_sym(al_head(c)) && al_truthy(xae_case_proper_p(c))) {
       const auto elex = al_if(al_equal(al_string_downcase(al_str(al_head(c))), "ensures"), [&]() { return al_put(lex, "result", true); }, [&]() { return lex; });
       return xae_mod_rw_trait_ctrs(
         al_tail(cs),
@@ -3323,7 +3322,7 @@ template <typename A = AlVal>
   } else if (!(al_is_pair(m) &&
     al_is_sym(al_head(m)) &&
     (!al_is_null(al_head(m))) &&
-    al_truthy(xae_proper_list_p(m)) &&
+    al_truthy(xae_case_proper_p(m)) &&
     al_is_pair(al_tail(m)))) {
     return m;
   } else {
@@ -3339,7 +3338,7 @@ template <typename A = AlVal>
 [[nodiscard]] AlVal xae_mod_rw_super_spec(auto spec, auto env) {
   if (al_is_pair(spec) && al_is_sym(al_head(spec)) && (!al_is_null(al_head(spec)))) {
     return al_cons(xae_mod_rw_sym(al_head(spec), AlMap{}, nullptr, env), al_tail(spec));
-  } else if (al_is_pair(spec) && al_truthy(xae_proper_list_p(spec))) {
+  } else if (al_is_pair(spec) && al_truthy(xae_case_proper_p(spec))) {
     return xae_mod_rw_super_list(spec, env, nullptr);
   } else {
     return spec;
@@ -3389,9 +3388,9 @@ template <typename A = AlVal>
 [[nodiscard]] AlVal xae_mod_rw_trait_form(auto f, auto env) {
   const auto curmod = al_at_c<0>(env);
   const auto hdr = al_if(al_is_pair(al_tail(f)), [&]() { return al_head(al_tail(f)); }, [&]() { return nullptr; });
-  if (!(al_truthy(xae_proper_list_p(f)) &&
+  if (!(al_truthy(xae_case_proper_p(f)) &&
     al_is_pair(hdr) &&
-    al_truthy(xae_proper_list_p(hdr)) &&
+    al_truthy(xae_case_proper_p(hdr)) &&
     al_is_sym(al_head(hdr)) &&
     (!al_is_null(al_head(hdr))))) {
     return xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)");
@@ -3439,7 +3438,7 @@ template <typename A = AlVal>
     return xae_t15_mod_rw_assoc_bind(d, env);
   } else if (!(al_is_pair(d) &&
     al_is_sym(al_head(d)) &&
-    al_truthy(xae_proper_list_p(d)) &&
+    al_truthy(xae_case_proper_p(d)) &&
     al_truthy(xae_impl_def_head_p(al_head(d))) &&
     al_is_pair(al_tail(d)) &&
     al_is_sym(al_head(al_tail(d))) &&
@@ -3550,7 +3549,7 @@ template <typename A = AlVal>
 [[nodiscard]] AlVal xae_mod_rw_impl_plain_form(auto f, auto env) {
   const auto curmod = al_at_c<0>(env);
   const auto hdr = al_if(al_is_pair(al_tail(f)), [&]() { return al_head(al_tail(f)); }, [&]() { return nullptr; });
-  if (!(al_truthy(xae_proper_list_p(f)) &&
+  if (!(al_truthy(xae_case_proper_p(f)) &&
     al_is_pair(hdr) &&
     (xae_proper_list_len_loop(hdr, int64_t{0}) >= int64_t{2}) &&
     al_is_sym(al_head(hdr)) &&
@@ -3584,7 +3583,7 @@ template <typename A = AlVal>
 /// Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 [[nodiscard]] AlVal xae_mod_rw_hdr_tcon(auto p, auto env) {
   if (al_is_pair(p) &&
-    al_truthy(xae_proper_list_p(p)) &&
+    al_truthy(xae_case_proper_p(p)) &&
     al_is_sym(al_head(p)) &&
     (!al_is_null(al_head(p))) &&
     al_is_pair(al_tail(p))) {
@@ -3616,7 +3615,7 @@ template <typename A = AlVal>
 /// Resolves the trait constraints of a definition header before it is qualified.
 [[nodiscard]] AlVal xae_mod_rw_def_hdr_cons(auto hdr, auto env) {
   if (al_is_pair(hdr) &&
-    al_truthy(xae_proper_list_p(hdr)) &&
+    al_truthy(xae_case_proper_p(hdr)) &&
     al_is_sym(al_head(hdr)) &&
     (!al_is_null(al_head(hdr)))) {
     return al_cons(al_head(hdr), xae_mod_rw_hdr_tcons(al_tail(hdr), env, nullptr));
@@ -3710,7 +3709,7 @@ template <typename A = AlVal>
           al_if(al_is_null(cp), [&]() { return al_cons(xae_mod_rw_def_form(f, env), acc); }, [&]() { return al_cons(cp, al_cons(xae_mod_rw_def_form(f, env), acc)); })
         );
       } else if (al_equal(hn, "defmacro")) {
-        if ((!al_truthy(xae_proper_list_p(f))) ||
+        if ((!al_truthy(xae_case_proper_p(f))) ||
           (xae_proper_list_len_loop(f, int64_t{0}) < int64_t{4}) ||
           (!al_is_sym(al_head(al_tail(f))))) {
           return xae_raise("Malformed defmacro");
@@ -3739,7 +3738,7 @@ template <typename A = AlVal>
         }
       } else if (al_equal(hn, "struct") || al_equal(hn, "defstruct")) {
         const auto hinfo = xae_parse_type_hdr(al_head(al_tail(f)), "Struct error");
-        [[maybe_unused]] const auto _pchk = al_if(al_truthy(xae_proper_list_p(f)), [&]() { return true; }, [&]() { return xae_raise("Struct error: malformed struct form"); });
+        [[maybe_unused]] const auto _pchk = al_if(al_truthy(xae_case_proper_p(f)), [&]() { return true; }, [&]() { return xae_raise("Struct error: malformed struct form"); });
         const auto tpset = xae_tparam_set(al_at_c<2>(hinfo), AlMap{});
         const auto typs = map_merge(outer_types, xae_mod_all_types_map(al_narrow<std::vector<AlVal>>(env)));
         const auto fields0 = xae_mod_raw_struct_fields(al_tail(al_tail(f)), tpset, typs);
@@ -4178,7 +4177,7 @@ template <typename A = AlVal>
         al_cons(al_cons(al_head(al_tail(f)), al_nth(int64_t{2}, f)), al_tail(stk)),
         acc
       );
-    } else if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
+    } else if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
       return xae_mod_gen_units(xae_mod_gen_own_all(al_head(u), al_tail(f), al_tail(stk)), acc);
     } else {
       return xae_mod_gen_units(al_tail(stk), al_cons(u, acc));
@@ -4330,7 +4329,7 @@ template <typename A = AlVal>
   if (al_truthy(xae_t21a_ntbase_p(x))) {
     return true;
   } else if (al_is_pair(x)) {
-    return (al_is_sym(al_head(x)) && (!al_is_null(al_head(x))) && al_truthy(xae_proper_list_p(x)));
+    return (al_is_sym(al_head(x)) && (!al_is_null(al_head(x))) && al_truthy(xae_case_proper_p(x)));
   } else if (al_is_sym(x) && (!al_is_null(x))) {
     const auto s = al_string_downcase(al_str(x));
     return ((al_string_find(s, "/", int64_t{0}) >= int64_t{0}) ||
@@ -4665,7 +4664,7 @@ template <typename A = AlVal>
       );
     } else if (al_equal(hn, "case") && al_is_pair(al_tail(x))) {
       return xae_mod_gen_pin_walk(
-        al_cons(al_cons(al_head(al_tail(x)), d), xae_mod_gen_pin_clauses(al_tail(al_tail(x)), d, rem)),
+        al_cons(al_cons(al_head(al_tail(x)), d), xae_mod_gen_pin_rec(al_tail(al_tail(x)), d, rem)),
         acc
       );
     } else if (al_equal(hn, "record") || al_equal(hn, "!record")) {
@@ -4713,21 +4712,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Pushes the `case` clauses `cls` onto `rem` for `xae-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-[[nodiscard]] std::vector<AlVal> xae_mod_gen_pin_clauses(auto cls, auto d, std::vector<AlVal> rem) {
-  if (!al_is_pair(cls)) {
-    return al_cons(al_cons(cls, d), rem);
-  } else if (al_is_pair(al_head(cls))) {
-    return xae_mod_gen_pin_clauses(
-      al_tail(cls),
-      d,
-      al_cons(al_cons(al_head(al_head(cls)), true), al_cons(al_cons(al_tail(al_head(cls)), d), rem))
-    );
-  } else {
-    return xae_mod_gen_pin_clauses(al_tail(cls), d, al_cons(al_cons(al_head(cls), d), rem));
-  }
-}
-
 /// Enforces module privacy and authorized qualified declarations across top-level forms, unwrapping `__xa_mod_top` markers
 /// and splicing every proper `progn` body (wrapped bodies stay with their module), whose declarations the evaluator runs
 /// as top-level ones.
@@ -4738,7 +4722,7 @@ template <typename A = AlVal>
     const auto f = al_head(forms);
     if (al_is_pair(f) && al_is_sym(al_head(f))) {
       const auto hn = al_string_downcase(al_str(al_head(f)));
-      if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
+      if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
         return xae_mod_enforce_privs_loop(
           al_append(al_tail(f), al_tail(forms)),
           privmap,
@@ -4751,7 +4735,7 @@ template <typename A = AlVal>
         al_is_pair(al_tail(al_tail(f))) &&
         al_is_null(al_tail(al_tail(al_tail(f)))) &&
         al_equal(xae_mod_gen_head(al_nth(int64_t{2}, f)), "progn") &&
-        al_truthy(xae_proper_list_p(al_nth(int64_t{2}, f)))) {
+        al_truthy(xae_case_proper_p(al_nth(int64_t{2}, f)))) {
         return xae_mod_enforce_privs_loop(
           al_append(al_reverse(xae_mac_wrap_mtop_onto(al_head(al_tail(f)), al_tail(al_nth(int64_t{2}, f)), nullptr)), al_tail(forms)),
           privmap,
@@ -5041,8 +5025,8 @@ template <typename A = AlVal>
       al_equal(hn, "data"));
     const auto hd = al_if(al_truthy(decl), [&]() { return xae_def_hdr_name(al_head(al_tail(f))); }, [&]() { return nullptr; });
     const auto sp = al_if((al_is_sym(hd) && (!al_is_null(hd))), [&]() { return xae_mres_split(al_string_downcase(al_str(hd))); }, [&]() { return nullptr; });
-    if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
-      return xae_mres_index(xae_mac_push_any(al_tail(f), rem), mods);
+    if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
+      return xae_mres_index(xae_xat_pat_push(al_tail(f), rem), mods);
     } else if (al_is_null(sp)) {
       return xae_mres_index(rem, mods);
     } else {
@@ -5627,7 +5611,7 @@ template <typename A = AlVal>
     } else if (al_equal(ks, ":only")) {
       if (al_truthy(hasonly) ||
         (!al_is_pair(al_tail(opts))) ||
-        (!al_truthy(xae_proper_list_p(al_head(al_tail(opts)))))) {
+        (!al_truthy(xae_case_proper_p(al_head(al_tail(opts)))))) {
         return nullptr;
       } else {
         const auto os = xae_mod_imp_only_set(al_head(al_tail(opts)), AlMap{});
@@ -5661,7 +5645,7 @@ template <typename A = AlVal>
 
 /// Extends top-level type arities with exported types brought into scope by an unqualified top-level (import ...).
 [[nodiscard]] AlVal xae_mod_imp_types_step(auto impform, auto modmap, auto typs) {
-  if ((!al_truthy(xae_proper_list_p(impform))) ||
+  if ((!al_truthy(xae_case_proper_p(impform))) ||
     (!al_is_pair(al_tail(impform))) ||
     (!al_is_sym(al_head(al_tail(impform))))) {
     return typs;
@@ -5710,13 +5694,13 @@ template <typename A = AlVal>
         const auto sname = al_at_c<0>(hinfo);
         const auto d0 = al_put(al_put(al_put(defs, sname, true), al_cat("make-", sname), true), al_cat(sname, "-p"), true);
         const auto d1 = [&]() -> AlVal {
-          if (al_truthy(xae_proper_list_p(f))) {
+          if (al_truthy(xae_case_proper_p(f))) {
             const auto fields = xae_mod_raw_struct_fields(
               al_tail(al_tail(f)),
               xae_tparam_set(al_at_c<2>(hinfo), AlMap{}),
               toptypes
             );
-            if (al_truthy(xae_proper_list_p(fields))) {
+            if (al_truthy(xae_case_proper_p(fields))) {
               return xae_mod_add_struct_defs(sname, fields, d0);
             } else {
               return d0;
@@ -5802,7 +5786,7 @@ template <typename A = AlVal>
     const auto f = al_head(forms);
     if (al_is_pair(f) && al_is_sym(al_head(f)) && al_is_pair(al_tail(f))) {
       const auto hn = al_string_downcase(al_str(al_head(f)));
-      if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
+      if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
         return xae_prescan_collect_loop(
           al_append(al_tail(f), al_tail(forms)),
           smap,

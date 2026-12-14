@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 59 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -671,22 +671,6 @@ func xarT21BuiltinRetTy(hn string) any {
 	}
 }
 
-// Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins).
-// local
-func xarT21BindParams(ps any, vmap any) any {
-	if (!pairp(ps)) {
-		return vmap
-	} else if (symbolp(alHead(ps)) && alEqual(stringDowncase(alStr(alHead(ps))), "&rest")) {
-		return xarT21BindParams(alTail(ps), vmap)
-	} else {
-		psym, ht, ty := xarSplitTypedItem(alHead(ps))
-		return xarT21BindParams(
-			alTail(ps),
-			alPut(vmap, stringDowncase(alStr(psym)), func() any { if alTruthy(ht) { return ty }; return nil }()),
-		)
-	}
-}
-
 // Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`.
 // local
 func xarT21BindVars(vs any, vmap any) any {
@@ -876,7 +860,7 @@ func xarT21WalkExpr(x any, vmap any, idx any, scope string, lang string) any {
 			es, ts := xarT21WalkExprs(alTail(alTail(alTail(x))), vm2, idx, scope, lang, nil, nil)
 			return alValues(alCons(hd, alCons(alHead(alTail(x)), alCons(rhs, es))), func() any { if (ts == nil) { return nil }; return alHead(reverse(ts)) }())
 		} else if (alEqual(hn, "lambda") && pairp(alTail(x))) {
-			vm2 := xarT21BindParams(alHead(alTail(x)), vmap)
+			vm2 := xarT18bBindParams(alHead(alTail(x)), vmap)
 			es, _ := xarT21WalkExprs(alTail(alTail(x)), vm2, idx, scope, lang, nil, nil)
 			return alValues(alCons(hd, alCons(alHead(alTail(x)), es)), nil)
 		} else if (alEqual(hn, "if") && (xarProperListLen(x) >= 3)) {
@@ -979,7 +963,7 @@ func xarT21SplitDefPrefix(rest any, acc any) any {
 // local
 func xarT21WalkDef(f any, idx any, scope string, lang string) any {
 	params := nth(2, f)
-	vmap := xarT21BindParams(params, map[any]any{})
+	vmap := xarT18bBindParams(params, map[any]any{})
 	rest := alTail(alTail(alTail(f)))
 	pre, body := xarT21SplitDefPrefix(rest, nil)
 	b2, _ := xarT21WalkExprs(body, vmap, idx, scope, lang, nil, nil)

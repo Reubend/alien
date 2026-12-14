@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 22 fns, 0 structs | 15 effectful]
+// [Alien pure view (go) | 20 fns, 0 structs | 15 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -149,10 +149,10 @@ func xaoStT15Check(name string, src string, present []string, absent []string, r
 		alAt(r, 0),
 		func() any {
 			return alAnd(
-				xaoStT15AllInP(out, present),
+				xaoStT12AllInP(out, present),
 				func() any {
 					return alAnd(
-						xaoStT15NoneInP(out, absent),
+						xaoStT12NoneInP(out, absent),
 						func() any {
 							return ((alAt(r, 2) == rc) && (alAt(r, 3) == vc))
 						},
@@ -173,30 +173,6 @@ func xaoStT15Check(name string, src string, present []string, absent []string, r
 // !caps: (!io !fs-ro !try)
 func xaoStT15Chk(name string, src string, present []string, absent []string, rc int64, laws any) bool {
 	return xaoStT15Check(name, src, present, absent, rc, rc, laws, nil, true)
-}
-
-// Every needle appears in the text.
-// local
-func xaoStT15AllInP(txt string, needles []string) bool {
-	if (needles == nil) {
-		return true
-	} else if alTruthy(xaoStrContainsP(txt, alHead(needles))) {
-		return xaoStT15AllInP(txt, alTail(needles))
-	} else {
-		return nil
-	}
-}
-
-// No needle appears in the text.
-// local
-func xaoStT15NoneInP(txt string, needles []string) bool {
-	if (needles == nil) {
-		return true
-	} else if alTruthy(xaoStrContainsP(txt, alHead(needles))) {
-		return nil
-	} else {
-		return xaoStT15NoneInP(txt, alTail(needles))
-	}
 }
 
 // The builtin laws plus one trusted custom law, `(- (+ x 1) 1) -> x`, which is wrong for floats: it fires on

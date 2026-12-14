@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1654,21 +1654,6 @@ func xalT18aPrepClause(sr any, nf any, intVars any, tenv any, bvars any) any {
 		bvars,
 	)
 	return alCons(func() any { if (conds == nil) { return nil }; return xalAvalJoinPatConds(conds) }(), arm)
-}
-
-// Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
-// pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
-// default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
-func xalT18aEmitClause(sr any, rest any, nf any, intVars any, tenv any, bvars any, isAdt any) any {
-	if alEq(alAt(sr, 1), alSym("__xt18a_end")) {
-		return "(AVal.err \"Match failure\")"
-	} else {
-		pr := xalT18aPrepClause(sr, nf, intVars, tenv, bvars)
-		cstr := alHead(pr)
-		arm := alTail(pr)
-		nextStr := xalEmitMatchClauses(rest, nf, intVars, tenv, bvars, isAdt)
-		return alCat("(let __xal_fall := fun (_ : Unit) => ", nextStr, "; ", func() any { if (cstr == nil) { return arm }; return xalMatchPatTestAs(cstr, arm, nextStr, "__xal_fall ()") }(), ")")
-	}
 }
 
 // Wrap an arm in its defaults, first default outermost: `__xal_t18d<i>` is nil when the key is present (the default

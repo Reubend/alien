@@ -361,7 +361,7 @@
             (nm (if (xae-t12-len-sym-p node) (string-downcase (str node)) nil)))
        (cond
          ((xae-t21-f64-lit-p node) (xae-t21-budget-error expr))
-         ((and (pairp node) (xae-proper-list-p node))
+         ((and (pairp node) (xae-case-proper-p node))
           (xae-t21-scan (xae-t21-push-nodes (cdr node) (fx+ depth 1) rem) (fx+ count 1) names expr signed))
          ((and (xae-t21-int-lit-p node) (not signed) (< node 0)) (xae-t21-negative-error node))
          (t (xae-t21-scan rem (fx+ count 1) (if (null nm) names (put names nm t)) expr signed)))))))
@@ -405,7 +405,7 @@
       ((xae-t21-in-bound-p x 1048576) (list x nil))
       ((xae-t21-int-lit-p x) (xae-t21-budget-error expr))
       ((not (null nm)) (list 0 (list (cons nm 1))))
-      ((and (pairp x) (xae-proper-list-p x)) (xae-t21-parse-op x expr signed))
+      ((and (pairp x) (xae-case-proper-p x)) (xae-t21-parse-op x expr signed))
       (t (xae-raise (cat "Type error: " (xae-format-sexp x)
                          " is not a length operator; lengths use +, - and * by an integer literal"))))))
 
@@ -421,7 +421,7 @@
 ;; Non-raising shape check recognizing compound linear length expressions (`+`, `-`, `*`) for type disambiguation.
 (def xae-t21-len-shape-p (x) -> bool
   (and (pairp x)
-       (xae-proper-list-p x)
+       (xae-case-proper-p x)
        (symbolp (car x))
        (not (null (car x)))
        (let ((op (string-downcase (str (car x)))))
@@ -567,7 +567,7 @@
     (let ((x (car stk)) (rem (cdr stk)))
       (cond
         ((or (not (pairp x)) (xae-t12-quote-type-p x)) (xae-t21-chk-rec-field-loop rem))
-        ((and (symbolp (car x)) (not (null (car x))) (xae-proper-list-p x))
+        ((and (symbolp (car x)) (not (null (car x))) (xae-case-proper-p x))
          (let* ((hs (xae-unbang-type-str (car x)))
                 (args (cdr x))
                 (n (xae-proper-list-len-loop args 0)))
@@ -597,7 +597,7 @@
     rem
     (let ((x (car stk)) (r (cdr stk)))
       (cond
-        ((and (pairp x) (xae-proper-list-p x)) (xae-t21-roles-len-loop (append (cdr x) r) rem))
+        ((and (pairp x) (xae-case-proper-p x)) (xae-t21-roles-len-loop (append (cdr x) r) rem))
         ((xae-t12-len-sym-p x) (xae-t21-roles-len-loop r (cons (cons x t) rem)))
         (t (xae-t21-roles-len-loop r rem))))))
 
@@ -646,7 +646,7 @@
            (ft (at f 2))
            (vn (cond
                  (optp nil)
-                 ((and (pairp ft) (symbolp (car ft)) (not (null (car ft))) (xae-proper-list-p ft))
+                 ((and (pairp ft) (symbolp (car ft)) (not (null (car ft))) (xae-case-proper-p ft))
                   (let* ((hs (string-downcase (str (car ft))))
                          (as (cdr ft))
                          (n (xae-proper-list-len-loop as 0)))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 76 fns, 0 structs | 30 effectful]
+// [Alien pure view (rust) | 75 fns, 0 structs | 29 effectful]
 // effects: sys-exec=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1235,12 +1235,6 @@ fn xac_do_compile_st(opts: XacOpts, self_dir: String, t0: i64, cached_file_st: V
             }
         }
     }
-}
-
-/// Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building.
-// !caps: (!io !fs !net !exec !try)
-pub fn xac_do_compile(opts: XacOpts, self_dir: String, t0: i64) -> i64 {
-    xac_do_compile_st(opts, self_dir, t0, None)
 }
 
 /// The limits are spliced unquoted into the daemon request: digits only, positive, no bignums.

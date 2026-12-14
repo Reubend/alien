@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 130 fns, 0 structs | 41 effectful]
+# [Alien pure view (python) | 128 fns, 0 structs | 41 effectful]
 # effects: sys-exec=5, spawn=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1131,14 +1131,6 @@ def xal_manifest_key(comp_key: str, fstats: XalVeclist) -> str:
     return xal_manifest_key_loop(fstats, ["xpl2", xal_sig_scanner_ver(), comp_key])
 
 # Binary Plan Cache (_plan_v2.bin, magic "XPL2")
-# Pack a list of strings as u32-length-prefixed binary records for the XPL2 plan file.
-def xal_pack_str_list(xs: XalStrlist, acc: XalStrlist) -> str:
-    if (xs is None):
-        return bytes_concat(reverse(acc))
-    else:
-        s = head(xs)
-        return xal_pack_str_list(tail(xs), cons(s, cons(bytes_u32(al_len(s)), acc)))
-
 # Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin).
 # !caps: (!io !fs)
 def xal_save_plan(key: str, plan_path: str, mkey: str, include_stdlib: bool, all_x2_paths: XalStrlist) -> bool:
@@ -1148,7 +1140,7 @@ def xal_save_plan(key: str, plan_path: str, mkey: str, include_stdlib: bool, all
         mkey,
         "XPL2"
     ]
-    blob = xal_pack_str_list(all_x2_paths, hdr)
+    blob = xal_pack_syms_loop(all_x2_paths, hdr)
     return xal_atomic_write_auth(key, blob, plan_path, 420, "plan")
 
 # Check whether a decoded cache path string contains an embedded NUL byte.
@@ -2028,29 +2020,6 @@ def xal_xif_hdr_tparam_list_p(xs) -> bool:
     else:
         return None
 
-# True when the worklist holds no symbol in the reserved `__xa_` namespace, no improper tail, and at most 4096
-# nodes: a serialized refinement predicate may only name user code and builtins (float and vector literals are data).
-# local
-def xal_xif_mark_clean_p(stk: list[Any], n: int) -> bool:
-    if (stk is None):
-        return True
-    elif (n > 4096):
-        return None
-    elif pairp(head(stk)):
-        if al_truthy(xal_xif_proper_list_p(head(stk))):
-            return xal_xif_mark_clean_p(append(head(stk), tail(stk)), al_wrap((n + 1)))
-        else:
-            return None
-    elif (symbolp(head(stk)) and
-        (not (head(stk) is None)) and
-        al_truthy((
-            lambda s:
-                (al_bool((al_len(s) >= 5)) and al_equal(al_sub(s, 0, 5), "__xa_"))
-        )(string_downcase(str(head(stk)))))):
-        return None
-    else:
-        return xal_xif_mark_clean_p(tail(stk), al_wrap((n + 1)))
-
 # True for a refinement binder symbol, exactly as the compiler's `xa-ref-binder-sym-p`: not nil, `t`, `_`, a keyword,
 # a `!` effect token or a module-qualified `a/b` name (the reserved `__xa_` space is rejected by the clean check).
 # local
@@ -2215,7 +2184,7 @@ def xal_xif_ref_mark_p(m) -> bool:
                                     else None
                                 ) if al_equal(h, "ctr") else None))
                         )(string_downcase(str(head(m))))
-                        if al_truthy(xal_xif_mark_clean_p([m], 0))
+                        if al_truthy(xal_t21a_clean_p([m], 0))
                         else None
                     )
                     if pairp(tail(m))

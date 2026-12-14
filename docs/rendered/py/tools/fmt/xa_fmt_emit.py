@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 77 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 75 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -558,20 +558,6 @@ def xaf_base_sym_name(hn):
             return hn
         else:
             return al_sub(hn, al_wrap((sl + 1)), al_len(hn))
-
-# Try rendering call arguments onto one line; return nil if any argument has comments or newlines.
-def xaf_emit_inline_args(src, items, col, acc):
-    if (items is None):
-        return bytes_concat(reverse(acc))
-    else:
-        it = head(items)
-        tr = xaf_item_triv(it)
-        eol = xaf_item_eol(it)
-        s = xaf_emit_node(src, xaf_item_node(it), col)
-        if ((not (tr is None)) or (al_len(eol) > 0) or al_truthy(xaf_has_nl(s))):
-            return None
-        else:
-            return xaf_emit_inline_args(src, tail(items), (col + 1 + al_len(s)), cons((" " + s), acc))
 
 # Compute the ending column of the final line of a rendered string that starts at `start-col`.
 # local
@@ -1484,14 +1470,6 @@ def xaf_format_parsed(src: str, flags: list[Any], items, trail):
             return (True, None, src)
         else:
             return xaf_emit_checked(src, sb_pfx, items2, trail)
-
-# Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string.
-def xaf_format_checked(src: str, flags: list[Any]):
-    ok, items, trail = xaf_parse_cst(src)
-    if (ok is None):
-        return (None, ("internal reader disagreement (parse-lisp accepts this source): " + items), None)
-    else:
-        return xaf_format_parsed(src, flags, items, trail)
 
 # Re-run formatting up to `rem` times on rewritten output so any Wave-T12 type shifted past 88 cols
 # by an outer rewrite (such as `let` -> `let*`) wraps in the same call and guarantees fixed-point idempotence.

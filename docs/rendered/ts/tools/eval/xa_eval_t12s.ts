@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 119 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -186,7 +186,7 @@ export function xaeT12sEtySty(te: unknown, smap: unknown, tpset: unknown): unkno
     } else {
       return [sym("syms"), [s]];
     }
-  } else if ((!(pairp(et) && al_truthy(xaeProperListP(et))))) {
+  } else if ((!(pairp(et) && al_truthy(xaeCaseProperP(et))))) {
     return null;
   } else {
     return xaeT12sEtyApp(et, xaeT12sHd(et), smap, tpset);
@@ -280,7 +280,7 @@ export function xaeT12sResolve(te: unknown, smap: unknown, tpset: unknown, depth
     }
   } else if ((pairp(te) &&
     al_truthy(xaeT12sNm(head(te))) &&
-    al_truthy(xaeProperListP(te)) &&
+    al_truthy(xaeCaseProperP(te)) &&
     (!al_truthy(xaeSymBangP(head(te)))))) {
     const s = xaeT12sNm(head(te));
     const arec = (tpset.has(s) ? null : xaeLookupAlias(s, smap));
@@ -355,7 +355,7 @@ export function xaeT12sFmt(t0: unknown): string {
         return s;
       }
     }
-  } else if ((!(pairp(t0) && al_truthy(xaeProperListP(t0))))) {
+  } else if ((!(pairp(t0) && al_truthy(xaeCaseProperP(t0))))) {
     return stringDowncase(xaeFormatSexp(t0));
   } else if ((al_equal(xaeT12sHd(t0), "fn") &&
     (xaeProperListLenLoop(t0, 0n) === 4n) &&
@@ -713,7 +713,7 @@ export function xaeT12sCollect(forms: unknown, smap: unknown, counts: unknown, a
   } else {
     const f = head(forms);
     const hn = xaeT12sHd(f);
-    if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeProperListP(f)))) {
+    if (((al_equal(hn, "progn") || al_equal(hn, "module")) && al_truthy(xaeCaseProperP(f)))) {
       return xaeT12sCollect(tail(forms), smap, counts, xaeT12sCollect(tail(f), smap, counts, acc));
     } else if ((al_equal(hn, "__xa_mod_top") && (xaeProperListLenLoop(f, 0n) >= 3n))) {
       return xaeT12sCollect(tail(forms), smap, counts, xaeT12sCollect([nth(2n, f)], smap, counts, acc));
@@ -788,13 +788,13 @@ export function xaeT12sLitListLen(x: unknown, env: unknown, cx: unknown): unknow
     const q = head(tail(x));
     if ((q === null)) {
       return 0n;
-    } else if ((pairp(q) && al_truthy(xaeProperListP(q)))) {
+    } else if ((pairp(q) && al_truthy(xaeCaseProperP(q)))) {
       return xaeProperListLenLoop(q, 0n);
     } else {
       return null;
     }
   } else if ((al_equal(xaeT12sHd(x), "list") &&
-    al_truthy(xaeProperListP(x)) &&
+    al_truthy(xaeCaseProperP(x)) &&
     al_truthy(xaeT12sBiP("list", env, cx)))) {
     return xaeProperListLenLoop(tail(x), 0n);
   } else {
@@ -1575,7 +1575,7 @@ export function xaeT12sChkRetOne(e: unknown, env: unknown, cx: unknown, r: unkno
  * the compiler's `xa-vecn-parse` (the length still unvalidated), or nil.
  */
 export function xaeT12sVecnParse(typ: unknown): unknown {
-  if ((!(pairp(typ) && al_truthy(xaeT12sNm(head(typ))) && al_truthy(xaeProperListP(typ))))) {
+  if ((!(pairp(typ) && al_truthy(xaeT12sNm(head(typ))) && al_truthy(xaeCaseProperP(typ))))) {
     return null;
   } else {
     const raw = xaeT12sNm(head(typ));
@@ -1612,7 +1612,7 @@ export function xaeT12sRecRolesPush(items: unknown, rem: unknown): unknown {
     return rem;
   } else if (al_equal(xaeT12sNm(head(items)), "&open")) {
     return rem;
-  } else if ((pairp(head(items)) && al_truthy(xaeProperListP(head(items))) && pairp(tail(head(items))))) {
+  } else if ((pairp(head(items)) && al_truthy(xaeCaseProperP(head(items))) && pairp(tail(head(items))))) {
     return xaeT12sRecRolesPush(tail(items), cons(cons(xaeT12sLast(head(items)), null), rem));
   } else {
     return xaeT12sRecRolesPush(tail(items), rem);
@@ -1634,7 +1634,7 @@ export function xaeT12sRolesPush(typ: unknown, rem: unknown): unknown {
     } else {
       return cons(cons(al_at(pr, 1n), null), rem1);
     }
-  } else if ((!(pairp(typ) && al_truthy(xaeProperListP(typ))))) {
+  } else if ((!(pairp(typ) && al_truthy(xaeCaseProperP(typ))))) {
     return rem;
   } else if ((al_equal(hn, "record") || al_equal(hn, "!record"))) {
     return xaeT12sRecRolesPush(tail(typ), rem);
@@ -1671,7 +1671,7 @@ export function xaeT12sRolesLoop(stk: unknown, tpset: unknown, lens: unknown, va
       } else {
         return xaeT12sRolesLoop(rem, tpset, lens, vals);
       }
-    } else if ((pairp(typ) && al_truthy(xaeProperListP(typ)))) {
+    } else if ((pairp(typ) && al_truthy(xaeCaseProperP(typ)))) {
       return xaeT12sRolesLoop(xaeT12sRolesPush(typ, rem), tpset, lens, vals);
     } else {
       return xaeT12sRolesLoop(rem, tpset, lens, vals);
@@ -1683,7 +1683,7 @@ export function xaeT12sRolesLoop(stk: unknown, tpset: unknown, lens: unknown, va
 export function xaeT12sSigTypes(ps: unknown, rest: unknown, acc: unknown): unknown {
   if (pairp(ps)) {
     return xaeT12sSigTypes(tail(ps), rest, (
-      (pairp(head(ps)) && al_truthy(xaeProperListP(head(ps))) && pairp(tail(head(ps))))
+      (pairp(head(ps)) && al_truthy(xaeCaseProperP(head(ps))) && pairp(tail(head(ps))))
         ? cons(cons(head(tail(head(ps))), null), acc)
         : acc
     ));
@@ -1696,17 +1696,6 @@ export function xaeT12sSigTypes(ps: unknown, rest: unknown, acc: unknown): unkno
   }
 }
 
-/** First length parameter that is also a value type parameter, or nil. */
-export function xaeT12sFirstClash(lens: unknown, vals: unknown): unknown {
-  if ((!pairp(lens))) {
-    return null;
-  } else if (vals.has(head(lens))) {
-    return head(lens);
-  } else {
-    return xaeT12sFirstClash(tail(lens), vals);
-  }
-}
-
 /**
  * Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
  * compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
@@ -1716,7 +1705,7 @@ export function xaeT12sChkRoles(fname: string, tpset: unknown, ps: unknown, rest
     return true;
   } else {
     const [lens, vals] = xaeT12sRolesLoop(xaeT12sSigTypes(ps, rest, null), tpset, null, new Map());
-    const bad = xaeT12sFirstClash(lens, vals);
+    const bad = xaeT12HyFirstHit(lens, vals);
     if ((bad === null)) {
       return true;
     } else {

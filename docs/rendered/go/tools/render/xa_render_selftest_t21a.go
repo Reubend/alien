@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 10 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 9 fns, 0 structs | 5 effectful]
 // effects: sys-exec=5
 package alien
 
@@ -145,18 +145,6 @@ func xarT21aTestRender(src string, lang string) string {
 	}
 }
 
-// True when every needle in `needles` occurs in `hay`.
-// local
-func xarT21aHasAll(hay string, needles any) bool {
-	if (needles == nil) {
-		return true
-	} else if alTruthy(xarStrContainsP(hay, alHead(needles))) {
-		return xarT21aHasAll(hay, alTail(needles))
-	} else {
-		return nil
-	}
-}
-
 // True when none of `needles` occurs in `hay`.
 // local
 func xarT21aHasNone(hay string, needles any) bool {
@@ -262,7 +250,7 @@ func xarT21aFixtureSrc() string {
 // local
 func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp string, sw string, kt string, erl string) bool {
 	noBroken := []any{"newtype(", "al_toplevel"}
-	return (alTruthy(xarT21aHasAll(
+	return (alTruthy(xarT15TestHasList(
 			py,
 			[]any{
 				"from typing import Any, NewType",
@@ -272,9 +260,9 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(py, noBroken)) &&
-		alTruthy(xarT21aHasAll(js, []any{"@typedef {bigint} UserId", "@typedef {number} Price"})) &&
+		alTruthy(xarT15TestHasList(js, []any{"@typedef {bigint} UserId", "@typedef {number} Price"})) &&
 		alTruthy(xarT21aHasNone(js, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			ts,
 			[]any{
 				"type UserId = bigint & { readonly __brand: \"UserId\" };",
@@ -285,7 +273,7 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(ts, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			rs,
 			[]any{
 				"#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
@@ -300,7 +288,7 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(rs, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			go_,
 			[]any{
 				"type UserId int64",
@@ -312,7 +300,7 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(go_, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			cpp,
 			[]any{
 				"struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
@@ -324,7 +312,7 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(cpp, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			sw,
 			[]any{
 				"struct UserId: Hashable { var val: Int64 }",
@@ -336,7 +324,7 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(sw, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			kt,
 			[]any{
 				"@JvmInline value class UserId(val `val`: Long)",
@@ -348,7 +336,7 @@ func xarT21aTextOk(py string, js string, ts string, rs string, go_ string, cpp s
 			},
 		)) &&
 		alTruthy(xarT21aHasNone(kt, noBroken)) &&
-		alTruthy(xarT21aHasAll(
+		alTruthy(xarT15TestHasList(
 			erl,
 			[]any{
 				"-opaque userid() :: integer().",
@@ -376,9 +364,9 @@ func xarT21aTestRun(td any) bool {
 	cast := xarT21aTestRender(src, "compact-ast")
 	txtOk := xarT21aTextOk(py, js, ts, rs, go_, cpp, sw, kt, erl)
 	cmpOk := alAnd(
-		xarT21aHasAll(csrc, []any{"(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"}),
+		xarT15TestHasList(csrc, []any{"(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"}),
 		func() any {
-			return xarT21aHasAll(cast, []any{"(newtype userid i64)", "(make-userid 20)", "(userid-val a)"})
+			return xarT15TestHasList(cast, []any{"(newtype userid i64)", "(make-userid 20)", "(userid-val a)"})
 		},
 	)
 	thOk := alAnd(

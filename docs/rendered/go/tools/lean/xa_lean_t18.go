@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 72 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1229,41 +1229,6 @@ func xalT18MapKeyKind(kty any) any {
 		} else {
 			return nil
 		}
-	}
-}
-
-// Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification.
-func xalT18ChasePlainAlias(ty any, forms any, amap any, depth int64) any {
-	if (depth <= 0) {
-		return ty
-	} else if (!(symbolp(ty) && (!(ty == nil)))) {
-		return ty
-	} else if alHas(amap, ty) {
-		return ty
-	} else {
-		tgt := xalT18FindPlainAlias(ty, forms)
-		if (tgt == nil) {
-			return ty
-		} else {
-			return xalT18ChasePlainAlias(tgt, forms, amap, alWrap((depth - 1)))
-		}
-	}
-}
-
-// Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil.
-// local
-func xalT18FindPlainAlias(nm any, forms any) any {
-	if (!pairp(forms)) {
-		return nil
-	} else if (pairp(alHead(forms)) &&
-		alTruthy(xalProperListP(alHead(forms))) &&
-		(xalProperListLen(alHead(forms)) == 3) &&
-		symbolp(alHead(alHead(forms))) &&
-		alEqual(stringDowncase(alStr(alHead(alHead(forms)))), "type") &&
-		alEq(alHead(alTail(alHead(forms))), nm)) {
-		return nth(2, alHead(forms))
-	} else {
-		return xalT18FindPlainAlias(nm, alTail(forms))
 	}
 }
 

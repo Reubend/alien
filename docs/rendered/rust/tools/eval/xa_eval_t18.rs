@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 114 fns, 0 structs | 10 effectful]
+// [Alien pure view (rust) | 113 fns, 0 structs | 10 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -176,7 +176,7 @@ fn xae_t18_parse_rec_loop(xs: Val, seen: Val, acc: Val, in_or: bool, allow_adt: 
 
 /// Validates and parses `(record fpat ... [&open])` into `#(closed fields)`.
 pub fn xae_t18_parse_rec_pat(pat: Val, in_or: bool, allow_adt: bool, dvar_p: Val) -> Val {
-    if (!al_truthy(&(xae_proper_list_p(tail(pat))))) {
+    if (!al_truthy(&(xae_case_proper_p(tail(pat))))) {
         xae_raise("match: invalid pattern list")
     } else {
         xae_t18_parse_rec_loop(tail(pat), HashMap::new(), None, in_or, allow_adt, dvar_p)
@@ -186,7 +186,7 @@ pub fn xae_t18_parse_rec_pat(pat: Val, in_or: bool, allow_adt: bool, dvar_p: Val
 /// Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed.
 pub fn xae_t18_parse_ty_pat(pat: Val) -> Val {
     if (pairp(pat) &&
-        al_truthy(&(xae_proper_list_p(tail(pat)))) &&
+        al_truthy(&(xae_case_proper_p(tail(pat)))) &&
         (xae_proper_list_len_loop(tail(pat), 0) == 2)) {
         cons(head(tail(pat)), nth(2, pat))
     } else {
@@ -791,7 +791,7 @@ fn xae_t18_scan_top_pats(stk: Val, dt_fn: Val, has_nil: Val, first_dt: Val) -> b
             if ((hn == "record") || (hn == ":")) {
                 true
             } else if (hn == "or") {
-                xae_t18_scan_top_pats(append((if al_truthy(&(xae_proper_list_p(tail(p)))) { tail(p) } else { None }), rem), dt_fn, has_nil, first_dt)
+                xae_t18_scan_top_pats(append((if al_truthy(&(xae_case_proper_p(tail(p)))) { tail(p) } else { None }), rem), dt_fn, has_nil, first_dt)
             } else {
                 let dt = dt_fn(hn);
                 if dt.is_none() {
@@ -1010,7 +1010,7 @@ fn xae_t18_chk_rec_no_dflt_in_or(args: Val, in_or: bool) -> bool {
         true
     } else {
         let el = head(args);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             let n = xae_proper_list_len_loop(el, 0);
             if ((n == 2) && (!al_truthy(&(xae_t18_opt_kw_p(head(tail(el))))))) {
                 xae_t18_chk_no_dflt_in_or(head(tail(el)), in_or);
@@ -1129,7 +1129,7 @@ pub fn xae_t18_rec_extract_items(args: Val, binders_acc: Val, subpats_acc: Val) 
         cons(reverse(binders_acc), reverse(subpats_acc))
     } else {
         let el = head(args);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             let n = xae_proper_list_len_loop(el, 0);
             let k = head(el);
             if ((n == 1) &&
@@ -1217,7 +1217,7 @@ fn xae_t18_walk_rec_dflts_loop(args: Val, walk_fn: Val) -> bool {
         true
     } else {
         let el = head(args);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             let n = xae_proper_list_len_loop(el, 0);
             if (n == 2) {
                 xae_t18_walk_pat_dflts(head(tail(el)), walk_fn);
@@ -1301,7 +1301,7 @@ pub fn xae_t18_parse_some(hn: String, args: Val) -> Val {
         xae_raise("if-some: expected at most 1 else expression")
     } else {
         let bnds = head(args);
-        if ((!pairp(bnds)) || (!al_truthy(&(xae_proper_list_p(bnds))))) {
+        if ((!pairp(bnds)) || (!al_truthy(&(xae_case_proper_p(bnds))))) {
             xae_raise(concat(hn, ": expected (var expr) or ((var expr) ...) with valid variable symbols"))
         } else {
             let pb = (if symbolp(head(bnds)) { if ((xae_proper_list_len_loop(bnds, 0) == 2) && al_truthy(&(xae_t18_valid_var_sym_p(head(bnds))))) {
@@ -1611,7 +1611,7 @@ pub fn xae_t18_mod_rw_rec_pat(args: Val, base_lex: Val, env: Val, pvars: Val, ac
         cons(reverse(acc), pvars)
     } else {
         let el = head(args);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             let n = xae_proper_list_len_loop(el, 0);
             let k = head(el);
             if ((n == 1) &&
@@ -1660,7 +1660,7 @@ pub fn xae_t18_mod_rw_rec_pat(args: Val, base_lex: Val, env: Val, pvars: Val, ac
 pub fn xae_t18_mod_rw_some(hd: Val, hn: String, args: Val, lex: Val, env: Val) -> Val {
     let bnds = head(args);
     let is_if = (hn == "if-some");
-    if (!(pairp(bnds) && al_truthy(&(xae_proper_list_p(bnds))))) {
+    if (!(pairp(bnds) && al_truthy(&(xae_case_proper_p(bnds))))) {
         cons(hd, xae_mod_rw_exprs(args, lex, env))
     } else if symbolp(head(bnds)) {
         if (xae_proper_list_len_loop(bnds, 0) == 2) {
@@ -1747,7 +1747,7 @@ fn xae_t18_mac_exp_rec_args(args: Val, mmap: Val, lex: Val, mid: Val, tot: Val, 
         (reverse(acc), mid, tot)
     } else {
         let el = head(args);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             let n = xae_proper_list_len_loop(el, 0);
             if ((n == 2) && (!al_truthy(&(xae_t18_opt_kw_p(head(tail(el))))))) {
                 let (np, m1, t1) = xae_t18_mac_exp_pat(head(tail(el)), mmap, lex, mid, tot, menv);
@@ -1784,7 +1784,7 @@ fn xae_t18_mac_exp_pat_list(ps: Val, mmap: Val, lex: Val, mid: Val, tot: Val, me
 pub fn xae_t18_mac_exp_some(hd: Val, hn: String, args: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val) -> Val {
     let bnds = head(args);
     let is_if = (hn == "if-some");
-    if (!(pairp(bnds) && al_truthy(&(xae_proper_list_p(bnds))))) {
+    if (!(pairp(bnds) && al_truthy(&(xae_case_proper_p(bnds))))) {
         let (na, m1, t1) = xae_mac_exp_list(args, mmap, lex, mid, tot, menv, None);
         (cons(hd, na), m1, t1)
     } else if (symbolp(head(bnds)) && (xae_proper_list_len_loop(bnds, 0) == 2)) {
@@ -1867,7 +1867,7 @@ fn xae_t18_mac_uses_rec_dflts(args: Val, lex: Val, stk: Val) -> Val {
         stk
     } else {
         let el = head(args);
-        let s1 = if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        let s1 = if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             {
                 let n = xae_proper_list_len_loop(el, 0);
                 if ((n == 2) && (!al_truthy(&(xae_t18_opt_kw_p(head(tail(el))))))) {
@@ -1901,7 +1901,7 @@ fn xae_t18_mac_uses_pats_dflts(ps: Val, lex: Val, stk: Val) -> Val {
 pub fn xae_t18_mac_uses_some(hn: String, tl: Val, lex: Val, rem: Val) -> Val {
     let bnds = head(tl);
     let is_if = (hn == "if-some");
-    if (!(pairp(bnds) && al_truthy(&(xae_proper_list_p(bnds))))) {
+    if (!(pairp(bnds) && al_truthy(&(xae_case_proper_p(bnds))))) {
         xae_mac_push_lex(tl, lex, rem)
     } else if (symbolp(head(bnds)) && (xae_proper_list_len_loop(bnds, 0) == 2)) {
         let nlex = map_put(lex, string_downcase(head(bnds).to_string()), true);
@@ -1992,7 +1992,7 @@ fn xae_t18_smv_find_or_rec_loop(hd: Val, xs: Val, prev_rev: Val, cur: Val, ctx: 
     } else {
         let el = head(xs);
         let rest = tail(xs);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el)))) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el)))) {
             let n = xae_proper_list_len_loop(el, 0);
             if ((n == 2) && (!al_truthy(&(xae_t18_opt_kw_p(head(tail(el))))))) {
                 let alts = xae_smv_find_or(head(tail(el)), None);
@@ -2349,17 +2349,6 @@ fn xae_t18b_chk_zip_pats(ps: Val, ts: Val, arm_idx: i64, smap: Val, tpset: Val, 
     }
 }
 
-/// Checks every sub-pattern in `ps` against one uniform element type `ety`.
-// local
-fn xae_t18b_chk_all_pats(ps: Val, ety: Val, arm_idx: i64, smap: Val, tpset: Val, ctx: Val) -> bool {
-    if (!pairp(ps)) {
-        true
-    } else {
-        xae_t18b_chk_pat_opaque(head(ps), ety, arm_idx, smap, tpset, ctx);
-        xae_t18b_chk_all_pats(tail(ps), ety, arm_idx, smap, tpset, ctx)
-    }
-}
-
 /// Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`.
 // local
 fn xae_t18b_chk_vec_subpats(ps: Val, sty: Val, arm_idx: i64, smap: Val, tpset: Val, ctx: Val) -> bool {
@@ -2374,11 +2363,11 @@ fn xae_t18b_chk_vec_subpats(ps: Val, sty: Val, arm_idx: i64, smap: Val, tpset: V
         ""
     };
     if (((ch == "vec") || (ch == "vector")) && pairp(tail(u))) {
-        xae_t18b_chk_all_pats(ps, head(tail(u)), arm_idx, smap, tpset, ctx)
+        xae_t18b_chk_pats_opaque(ps, head(tail(u)), arm_idx, smap, tpset, ctx)
     } else if (ch == "tuple") {
         xae_t18b_chk_zip_pats(ps, tail(u), arm_idx, smap, tpset, ctx)
     } else {
-        xae_t18b_chk_all_pats(ps, None, arm_idx, smap, tpset, ctx)
+        xae_t18b_chk_pats_opaque(ps, None, arm_idx, smap, tpset, ctx)
     }
 }
 
@@ -2411,7 +2400,7 @@ fn xae_t18b_chk_rec_fargs(fargs: Val, rfs: Val, mvt: Val, arm_idx: i64, smap: Va
         true
     } else {
         let el = head(fargs);
-        if (pairp(el) && al_truthy(&(xae_proper_list_p(el))) && symbolp(head(el)) && (!head(el).is_none())) {
+        if (pairp(el) && al_truthy(&(xae_case_proper_p(el))) && symbolp(head(el)) && (!head(el).is_none())) {
             let n = xae_proper_list_len_loop(el, 0);
             let kw = string_downcase(head(el).to_string());
             let ft0 = (if rfs.is_none() { mvt } else { xae_t18b_rec_fty(rfs, kw, None) });
@@ -2450,10 +2439,10 @@ fn xae_t18b_chk_nested_pat(hn: String, args: Val, sty: Val, arm_idx: i64, smap: 
             xae_t18b_chk_pat_opaque(head(args), head(tail(u)), arm_idx, smap, tpset, ctx);
             xae_t18b_chk_pat_opaque(head(tail(args)), nth(2, u), arm_idx, smap, tpset, ctx)
         } else {
-            xae_t18b_chk_all_pats(args, None, arm_idx, smap, tpset, ctx)
+            xae_t18b_chk_pats_opaque(args, None, arm_idx, smap, tpset, ctx)
         }
     } else if (hn == "list") {
-        xae_t18b_chk_all_pats(args, (if ((ch == "list") && pairp(tail(u))) { head(tail(u)) } else { None }), arm_idx, smap, tpset, ctx)
+        xae_t18b_chk_pats_opaque(args, (if ((ch == "list") && pairp(tail(u))) { head(tail(u)) } else { None }), arm_idx, smap, tpset, ctx)
     } else {
         let sctors = al_at(ctx, 2);
         let mp = xae_split_mod_prefix(hn);

@@ -1488,7 +1488,7 @@ pub fn xae_pat_check_dups(pat: Val, genv: Val, seen: Val) -> Val {
         if (!symbolp(hd)) {
             xae_raise("match: invalid pattern")
         } else if (al_eq(hd, sym("quote")) || al_eq(hd, sym("__xa_vec_lit"))) {
-            if al_truthy(&(xae_proper_list_p(pargs))) {
+            if al_truthy(&(xae_case_proper_p(pargs))) {
                 seen
             } else {
                 xae_raise("match: invalid pattern list")

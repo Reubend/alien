@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 113 fns, 0 structs | 11 effectful]
+// [Alien pure view (go) | 110 fns, 0 structs | 11 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -470,11 +470,6 @@ func xaoNonNilSymP(x any) bool {
 // Verify that every element of a proper list is a symbol (used for law variable lists).
 func xaoAllSymbolsP(xs any) bool {
 	return xaoProperListAllP(xs, symbolp)
-}
-
-// Verify that every element of a proper list is a non-nil symbol (for function and type parameter headers).
-func xaoAllNonNilSymsP(xs any) bool {
-	return xaoProperListAllP(xs, xaoNonNilSymP)
 }
 
 // Return true if a symbol is a valid effect parameter (!e, not a builtin cap, !pure, unique base, or containing '/').
@@ -1307,11 +1302,6 @@ func xaoEncWithHint(x any, checkSym any) any {
 	}
 }
 
-// Walk parsed S-expressions to wrap f64 atoms in (%f64 text) and escape colliding %f64 symbols.
-func xaoEnc(x any) any {
-	return xaoEncWithHint(x, true)
-}
-
 // Unquoted dotted code (a . b) is not a program the optimizer can walk: return the first offending form, else nil.
 func xaoProperListP(l any) any {
 	if (l == nil) {
@@ -1969,11 +1959,6 @@ func xaoCheckThreadDefRestWithEff(rest any, tpset any, epset any, macros any) an
 	} else {
 		return err0
 	}
-}
-
-// Validate ->> steps in a defun tail without enclosing effect parameters.
-func xaoCheckThreadDefRestWith(rest any, tpset any, macros any) any {
-	return xaoCheckThreadDefRestWithEff(rest, tpset, nil, macros)
 }
 
 // Validate ->> steps across all top-level and module forms, skipping type/struct/data/import/export declarations

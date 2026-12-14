@@ -2524,23 +2524,6 @@
                                          (xav-t2-check-raw-mv-no-tc arch fn-name imap1 0 (vec-len imap1)))
                                         (t (values t "OK"))))))))))))))))))))))))
 
-;; Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
-;; argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
-(def xav-a64-tier2-check ((fent list) imap cfg lmod) -> (values bool str)
-  (let* ((afns (xav-t2-lmod-funcs lmod))
-         (has-lmod (pairp afns)))
-    (if (not has-lmod)
-      (xav-tier2-verify-bound "a64" fent imap nil nil nil (map))
-      (bind (ok-a msg-a) (xav-t2-check-air-abi-mod lmod)
-        (if (not ok-a)
-          (values nil msg-a)
-          (let* ((fn-name (if (and (pairp fent) (stringp (nth 0 fent))) (nth 0 fent) "?"))
-                 (fmap (xav-t2-air-fn-map afns (map))))
-            (bind (ok-b msg-b afn) (xav-t2-bind-one-air-fn fent fn-name fmap nil t)
-              (if (not ok-b)
-                (values nil msg-b)
-                (xav-tier2-verify-bound "a64" fent imap afn nil t (map))))))))))
-
 ;; Fill mutable `!vec` `v` from index `i` with elements of list `xs` in O(N) in place.
 (def- xav-t2-fill-vec (xs (v (!vec any)) (i i64)) -> vec
   (if (not (pairp xs))

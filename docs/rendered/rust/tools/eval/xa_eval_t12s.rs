@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 119 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -145,7 +145,7 @@ pub fn xae_t12s_ety_sty(te: Val, smap: Val, tpset: Val) -> Val {
         } else {
             vec![sym("syms"), vec![s]]
         }
-    } else if (!(pairp(et) && al_truthy(&(xae_proper_list_p(et))))) {
+    } else if (!(pairp(et) && al_truthy(&(xae_case_proper_p(et))))) {
         None
     } else {
         xae_t12s_ety_app(et, xae_t12s_hd(et), smap, tpset)
@@ -235,7 +235,7 @@ pub fn xae_t12s_resolve(te: Val, smap: Val, tpset: Val, depth: i64) -> Val {
         }
     } else if (pairp(te) &&
         al_truthy(&(xae_t12s_nm(head(te)))) &&
-        al_truthy(&(xae_proper_list_p(te))) &&
+        al_truthy(&(xae_case_proper_p(te))) &&
         (!al_truthy(&(xae_sym_bang_p(head(te)))))) {
         let s = xae_t12s_nm(head(te));
         let arec = (if tpset.contains_key(s) { None } else { xae_lookup_alias(s, smap) });
@@ -308,7 +308,7 @@ pub fn xae_t12s_fmt(t0: Val) -> String {
                 s
             }
         }
-    } else if (!(pairp(t0) && al_truthy(&(xae_proper_list_p(t0))))) {
+    } else if (!(pairp(t0) && al_truthy(&(xae_case_proper_p(t0))))) {
         string_downcase(xae_format_sexp(t0))
     } else if ((xae_t12s_hd(t0) == "fn") &&
         (xae_proper_list_len_loop(t0, 0) == 4) &&
@@ -648,7 +648,7 @@ pub fn xae_t12s_collect(forms: Val, smap: Val, counts: Val, acc: Val) -> Val {
     } else {
         let f = head(forms);
         let hn = xae_t12s_hd(f);
-        if (((hn == "progn") || (hn == "module")) && al_truthy(&(xae_proper_list_p(f)))) {
+        if (((hn == "progn") || (hn == "module")) && al_truthy(&(xae_case_proper_p(f)))) {
             xae_t12s_collect(tail(forms), smap, counts, xae_t12s_collect(tail(f), smap, counts, acc))
         } else if ((hn == "__xa_mod_top") && (xae_proper_list_len_loop(f, 0) >= 3)) {
             xae_t12s_collect(tail(forms), smap, counts, xae_t12s_collect(vec![nth(2, f)], smap, counts, acc))
@@ -721,13 +721,13 @@ pub fn xae_t12s_lit_list_len(x: Val, env: Val, cx: Val) -> Val {
         let q = head(tail(x));
         if q.is_none() {
             0
-        } else if (pairp(q) && al_truthy(&(xae_proper_list_p(q)))) {
+        } else if (pairp(q) && al_truthy(&(xae_case_proper_p(q)))) {
             xae_proper_list_len_loop(q, 0)
         } else {
             None
         }
     } else if ((xae_t12s_hd(x) == "list") &&
-        al_truthy(&(xae_proper_list_p(x))) &&
+        al_truthy(&(xae_case_proper_p(x))) &&
         al_truthy(&(xae_t12s_bi_p("list", env, cx)))) {
         xae_proper_list_len_loop(tail(x), 0)
     } else {
@@ -1486,7 +1486,7 @@ pub fn xae_t12s_chk_ret_one(e: Val, env: Val, cx: Val, r: Val) -> Val {
 /// Parses a length-indexed vector type `(vec T L)` / `(!vec T L)` / `(f64-vec L)` into #(kind elem len), mirroring
 /// the compiler's `xa-vecn-parse` (the length still unvalidated), or nil.
 pub fn xae_t12s_vecn_parse(typ: Val) -> Val {
-    if (!(pairp(typ) && al_truthy(&(xae_t12s_nm(head(typ)))) && al_truthy(&(xae_proper_list_p(typ))))) {
+    if (!(pairp(typ) && al_truthy(&(xae_t12s_nm(head(typ)))) && al_truthy(&(xae_case_proper_p(typ))))) {
         None
     } else {
         let raw = xae_t12s_nm(head(typ));
@@ -1533,7 +1533,7 @@ pub fn xae_t12s_rec_roles_push(items: Val, rem: Val) -> Val {
         rem
     } else if (xae_t12s_nm(head(items)) == "&open") {
         rem
-    } else if (pairp(head(items)) && al_truthy(&(xae_proper_list_p(head(items)))) && pairp(tail(head(items)))) {
+    } else if (pairp(head(items)) && al_truthy(&(xae_case_proper_p(head(items)))) && pairp(tail(head(items)))) {
         xae_t12s_rec_roles_push(tail(items), cons(cons(xae_t12s_last(head(items)), None), rem))
     } else {
         xae_t12s_rec_roles_push(tail(items), rem)
@@ -1553,7 +1553,7 @@ pub fn xae_t12s_roles_push(typ: Val, rem: Val) -> Val {
         } else {
             cons(cons(al_at(pr, 1), None), rem1)
         }
-    } else if (!(pairp(typ) && al_truthy(&(xae_proper_list_p(typ))))) {
+    } else if (!(pairp(typ) && al_truthy(&(xae_case_proper_p(typ))))) {
         rem
     } else if ((hn == "record") || (hn == "!record")) {
         xae_t12s_rec_roles_push(tail(typ), rem)
@@ -1588,7 +1588,7 @@ pub fn xae_t12s_roles_loop(stk: Val, tpset: Val, lens: Val, vals: Val) -> Val {
             } else {
                 xae_t12s_roles_loop(rem, tpset, lens, vals)
             }
-        } else if (pairp(typ) && al_truthy(&(xae_proper_list_p(typ)))) {
+        } else if (pairp(typ) && al_truthy(&(xae_case_proper_p(typ)))) {
             xae_t12s_roles_loop(xae_t12s_roles_push(typ, rem), tpset, lens, vals)
         } else {
             xae_t12s_roles_loop(rem, tpset, lens, vals)
@@ -1599,7 +1599,7 @@ pub fn xae_t12s_roles_loop(stk: Val, tpset: Val, lens: Val, vals: Val) -> Val {
 /// Signature type annotations in role-scan form: every typed parameter, then every `-> T` in the definition tail.
 pub fn xae_t12s_sig_types(ps: Val, rest: Val, acc: Val) -> Val {
     if pairp(ps) {
-        xae_t12s_sig_types(tail(ps), rest, if (pairp(head(ps)) && al_truthy(&(xae_proper_list_p(head(ps)))) && pairp(tail(head(ps)))) {
+        xae_t12s_sig_types(tail(ps), rest, if (pairp(head(ps)) && al_truthy(&(xae_case_proper_p(head(ps)))) && pairp(tail(head(ps)))) {
             cons(cons(head(tail(head(ps))), None), acc)
         } else {
             acc
@@ -1613,17 +1613,6 @@ pub fn xae_t12s_sig_types(ps: Val, rest: Val, acc: Val) -> Val {
     }
 }
 
-/// First length parameter that is also a value type parameter, or nil.
-pub fn xae_t12s_first_clash(lens: Val, vals: Val) -> Val {
-    if (!pairp(lens)) {
-        None
-    } else if vals.contains_key(head(lens)) {
-        head(lens)
-    } else {
-        xae_t12s_first_clash(tail(lens), vals)
-    }
-}
-
 /// Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
 /// compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
 pub fn xae_t12s_chk_roles(fname: String, tpset: Val, ps: Val, rest: Val) -> Val {
@@ -1631,7 +1620,7 @@ pub fn xae_t12s_chk_roles(fname: String, tpset: Val, ps: Val, rest: Val) -> Val 
         true
     } else {
         let (lens, vals) = xae_t12s_roles_loop(xae_t12s_sig_types(ps, rest, None), tpset, None, HashMap::new());
-        let bad = xae_t12s_first_clash(lens, vals);
+        let bad = xae_t12_hy_first_hit(lens, vals);
         if bad.is_none() {
             true
         } else {

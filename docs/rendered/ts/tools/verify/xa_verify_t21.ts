@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 282 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 280 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -189,15 +189,6 @@ export function xat21SmemP(s: string, xs: unknown): boolean {
     return true;
   } else {
     return xat21SmemP(s, tail(xs));
-  }
-}
-
-/** Add a string to a list unless present, keeping first-seen order (the list is built reversed). */
-export function xat21Sadd(s: string, xs: unknown): unknown {
-  if (al_truthy(xat21SmemP(s, xs))) {
-    return xs;
-  } else {
-    return cons(s, xs);
   }
 }
 
@@ -650,11 +641,6 @@ export function xat21CollectB(forms: unknown, st: unknown): unknown {
     const ir = (al_truthy(xat21FormP(f, "impl")) ? xat21ParseImpl(f, al_at(st, 0n)) : null);
     return xat21CollectB(tail(forms), ((ir === null) ? st : mapPut(st, 1n, cons(ir, al_at(st, 1n)))));
   }
-}
-
-/** Declaration table of a flattened program. */
-export function xat21Collect(forms: unknown): unknown {
-  return xat21CollectNt(forms, new Map());
 }
 
 /**

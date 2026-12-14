@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 193 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 184 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_valid_case_clauses_p/2, xal_case_bare_vec_key_loop/1, xal_case_bare_vec_key_p/1, xal_case_key_list/2, xal_case_key_alts/2, xal_emit_case_clauses/5, xal_desugar_list_pat_rev/2, xal_desugar_list_pat/1, xal_aval_pat_vec_conds/6, xal_aval_join_pat_conds/1, xal_aval_or_conds/5, xal_aval_pat_conds/5, xal_aval_pat_vec_binds/7, xal_aval_pat_binds/6, xal_aval_wrap_binds_rev/2, xal_pat_list_has_adt_p/2, xal_pat_has_adt_p/2, xal_match_has_adt_p/2, xal_pat_or_lit_t_p/1, xal_tag_match_clauses/3, xal_match_expand_or_tagged_rev/3, xal_match_expand_or_clauses_rev/3, xal_or_pat_flat_alts/2, xal_digest_step/3, xal_digest_bytes/7, xal_arm_digest/3, xal_match_pat_test_as/4, xal_match_pat_test/3, xal_emit_or_guard_alts/7, xal_dist_pat_or/2, xal_dist_pat_or_alts/3, xal_dist_pat_args/2, xal_cart_cons_pats/4, xal_cons_each_tail/4, xal_wrap_ctor_arg_lists/3, xal_emit_match_clauses/6, xal_emit_match/6, xal_remove_sym/3, xal_remove_syms/2, xal_emit_let_star/6, xal_let_param_names/2, xal_let_val_exprs/6, xal_emit_let/6, xal_emit_mv_tmp_binds/3, xal_emit_mv_vars/4, xal_aval_data_tag_preds/3, xal_aval_union_member_pred/2, xal_aval_union_preds/3, xal_aval_type_pred_fn/2, xal_aval_wrap_val_guard/5, xal_aval_wrap_params_guards/5, xal_aval_wrap_ret_guard_def/3, xal_emit_mv_let/7, xal_emit_map_lit/2, xal_builtin_unary/1, xal_builtin_binary/1, xal_builtin_ternary/1, xal_builtin_quaternary/1, xal_builtin_quinary/1, xal_emit_lambda_capture_vals/4, xal_emit_lambda_guarded/5, xal_emit_expr/5, xal_fx_bin_int_fn/1, xal_fx_cmp_op_p/1, xal_int_op_str/1, xal_emit_int_args/2, xal_fold_infix/3, xal_emit_int_let_star/2, xal_int_let_val_exprs/2, xal_emit_int_let/2, xal_emit_int_expr/1, xal_fmt_params_loop/3, xal_lean_pascal_loop/5, xal_lean_pascal_ident/1, xal_lean_type_ident/1, xal_lean_variant_ident/1, xal_scalar_kind/1, xal_list_kind_p/1, xal_opt_kind_p/1, xal_kind_targs/1, xal_type_kind_list/6, xal_type_kind_in/5, xal_type_kind/3, xal_field_type_kind_in/4, xal_aval_field_guarded_p/5, xal_any_aval_field_guarded_p/5, xal_field_type_kind/3, xal_kind_lean_args/2, xal_kind_lean_type_inner/2, xal_kind_lean_type/1, xal_type_to_lean_args/5, xal_type_to_lean_inner/5, xal_type_to_lean/3, xal_type_to_lean_top/3, xal_type_decidable_eq_memo/6, xal_decl_decidable_eq_memo/6, xal_all_decidable_eq_memo/6, xal_all_decidable_eq_p_with/5, xal_kind_list_decidable_eq_p/3, xal_tyexpr_has_bool_p/4, xal_tyexpr_list_has_bool_p/4, xal_variants_have_bool_p/4, xal_kind_decidable_eq_p/3, xal_fmt_doc_params_loop/6, xal_emit_defun_doc/3, xal_fmt_tparam_binders_loop/2, xal_fmt_tparam_app_loop/2, xal_struct_field_lines/6, xal_struct_mk_elems/2, xal_struct_acc_fns/8, xal_struct_wilds/2, xal_emit_struct/3, xal_data_ctor_params/6, xal_tparam_ident_clash_p/2, xal_data_variant_lines/6, xal_data_decidable_eq_memo/6, xal_data_decidable_eq_p_with/5, xal_emit_data/3, xal_emit_type_decls_loop/4, xal_vt_get_nz_map/2, xal_vt_is_nz_p/3, xal_vt_mark_nz/3, xal_vt_get_fix_map/1, xal_vt_is_fix_p/2, xal_vt_mark_fix/2, xal_vt_mark_exact_int/2, xal_vt_is_exact_int_p/2, xal_i64vec_max_len/0, xal_i32vec_max_len/0, xal_f32vec_max_len/0, xal_u8vec_max_len/0, xal_i64_min_val/0, xal_i64_max_val/0, xal_i32_min_val/0, xal_i32_max_val/0, xal_vt_get_map_k/2, xal_vt_get_list_k/2, xal_vt_is_nonneg_p/2, xal_vt_mark_nonneg/2, xal_vt_is_cap_ok_p/2, xal_vt_mark_cap_ok/2, xal_alist_has_pair_p/3, xal_alist_drop_sym/3, xal_alist_get_sym/2, xal_vt_mark_lt_vlen/3, xal_vt_is_lt_vlen_p/3, xal_vt_mark_le_vlen/3, xal_vt_is_le_vlen_p/3, xal_vt_get_vlen_min/2, xal_vt_mark_vlen_min/3, xal_vt_get_vlen_exact/2, xal_vt_mark_vlen_exact/3, xal_vt_mark_vlen_alias/3, xal_vt_mark_eq_vlen/3, xal_vt_get_vlen_sym/2, xal_vt_link_vlen_sym_loop/5, xal_vt_mark_vlen_sym/3, xal_vt_get_ibound/2, xal_vt_refine_ibound/4, xal_map_drop_vlen_sym_val/4, xal_vt_clear_nz/2, xal_vt_clear_syms/2, xal_vt_put_var/3, xal_vec_len_op_max/1, xal_vec_base_sym/2, xal_i64vec_base_sym/2, xal_vec_len_expr_sym/2, xal_i64vec_len_expr_sym/2, xal_const_int_val/1, xal_safe_const_for_cmp/2, xal_safe_bound_for_cmp/2, xal_expr_ibound/2, xal_vec_make_max/1, xal_literal_list_elems/1, xal_vec_from_list_max/1, xal_vec_known_len_range/2, xal_i64vec_known_min_len/2, xal_vec_expr_len_sym/2, xal_eq_vlen_reach_loop/4, xal_eq_vlen_neighbors/3, xal_vec_same_len_p/3, xal_vt_bind_i64vec_info_in/5, xal_vt_bind_i64vec_info/4]).
+-export([xal_valid_case_clauses_p/2, xal_case_bare_vec_key_loop/1, xal_case_bare_vec_key_p/1, xal_case_key_list/2, xal_case_key_alts/2, xal_emit_case_clauses/5, xal_desugar_list_pat_rev/2, xal_desugar_list_pat/1, xal_aval_pat_vec_conds/6, xal_aval_join_pat_conds/1, xal_aval_or_conds/5, xal_aval_pat_conds/5, xal_aval_pat_vec_binds/7, xal_aval_pat_binds/6, xal_aval_wrap_binds_rev/2, xal_pat_list_has_adt_p/2, xal_pat_has_adt_p/2, xal_match_has_adt_p/2, xal_pat_or_lit_t_p/1, xal_tag_match_clauses/3, xal_match_expand_or_tagged_rev/3, xal_or_pat_flat_alts/2, xal_digest_step/3, xal_digest_bytes/7, xal_arm_digest/3, xal_match_pat_test_as/4, xal_match_pat_test/3, xal_emit_or_guard_alts/7, xal_dist_pat_or/2, xal_dist_pat_or_alts/3, xal_dist_pat_args/2, xal_cart_cons_pats/4, xal_cons_each_tail/4, xal_wrap_ctor_arg_lists/3, xal_emit_match_clauses/6, xal_emit_match/6, xal_remove_sym/3, xal_remove_syms/2, xal_emit_let_star/6, xal_let_param_names/2, xal_let_val_exprs/6, xal_emit_let/6, xal_emit_mv_tmp_binds/3, xal_emit_mv_vars/4, xal_aval_data_tag_preds/3, xal_aval_union_member_pred/2, xal_aval_union_preds/3, xal_aval_type_pred_fn/2, xal_aval_wrap_val_guard/5, xal_aval_wrap_params_guards/5, xal_aval_wrap_ret_guard_def/3, xal_emit_mv_let/7, xal_emit_map_lit/2, xal_builtin_unary/1, xal_builtin_binary/1, xal_builtin_ternary/1, xal_builtin_quaternary/1, xal_builtin_quinary/1, xal_emit_lambda_capture_vals/4, xal_emit_lambda_guarded/5, xal_emit_expr/5, xal_fx_bin_int_fn/1, xal_fx_cmp_op_p/1, xal_int_op_str/1, xal_emit_int_args/2, xal_fold_infix/3, xal_emit_int_let_star/2, xal_int_let_val_exprs/2, xal_emit_int_let/2, xal_emit_int_expr/1, xal_fmt_params_loop/3, xal_lean_pascal_loop/5, xal_lean_pascal_ident/1, xal_lean_type_ident/1, xal_lean_variant_ident/1, xal_scalar_kind/1, xal_list_kind_p/1, xal_opt_kind_p/1, xal_kind_targs/1, xal_type_kind_list/6, xal_type_kind_in/5, xal_type_kind/3, xal_field_type_kind_in/4, xal_aval_field_guarded_p/5, xal_any_aval_field_guarded_p/5, xal_kind_lean_args/2, xal_kind_lean_type_inner/2, xal_kind_lean_type/1, xal_type_to_lean_args/5, xal_type_to_lean_inner/5, xal_type_decidable_eq_memo/6, xal_decl_decidable_eq_memo/6, xal_all_decidable_eq_memo/6, xal_all_decidable_eq_p_with/5, xal_kind_list_decidable_eq_p/3, xal_tyexpr_has_bool_p/4, xal_tyexpr_list_has_bool_p/4, xal_variants_have_bool_p/4, xal_kind_decidable_eq_p/3, xal_fmt_doc_params_loop/6, xal_emit_defun_doc/3, xal_fmt_tparam_binders_loop/2, xal_fmt_tparam_app_loop/2, xal_struct_field_lines/6, xal_struct_mk_elems/2, xal_struct_acc_fns/8, xal_struct_wilds/2, xal_emit_struct/3, xal_data_ctor_params/6, xal_tparam_ident_clash_p/2, xal_data_variant_lines/6, xal_data_decidable_eq_memo/6, xal_data_decidable_eq_p_with/5, xal_emit_data/3, xal_emit_type_decls_loop/4, xal_vt_get_nz_map/2, xal_vt_is_nz_p/3, xal_vt_mark_nz/3, xal_vt_get_fix_map/1, xal_vt_is_fix_p/2, xal_vt_mark_fix/2, xal_vt_mark_exact_int/2, xal_vt_is_exact_int_p/2, xal_i64vec_max_len/0, xal_i32vec_max_len/0, xal_f32vec_max_len/0, xal_u8vec_max_len/0, xal_i64_min_val/0, xal_i64_max_val/0, xal_i32_min_val/0, xal_i32_max_val/0, xal_vt_get_map_k/2, xal_vt_get_list_k/2, xal_vt_is_nonneg_p/2, xal_vt_mark_nonneg/2, xal_vt_is_cap_ok_p/2, xal_vt_mark_cap_ok/2, xal_alist_has_pair_p/3, xal_alist_drop_sym/3, xal_alist_get_sym/2, xal_vt_mark_lt_vlen/3, xal_vt_is_lt_vlen_p/3, xal_vt_mark_le_vlen/3, xal_vt_is_le_vlen_p/3, xal_vt_get_vlen_min/2, xal_vt_mark_vlen_min/3, xal_vt_get_vlen_exact/2, xal_vt_mark_vlen_exact/3, xal_vt_mark_vlen_alias/3, xal_vt_mark_eq_vlen/3, xal_vt_get_vlen_sym/2, xal_vt_link_vlen_sym_loop/5, xal_vt_mark_vlen_sym/3, xal_vt_get_ibound/2, xal_vt_refine_ibound/4, xal_map_drop_vlen_sym_val/4, xal_vt_clear_nz/2, xal_vt_clear_syms/2, xal_vt_put_var/3, xal_vec_len_op_max/1, xal_vec_base_sym/2, xal_vec_len_expr_sym/2, xal_safe_const_for_cmp/2, xal_safe_bound_for_cmp/2, xal_expr_ibound/2, xal_vec_make_max/1, xal_literal_list_elems/1, xal_vec_from_list_max/1, xal_vec_known_len_range/2, xal_vec_expr_len_sym/2, xal_eq_vlen_reach_loop/4, xal_eq_vlen_neighbors/3, xal_vec_same_len_p/3, xal_vt_bind_i64vec_info_in/5]).
 
 %% Validates `case` clauses, rejecting improper key lists and multiple `else`/`t` defaults.
 xal_valid_case_clauses_p(Cls, SeenDef) ->
@@ -359,18 +359,6 @@ xal_match_expand_or_tagged_rev(Ralts, RestCl, Rest) ->
                 al_cdr(Ralts),
                 RestCl,
                 al_cons(al_vec([al_cons(al_car(Ralts), RestCl), true]), Rest)
-            )
-    end.
-
-%% Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body.
-xal_match_expand_or_clauses_rev(Ralts, RestCl, Rest) ->
-    case (Ralts =:= nil orelse Ralts =:= []) of
-        true -> Rest;
-        false ->
-            xal_match_expand_or_clauses_rev(
-                al_cdr(Ralts),
-                RestCl,
-                al_cons(al_cons(al_car(Ralts), RestCl), Rest)
             )
     end.
 
@@ -2352,10 +2340,6 @@ xal_any_aval_field_guarded_p(Ftypes, Tps, TpEnv, Smap, Dmap) ->
         end
     end.
 
-%% Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback.
-xal_field_type_kind(Ty, Smap, Dmap) ->
-    xal_field_type_kind_in(Ty, nil, Smap, Dmap).
-
 %% Renders a list of type-argument kinds as parenthesized Lean type argument strings.
 xal_kind_lean_args(Ks, Acc) ->
     case (Ks =:= nil orelse Ks =:= []) of
@@ -2591,14 +2575,6 @@ xal_type_to_lean_inner(Ty, Tpset, Smap, Dmap, TopP) ->
             end
         end
     end.
-
-%% Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type.
-xal_type_to_lean(Ty, Smap, Dmap) ->
-    xal_type_to_lean_inner(Ty, nil, Smap, Dmap, nil).
-
-%% Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type.
-xal_type_to_lean_top(Ty, Smap, Dmap) ->
-    xal_type_to_lean_inner(Ty, nil, Smap, Dmap, true).
 
 %% Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations.
 xal_type_decidable_eq_memo(Ty, Tpset, Smap, Dmap, Depth, Memo) ->
@@ -3614,10 +3590,6 @@ xal_vec_base_sym(Vexpr, Vt) ->
         end
     end.
 
-%% Alias delegating base-vector symbol resolution to `xal-vec-base-sym`.
-xal_i64vec_base_sym(Vexpr, Vt) ->
-    xal_vec_base_sym(Vexpr, Vt).
-
 %% Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression.
 xal_vec_len_expr_sym(Expr, Vt) ->
     case ((is_list(Expr) andalso Expr =/= []) andalso
@@ -3631,24 +3603,6 @@ xal_vec_len_expr_sym(Expr, Vt) ->
             al_truthy(xaln_tag_p(Expr, len)))) of
         true -> xal_vec_base_sym(al_nth(1, Expr), Vt);
         false -> nil
-    end.
-
-%% Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`.
-xal_i64vec_len_expr_sym(Expr, Vt) ->
-    xal_vec_len_expr_sym(Expr, Vt).
-
-%% Extracts an integer constant value from a numeric literal or unary `(- n)` literal.
-xal_const_int_val(E) ->
-    case is_number(E) of
-        true -> E;
-        false -> case ((is_list(E) andalso E =/= []) andalso
-            al_truthy(xaln_tag_p(E, '-')) andalso
-            al_pairp(al_cdr(E)) andalso
-            al_null(al_cdr(al_cdr(E))) andalso
-            is_number(al_car(al_cdr(E)))) of
-            true -> (0 - al_car(al_cdr(E)));
-            false -> nil
-        end
     end.
 
 %% Ensures a constant used in fixnum comparison refinement lies within the 61-bit signed fixnum range.
@@ -3918,10 +3872,6 @@ end);
         end
     end.
 
-%% Returns the statically guaranteed minimum length of a vector expression.
-xal_i64vec_known_min_len(Vexpr, Vt) ->
-    al_car(xal_vec_known_len_range(Vexpr, Vt)).
-
 %% Recovers a symbolic integer variable known to equal a vector expression's length.
 xal_vec_expr_len_sym(Vexpr, Vt) ->
     Bs = xal_vec_base_sym(Vexpr, Vt),
@@ -4066,10 +4016,6 @@ xal_vt_bind_i64vec_info_in(Vt, Sym, ValExpr, EvVt, BoundSet) ->
         true -> xal_vt_refine_ibound(Vt5, Sym, al_car(Ib), al_cdr(Ib));
         false -> Vt5
     end.
-
-%% Convenience wrapper propagating vector/interval facts for a single sequential binding.
-xal_vt_bind_i64vec_info(Vt, Sym, ValExpr, EvVt) ->
-    xal_vt_bind_i64vec_info_in(Vt, Sym, ValExpr, EvVt, nil).
 
 %% Alien semantics helpers
 

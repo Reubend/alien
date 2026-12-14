@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 210 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -346,7 +346,7 @@ def xae_t21a_check_hdr(hdr):
         else:
             return xae_raise(("newtype: invalid type name " + xae_format_sexp(hdr)))
     elif (pairp(hdr) and
-        al_truthy(xae_proper_list_p(hdr)) and
+        al_truthy(xae_case_proper_p(hdr)) and
         al_truthy(xae_t21a_valid_type_ident_p(head(hdr)))):
         if pairp(tail(hdr)):
             return xae_t21a_check_tparams(tail(hdr), map_put({}, string_downcase(str(head(hdr))), True), None)
@@ -374,7 +374,7 @@ def xae_t21a_chk_len_expr(e, tpset) -> bool:
 # local
 def xae_t21a_chk_no_len_param(ty, tpset) -> bool:
     if (not (pairp(ty) and
-        al_truthy(xae_proper_list_p(ty)) and
+        al_truthy(xae_case_proper_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None)))):
         return True
@@ -402,7 +402,7 @@ def xae_t21a_chk_no_len_list(xs, tpset) -> bool:
 # Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`.
 # local
 def xae_t21a_desugar_one(f):
-    if ((not al_truthy(xae_proper_list_p(f))) or (not pairp(tail(f))) or (not pairp(tail(tail(f))))):
+    if ((not al_truthy(xae_case_proper_p(f))) or (not pairp(tail(f))) or (not pairp(tail(tail(f))))):
         return xae_raise("newtype: expected (newtype Name BaseType [field-name])")
     else:
         hdr = head(tail(f))
@@ -413,7 +413,7 @@ def xae_t21a_desugar_one(f):
             True
             if (al_truthy(xae_t21a_valid_type_sym_p(base)) or
                 (pairp(base) and
-                    al_truthy(xae_proper_list_p(base)) and
+                    al_truthy(xae_case_proper_p(base)) and
                     al_truthy(xae_t21a_valid_type_sym_p(head(base))) and
                     pairp(tail(base))))
             else xae_raise(("newtype: invalid base type " + xae_format_sexp(base)))
@@ -486,7 +486,7 @@ def xae_t21a_parse_macros_import(f):
         symbolp(head(tail(f))) and
         (not (head(tail(f)) is None)) and
         al_equal(string_downcase(str(head(tail(f)))), "macros") and
-        al_truthy(xae_proper_list_p(f))):
+        al_truthy(xae_case_proper_p(f))):
         return cons(True, xae_t21a_find_as_alias(tail(tail(f))))
     else:
         return cons(None, None)
@@ -583,7 +583,7 @@ def xae_t21a_desugar_scope(forms, maliases, has_mm: bool, in_mod: bool, acc, fou
             (not (head(f) is None)) and
             al_equal(string_downcase(str(head(f))), "module") and
             pairp(tail(f)) and
-            al_truthy(xae_proper_list_p(f))):
+            al_truthy(xae_case_proper_p(f))):
             mbody, mfound = xae_t21a_desugar_scope(tail(tail(f)), map_put({}, "macros", True), has_mm, True, None, None)
             mbody2 = (
                 xae_t21a_strip_macros_imports(mbody, None)
@@ -749,7 +749,7 @@ def xae_t21a_ta_exp(ty, tpset, sub, inbody: bool, smap, depth: int):
         else:
             return ty
     elif (pairp(ty) and
-        al_truthy(xae_proper_list_p(ty)) and
+        al_truthy(xae_case_proper_p(ty)) and
         symbolp(head(ty)) and
         (not (head(ty) is None))):
         hs = string_downcase(str(head(ty)))
@@ -1278,7 +1278,7 @@ def xae_t21a_chk_defs(forms, hm, smap) -> bool:
         )
         if (al_equal(hn, "__xa_mod_top") and pairp(tail(tail(f)))):
             return xae_t21a_chk_defs(cons(nth(2, f), tail(forms)), hm, smap)
-        elif (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
+        elif (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
             return xae_t21a_chk_defs(append(tail(f), tail(forms)), hm, smap)
         else:
             _c = xae_t21a_chk_names(xae_t21a_form_names(hn, f, smap), hm)
@@ -1320,7 +1320,7 @@ def xae_t21a_top_names(forms, smap, acc, defs_p: bool):
         )
         if (al_equal(hn, "__xa_mod_top") and pairp(tail(tail(f)))):
             return xae_t21a_top_names(cons(nth(2, f), tail(forms)), smap, acc, defs_p)
-        elif (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
+        elif (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
             return xae_t21a_top_names(append(tail(f), tail(forms)), smap, acc, defs_p)
         elif (al_equal(hn, "extern-c") and symbolp(head(tail(f))) and (not (head(tail(f)) is None))):
             return xae_t21a_top_names(tail(forms), smap, [cons(head(tail(f)), al_at(acc, 0)), al_at(acc, 1)], defs_p)
@@ -1434,7 +1434,7 @@ def xae_t21n_unalias(ty, smap, d: int):
     elif (pairp(ty) and
         symbolp(head(ty)) and
         (not (head(ty) is None)) and
-        al_truthy(xae_proper_list_p(ty))):
+        al_truthy(xae_case_proper_p(ty))):
         a = xae_lookup_alias(string_downcase(str(head(ty))), smap)
         if (vecp(a) and
             pairp(al_at(a, 0)) and
@@ -1671,7 +1671,7 @@ def xae_t21n_top(f, cx):
     h = xae_top_head(f)
     if al_truthy(xae_impl_def_head_p((head(f) if pairp(f) else None))):
         return xae_t21n_def(f, cx)
-    elif (al_equal(h, "impl") and al_truthy(xae_proper_list_p(f)) and pairp(tail(f))):
+    elif (al_equal(h, "impl") and al_truthy(xae_case_proper_p(f)) and pairp(tail(f))):
         if al_truthy(xae_t15_impl_par_form_p(tail(f))):
             return cons(
                 head(f),
@@ -1683,7 +1683,7 @@ def xae_t21n_top(f, cx):
         else:
             return cons(head(f), cons(head(tail(f)), xae_t21n_items(tail(tail(f)), cx, None)))
     elif (al_equal(h, "__xa_mod_top") and
-        al_truthy(xae_proper_list_p(f)) and
+        al_truthy(xae_case_proper_p(f)) and
         al_num_eq(xae_proper_list_len_loop(f, 0), 3)):
         return [head(f), head(tail(f)), xae_t21n_top(nth(2, f), cx)]
     elif (al_equal(h, "struct") or
@@ -1717,7 +1717,7 @@ def xae_t21n_items(items, cx, acc):
 # parameters (and, for an unconstrained generic, its open type variables, xae-t21n-open-tvs, or for a template its
 # abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
 def xae_t21n_def(f, cx0):
-    if (not (al_truthy(xae_proper_list_p(f)) and (xae_proper_list_len_loop(f, 0) >= 3))):
+    if (not (al_truthy(xae_case_proper_p(f)) and (xae_proper_list_len_loop(f, 0) >= 3))):
         return f
     else:
         cx = [
@@ -1835,7 +1835,7 @@ def xae_t21n_abs_where(ws, bs, fs, eqs):
                     al_bool(al_num_eq(xae_proper_list_len_loop(w, 0), 3)) and
                     (symbolp(head(w)) and (al_bool((not (head(w) is None))) and al_equal(str(head(w)), "=")))
                 )
-                if al_truthy(xae_proper_list_p(w))
+                if al_truthy(xae_case_proper_p(w))
                 else None
             )
             if pairp(w)
@@ -1845,7 +1845,7 @@ def xae_t21n_abs_where(ws, bs, fs, eqs):
             xae_t18b_strip_eff_args(tail(w))
             if ((not al_truthy(is_eq)) and
                 pairp(w) and
-                al_truthy(xae_proper_list_p(w)) and
+                al_truthy(xae_case_proper_p(w)) and
                 symbolp(head(w)) and
                 (not (head(w) is None)))
             else None
@@ -1948,7 +1948,7 @@ def xae_t21n_values_tys(pty):
     if (pty is None):
         return None
     elif (pairp(pty) and
-        al_truthy(xae_proper_list_p(pty)) and
+        al_truthy(xae_case_proper_p(pty)) and
         symbolp(head(pty)) and
         al_equal(string_downcase(str(head(pty))), "values")):
         return tail(pty)
@@ -1968,7 +1968,7 @@ def xae_t21n_bind_env(ps, ptys, env, cx):
 
 # Rewrites one expression (see T21A.6).
 def xae_t21n_ex(e, env, cx):
-    if (not (pairp(e) and al_truthy(xae_proper_list_p(e)))):
+    if (not (pairp(e) and al_truthy(xae_case_proper_p(e)))):
         return e
     elif (symbolp(head(e)) and (not (head(e) is None))):
         return xae_t21n_form(string_downcase(str(head(e))), e, tail(e), env, cx)
@@ -2211,17 +2211,6 @@ def xae_t21n_sp_method_p(h: str, cx) -> bool:
         (pairp(al_at(tr, 1)) and al_bool((tail(al_at(tr, 1)) is None)))
     )
 
-# Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1.
-def xae_t21n_self_idx(ptys, tp: str, i: int) -> int:
-    if (not pairp(ptys)):
-        return -1
-    elif (symbolp(head(ptys)) and
-        (not (head(ptys) is None)) and
-        al_equal(string_downcase(str(head(ptys))), tp)):
-        return i
-    else:
-        return xae_t21n_self_idx(tail(ptys), tp, al_wrap((i + 1)))
-
 # Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
 # parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
 def xae_t21n_tcall(e, args, env, cx):
@@ -2231,7 +2220,7 @@ def xae_t21n_tcall(e, args, env, cx):
     tp = string_downcase(str(head(al_at((al_at(t15, 1)).get(tnm), 1))))
     ptys = al_at(msig, 2)
     sargs = xae_t21n_exs(args, env, cx, None)
-    si = xae_t21n_self_idx(ptys, tp, 0)
+    si = xae_t12_find_tparam_idx(ptys, tp, 0)
     if ((si < 0) or
         (not al_num_eq(xae_proper_list_len_loop(args, 0), xae_proper_list_len_loop(ptys, 0)))):
         return cons(head(e), sargs)
@@ -2295,7 +2284,7 @@ def xae_t21n_chk_p(d, tn: str, cx) -> bool:
                 if al_truthy(xae_t21n_known_ty_p(d, tn, cx))
                 else None
             )
-            if al_truthy(al_or(xae_t21n_ment_p(d, al_at(cx, 1)), lambda: xae_t21n_open_p(d, al_at(cx, 5))))
+            if al_truthy(al_or(xae_t21n_ment_p(d, al_at(cx, 1)), lambda: xae_t21n_ment_p(d, al_at(cx, 5))))
             else None
         )
         if (not (d is None))
@@ -2310,7 +2299,7 @@ def xae_t21n_chk_p(d, tn: str, cx) -> bool:
 # left to run-time dispatch.
 def xae_t21n_known_ty_p(ty, tn: str, cx) -> bool:
     if pairp(ty):
-        return ((xae_proper_list_p(ty) if (not (head(ty) is None)) else None) if symbolp(head(ty)) else None)
+        return ((xae_case_proper_p(ty) if (not (head(ty) is None)) else None) if symbolp(head(ty)) else None)
     elif (symbolp(ty) and (not (ty is None))):
         h = str(ty)
         return (
@@ -2397,7 +2386,7 @@ def xae_t21n_impl_ok_p(tn: str, ty, cx, d: int) -> bool:
 def xae_t21n_tg_bind(bi, ty, cx):
     tg = head(al_at(bi, 1))
     if (pairp(tg) and
-        al_truthy(xae_proper_list_p(ty)) and
+        al_truthy(xae_case_proper_p(ty)) and
         al_truthy(xae_t21n_dist_tps_p(tail(tg), al_at(bi, 3), {})) and
         al_num_eq(xae_proper_list_len_loop(tail(tg), 0), xae_proper_list_len_loop(tail(ty), 0))):
         return (True, xae_t21n_zip(tail(tg), tail(ty), {}))
@@ -2453,7 +2442,7 @@ def xae_t21n_wcs_walk(ws, bm, chk) -> bool:
         ta = (
             xae_t18b_strip_eff_args(tail(w))
             if (pairp(w) and
-                al_truthy(xae_proper_list_p(w)) and
+                al_truthy(xae_case_proper_p(w)) and
                 symbolp(head(w)) and
                 (not (head(w) is None)) and
                 (not al_equal(str(head(w)), "=")))
@@ -2582,7 +2571,7 @@ def xae_t21n_chk_calls(trs, d, cx) -> bool:
 
 # True when static type `d` mentions a type variable of the template being rewritten (context slot 6).
 def xae_t21n_abs_ment_p(d, cx) -> bool:
-    return (xae_t21n_open_p(d, al_at(al_at(cx, 6), 1)) if (not (al_at(cx, 6) is None)) else None)
+    return (xae_t21n_ment_p(d, al_at(al_at(cx, 6), 1)) if (not (al_at(cx, 6) is None)) else None)
 
 # Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
 # check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
@@ -2599,7 +2588,7 @@ def xae_t21n_chk_entail(tn: str, d0, cx) -> bool:
         return True
     elif symbolp(d):
         return xae_t21n_ent_trs([tn], d, cx)
-    elif (not (symbolp(head(d)) and (not (head(d) is None)) and al_truthy(xae_proper_list_p(d)))):
+    elif (not (symbolp(head(d)) and (not (head(d) is None)) and al_truthy(xae_case_proper_p(d)))):
         return True
     elif al_truthy(xae_t21n_conc_impl_p(tn, str(head(d)), al_map_get_or(al_at(al_at(cx, 0), 2), tn, None))):
         return True
@@ -2638,7 +2627,7 @@ def xae_t21n_ent_trs(trs, bt, cx) -> bool:
 def xae_t21n_ent_open(trs, bt, cx) -> bool:
     return (
         True
-        if (not al_truthy(xae_t21n_open_p(bt, al_at(al_at(cx, 6), 1))))
+        if (not al_truthy(xae_t21n_ment_p(bt, al_at(al_at(cx, 6), 1))))
         else xae_t21n_ent_trs(trs, bt, cx)
     )
 
@@ -2662,12 +2651,12 @@ def xae_t21n_entailed_p(tn: str, ty, cx, d: int) -> bool:
         return True
     elif (symbolp(ty) and (not (ty is None)) and (str(ty) in bs)):
         return xae_eff_member_p(tn, bs.get(str(ty)))
-    elif (not al_truthy(xae_t21n_open_p(ty, bs))):
+    elif (not al_truthy(xae_t21n_ment_p(ty, bs))):
         return xae_t21n_impl_ok_p(tn, ty, cx, 0)
     elif (pairp(ty) and
         symbolp(head(ty)) and
         (not (head(ty) is None)) and
-        al_truthy(xae_proper_list_p(ty))):
+        al_truthy(xae_case_proper_p(ty))):
         bi = (al_at(cx, 3)).get((tn + "|" + str(head(ty))))
         return (
             (
@@ -2704,7 +2693,7 @@ def xae_t21n_ent_all_p(trs, bt, cx, d: int) -> bool:
 # of blanket impls (`xa-trdyn-erasable-p`): a constructor application whose constructor has, for the trait and every
 # supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
 def xae_t21n_chk_open_pack(sp, d, cx) -> bool:
-    if ((not al_truthy(xae_t21n_open_p(d, al_at(cx, 5)))) or
+    if ((not al_truthy(xae_t21n_ment_p(d, al_at(cx, 5)))) or
         ((al_at(sp, 2) is None) and
             pairp(d) and
             al_truthy(xae_t21n_free_impls_p(cons(al_at(sp, 0), xae_t21n_all_sups(al_at(sp, 0), cx)), str(head(d)), cx)))):
@@ -2742,15 +2731,6 @@ def xae_t21n_cs_free_p(cs) -> bool:
         return al_bool((not pairp(tail(cs))))
     elif (symbolp(head(cs)) or (pairp(head(cs)) and (tail(head(cs)) is None))):
         return xae_t21n_cs_free_p(tail(cs))
-    else:
-        return None
-
-# True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic).
-def xae_t21n_open_p(ty, tvs) -> bool:
-    if (symbolp(ty) and (not (ty is None))):
-        return al_bool((str(ty) in tvs))
-    elif pairp(ty):
-        return al_or(xae_t21n_open_p(head(ty), tvs), lambda: xae_t21n_open_p(tail(ty), tvs))
     else:
         return None
 
@@ -2902,8 +2882,8 @@ def xae_t21n_gmatch_1(p, a, tpset, smap, b):
             return (True, map_put(b, str(pn), a))
     elif (pairp(pn) and
         pairp(a) and
-        al_truthy(xae_proper_list_p(pn)) and
-        al_truthy(xae_proper_list_p(a)) and
+        al_truthy(xae_case_proper_p(pn)) and
+        al_truthy(xae_case_proper_p(a)) and
         symbolp(head(pn)) and
         (not (head(pn) is None)) and
         al_eq(head(pn), head(a)) and
@@ -2945,7 +2925,7 @@ def xae_t21n_gcons_p(bt, a, smap) -> bool:
 
 # Normalized type `ty` with every `(? any)` inside it read as `any`.
 def xae_t21n_unopt(ty):
-    if (not (pairp(ty) and al_truthy(xae_proper_list_p(ty)))):
+    if (not (pairp(ty) and al_truthy(xae_case_proper_p(ty)))):
         return ty
     elif (symbolp(head(ty)) and
         al_equal(str(head(ty)), "?") and
@@ -3123,7 +3103,7 @@ def xae_t21n_pack_tr_specs(trs, d, cx, vis, acc):
             if ((not (tr is None)) and
                 (not (bl is None)) and
                 (al_truthy(xae_t21n_ment_p(bl, al_at(cx, 1))) or (hn in al_at(cx, 1))) and
-                ((not (al_truthy(xae_t21n_open_p(bl, al_at(cx, 5))) or
+                ((not (al_truthy(xae_t21n_ment_p(bl, al_at(cx, 5))) or
                         (al_truthy(xae_t21n_abs_ment_p(bl, cx)) and (not al_truthy(xae_t21n_ment_p(bl, al_at(cx, 1))))))) or
                     al_truthy(xae_t21n_cs_free_p(al_at(bi, 4)))) and
                 al_truthy(xae_t21n_pack_cs_ok_p(al_at(bi, 4), xae_t21n_zip(al_at(bi, 0), bl, {}), cx)))
@@ -3233,7 +3213,7 @@ def xae_t21n_steps(steps, ct, env, cx, acc):
         return reverse(acc)
     else:
         s = head(steps)
-        hd = (s if (symbolp(s) and (not (s is None))) else (head(s) if (pairp(s) and al_truthy(xae_proper_list_p(s)) and symbolp(head(s)) and (not (head(s) is None))) else None))
+        hd = (s if (symbolp(s) and (not (s is None))) else (head(s) if (pairp(s) and al_truthy(xae_case_proper_p(s)) and symbolp(head(s)) and (not (head(s) is None))) else None))
         h = ("" if (hd is None) else string_downcase(str(hd)))
         sargs0 = (tail(s) if pairp(s) else None)
         sargs = (xae_t21n_exs(sargs0, env, cx, None) if pairp(s) else None)
@@ -3261,7 +3241,7 @@ def xae_t21n_step_ty(s, ct, env, cx):
     env2 = map_put(env, xae_t21n_thr_name(), ct)
     if (symbolp(s) and (not (s is None))):
         return xae_t21n_ty([s, v], env2, cx)
-    elif (pairp(s) and al_truthy(xae_proper_list_p(s)) and symbolp(head(s)) and (not (head(s) is None))):
+    elif (pairp(s) and al_truthy(xae_case_proper_p(s)) and symbolp(head(s)) and (not (head(s) is None))):
         return xae_t21n_ty(append(s, [v]), env2, cx)
     else:
         return None
@@ -3274,7 +3254,7 @@ def xae_t21n_step_call(h: str, sargs0, ct, env, cx):
     tp = string_downcase(str(head(al_at((al_at(t15, 1)).get(tnm), 1))))
     ptys = al_at(msig, 2)
     k = xae_proper_list_len_loop(sargs0, 0)
-    si = xae_t21n_self_idx(ptys, tp, 0)
+    si = xae_t12_find_tparam_idx(ptys, tp, 0)
     if ((si < 0) or (not al_num_eq(al_wrap((k + 1)), xae_proper_list_len_loop(ptys, 0)))):
         return cons(None, None)
     else:
@@ -3324,19 +3304,10 @@ def xae_t21n_scan(stk, acc):
         else:
             return xae_t21n_scan(rem, acc)
 
-# Names of `ks` not yet in `done`.
-def xae_t21n_new_keys(ks, done, acc):
-    if (not pairp(ks)):
-        return reverse(acc)
-    elif (head(ks) in done):
-        return xae_t21n_new_keys(tail(ks), done, acc)
-    else:
-        return xae_t21n_new_keys(tail(ks), done, cons(head(ks), acc))
-
 # Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
 # compiler's monomorphization cap (16) fails with its diagnostic.
 def xae_t21n_specs(todo, d: int, cx, done, acc):
-    ks = xae_t21n_new_keys(map_keys(todo), done, None)
+    ks = xae_t12_missing_set(map_keys(todo), done, None)
     if (not pairp(ks)):
         return reverse(acc)
     elif (d > 16):

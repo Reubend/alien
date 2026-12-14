@@ -1340,7 +1340,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     const auto nm = al_if(al_truthy(xae_t12_len_sym_p(node)), [&]() { return al_string_downcase(al_str(node)); }, [&]() { return nullptr; });
     if (xae_t21_f64_lit_p(node)) {
       return xae_t21_budget_error(expr);
-    } else if (al_is_pair(node) && al_truthy(xae_proper_list_p(node))) {
+    } else if (al_is_pair(node) && al_truthy(xae_case_proper_p(node))) {
       return xae_t21_scan(
         xae_t21_push_nodes(al_tail(node), al_fx_add(depth, int64_t{1}), rem),
         al_fx_add(count, int64_t{1}),
@@ -1427,7 +1427,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     return xae_t21_budget_error(expr);
   } else if (!al_is_null(nm)) {
     return al_list(int64_t{0}, al_list(al_cons(nm, int64_t{1})));
-  } else if (al_is_pair(x) && al_truthy(xae_proper_list_p(x))) {
+  } else if (al_is_pair(x) && al_truthy(xae_case_proper_p(x))) {
     return xae_t21_parse_op(x, expr, signed_);
   } else {
     return xae_raise(al_cat("Type error: ", xae_format_sexp(x), " is not a length operator; lengths use +, - and * by an integer literal"));
@@ -1450,7 +1450,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 /// Non-raising shape check recognizing compound linear length expressions (`+`, `-`, `*`) for type disambiguation.
 [[nodiscard]] bool xae_t21_len_shape_p(auto x) {
   return (al_is_pair(x) &&
-    al_truthy(xae_proper_list_p(x)) &&
+    al_truthy(xae_case_proper_p(x)) &&
     al_is_sym(al_head(x)) &&
     (!al_is_null(al_head(x))) &&
     al_truthy([&]() -> AlVal {
@@ -1693,7 +1693,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     const auto rem = al_tail(stk);
     if ((!al_is_pair(x)) || al_truthy(xae_t12_quote_type_p(x))) {
       return xae_t21_chk_rec_field_loop(rem);
-    } else if (al_is_sym(al_head(x)) && (!al_is_null(al_head(x))) && al_truthy(xae_proper_list_p(x))) {
+    } else if (al_is_sym(al_head(x)) && (!al_is_null(al_head(x))) && al_truthy(xae_case_proper_p(x))) {
       const auto hs = xae_unbang_type_str(al_head(x));
       const auto args = al_tail(x);
       const auto n = xae_proper_list_len_loop(args, int64_t{0});
@@ -1734,7 +1734,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else {
     const auto x = al_head(stk);
     const auto r = al_tail(stk);
-    if (al_is_pair(x) && al_truthy(xae_proper_list_p(x))) {
+    if (al_is_pair(x) && al_truthy(xae_case_proper_p(x))) {
       return xae_t21_roles_len_loop(al_append(al_tail(x), r), rem);
     } else if (al_truthy(xae_t12_len_sym_p(x))) {
       return xae_t21_roles_len_loop(r, al_cons(al_cons(x, true), rem));
@@ -1813,7 +1813,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
       } else if (al_is_pair(ft) &&
         al_is_sym(al_head(ft)) &&
         (!al_is_null(al_head(ft))) &&
-        al_truthy(xae_proper_list_p(ft))) {
+        al_truthy(xae_case_proper_p(ft))) {
         const auto hs = al_string_downcase(al_str(al_head(ft)));
         const auto as = al_tail(ft);
         const auto n = xae_proper_list_len_loop(as, int64_t{0});

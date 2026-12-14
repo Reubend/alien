@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 13 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 12 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -14,28 +14,9 @@ def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float);
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
     return True if (type(a) is int and type(b) is int and a == b) else None
-def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
-    if (a is None or a is False) and (b is None or b is False): return True
-    if type(a) is not type(b): return None
-    if type(a) is float: return True if a == b else None
-    if isinstance(a, (list, tuple)): return True if len(a) == len(b) and all(al_equal(x, y) is True for x, y in zip(a, b)) else None
-    if isinstance(a, dict):
-        if len(a) != len(b): return None
-        bm = {(type(bk), bk): (bk, bv) for bk, bv in b.items()}
-        for k, v in a.items():
-            hit = bm.get((type(k), k))
-            if hit is None or al_equal(k, hit[0]) is not True or al_equal(v, hit[1]) is not True: return None
-        return True
-    if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
-    return True if (a is b or a == b) else None
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
-def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
-    return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
-def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
-    if not isinstance(s, str): return s[i:j]
-    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # The positive program: the contract's worked examples plus BigInt-versus-i64, lazy and trapping defaults, a
@@ -203,16 +184,6 @@ def xal_st_t18a_rejects(cases, n: int):
             else:
                 return xal_st_t18a_rejects(tail(cases), al_wrap((n + 1)))
 
-# Insert theorem text before the namespace's closing `end <mod>` line.
-# local
-def xal_st_t18a_insert(code: str, mod: str, thms: str) -> str:
-    tail_2 = ("end " + mod + "\n")
-    if ((al_len(code) >= al_len(tail_2)) and
-        al_equal(al_sub(code, al_wrap((al_len(code) - al_len(tail_2))), al_len(code)), tail_2)):
-        return (al_sub(code, 0, al_wrap((al_len(code) - al_len(tail_2)))) + thms + "\n" + tail_2)
-    else:
-        return (code + "\n" + thms + "\n")
-
 # Write each kernel negative as its own Lean file; returns `(cons jobs keys)`.
 # local
 # !caps: !fs
@@ -222,7 +193,7 @@ def xal_st_t18a_write_negs(negs, code: str, tmp_dir: str, i: int, jobs, keys):
     else:
         key = ("t18a_neg_" + str(i))
         p = (tmp_dir + "/" + key + ".lean")
-        write_file(p, xal_st_t18a_insert(code, "T18aTest", head(negs)))
+        write_file(p, xal_st_t15_insert(code, "T18aTest", head(negs)))
         return xal_st_t18a_write_negs(tail(negs), code, tmp_dir, al_wrap((i + 1)), cons([key, p], jobs), cons(cons(key, p), keys))
 
 # Prepares the Wave-T18A suite: extraction-time rejections, the positive file and one file per kernel negative.
@@ -242,7 +213,7 @@ def xal_st_prep_t18a(lean_bin, tmp_dir, use_pre):
             return [sym("done"), None, ("T18A positive suite failed to extract: " + code)]
         else:
             p = (tmp_dir + "/t18a_patterns.lean")
-            full = xal_st_t18a_insert(code, "T18aTest", xal_st_t18a_pos_thms())
+            full = xal_st_t15_insert(code, "T18aTest", xal_st_t18a_pos_thms())
             has_model = (
                 (
                     (

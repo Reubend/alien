@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1764,11 +1764,6 @@ func xanT12OptTypeRefineIn(ty any, normAmap any, tpSet any) any {
 	}
 }
 
-// Wrapper preserving the 2-argument signature for callers without `tp-set`.
-func xanT12OptTypeRefine(ty any, normAmap any) any {
-	return xanT12OptTypeRefineIn(ty, normAmap, nil)
-}
-
 // Wrap instantiated refinement predicates in a null guard `(or (null subj) ...)` for nullable `(? Alias)`.
 func xanT12OptWrapFacts(fs any, subj any) any {
 	if (fs == nil) {
@@ -1810,11 +1805,6 @@ func xanT12CheckRefinePosIn(ty any, tmap any, normAmap any, tpSet any, ctx any, 
 	} else {
 		return alCons(nil, alCat("Refinement type alias in ", ctx, " where nothing discharges its predicate: ", alStr(ty)))
 	}
-}
-
-// Wrapper preserving the 4-argument signature for callers without `tmap` or `tp-set`.
-func xanT12CheckRefinePos(ty any, normAmap any, ctx any, allowTop any) any {
-	return xanT12CheckRefinePosIn(ty, nil, normAmap, nil, ctx, allowTop)
 }
 
 // Expand one direct argument of a top-level generic `data` type, preserving a bare refined alias as an internal
@@ -1897,11 +1887,6 @@ func xanT12RefineParamFactsIn(ps any, normAmap any, tpSet any, ctx any, acc any)
 	}
 }
 
-// Wrapper preserving the 4-argument signature for callers without `tp-set`.
-func xanT12RefineParamFacts(ps any, normAmap any, ctx any, acc any) any {
-	return xanT12RefineParamFactsIn(ps, normAmap, nil, ctx, acc)
-}
-
 // The implicit ensures a refined def return type (or nullable `(? Alias)`) contributes, skipping bound type
 // parameters in `tp-set`, so the result is PROVEN to satisfy the predicate instead of being assumed to.
 func xanT12RefineRetEnsIn(ty any, normAmap any, tpSet any, ctx any) any {
@@ -1917,11 +1902,6 @@ func xanT12RefineRetEnsIn(ty any, normAmap any, tpSet any, ctx any) any {
 	} else {
 		return alCons(true, nil)
 	}
-}
-
-// Wrapper preserving the 3-argument signature for callers without `tp-set`.
-func xanT12RefineRetEns(ty any, normAmap any, ctx any) any {
-	return xanT12RefineRetEnsIn(ty, normAmap, nil, ctx)
 }
 
 // A raw positional write to a declared struct or ADT value could install a field violating a refinement
@@ -2765,11 +2745,6 @@ func xanT12CheckEffCtorsIn(defuns any, sopmap any, vmap any, smap any, dmap any,
 		xanT12CollectInvAdts(defuns, smap, dmap, invSet),
 		xanT12CollectInvFns(tsigs, invSet),
 	)
-}
-
-// Wrapper preserving the 3-argument signature for callers without `smap`, `dmap`, or `tsigs`.
-func xanT12CheckEffCtors(defuns any, sopmap any, vmap any) any {
-	return xanT12CheckEffCtorsLoop(defuns, sopmap, vmap, map[any]any{}, map[any]any{})
 }
 
 // Does a raw alias target mention any refinement alias name anywhere inside it?

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 7 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 6 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -167,19 +167,6 @@ def xan_st_t18b_bad():
         cons((st + " (def __xt18_forged () -> i64 1)"), "uses the reserved __xt18_ namespace")
     ]
 
-# Run every positive case, returning `(cons ok count-or-detail)`.
-# local
-# !caps: (!try)
-def xan_st_t18b_all_good(srcs, n: int):
-    if (srcs is None):
-        return cons(True, n)
-    else:
-        r = xan_verify_source(head(srcs))
-        if al_truthy(head(r)):
-            return xan_st_t18b_all_good(tail(srcs), al_wrap((n + 1)))
-        else:
-            return cons(None, (tail(r) + " in: " + head(srcs)))
-
 # Run every negative case and confirm its diagnostic contains the expected substring.
 # local
 # !caps: (!try)
@@ -201,7 +188,7 @@ def xan_st_t18b_all_bad(cases, n: int):
 # Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false.
 # !caps: (!io !try)
 def xan_st_t18b_eff_traits_dyn():
-    gr = xan_st_t18b_all_good(xan_st_t18b_good(), 0)
+    gr = xan_st_t15_all_good(xan_st_t18b_good(), 0)
     br = xan_st_t18b_all_bad(xan_st_t18b_bad(), 0)
     cnt = xan_verify_source((xan_st_t18b_store() + " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))"))
     ok = (

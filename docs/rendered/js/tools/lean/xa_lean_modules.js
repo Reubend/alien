@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 178 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 174 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -330,51 +330,6 @@ function xalCheckI64vecParsed(defuns, laws, topOther, tenv) {
         ? cons(true, null)
         : xalCheckI64vecTopOther(topOther, vmap)
     )
-  );
-}
-
-/** Runs the typed-vector soundness audit across law sides and top-level pure expressions. */
-function xalCheckI64vecTopNondefuns(forms, tmap, vmap) {
-  if ((forms === null)) {
-    return cons(true, null);
-  } else {
-    const f = head(forms);
-    if (((!(xalParseDefunFormWith(f, tmap) === null)) ||
-      (!(xalParseDefstructFormWith(f, tmap) === null)) ||
-      (!(xalParseDataForm(f) === null)) ||
-      (pairp(f) &&
-        (al_truthy(xalnTagP(f, sym("export"))) ||
-          al_truthy(xalnTagP(f, sym("type"))) ||
-          al_truthy(xalnTagP(f, sym("extern-c"))) ||
-          al_truthy(xalnTagP(f, sym("export-c"))))))) {
-      return xalCheckI64vecTopNondefuns(tail(forms), tmap, vmap);
-    } else if ((pairp(f) &&
-      (al_truthy(xalnTagP(f, sym("law"))) ||
-        al_truthy(xalnTagP(f, sym("bidi-law"))) ||
-        al_truthy(xalnTagP(f, sym("verify-theorem")))) &&
-      (xalProperListLen(f) >= 5n) &&
-      symbolp(head(tail(f))))) {
-      return xalLetOk(
-        (r(xalCheckI64vecList([nth(3n, f), nth(4n, f)], new Map(), ("law " + al_str(head(tail(f)))), vmap)))(),
-        xalCheckI64vecTopNondefuns(tail(forms), tmap, vmap)
-      );
-    } else {
-      return xalLetOk(
-        (r(xalCheckI64vecExpr(f, new Map(), "top-level", vmap)))(),
-        xalCheckI64vecTopNondefuns(tail(forms), tmap, vmap)
-      );
-    }
-  }
-}
-
-/** Top-level soundness gate ensuring no typed-vector operation can trap due to unprovable bounds or length mismatch. */
-function xalCheckI64vecForms(defuns, forms, tmap, tenv) {
-  const smap = xalTenvSmap(tenv);
-  const dmap = xalTenvDmap(tenv);
-  const vmap = xalTenvVmap(tenv);
-  return xalLetOk(
-    (rd(xalCheckI64vecDefuns(defuns, smap, dmap, vmap)))(),
-    xalCheckI64vecTopNondefuns(forms, tmap, vmap)
   );
 }
 
@@ -2553,16 +2508,6 @@ function xalModTypeExprPWith(expr, env, allowBang, inArg) {
   } else {
     return null;
   }
-}
-
-/** Recognizes top-level built-in and module-visible user type expressions so return refinements split accurately. */
-function xalModTypeExprP(expr, env) {
-  return xalModTypeExprPWith(expr, env, true, null);
-}
-
-/** Alias delegating module-aware type-expression recognition to `xal-mod-type-expr-p`. */
-function xalModLooksLikeTypeP(expr, env) {
-  return xalModTypeExprP(expr, env);
 }
 
 /**

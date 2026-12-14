@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 67 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -667,11 +667,6 @@ fn xao_cert_steps_ok_p_ctx(steps: Val, vmap: Val, shadow: Val, int_vars: Val, la
     }
 }
 
-/// Verify that every step in a proof chain uses only built-in/const-fold rules and certificateable terms.
-pub fn xao_cert_steps_ok_p(steps: Val, vmap: Val, shadow: Val, bmap: Val) -> Val {
-    xao_cert_steps_ok_p_ctx(steps, vmap, shadow, None, None, bmap, None)
-}
-
 /// Verify per-argument proof certificates for a bottom-up optimized operator application under `tctx`.
 // local
 fn xao_cert_arg_pcerts_ok_p_ctx(origs: Val, opts: Val, pcs: Val, vmap: Val, shadow: Val, int_vars: Val, law_map: Val, bmap: Val, tctx: Val) -> Val {
@@ -686,11 +681,6 @@ fn xao_cert_arg_pcerts_ok_p_ctx(origs: Val, opts: Val, pcs: Val, vmap: Val, shad
             None
         }
     }
-}
-
-/// Verify per-argument proof certificates for a bottom-up optimized operator application.
-pub fn xao_cert_arg_pcerts_ok_p(origs: Val, opts: Val, pcs: Val, vmap: Val, shadow: Val, bmap: Val) -> Val {
-    xao_cert_arg_pcerts_ok_p_ctx(origs, opts, pcs, vmap, shadow, None, None, bmap, None)
 }
 
 /// Verify binding RHS proof certificates for a let or let* form under `tctx`, tracking `int-vars` for step replay.
@@ -724,12 +714,6 @@ fn xao_cert_bcerts_ok_p_ctx(bcerts: Val, vmap: Val, shadow: Val, eval_iv: Val, s
             }
         }
     }
-}
-
-/// Verify binding RHS proof certificates for a let or let* form before Lean 4 emission.
-pub fn xao_cert_bcerts_ok_p(bcerts: Val, vmap: Val, shadow: Val, seq_p: Val, vmap_out: Val, shadow_out: Val, bmap: Val) -> Val {
-    let (ok, vm2, sh2, _iv2) = xao_cert_bcerts_ok_p_ctx(bcerts, vmap, shadow, None, seq_p, vmap_out, shadow_out, None, None, bmap, None);
-    (ok, vm2, sh2)
 }
 
 /// Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof under `tctx`.
@@ -792,11 +776,6 @@ fn xao_cert_pcert_ok_p_ctx(orig: Val, opt: Val, pcert: Val, vmap: Val, shadow: V
             None
         }
     }
-}
-
-/// Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof.
-pub fn xao_cert_pcert_ok_p(orig: Val, opt: Val, pcert: Val, vmap: Val, shadow: Val, bmap: Val) -> Val {
-    xao_cert_pcert_ok_p_ctx(orig, opt, pcert, vmap, shadow, None, None, bmap, None)
 }
 
 /// Return true if an inferred Lean 4 semantic predicate guarantees trap-free totality.
@@ -1201,11 +1180,6 @@ fn xao_emit_cert_one_step_ctx(sfrom: Val, sto: Val, srule: Val, sdir: Val, vmap:
     }
 }
 
-/// Emit a Lean 4 tactic proof for one equational rewrite step, wrapping nested edits in congrArg.
-pub fn xao_emit_cert_one_step(sfrom: Val, sto: Val, srule: Val, sdir: Val, vmap: Val, shadow: Val, int_vars: Val, law_map: Val, ctr: Val) -> Val {
-    xao_emit_cert_one_step_ctx(sfrom, sto, srule, sdir, vmap, shadow, int_vars, law_map, None, ctr)
-}
-
 /// Accumulate Eq.trans prefixes in order under `tctx`, sharing one closing parenthesis per preceding step.
 // local
 fn xao_emit_cert_step_chain_loop_ctx(steps: Val, vmap: Val, shadow: Val, int_vars: Val, law_map: Val, tctx: Val, ctr: Val, prefix: XaoStrList, suffix: XaoStrList) -> Val {
@@ -1232,11 +1206,6 @@ fn xao_emit_cert_step_chain_ctx(steps: Val, vmap: Val, shadow: Val, int_vars: Va
     } else {
         xao_emit_cert_step_chain_loop_ctx(steps, vmap, shadow, int_vars, law_map, tctx, ctr, None, None)
     }
-}
-
-/// Chain Lean rewrite steps in one pass without repeatedly copying the remaining proof string.
-pub fn xao_emit_cert_step_chain(steps: Val, vmap: Val, shadow: Val, int_vars: Val, law_map: Val, ctr: Val) -> Val {
-    xao_emit_cert_step_chain_ctx(steps, vmap, shadow, int_vars, law_map, None, ctr)
 }
 
 /// Replace the nth element of a list (used to step arguments one by one during app congruence proof emission).
@@ -1277,11 +1246,6 @@ fn xao_emit_cert_app_args_ctx(op: Val, cur_args: Val, arg_opts: Val, arg_pcs: Va
             }
         }
     }
-}
-
-/// Emit sequential congrArg + Eq.trans proofs for optimized call arguments followed by outer e-graph steps.
-pub fn xao_emit_cert_app_args(op: Val, cur_args: Val, arg_opts: Val, arg_pcs: Val, idx: Val, vmap: Val, pmap: Val, shadow: Val, int_vars: Val, law_map: Val, outer_steps: Val, ctr: Val) -> Val {
-    xao_emit_cert_app_args_ctx(op, cur_args, arg_opts, arg_pcs, idx, vmap, pmap, shadow, int_vars, law_map, outer_steps, None, ctr)
 }
 
 /// Unconditional AlienOptRules closure lemma for a partial fix (fx ops) or int (generic + - *) predicate, or nil.
@@ -1391,11 +1355,6 @@ fn xao_emit_cert_letstar_proof_ctx(bcerts: Val, orig_body: Val, opt_body: Val, b
     }
 }
 
-/// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a sequential let* expression.
-pub fn xao_emit_cert_letstar_proof(bcerts: Val, orig_body: Val, opt_body: Val, body_pc: Val, vmap: Val, pmap: Val, shadow: Val, int_vars: Val, law_map: Val, ctr: Val) -> Val {
-    xao_emit_cert_letstar_proof_ctx(bcerts, orig_body, opt_body, body_pc, vmap, pmap, shadow, int_vars, law_map, None, ctr)
-}
-
 /// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression under `tctx`.
 // local
 fn xao_emit_cert_let_proof_ctx(bcerts: Val, orig_body: Val, opt_body: Val, body_pc: Val, eval_vm: Val, eval_pm: Val, eval_sh: Val, eval_iv: Val, body_vm: Val, body_pm: Val, body_sh: Val, body_iv: Val, law_map: Val, tctx: Val, ctr: Val) -> Val {
@@ -1426,11 +1385,6 @@ fn xao_emit_cert_let_proof_ctx(bcerts: Val, orig_body: Val, opt_body: Val, body_
     }
 }
 
-/// Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression.
-pub fn xao_emit_cert_let_proof(bcerts: Val, orig_body: Val, opt_body: Val, body_pc: Val, eval_vm: Val, eval_pm: Val, eval_sh: Val, eval_iv: Val, body_vm: Val, body_pm: Val, body_sh: Val, body_iv: Val, law_map: Val, ctr: Val) -> Val {
-    xao_emit_cert_let_proof_ctx(bcerts, orig_body, opt_body, body_pc, eval_vm, eval_pm, eval_sh, eval_iv, body_vm, body_pm, body_sh, body_iv, law_map, None, ctr)
-}
-
 /// Dispatch Lean 4 tactic proof generation over structured proof certificates under `tctx`.
 // local
 fn xao_emit_cert_proof_ctx(orig: Val, opt: Val, pcert: Val, vmap: Val, pmap: Val, shadow: Val, int_vars: Val, law_map: Val, tctx: Val, ctr: Val) -> Val {
@@ -1450,11 +1404,6 @@ fn xao_emit_cert_proof_ctx(orig: Val, opt: Val, pcert: Val, vmap: Val, pmap: Val
             ("rfl", ctr)
         }
     }
-}
-
-/// Dispatch Lean 4 tactic proof generation over structured proof certificates (steps, let*, let, app).
-pub fn xao_emit_cert_proof(orig: Val, opt: Val, pcert: Val, vmap: Val, pmap: Val, shadow: Val, int_vars: Val, law_map: Val, ctr: Val) -> Val {
-    xao_emit_cert_proof_ctx(orig, opt, pcert, vmap, pmap, shadow, int_vars, law_map, None, ctr)
 }
 
 /// Build Lean 4 theorem parameter binders, value mappings, and initial semantic predicates for a defun (skipping valid `&rest`).
@@ -1515,11 +1464,6 @@ fn xao_emit_defun_cert_body_ctx(tname: String, bstr: String, e_orig: Val, e_opt:
         let (s_proof, _c3) = xao_emit_cert_proof_ctx(e_orig, e_opt, pc, vmap, pmap, psh, piv, law_map, tctx, 0);
         concat("theorem ", tname, bstr, " :\n", "    ", s_orig, " =\n", "    ", s_opt, " := by\n", "  ", s_proof, "\n", "#print axioms ", tname, "\n\n")
     }
-}
-
-/// Emit one Lean 4 equivalence theorem and `#print axioms` check inside a scratch arena so temporary string/proof allocations stay bounded.
-pub fn xao_emit_defun_cert_body(tname: String, bstr: String, e_orig: Val, e_opt: Val, pc: Val, vmap: XaoSymStrMap, pmap: XaoSymAnyMap, psh: XaoShadowSet, piv: XaoSymAnyMap, law_map: XaoLawMap) -> String {
-    xao_emit_defun_cert_body_ctx(tname, bstr, e_orig, e_opt, pc, vmap, pmap, psh, piv, law_map, None)
 }
 
 /// Emit one complete Lean 4 soundness theorem and #print axioms check for a rewritten defun.

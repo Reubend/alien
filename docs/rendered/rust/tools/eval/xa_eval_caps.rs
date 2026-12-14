@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 53 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -474,7 +474,7 @@ pub fn xae_caps_scan_form(h: Val, s: String, e: Val, locals: Val, rem: Val, clen
         xae_caps_scan(xae_caps_push_forms(xae_t12s_body(tail(tail(e))), xae_caps_param_names(head(tail(e)), locals), rem), clenv, genv, al_wrap((n + 1)), acc)
     } else if ((s == "let") && pairp(tail(e))) {
         let l2 = xae_caps_param_names(head(tail(e)), locals);
-        xae_caps_scan(xae_caps_push_inits(head(tail(e)), locals, xae_caps_push_forms(tail(tail(e)), l2, rem)), clenv, genv, al_wrap((n + 1)), acc)
+        xae_caps_scan(xae_t12e_push_inits(head(tail(e)), locals, xae_caps_push_forms(tail(tail(e)), l2, rem)), clenv, genv, al_wrap((n + 1)), acc)
     } else if ((s == "let*") && pairp(tail(e))) {
         let pr = xae_caps_push_letstar_inits(head(tail(e)), locals, rem);
         xae_caps_scan(xae_caps_push_forms(tail(tail(e)), head(pr), tail(pr)), clenv, genv, al_wrap((n + 1)), acc)
@@ -520,19 +520,6 @@ pub fn xae_caps_push_clauses(cls: Val, locals: Val, rem: Val) -> Val {
         rem
     } else {
         xae_caps_push_clauses(tail(cls), locals, (if pairp(head(cls)) { xae_caps_push_forms(head(cls), locals, rem) } else { rem }))
-    }
-}
-
-/// Pushes every binding initializer of a `let` binding list.
-pub fn xae_caps_push_inits(bnds: Val, locals: Val, rem: Val) -> Val {
-    if (!pairp(bnds)) {
-        rem
-    } else {
-        xae_caps_push_inits(tail(bnds), locals, if (pairp(head(bnds)) && pairp(tail(head(bnds)))) {
-            cons(cons(head(tail(head(bnds))), locals), rem)
-        } else {
-            rem
-        })
     }
 }
 

@@ -560,7 +560,7 @@ private func xaeT21Scan(_ pending: Any?, _ count: Int64, _ names: Any?, _ expr: 
         let nm = (xaeT12LenSymP(node) != nil ? stringDowncase(String(node)) : nil)
         if xaeT21F64LitP(node) {
             return xaeT21BudgetError(expr)
-        } else if (pairp(node) && xaeProperListP(node) != nil) {
+        } else if (pairp(node) && xaeCaseProperP(node) != nil) {
             return xaeT21Scan(xaeT21PushNodes(node.1, depth + 1, rem), count + 1, names, expr, signed)
         } else if (xaeT21IntLitP(node) && !signed && node < 0) {
             return xaeT21NegativeError(node)
@@ -633,7 +633,7 @@ private func xaeT21ParseWork(_ x: Any?, _ expr: Any?, _ signed: Bool) -> Any? {
         return xaeT21BudgetError(expr)
     } else if nm != nil {
         return [0, [(nm, 1)]]
-    } else if (pairp(x) && xaeProperListP(x) != nil) {
+    } else if (pairp(x) && xaeCaseProperP(x) != nil) {
         return xaeT21ParseOp(x, expr, signed)
     } else {
         return xaeRaise("Type error: " + xaeFormatSexp(x) + " is not a length operator; lengths use +, - and * by an integer literal")
@@ -656,7 +656,7 @@ func xaeT21ParseData(_ expr: Any?, _ signed: Bool) -> Any? {
 /// Non-raising shape check recognizing compound linear length expressions (`+`, `-`, `*`) for type disambiguation.
 func xaeT21LenShapeP(_ x: Any?) -> Bool {
     return (pairp(x) &&
-        xaeProperListP(x) != nil &&
+        xaeCaseProperP(x) != nil &&
         symbolp(x.0) &&
         x.0 != nil &&
         ({
@@ -876,7 +876,7 @@ private func xaeT21ChkRecFieldLoop(_ stk: Any?) -> Bool {
         let rem = stk.1
         if (!pairp(x) || xaeT12QuoteTypeP(x) != nil) {
             return xaeT21ChkRecFieldLoop(rem)
-        } else if (symbolp(x.0) && x.0 != nil && xaeProperListP(x) != nil) {
+        } else if (symbolp(x.0) && x.0 != nil && xaeCaseProperP(x) != nil) {
             let hs = xaeUnbangTypeStr(x.0)
             let args = x.1
             let n = xaeProperListLenLoop(args, 0)
@@ -916,7 +916,7 @@ private func xaeT21RolesLenLoop(_ stk: Any?, _ rem: Any?) -> Any? {
     } else {
         let x = stk.0
         let r = stk.1
-        if (pairp(x) && xaeProperListP(x) != nil) {
+        if (pairp(x) && xaeCaseProperP(x) != nil) {
             return xaeT21RolesLenLoop(append(x.1, r), rem)
         } else if xaeT12LenSymP(x) != nil {
             return xaeT21RolesLenLoop(r, ((x, true), rem))
@@ -986,7 +986,7 @@ private func xaeT21RecFieldOccs(_ idx: Int64, _ fields: Any?, _ acc: Any?) -> An
         let vn = ({
             if optp != nil {
                 return nil
-            } else if (pairp(ft) && symbolp(ft.0) && ft.0 != nil && xaeProperListP(ft) != nil) {
+            } else if (pairp(ft) && symbolp(ft.0) && ft.0 != nil && xaeCaseProperP(ft) != nil) {
                 let hs = stringDowncase(String(ft.0))
                 let `as` = ft.1
                 let n = xaeProperListLenLoop(`as`, 0)

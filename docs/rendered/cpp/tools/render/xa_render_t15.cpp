@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 347 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 344 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <concepts>
@@ -529,7 +529,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
-[[nodiscard]] bool xar_t15_param_impl_p(auto f);
 [[nodiscard]] AlVal xar_t15_record_field_loop(auto fs, std::string key);
 [[nodiscard]] AlVal xar_t15_index_methods(auto ds, std::string key, std::string scope, auto rg);
 [[nodiscard]] AlVal xar_t15_index_assocs(auto ds, std::string key, std::string scope, auto rg);
@@ -537,7 +536,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] std::string xar_t15_projection_param(auto ty);
 [[nodiscard]] AlVal xar_t15_infer(auto x, auto stbl);
 [[nodiscard]] std::string xar_t15_bind_key(auto x);
-[[nodiscard]] AlVal xar_t15_subst(auto ty, auto bs);
 [[nodiscard]] AlVal xar_t15_find_binding(auto xs, auto name);
 [[nodiscard]] bool xar_t15_quoted_p(auto x);
 [[nodiscard]] AlVal xar_t15_match_record_fields(auto ps, auto as, auto vars, auto bs, auto st);
@@ -602,24 +600,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         }
       );
     }()));
-}
-
-/// Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers.
-[[nodiscard]] AlVal xar_t15_impl_params(auto f) {
-  if (xar_t15_param_impl_p(f)) {
-    return xar_map_list(
-      al_head(al_tail(f)),
-      [=](auto p) -> AlVal {
-        if (al_is_pair(p)) {
-          return p;
-        } else {
-          return al_list(p);
-        }
-      }
-    );
-  } else {
-    return nullptr;
-  }
 }
 
 /// Distinguish parameterized headers from ordinary definition and associated-type entries.
@@ -1119,36 +1099,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xar_t15_return(auto xs) {
   if (al_is_pair(xs) && al_eq(al_head(xs), al_sym("->")) && al_is_pair(al_tail(xs))) {
     return al_head(al_tail(xs));
-  } else {
-    return nullptr;
-  }
-}
-
-/// Find a declaration header by method's unqualified source name.
-// local
-[[nodiscard]] AlVal xar_t15_method_decl(auto ds, std::string method) {
-  if (!al_is_pair(ds)) {
-    return nullptr;
-  } else if (al_equal(xar_t15_bind_key(al_head(al_head(ds))), method)) {
-    return al_head(ds);
-  } else {
-    return xar_t15_method_decl(al_tail(ds), method);
-  }
-}
-
-/// Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records).
-[[nodiscard]] AlVal xar_t15_call_formal_types(auto info, auto method, auto env, auto stbl) {
-  const auto key = xar_resolve_trait_key_env(al_str(al_head(info)), env, stbl);
-  const auto tf = xar_trait_form_of(key, stbl);
-  const auto d = xar_t15_method_decl(xar_trait_methods(tf), xar_key_base(xar_t15_bind_key(method)));
-  const auto vars = xar_t15_zip_bindings(xar_t15_trait_params(tf), al_nth(int64_t{2}, info), AlMap{});
-  if (al_truthy(d)) {
-    return xar_map_list(
-      xar_t15_formal_types(al_head(al_tail(d))),
-      [=](auto ty) -> AlVal {
-        return xar_t15_subst(ty, vars);
-      }
-    );
   } else {
     return nullptr;
   }

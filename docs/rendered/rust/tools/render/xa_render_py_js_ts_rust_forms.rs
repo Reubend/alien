@@ -536,7 +536,7 @@ pub fn xar_emit_mvlet(vars: Val, prod: Val, lvl: Val, env: Val, stbl: Val, lang:
         (env, xar_emit_ret_str(pstr, "void", lvl, lang))
     } else {
         let (nms, tys, env2) = xar_mvlet_bind_loop(vars, env, stbl, lang, None, None);
-        let has_ty = xar_any_nonnull_p(tys);
+        let has_ty = xar_any_bounds_p(tys);
         let line = (if (lang == "py") { if tail(nms).is_none() {
             if (!head(tys).is_none()) {
                 concat(pad, head(nms), ": ", head(tys), " = ", pstr, "\n")

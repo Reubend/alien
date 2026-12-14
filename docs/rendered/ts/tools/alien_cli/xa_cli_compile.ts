@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 148 fns, 0 structs | 60 effectful]
+// [Alien pure view (ts) | 147 fns, 0 structs | 59 effectful]
 // effects: sys-exec=13
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -75,12 +75,6 @@ function xacBuildSummarySized(opts: XacOpts, binPath: string, backend: string, t
       : ("backend=" + backend)
   );
   return print(("Built " + binPath + " (" + al_str(sz) + " B, " + desc + ") in " + ms + " ms"));
-}
-
-/** Print the human-readable build summary line with output size, backend/target, and elapsed ms. */
-/** @caps (!io !fs-ro !try) */
-export function xacBuildSummary(opts: XacOpts, binPath: string, backend: string, t0: bigint): unknown {
-  return xacBuildSummarySized(opts, binPath, backend, t0, -1n);
 }
 
 /** Emit compile-stage success output as single-line JSON or stderr diagnostics plus build summary, reusing known-sz when >= 0. */

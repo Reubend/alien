@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 108 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 107 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -648,10 +648,6 @@ def xar_compact_top_form_ctx_b(f, top_bound, stbl, mod_ctx):
             )
         else:
             return xar_compact_expr_ctx(f, top_bound, stbl, mod_ctx)
-
-# Canonicalize a top-level declaration without pre-seeded top-level shadow bindings.
-def xar_compact_top_form_ctx(f, stbl, mod_ctx):
-    return xar_compact_top_form_ctx_b(f, {}, stbl, mod_ctx)
 
 # Inner loop for `xar-compact-forms-ctx` carrying top-level shadow bindings across forms.
 def xar_compact_forms_ctx_loop(forms, top_bound, stbl, mod_ctx, acc):

@@ -4,9 +4,6 @@
 ;; Recognize all four definition spellings, including private impl methods.
 (def- xar-t15-def-head-p (x) -> bool (and (symbolp x) (let ((s (xar-key-base (string-downcase (str x)))))
     (or (xar-str-eq2 s "def" "def-") (xar-str-eq2 s "defun" "defun-local")))))
-;; Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers.
-(def xar-t15-impl-params (f)
-  (if (xar-t15-param-impl-p f) (xar-map-list (cadr f) (lambda (p) (if (pairp p) p (list p)))) nil))
 ;; Distinguish parameterized headers from ordinary definition and associated-type entries.
 (def xar-t15-param-impl-p (f) -> bool
   (let ((h (nth 2 f))) (and (pairp h) (xar-proper-list-p h) (symbolp (car h)) (not (null (car h)))
@@ -193,16 +190,6 @@
     (lambda (p) (bind (_nm _ht ty) (xar-split-typed-item p) ty))))
 ;; Read return annotations even on bodyless method forms.
 (def- xar-t15-return (xs) (if (and (pairp xs) (eq (car xs) '->) (pairp (cdr xs))) (cadr xs) nil))
-;; Find a declaration header by method's unqualified source name.
-(def- xar-t15-method-decl (ds (method str))
-  (cond ((not (pairp ds)) nil) ((equal (xar-t15-bind-key (caar ds)) method) (car ds))
-    (t (xar-t15-method-decl (cdr ds) method))))
-;; Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records).
-(def xar-t15-call-formal-types (info method env stbl)
-  (let* ((key (xar-resolve-trait-key-env (str (car info)) env stbl)) (tf (xar-trait-form-of key stbl))
-         (d (xar-t15-method-decl (xar-trait-methods tf) (xar-key-base (xar-t15-bind-key method))))
-         (vars (xar-t15-zip-bindings (xar-t15-trait-params tf) (nth 2 info) (map))))
-    (if d (xar-map-list (xar-t15-formal-types (cadr d)) (lambda (ty) (xar-t15-subst ty vars))) nil)))
 ;; Find a declaration's trait methods and the owner of each associated type for late resolution.
 (def- xar-t15-index-trait (f (scope str) rg)
   (bind (raw _tp) (xar-trait-hdr f)

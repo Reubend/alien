@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 178 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 174 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -486,58 +486,6 @@ func xalCheckI64vecParsed(defuns any, laws any, topOther any, tenv any) any {
 	return xalLetOk(
 		(rd(xalCheckI64vecDefuns(defuns, smap, dmap, vmap)))(rl(func() any { if (laws == nil) { return alCons(true, nil) }; return xalCheckI64vecLaws(laws, vmap) }())),
 		func() any { if ((topOther == nil) || (!alTruthy(xalHasVecSafeOpLoop(topOther)))) { return alCons(true, nil) }; return xalCheckI64vecTopOther(topOther, vmap) }(),
-	)
-}
-
-// Runs the typed-vector soundness audit across law sides and top-level pure expressions.
-func xalCheckI64vecTopNondefuns(forms any, tmap any, vmap any) any {
-	if (forms == nil) {
-		return alCons(true, nil)
-	} else {
-		f := alHead(forms)
-		if ((!(xalParseDefunFormWith(f, tmap) == nil)) ||
-			(!(xalParseDefstructFormWith(f, tmap) == nil)) ||
-			(!(xalParseDataForm(f) == nil)) ||
-			(pairp(f) &&
-				(alTruthy(xalnTagP(f, alSym("export"))) ||
-					alTruthy(xalnTagP(f, alSym("type"))) ||
-					alTruthy(xalnTagP(f, alSym("extern-c"))) ||
-					alTruthy(xalnTagP(f, alSym("export-c")))))) {
-			return xalCheckI64vecTopNondefuns(alTail(forms), tmap, vmap)
-		} else if (pairp(f) &&
-			(alTruthy(xalnTagP(f, alSym("law"))) ||
-				alTruthy(xalnTagP(f, alSym("bidi-law"))) ||
-				alTruthy(xalnTagP(f, alSym("verify-theorem")))) &&
-			(xalProperListLen(f) >= 5) &&
-			symbolp(alHead(alTail(f)))) {
-			return xalLetOk(
-				(r(
-					xalCheckI64vecList(
-						[]any{nth(3, f), nth(4, f)},
-						map[any]any{},
-						alCat("law ", alStr(alHead(alTail(f)))),
-						vmap,
-					),
-				))(),
-				xalCheckI64vecTopNondefuns(alTail(forms), tmap, vmap),
-			)
-		} else {
-			return xalLetOk(
-				(r(xalCheckI64vecExpr(f, map[any]any{}, "top-level", vmap)))(),
-				xalCheckI64vecTopNondefuns(alTail(forms), tmap, vmap),
-			)
-		}
-	}
-}
-
-// Top-level soundness gate ensuring no typed-vector operation can trap due to unprovable bounds or length mismatch.
-func xalCheckI64vecForms(defuns any, forms any, tmap any, tenv any) any {
-	smap := xalTenvSmap(tenv)
-	dmap := xalTenvDmap(tenv)
-	vmap := xalTenvVmap(tenv)
-	return xalLetOk(
-		(rd(xalCheckI64vecDefuns(defuns, smap, dmap, vmap)))(),
-		xalCheckI64vecTopNondefuns(forms, tmap, vmap),
 	)
 }
 
@@ -2837,16 +2785,6 @@ func xalModTypeExprPWith(expr any, env any, allowBang any, inArg any) any {
 	} else {
 		return nil
 	}
-}
-
-// Recognizes top-level built-in and module-visible user type expressions so return refinements split accurately.
-func xalModTypeExprP(expr any, env any) any {
-	return xalModTypeExprPWith(expr, env, true, nil)
-}
-
-// Alias delegating module-aware type-expression recognition to `xal-mod-type-expr-p`.
-func xalModLooksLikeTypeP(expr any, env any) any {
-	return xalModTypeExprP(expr, env)
 }
 
 // Tail-recursive type rewriter: returns (cons t new-type) or (cons nil err)

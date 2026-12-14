@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 22 fns, 0 structs | 15 effectful]
+// [Alien pure view (cpp) | 20 fns, 0 structs | 15 effectful]
 
 #include <any>
 #include <cstddef>
@@ -181,13 +181,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
   else { (void)x; return false; }
 }
-template <typename T> inline bool al_list_empty(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (requires { x.has_value(); *x; }) return !x.has_value() || al_list_empty(*x);
-  else if constexpr (!std::is_same_v<D, std::string> &&
-                     requires { typename D::value_type; x.empty(); std::declval<D&>().push_back(std::declval<typename D::value_type>()); }) return x.empty();
-  else return al_is_null(x);
-}
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
@@ -328,8 +321,6 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
   } else { (void)m; (void)k; (void)v; return AlMap{}; }
 }
 
-[[nodiscard]] bool xao_st_t15_all_in_p(std::string txt, std::vector<std::string> needles);
-[[nodiscard]] bool xao_st_t15_none_in_p(std::string txt, std::vector<std::string> needles);
 [[nodiscard]] AlVal xao_st_t15_nest(int64_t n);
 
 /// Run the guarded optimizer on a source text with an explicit certifying mode and literal-get switch, returning
@@ -365,10 +356,17 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
   const auto pass = al_and(
     al_at_c<0>(r),
     [&]() -> AlVal {
-      return (xao_st_t15_all_in_p(out, present) &&
-        xao_st_t15_none_in_p(out, absent) &&
-        (al_at_c<2>(r) == rc) &&
-        (al_at_c<3>(r) == vc));
+      return al_and(
+        xao_st_t12_all_in_p(out, present),
+        [&]() -> AlVal {
+          return al_and(
+            xao_st_t12_none_in_p(out, absent),
+            [&]() -> AlVal {
+              return ((al_at_c<2>(r) == rc) && (al_at_c<3>(r) == vc));
+            }
+          );
+        }
+      );
     }
   );
   return al_truthy(xao_st_report(
@@ -383,30 +381,6 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
 // effects: (!io !fs-ro !try)
 [[nodiscard]] bool xao_st_t15_chk(std::string name, std::string src, std::vector<std::string> present, std::vector<std::string> absent, int64_t rc, auto laws) {
   return xao_st_t15_check(name, src, present, absent, rc, rc, laws, false, true);
-}
-
-/// Every needle appears in the text.
-// local
-[[nodiscard]] bool xao_st_t15_all_in_p(std::string txt, std::vector<std::string> needles) {
-  if (al_list_empty(needles)) {
-    return true;
-  } else if (al_truthy(xao_str_contains_p(txt, al_head(needles)))) {
-    return xao_st_t15_all_in_p(txt, al_tail(needles));
-  } else {
-    return false;
-  }
-}
-
-/// No needle appears in the text.
-// local
-[[nodiscard]] bool xao_st_t15_none_in_p(std::string txt, std::vector<std::string> needles) {
-  if (al_list_empty(needles)) {
-    return true;
-  } else if (al_truthy(xao_str_contains_p(txt, al_head(needles)))) {
-    return false;
-  } else {
-    return xao_st_t15_none_in_p(txt, al_tail(needles));
-  }
 }
 
 /// The builtin laws plus one trusted custom law, `(- (+ x 1) 1) -> x`, which is wrong for floats: it fires on

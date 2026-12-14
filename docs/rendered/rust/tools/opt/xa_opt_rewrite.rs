@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 143 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -19,30 +19,6 @@ fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truth
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Drop laws referencing any lexically shadowed symbol before proof verification.
-pub fn xao_filter_unshadowed_laws_loop(laws: Val, shadow: Val, acc: Val) -> Val {
-    if laws.is_none() {
-        reverse(acc)
-    } else {
-        let law = head(laws);
-        if (al_truthy(&(xao_pat_uses_shadow_p(xao_law_lhs(law), shadow))) ||
-            al_truthy(&(xao_pat_uses_shadow_p(xao_law_rhs(law), shadow)))) {
-            xao_filter_unshadowed_laws_loop(tail(laws), shadow, acc)
-        } else {
-            xao_filter_unshadowed_laws_loop(tail(laws), shadow, cons(law, acc))
-        }
-    }
-}
-
-/// Filter the law list to only unshadowed laws, short-circuiting when the shadow map is empty.
-pub fn xao_filter_unshadowed_laws(laws: Val, shadow: Val) -> Val {
-    if (shadow.is_none() || (shadow.len() == 0)) {
-        laws
-    } else {
-        xao_filter_unshadowed_laws_loop(laws, shadow, None)
-    }
-}
 
 /// Iterative pre-scan checking whether an expression calls any unshadowed law-indexed or constant-foldable operator so irrelevant expressions bypass e-graph building.
 pub fn xao_expr_has_relevant_op_loop(stk: Val, rel_ops: Val, shadow: Val) -> Val {
@@ -226,12 +202,6 @@ fn xao_extract_root(root_nid: i64, eg: Vec<Val>, impure_fns: Val, shadow: XaoSha
     }
 }
 
-/// Run proof-carrying e-graph saturation on a single expression (with opaque subforms already optimized)
-/// Returns (values opt-expr steps verified-p changed-p)
-pub fn xao_egraph_optimize_single(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val) -> Val {
-    xao_egraph_optimize_single_k(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, None)
-}
-
 /// E-graph optimization under root class `k` and effect/alias context `tctx`.
 pub fn xao_egraph_optimize_single_k_ctx(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, k: Val, tctx: Val) -> Val {
     if ((max_iters <= 0) ||
@@ -313,11 +283,6 @@ pub fn xao_egraph_optimize_single_k_ctx(expr: Val, laws: Val, max_iters: Val, no
             }
         }
     }
-}
-
-/// E-graph optimization where k (nil or the declared return class) marks expr as a def body root for the root exception.
-pub fn xao_egraph_optimize_single_k(expr: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, k: Val) -> Val {
-    xao_egraph_optimize_single_k_ctx(expr, laws, max_iters, node_cap, impure_fns, shadow, int_vars, k, None)
 }
 
 /// Recursive bottom-up optimizer preserving quote, let/let* bindings, lambda params,
@@ -1222,11 +1187,6 @@ pub fn xao_extract_struct_fields_with(r2: Val, tpset: XaoStrSet) -> Val {
     }
 }
 
-/// Extract struct field specifications with an empty generic type-parameter set.
-pub fn xao_extract_struct_fields(r2: Val) -> Val {
-    xao_extract_struct_fields_with(r2, HashMap::new())
-}
-
 /// Recognize the Traits v2 `:super` header option keyword, whose following element lists supertraits rather than a
 /// method spec, so neither contributes a dispatchable method name.
 pub fn xao_trait_super_kw_p(x: Val) -> bool {
@@ -1535,11 +1495,6 @@ pub fn xao_collect_module_taints_al(body: Vec<Val>, mpfx: String, acc: XaoSymAny
     xao_taints_prefix_all(map_keys(sub), sub, mpfx, xao_taints_merge(map_keys(sub), sub, acc))
 }
 
-/// Index a module body's declared result positions with no alias scope.
-pub fn xao_collect_module_taints(body: Vec<Val>, mpfx: String, acc: XaoSymAnyMap) -> XaoSymAnyMap {
-    xao_collect_module_taints_al(body, mpfx, acc, None)
-}
-
 /// Merge one taint map into another, keeping every entry of both.
 pub fn xao_taints_merge(ks: Vec<Val>, src: XaoSymAnyMap, dst: XaoSymAnyMap) -> XaoSymAnyMap {
     if ks.is_none() {
@@ -1726,11 +1681,6 @@ fn xao_defun_certifiable_p_ctx(params: Val, allow_big: Val, orig_body: Val, opt_
             }
         }
     }
-}
-
-/// Check whether a rewritten defun can emit a complete Lean 4 soundness theorem
-pub fn xao_defun_certifiable_p(params: Val, allow_big: Val, orig_body: Val, opt_body: Val, body_certs: Val, chg: Val, ok: Val, psh: Val, bmap: Val) -> Val {
-    xao_defun_certifiable_p_ctx(params, allow_big, orig_body, opt_body, body_certs, chg, ok, psh, None, None, bmap, None)
 }
 
 /// Gather explicitly exported symbol names from (export ...) forms inside a module body.
@@ -2211,11 +2161,6 @@ fn xao_user_struct_base_with_p(base: Val, _tpset: Val) -> bool {
     }
 }
 
-/// Check whether an already-split return base type names a user-defined struct, ADT, or type parameter.
-pub fn xao_user_struct_base_p(base: Val) -> bool {
-    xao_user_struct_base_with_p(base, None)
-}
-
 /// Pure per-defun optimizer with `(type ...)` alias map `aliases`, returning (values opt-form dcnt rcnt vcnt crecs-list).
 pub fn xao_opt_one_defun_form_a(f: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, top_shadow: Val, require_lean_cert: Val, bmap: Val, aliases: Val) -> Val {
     let kw = nth(0, f);
@@ -2344,11 +2289,6 @@ pub fn xao_opt_one_defun_form_a(f: Val, laws: Val, max_iters: Val, node_cap: Val
     }
 }
 
-/// Pure per-defun optimizer without pre-collected aliases.
-pub fn xao_opt_one_defun_form(f: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, top_shadow: Val, require_lean_cert: Val, bmap: Val) -> Val {
-    xao_opt_one_defun_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, require_lean_cert, bmap, None)
-}
-
 /// Optimize the `def` members of an `(impl (Trait Type) ...)` block with the per-defun optimizer, keeping every
 /// non-def member verbatim, and accumulate defun/rewrite/verified counts and Lean certificate records in source order.
 pub fn xao_opt_impl_members_loop(ms: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, top_shadow: Val, require_lean_cert: Val, bmap: Val, aliases: Val, acc: Val, crecs: Val, dcnt: Val, rcnt: Val, vcnt: Val) -> Val {
@@ -2398,11 +2338,6 @@ pub fn xao_opt_one_top_form_a(f: Val, laws: Val, max_iters: Val, node_cap: Val, 
     }
 }
 
-/// Pure per-form optimizer returning (values opt-form dcnt rcnt vcnt crecs-list)
-pub fn xao_opt_one_top_form(f: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, top_shadow: Val, mod_exps: Val, require_lean_cert: Val, bmap: Val, allow_par: Val) -> Val {
-    xao_opt_one_top_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, None)
-}
-
 /// Packed single-form task wrapper returning (vec opt-form dcnt rcnt vcnt crecs-list)
 pub fn xao_opt_one_form_task(f: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, top_shadow: Val, require_lean_cert: Val, bmap: Val) -> Val {
     let (nf, dd, dr, dv, fcrecs) = xao_opt_one_top_form_a(f, laws, max_iters, node_cap, impure_fns, top_shadow, HashMap::new(), require_lean_cert, bmap, None, None);
@@ -2423,11 +2358,6 @@ pub fn xao_opt_program_seq_loop_m_a(forms: Val, laws: Val, max_iters: Val, node_
             xao_opt_program_seq_loop_m_a(tail(forms), laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, aliases, cons(nf, acc), (if fcrecs.is_none() { crecs } else { xao_rev_append(fcrecs, crecs) }), al_wrap((dcnt + dd)), al_wrap((rcnt + dr)), al_wrap((vcnt + dv)))
         }
     }
-}
-
-/// Sequential program loop returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs)
-pub fn xao_opt_program_seq_loop_m(forms: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, top_shadow: Val, mod_exps: Val, require_lean_cert: Val, bmap: Val, allow_par: Val, acc: Val, crecs: Val, dcnt: Val, rcnt: Val, vcnt: Val) -> Val {
-    xao_opt_program_seq_loop_m_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, None, acc, crecs, dcnt, rcnt, vcnt)
 }
 
 /// Sequential whole-program optimization driver collecting in-file module exports and type declarations first.
@@ -2476,11 +2406,6 @@ pub fn xao_opt_pforms_seq_loop_a(pforms: Val, laws: Val, max_iters: Val, node_ca
 pub fn xao_opt_program_chunk_a(pforms: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, mod_exps: Val, require_lean_cert: Val, bmap: Val, aliases: Val) -> Val {
     let (oforms, cnts, crecs) = xao_opt_pforms_seq_loop_a(pforms, laws, max_iters, node_cap, impure_fns, mod_exps, require_lean_cert, bmap, aliases, None, None, 0, 0, 0);
     vec![oforms, cnts, crecs]
-}
-
-/// Worker entrypoint optimizing one AST-weighted chunk of top-level forms without pre-collected aliases.
-pub fn xao_opt_program_chunk(pforms: Val, laws: Val, max_iters: Val, node_cap: Val, impure_fns: Val, mod_exps: Val, require_lean_cert: Val, bmap: Val) -> Val {
-    xao_opt_program_chunk_a(pforms, laws, max_iters, node_cap, impure_fns, mod_exps, require_lean_cert, bmap, None)
 }
 
 /// AST-weighted 4-chunk deterministic splitter for balanced 4-core pmap-vec dispatch
@@ -2603,11 +2528,6 @@ pub fn xao_opt_forms_chunk_uniform_a(forms: Vec<Val>, laws: Val, max_iters: i64,
     vec![oforms, cnts, crecs]
 }
 
-/// Optimize one chunk of top-level forms sharing a uniform `top-shadow` map without pre-collected aliases.
-pub fn xao_opt_forms_chunk_uniform(forms: Vec<Val>, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, top_shadow: XaoShadowSet, mod_exps: XaoModExports, require_lean_cert: bool, bmap: XaoSymSet) -> Vec<Val> {
-    xao_opt_forms_chunk_uniform_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, None)
-}
-
 /// Partition plain top-level forms into 4 weight-balanced chunks for parallel optimization via `pmap-vec`.
 pub fn xao_split_4_chunks_plain(forms: Vec<Val>) -> Vec<Vec<Val>> {
     xao_split_4_chunks_by(forms, xao_form_opt_weight)
@@ -2632,25 +2552,6 @@ pub fn xao_opt_program_loop_ex_a(forms: Vec<Val>, laws: Val, max_iters: i64, nod
             xao_opt_forms_chunk_uniform_a(ch, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, aliases)
         }), __th_2);
         xao_merge_chunk_results(__th_3)
-    }
-}
-
-/// Whole-program optimizer without pre-collected aliases, returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs).
-pub fn xao_opt_program_loop_ex(forms: Vec<Val>, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, top_shadow: XaoShadowSet, mod_exps: XaoModExports, require_lean_cert: bool, bmap: XaoSymSet, allow_par: bool) -> Val {
-    xao_opt_program_loop_ex_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, mod_exps, require_lean_cert, bmap, allow_par, None)
-}
-
-/// Top-level program optimization loop with module-export and type-declaration resolution and parallel dispatch enabled.
-pub fn xao_opt_program_loop(forms: Vec<Val>, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, top_shadow: XaoShadowSet, require_lean_cert: bool, bmap: XaoSymSet) -> Val {
-    let ar = xao_collect_and_validate_aliases_with(forms, HashMap::new(), HashMap::new());
-    if (al_at(ar, 0)).is_none() {
-        (forms, vec![xao_count_defuns(forms, 0), 0, 0], None)
-    } else {
-        xao_opt_program_loop_ex_a(forms, laws, max_iters, node_cap, impure_fns, top_shadow, xao_collect_mod_exports(forms, HashMap::new()), require_lean_cert, bmap, true, xao_pack_tdecls(
-            al_at(ar, 1),
-            al_at(ar, 2),
-            xao_collect_taint_decls_al(forms, HashMap::new(), al_at(ar, 1))
-        ))
     }
 }
 

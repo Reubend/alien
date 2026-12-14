@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 196 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 195 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -953,7 +953,7 @@ def xae_validate_top_types(forms, smap):
             symbolp(head(f)) and
             (not (head(f) is None)) and
             al_equal(string_downcase(str(head(f))), "progn") and
-            al_truthy(xae_proper_list_p(f))):
+            al_truthy(xae_case_proper_p(f))):
             xae_validate_top_types(tail(f), smap)
         elif (pairp(f) and
             symbolp(head(f)) and
@@ -1462,7 +1462,7 @@ def xae_split_contracts_loop(forms, reqs_rev, ens_rev, decs_rev):
         hd = string_downcase(str(head(head(forms))))
         tail_2 = tail(head(forms))
         if (al_equal(hd, "requires") or al_equal(hd, "ensures") or al_equal(hd, "decreases")):
-            if (not al_truthy(xae_proper_list_p(tail_2))):
+            if (not al_truthy(xae_case_proper_p(tail_2))):
                 return xae_raise("Malformed expression: improper argument list")
             elif al_equal(hd, "requires"):
                 return xae_split_contracts_loop(tail(forms), xae_rev_append(tail_2, reqs_rev), ens_rev, decs_rev)
@@ -1576,7 +1576,7 @@ def xae_parse_params_with_reqs_loop(xs, who, smap, tpset, effset, pacc, racc, id
             (tail(tail(tail(p))) is None)):
             xae_chk_not_values_type(xae_validate_and_expand_type(head(tail(p)), smap, tpset, effset))
             return xae_parse_params_with_reqs_loop(tail(xs), who, smap, tpset, effset, cons(head(p), pacc), cons(nth(2, p), xae_rev_append(xae_t12_preds_for(head(tail(p)), smap, tpset, head(p)), racc)), al_wrap((idx + 1)))
-        elif (pairp(p) and (not al_truthy(xae_proper_list_p(p)))):
+        elif (pairp(p) and (not al_truthy(xae_case_proper_p(p)))):
             return xae_raise("Malformed expression: improper argument list")
         else:
             return xae_raise("Invalid parameter specification")
@@ -1725,10 +1725,6 @@ def xae_opt_pt_p(pt) -> bool:
 # Recognizes either union descriptor flavour so diagnostics can print a readable expected type.
 def xae_union_pt_p(pt) -> bool:
     return al_or(xae_or_pt_p(pt), lambda: xae_opt_pt_p(pt))
-
-# Tests membership of a normalized descriptor in a member list by value equality (union deduplication).
-def xae_pt_member_p(pt, xs) -> bool:
-    return ((True if al_equal(pt, head(xs)) else xae_pt_member_p(pt, tail(xs))) if pairp(xs) else None)
 
 # Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
 # local
@@ -2729,7 +2725,7 @@ def xae_eval_defstruct(args, genv):
         _dchk = xae_chk_struct_redecl(nstr, xae_genv_structs(genv))
         _pchk = (
             True
-            if al_truthy(xae_proper_list_p(args))
+            if al_truthy(xae_case_proper_p(args))
             else xae_raise("Struct error: malformed struct form")
         )
         ntparams = al_at(hinfo, 1)
@@ -2840,7 +2836,7 @@ def xae_gslot_desc(texpr, tparams):
     if (symbolp(texpr) and (not (texpr is None))):
         return xae_str_index(string_downcase(str(texpr)), tparams, 0)
     elif (pairp(texpr) and
-        al_truthy(xae_proper_list_p(texpr)) and
+        al_truthy(xae_case_proper_p(texpr)) and
         symbolp(head(texpr)) and
         (not (head(texpr) is None))):
         h = xae_unbang_type_str(head(texpr))
@@ -2969,7 +2965,7 @@ def xae_data_precheck_loop(tstr: str, variants, k: int) -> bool:
         return xae_raise(("Data error: too many variants (max 64) in " + tstr))
     else:
         v = head(variants)
-        if (not (symbolp(v) or (pairp(v) and al_truthy(xae_proper_list_p(v)) and symbolp(head(v))))):
+        if (not (symbolp(v) or (pairp(v) and al_truthy(xae_case_proper_p(v)) and symbolp(head(v))))):
             return xae_raise(("Data error: invalid variant spec in " + tstr))
         else:
             vlow = string_downcase(str((v if symbolp(v) else head(v))))
@@ -3196,7 +3192,7 @@ def xae_t15_subst_and_proj(texpr, submap, ctx, depth: int):
         else:
             return texpr
     elif (pairp(texpr) and
-        al_truthy(xae_proper_list_p(texpr)) and
+        al_truthy(xae_case_proper_p(texpr)) and
         symbolp(head(texpr)) and
         (not (head(texpr) is None))):
         h = string_downcase(str(head(texpr)))
@@ -3236,7 +3232,7 @@ def xae_t15_subst_proj_rec_args(args, submap, ctx, depth: int, acc):
     else:
         a = head(args)
         if (pairp(a) and
-            al_truthy(xae_proper_list_p(a)) and
+            al_truthy(xae_case_proper_p(a)) and
             symbolp(head(a)) and
             (not (head(a) is None)) and
             al_truthy(xae_t15_kw_sym_p(string_downcase(str(head(a)))))):
@@ -3397,7 +3393,7 @@ def xae_t15_unwrap_opt_ty(ty, smap, d: int):
         else:
             return None
     elif (pairp(ty) and
-        al_truthy(xae_proper_list_p(ty)) and
+        al_truthy(xae_case_proper_p(ty)) and
         symbolp(head(ty)) and
         al_equal(string_downcase(str(head(ty))), "?") and
         pairp(tail(ty)) and
@@ -3460,7 +3456,7 @@ def xae_t15_match_variant_ftys(hn: str, scr_ty, smap):
     else:
         gv = smap.get(string_to_symbol(("__t15_gvftys:" + hn)))
         if ((gv is None) or
-            (not (pairp(scr_ty) and al_truthy(xae_proper_list_p(scr_ty)) and symbolp(head(scr_ty))))):
+            (not (pairp(scr_ty) and al_truthy(xae_case_proper_p(scr_ty)) and symbolp(head(scr_ty))))):
             return None
         else:
             tps = al_at(gv, 1)
@@ -3514,7 +3510,7 @@ def xae_t15_bind_pat_ty(pat, scr_ty, env, smap):
         else:
             return map_put(env, s, scr_ty)
     elif (not (pairp(pat) and
-        al_truthy(xae_proper_list_p(pat)) and
+        al_truthy(xae_case_proper_p(pat)) and
         symbolp(head(pat)) and
         (not (head(pat) is None)))):
         return env
@@ -3530,7 +3526,7 @@ def xae_t15_bind_pat_ty(pat, scr_ty, env, smap):
             pairp(tail(ps)) and
             (tail(tail(ps)) is None) and
             pairp(scr_ty) and
-            al_truthy(xae_proper_list_p(scr_ty)) and
+            al_truthy(xae_case_proper_p(scr_ty)) and
             symbolp(head(scr_ty))):
             sh = string_downcase(str(head(scr_ty)))
             if (al_equal(sh, "pair") and pairp(tail(scr_ty)) and pairp(tail(tail(scr_ty)))):
@@ -3541,7 +3537,7 @@ def xae_t15_bind_pat_ty(pat, scr_ty, env, smap):
                 return env
         elif ((al_equal(hn, "list") or al_equal(hn, "vec")) and
             pairp(scr_ty) and
-            al_truthy(xae_proper_list_p(scr_ty)) and
+            al_truthy(xae_case_proper_p(scr_ty)) and
             symbolp(head(scr_ty)) and
             pairp(tail(scr_ty))):
             sh = string_downcase(str(head(scr_ty)))
@@ -3580,7 +3576,7 @@ def xae_t15_infer_cond_raw_ty(cls, env, ctx, first):
     else:
         cl = head(cls)
         rem = tail(cls)
-        if (not (pairp(cl) and al_truthy(xae_proper_list_p(cl)) and pairp(tail(cl)))):
+        if (not (pairp(cl) and al_truthy(xae_case_proper_p(cl)) and pairp(tail(cl)))):
             return None
         else:
             ty = xae_t15_infer_seq_raw_ty(tail(cl), env, ctx)
@@ -3616,7 +3612,7 @@ def xae_t15_infer_match_raw_ty(scr_ty, cls, env, ctx, first):
         return first
     else:
         cl = head(cls)
-        if (not (pairp(cl) and al_truthy(xae_proper_list_p(cl)) and pairp(tail(cl)))):
+        if (not (pairp(cl) and al_truthy(xae_case_proper_p(cl)) and pairp(tail(cl)))):
             return None
         else:
             env2 = xae_t15_bind_pat_env(head(cl), scr_ty, env, ctx)
@@ -3666,7 +3662,7 @@ def xae_t15_infer_call_raw_ty(h: str, args, env, ctx):
         if (pairp(args) and pairp(tail(args))):
             pty = xae_t15_infer_raw_ty(head(tail(args)), env, ctx)
             ptys = (None if (pty is None) else (tail(pty) if (pairp(pty) and
-                al_truthy(xae_proper_list_p(pty)) and
+                al_truthy(xae_case_proper_p(pty)) and
                 symbolp(head(pty)) and
                 al_equal(string_downcase(str(head(pty))), "values")) else [pty]))
             env2 = xae_t15_infer_bind_env(head(args), ptys, env)
@@ -3730,9 +3726,7 @@ def xae_t15_infer_call_raw_ty(h: str, args, env, ctx):
                 tpset = xae_tparam_set(tps, {})
                 atys = xae_t15_infer_arg_tys(args, env, ctx, None)
                 ok, b1 = xae_t15_match_ty_list(al_at(sig, 2), atys, tpset, smap, {})
-                if (al_truthy(ok) and
-                    (not (al_at(sig, 3) is None)) and
-                    al_truthy(xae_t15_all_tps_bound_p(tps, b1))):
+                if (al_truthy(ok) and (not (al_at(sig, 3) is None)) and al_truthy(xae_t12s_subset_map_p(tps, b1))):
                     return xae_t15_subst_and_proj(al_at(sig, 3), b1, ctx, 0)
                 else:
                     return None
@@ -3742,9 +3736,7 @@ def xae_t15_infer_call_raw_ty(h: str, args, env, ctx):
             tpset = xae_tparam_set(tps, {})
             atys = xae_t15_infer_arg_tys(args, env, ctx, None)
             ok, b1 = xae_t15_match_ty_list(al_at(msig, 2), atys, tpset, smap, {})
-            if (al_truthy(ok) and
-                (not (al_at(msig, 3) is None)) and
-                al_truthy(xae_t15_all_tps_bound_p(tps, b1))):
+            if (al_truthy(ok) and (not (al_at(msig, 3) is None)) and al_truthy(xae_t12s_subset_map_p(tps, b1))):
                 return xae_t15_subst_and_proj(al_at(msig, 3), b1, ctx, 0)
             else:
                 return None
@@ -3865,7 +3857,7 @@ def xae_t15_infer_raw_ty(e, env, ctx):
             return sym("int")
     elif symbolp(e):
         return al_map_get_or(env, string_downcase(str(e)), None)
-    elif (pairp(e) and al_truthy(xae_proper_list_p(e)) and symbolp(head(e)) and (not (head(e) is None))):
+    elif (pairp(e) and al_truthy(xae_case_proper_p(e)) and symbolp(head(e)) and (not (head(e) is None))):
         return xae_t15_infer_call_raw_ty(string_downcase(str(head(e))), tail(e), env, ctx)
     else:
         return None
@@ -3949,8 +3941,8 @@ def xae_t15_match_ty(pat, act, tpset, smap, binds):
             return xae_t15_match_rec_fields(al_at(pr, 1), xae_t15_rec_fmap_raw(al_at(ar, 1), {}), tpset, smap, binds)
         elif (pairp(p) and
             pairp(a) and
-            al_truthy(xae_proper_list_p(p)) and
-            al_truthy(xae_proper_list_p(a)) and
+            al_truthy(xae_case_proper_p(p)) and
+            al_truthy(xae_case_proper_p(a)) and
             al_num_eq(xae_proper_list_len_loop(p, 0), xae_proper_list_len_loop(a, 0)) and
             symbolp(head(p)) and
             symbolp(head(a)) and

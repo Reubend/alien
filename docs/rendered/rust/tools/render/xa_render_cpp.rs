@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 149 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -678,35 +678,6 @@ pub fn xar_cpp_decl_pascal(raw: Val, curmod: Val, stbl: Val, kw: Val) -> Val {
     xar_cpp_fix_head(base, kw)
 }
 
-/// Collect user-defined function, macro, and `defvar` names across top-level and module forms to guard C++ prelude names.
-pub fn xar_cpp_user_defs_loop(stk: Val, acc: Val) -> Val {
-    if stk.is_none() {
-        acc
-    } else {
-        let f = head(stk);
-        let rest = tail(stk);
-        if (!(pairp(f) && symbolp(head(f)))) {
-            xar_cpp_user_defs_loop(rest, acc)
-        } else if ((al_eq(head(f), sym("def")) ||
-                al_eq(head(f), sym("defun")) ||
-                al_eq(head(f), sym("def-")) ||
-                al_eq(head(f), sym("defun-local"))) &&
-            pairp(tail(f)) &&
-            al_truthy(&(xar_fn_hdr_p(head(tail(f)))))) {
-            let (_fsym, fraw, _tps) = xar_split_fn_hdr(head(tail(f)));
-            xar_cpp_user_defs_loop(rest, map_put(acc, fraw, true))
-        } else if ((al_eq(head(f), sym("defmacro")) || al_eq(head(f), sym("defvar"))) &&
-            pairp(tail(f)) &&
-            symbolp(head(tail(f)))) {
-            xar_cpp_user_defs_loop(rest, map_put(acc, head(tail(f)).to_string(), true))
-        } else if (al_eq(head(f), sym("module")) && pairp(tail(f))) {
-            xar_cpp_user_defs_loop(xar_append_fast(tail(tail(f)), rest), acc)
-        } else {
-            xar_cpp_user_defs_loop(rest, acc)
-        }
-    }
-}
-
 /// Mark slash-bearing top-level `def`/`defmacro`/`defvar` declarations with `tl:` so they never split as `mod::member`.
 pub fn xar_cpp_top_slash_defs_loop(forms: Val, stbl: Val, kw: Val) -> Val {
     if forms.is_none() {
@@ -739,7 +710,7 @@ pub fn xar_cpp_build_mangle(forms: Val, stbl: Val) -> Val {
     let kw0 = xar_cpp_top_slash_defs_loop(forms, stbl, kw01);
     let names0 = xar_collect_syms(forms, None, HashMap::new(), None);
     let names = xar_append_fast(names0, xar_synth_ctor_names(forms, xar_name_set(names0, HashMap::new()), None));
-    let udefs = xar_cpp_user_defs_loop(forms, HashMap::new());
+    let udefs = xar_erl_collect_all_udefs(forms, HashMap::new());
     let inames = xar_cpp_internal_names();
     let res0 = map_put(xar_list_to_set(xar_cpp_helper_names()), "_", true);
     let taken0 = xar_mark_internal(map_keys(inames), res0);
@@ -1578,15 +1549,6 @@ pub fn xar_cpp_trait_impl_protos(recs: Val, tkey: String, want_mod: Val, env: Va
     }
 }
 
-/// Prototypes of one impl's members.
-pub fn xar_cpp_impl_protos(ds: Val, env: Val, stbl: Val, acc: XarStrlist) -> String {
-    if ds.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        xar_cpp_impl_protos(tail(ds), env, stbl, cons(xar_cpp_render_defun_proto(head(ds), "pub", env, stbl), acc))
-    }
-}
-
 /// Render a Wave-T9C trait as a C++20 concept conjoined with its `:super` concepts: the impls provide
 /// plain overloads, so the concept states exactly the call expressions a conforming type must support.
 pub fn xar_cpp_render_trait_env(f: Val, env: Val, stbl: Val) -> Val {
@@ -2040,19 +2002,6 @@ pub fn xar_cpp_static_bool_p(expr: Val, env: Val, stbl: Val) -> Val {
         } else {
             None
         }
-    }
-}
-
-/// Check whether every expression in a list statically yields C++20 `bool`.
-pub fn xar_cpp_all_static_bool_p(xs: Val, env: Val, stbl: Val) -> Val {
-    if xs.is_none() {
-        true
-    } else if (!pairp(xs)) {
-        None
-    } else if al_truthy(&(xar_cpp_static_bool_p(head(xs), env, stbl))) {
-        xar_cpp_all_static_bool_p(tail(xs), env, stbl)
-    } else {
-        None
     }
 }
 

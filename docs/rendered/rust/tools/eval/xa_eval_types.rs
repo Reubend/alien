@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 196 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 195 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1101,7 +1101,7 @@ pub fn xae_validate_top_types(forms: Val, smap: Val) -> Val {
             symbolp(head(f)) &&
             (!head(f).is_none()) &&
             (string_downcase(head(f).to_string()) == "progn") &&
-            al_truthy(&(xae_proper_list_p(f)))) {
+            al_truthy(&(xae_case_proper_p(f)))) {
             xae_validate_top_types(tail(f), smap);
         } else if (pairp(f) &&
             symbolp(head(f)) &&
@@ -1664,7 +1664,7 @@ pub fn xae_split_contracts_loop(forms: Val, reqs_rev: Val, ens_rev: Val, decs_re
         let hd = string_downcase(head(head(forms)).to_string());
         let tail_2 = tail(head(forms));
         if ((hd == "requires") || (hd == "ensures") || (hd == "decreases")) {
-            if (!al_truthy(&(xae_proper_list_p(tail_2)))) {
+            if (!al_truthy(&(xae_case_proper_p(tail_2)))) {
                 xae_raise("Malformed expression: improper argument list")
             } else if (hd == "requires") {
                 xae_split_contracts_loop(tail(forms), xae_rev_append(tail_2, reqs_rev), ens_rev, decs_rev)
@@ -1799,7 +1799,7 @@ pub fn xae_parse_params_with_reqs_loop(xs: Val, who: Val, smap: Val, tpset: Val,
             tail(tail(tail(p))).is_none()) {
             xae_chk_not_values_type(xae_validate_and_expand_type(head(tail(p)), smap, tpset, effset));
             xae_parse_params_with_reqs_loop(tail(xs), who, smap, tpset, effset, cons(head(p), pacc), cons(nth(2, p), xae_rev_append(xae_t12_preds_for(head(tail(p)), smap, tpset, head(p)), racc)), al_wrap((idx + 1)))
-        } else if (pairp(p) && (!al_truthy(&(xae_proper_list_p(p))))) {
+        } else if (pairp(p) && (!al_truthy(&(xae_case_proper_p(p))))) {
             xae_raise("Malformed expression: improper argument list")
         } else {
             xae_raise("Invalid parameter specification")
@@ -1968,15 +1968,6 @@ pub fn xae_opt_pt_p(pt: Val) -> bool {
 /// Recognizes either union descriptor flavour so diagnostics can print a readable expected type.
 pub fn xae_union_pt_p(pt: Val) -> bool {
     al_or(xae_or_pt_p(pt), || xae_opt_pt_p(pt))
-}
-
-/// Tests membership of a normalized descriptor in a member list by value equality (union deduplication).
-pub fn xae_pt_member_p(pt: Val, xs: Val) -> bool {
-    if pairp(xs) {
-        (if (pt == head(xs)) { true } else { xae_pt_member_p(pt, tail(xs)) })
-    } else {
-        None
-    }
 }
 
 /// Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
@@ -3134,7 +3125,7 @@ pub fn xae_eval_defstruct(args: Val, genv: Val) -> Val {
         let hinfo = xae_parse_type_hdr(head(args), "Struct error");
         let nstr = al_at(hinfo, 0);
         let _dchk = xae_chk_struct_redecl(nstr, xae_genv_structs(genv));
-        let _pchk = if al_truthy(&(xae_proper_list_p(args))) {
+        let _pchk = if al_truthy(&(xae_case_proper_p(args))) {
             true
         } else {
             xae_raise("Struct error: malformed struct form")
@@ -3255,7 +3246,7 @@ pub fn xae_gslot_desc(texpr: Val, tparams: Val) -> Val {
     if (symbolp(texpr) && (!texpr.is_none())) {
         xae_str_index(string_downcase(texpr.to_string()), tparams, 0)
     } else if (pairp(texpr) &&
-        al_truthy(&(xae_proper_list_p(texpr))) &&
+        al_truthy(&(xae_case_proper_p(texpr))) &&
         symbolp(head(texpr)) &&
         (!head(texpr).is_none())) {
         let h = xae_unbang_type_str(head(texpr));
@@ -3421,7 +3412,7 @@ pub fn xae_data_precheck_loop(tstr: String, variants: Val, k: i64) -> bool {
         xae_raise(concat("Data error: too many variants (max 64) in ", tstr))
     } else {
         let v = head(variants);
-        if (!(symbolp(v) || (pairp(v) && al_truthy(&(xae_proper_list_p(v))) && symbolp(head(v))))) {
+        if (!(symbolp(v) || (pairp(v) && al_truthy(&(xae_case_proper_p(v))) && symbolp(head(v))))) {
             xae_raise(concat("Data error: invalid variant spec in ", tstr))
         } else {
             let vlow = string_downcase((if symbolp(v) { v } else { head(v) }).to_string());
@@ -3666,7 +3657,7 @@ pub fn xae_t15_subst_and_proj(texpr: Val, submap: Val, ctx: Val, depth: i64) -> 
             texpr
         }
     } else if (pairp(texpr) &&
-        al_truthy(&(xae_proper_list_p(texpr))) &&
+        al_truthy(&(xae_case_proper_p(texpr))) &&
         symbolp(head(texpr)) &&
         (!head(texpr).is_none())) {
         let h = string_downcase(head(texpr).to_string());
@@ -3712,7 +3703,7 @@ fn xae_t15_subst_proj_rec_args(args: Val, submap: Val, ctx: Val, depth: i64, acc
     } else {
         let a = head(args);
         if (pairp(a) &&
-            al_truthy(&(xae_proper_list_p(a))) &&
+            al_truthy(&(xae_case_proper_p(a))) &&
             symbolp(head(a)) &&
             (!head(a).is_none()) &&
             al_truthy(&(xae_t15_kw_sym_p(string_downcase(head(a).to_string()))))) {
@@ -3897,7 +3888,7 @@ pub fn xae_t15_unwrap_opt_ty(ty: Val, smap: Val, d: i64) -> Val {
             None
         }
     } else if (pairp(ty) &&
-        al_truthy(&(xae_proper_list_p(ty))) &&
+        al_truthy(&(xae_case_proper_p(ty))) &&
         symbolp(head(ty)) &&
         (string_downcase(head(ty).to_string()) == "?") &&
         pairp(tail(ty)) &&
@@ -3965,7 +3956,7 @@ fn xae_t15_match_variant_ftys(hn: String, scr_ty: Val, smap: Val) -> Val {
     } else {
         let gv = smap.get(string_to_symbol(concat("__t15_gvftys:", hn)));
         if (gv.is_none() ||
-            (!(pairp(scr_ty) && al_truthy(&(xae_proper_list_p(scr_ty))) && symbolp(head(scr_ty))))) {
+            (!(pairp(scr_ty) && al_truthy(&(xae_case_proper_p(scr_ty))) && symbolp(head(scr_ty))))) {
             None
         } else {
             let tps = al_at(gv, 1);
@@ -4031,7 +4022,7 @@ fn xae_t15_bind_pat_ty(pat: Val, scr_ty: Val, env: Val, smap: Val) -> Val {
             map_put(env, s, scr_ty)
         }
     } else if (!(pairp(pat) &&
-        al_truthy(&(xae_proper_list_p(pat))) &&
+        al_truthy(&(xae_case_proper_p(pat))) &&
         symbolp(head(pat)) &&
         (!head(pat).is_none()))) {
         env
@@ -4047,7 +4038,7 @@ fn xae_t15_bind_pat_ty(pat: Val, scr_ty: Val, env: Val, smap: Val) -> Val {
             pairp(tail(ps)) &&
             tail(tail(ps)).is_none() &&
             pairp(scr_ty) &&
-            al_truthy(&(xae_proper_list_p(scr_ty))) &&
+            al_truthy(&(xae_case_proper_p(scr_ty))) &&
             symbolp(head(scr_ty))) {
             let sh = string_downcase(head(scr_ty).to_string());
             if ((sh == "pair") && pairp(tail(scr_ty)) && pairp(tail(tail(scr_ty)))) {
@@ -4059,7 +4050,7 @@ fn xae_t15_bind_pat_ty(pat: Val, scr_ty: Val, env: Val, smap: Val) -> Val {
             }
         } else if (((hn == "list") || (hn == "vec")) &&
             pairp(scr_ty) &&
-            al_truthy(&(xae_proper_list_p(scr_ty))) &&
+            al_truthy(&(xae_case_proper_p(scr_ty))) &&
             symbolp(head(scr_ty)) &&
             pairp(tail(scr_ty))) {
             let sh = string_downcase(head(scr_ty).to_string());
@@ -4104,7 +4095,7 @@ fn xae_t15_infer_cond_raw_ty(cls: Val, env: Val, ctx: Val, first: Val) -> Val {
     } else {
         let cl = head(cls);
         let rem = tail(cls);
-        if (!(pairp(cl) && al_truthy(&(xae_proper_list_p(cl))) && pairp(tail(cl)))) {
+        if (!(pairp(cl) && al_truthy(&(xae_case_proper_p(cl))) && pairp(tail(cl)))) {
             None
         } else {
             let ty = xae_t15_infer_seq_raw_ty(tail(cl), env, ctx);
@@ -4147,7 +4138,7 @@ fn xae_t15_infer_match_raw_ty(scr_ty: Val, cls: Val, env: Val, ctx: Val, first: 
         first
     } else {
         let cl = head(cls);
-        if (!(pairp(cl) && al_truthy(&(xae_proper_list_p(cl))) && pairp(tail(cl)))) {
+        if (!(pairp(cl) && al_truthy(&(xae_case_proper_p(cl))) && pairp(tail(cl)))) {
             None
         } else {
             let env2 = xae_t15_bind_pat_env(head(cl), scr_ty, env, ctx);
@@ -4204,7 +4195,7 @@ fn xae_t15_infer_call_raw_ty(h: String, args: Val, env: Val, ctx: Val) -> Val {
         if (pairp(args) && pairp(tail(args))) {
             let pty = xae_t15_infer_raw_ty(head(tail(args)), env, ctx);
             let ptys = (if pty.is_none() { None } else { (if (pairp(pty) &&
-                al_truthy(&(xae_proper_list_p(pty))) &&
+                al_truthy(&(xae_case_proper_p(pty))) &&
                 symbolp(head(pty)) &&
                 (string_downcase(head(pty).to_string()) == "values")) { tail(pty) } else { vec![pty] }) });
             let env2 = xae_t15_infer_bind_env(head(args), ptys, env);
@@ -4274,7 +4265,7 @@ fn xae_t15_infer_call_raw_ty(h: String, args: Val, env: Val, ctx: Val) -> Val {
                 let (ok, b1) = xae_t15_match_ty_list(al_at(sig, 2), atys, tpset, smap, HashMap::new());
                 if (al_truthy(&(ok)) &&
                     (!((al_at(sig, 3)).is_none())) &&
-                    al_truthy(&(xae_t15_all_tps_bound_p(tps, b1)))) {
+                    al_truthy(&(xae_t12s_subset_map_p(tps, b1)))) {
                     xae_t15_subst_and_proj(al_at(sig, 3), b1, ctx, 0)
                 } else {
                     None
@@ -4288,7 +4279,7 @@ fn xae_t15_infer_call_raw_ty(h: String, args: Val, env: Val, ctx: Val) -> Val {
             let (ok, b1) = xae_t15_match_ty_list(al_at(msig, 2), atys, tpset, smap, HashMap::new());
             if (al_truthy(&(ok)) &&
                 (!((al_at(msig, 3)).is_none())) &&
-                al_truthy(&(xae_t15_all_tps_bound_p(tps, b1)))) {
+                al_truthy(&(xae_t12s_subset_map_p(tps, b1)))) {
                 xae_t15_subst_and_proj(al_at(msig, 3), b1, ctx, 0)
             } else {
                 None
@@ -4407,7 +4398,7 @@ pub fn xae_t15_infer_raw_ty(e: Val, env: Val, ctx: Val) -> Val {
         }
     } else if symbolp(e) {
         al_map_get_or(env, string_downcase(e.to_string()), None)
-    } else if (pairp(e) && al_truthy(&(xae_proper_list_p(e))) && symbolp(head(e)) && (!head(e).is_none())) {
+    } else if (pairp(e) && al_truthy(&(xae_case_proper_p(e))) && symbolp(head(e)) && (!head(e).is_none())) {
         xae_t15_infer_call_raw_ty(string_downcase(head(e).to_string()), tail(e), env, ctx)
     } else {
         None
@@ -4504,8 +4495,8 @@ pub fn xae_t15_match_ty(pat: Val, act: Val, tpset: Val, smap: Val, binds: Val) -
             xae_t15_match_rec_fields(al_at(pr, 1), xae_t15_rec_fmap_raw(al_at(ar, 1), HashMap::new()), tpset, smap, binds)
         } else if (pairp(p) &&
             pairp(a) &&
-            al_truthy(&(xae_proper_list_p(p))) &&
-            al_truthy(&(xae_proper_list_p(a))) &&
+            al_truthy(&(xae_case_proper_p(p))) &&
+            al_truthy(&(xae_case_proper_p(a))) &&
             (xae_proper_list_len_loop(p, 0) == xae_proper_list_len_loop(a, 0)) &&
             symbolp(head(p)) &&
             symbolp(head(a)) &&

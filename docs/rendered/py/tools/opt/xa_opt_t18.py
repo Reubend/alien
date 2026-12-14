@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 37 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 36 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -457,11 +457,6 @@ def xao_t18_opt_pat_d(pat, laws, max_iters: int, node_cap: int, impure_fns, shad
     else:
         osubs, ok, chg, certs = xao_t18_opt_pat_list(tail(pat), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, al_wrap((depth + 1)), None, None, True, None)
         return ((cons(head(pat), osubs) if al_truthy(chg) else pat), ok, chg, certs)
-
-# Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-# `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-def xao_t18_opt_pat(pat, laws, max_iters: int, node_cap: int, impure_fns, shadow, int_vars, has_setq: bool, epset):
-    return xao_t18_opt_pat_d(pat, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0)
 
 # Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 # local

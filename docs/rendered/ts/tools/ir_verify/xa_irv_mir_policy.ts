@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 136 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1376,11 +1376,6 @@ export function xavAmirStrictCrossUnitLblP(lbl: unknown, fnEntries: XaiStrSet): 
   } else {
     return null;
   }
-}
-
-/** Variadic `(rdi=argc, rsi=argv)` runtime helpers matching `xa-be-x64-rt-variadic-p`. */
-export function xavAmirRtVariadicP(lbl: string): boolean {
-  return xavRtVariadicNameP(lbl);
 }
 
 /** True when any 8-byte aligned frame slot in `[lo, hi)` is tagged raw, uninitialized, or a dead call-clobbered spill. */
@@ -4858,31 +4853,6 @@ export function xavAmirCfiRtKind(tgt: unknown): bigint {
       {
         return 0n;
       }
-    }
-  }
-}
-
-/**
- * GPRs holding a closure that runtime routine `tgt` calls (audited against its AIR routine signature in
- * src/xa_air_rt_w1_data_hamt_b.aln, xa_air_rt_w2_par*.aln, xa_acr_par.aln, xa_acr_runtime.aln and the M4b
- * rt_b_xa_try trampoline): the thunk or function in rdi of rt_b_xa_try, rt_b_map_fold, rt_b_spawn, rt_acr_spawn,
- * rt_b_pmap, rt_b_pmap_vec, rt_acr_pmap, rt_acr_pmap_vec, rt_b_future and rt_acr_future, and both closures (rdi, rsi)
- * of rt_b_pfold and rt_acr_pfold; 0 for every other routine (closures inside heap lists are trusted heap words).
- */
-// local
-function xavAmirRtCloArgMask(tgt: unknown): bigint {
-  switch (xavAmirCfiRtKind(tgt)) {
-    case 5n:
-    {
-      return 128n;
-    }
-    case 6n:
-    {
-      return 192n;
-    }
-    default:
-    {
-      return 0n;
     }
   }
 }

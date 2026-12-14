@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 282 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 280 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -146,13 +146,6 @@ def xat21_smem_p(s: str, xs) -> bool:
         return True
     else:
         return xat21_smem_p(s, tail(xs))
-
-# Add a string to a list unless present, keeping first-seen order (the list is built reversed).
-def xat21_sadd(s: str, xs):
-    if al_truthy(xat21_smem_p(s, xs)):
-        return xs
-    else:
-        return cons(s, xs)
 
 # Hex digit of a nibble.
 def xat21_hex(v: int) -> str:
@@ -510,10 +503,6 @@ def xat21_collect_b(forms, st):
         f = head(forms)
         ir = (xat21_parse_impl(f, al_at(st, 0)) if al_truthy(xat21_form_p(f, "impl")) else None)
         return xat21_collect_b(tail(forms), (st if (ir is None) else map_put(st, 1, cons(ir, al_at(st, 1)))))
-
-# Declaration table of a flattened program.
-def xat21_collect(forms):
-    return xat21_collect_nt(forms, {})
 
 # Declaration table of a flattened program whose 0-arity aliases named in `nts` are nominal newtypes: they keep
 # their own type key (never expanded to the base) and count as ground, so dispatch matches the compiler's.

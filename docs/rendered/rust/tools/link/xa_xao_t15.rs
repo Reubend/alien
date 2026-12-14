@@ -472,7 +472,7 @@ pub fn xal_xif_valid_meta2_p(h: String, m: String, f: Val) -> bool {
 pub fn xal_t15_trait2_members(f: Val, acc: Vec<Val>) -> Vec<Val> {
     let n = (if pairp(f) { xal_list_len(f) } else { 0 });
     if (((n == 8) || (n == 9)) && stringp(nth(1, f))) {
-        xal_t15_assoc_names(nth(6, f), nth(1, f), xal_xif_trait_meth_names(nth(4, f), nth(1, f), acc))
+        xal_t15_assoc_names(nth(6, f), nth(1, f), xal_t15_assoc_names(nth(4, f), nth(1, f), acc))
     } else {
         acc
     }

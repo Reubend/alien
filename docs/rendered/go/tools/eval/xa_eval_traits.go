@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -515,11 +515,6 @@ func xaeTraitDispKeyTrec(trec any, tr string, m string, self int64, argVals any,
 	}
 }
 
-// Resolves the concrete impl type name for a trait method call via `xae-lookup-trait` and `xae-trait-disp-key-trec`.
-func xaeTraitDispKey(tr string, m string, self int64, argVals any, smap any) any {
-	return xaeTraitDispKeyTrec(xaeLookupTrait(tr, smap), tr, m, self, argVals, smap)
-}
-
 // Registry key of a parameterized impl's element constraints #(kind position-names position-traits).
 func xaeImplParKey(tr string, ty string) AlSym {
 	return alSym(alCat("__impl_par:", tr, ":", ty))
@@ -773,11 +768,6 @@ func xaeTraitChkArgTysTrec(trec any, tr string, m string, ty string, argVals any
 	}
 }
 
-// Checks dispatched trait-method arguments against the trait signature, delegating to `xae-trait-chk-arg-tys-trec`.
-func xaeTraitChkArgTys(tr string, m string, ty string, argVals any, smap any) bool {
-	return xaeTraitChkArgTysTrec(xaeLookupTrait(tr, smap), tr, m, ty, argVals, smap)
-}
-
 // Wraps a trait method in a dispatcher descriptor closure with pre-interned trait registry key and method symbol.
 func xaeMakeTraitDisp(tr string, m string, self int64, ar int64) XaeCallable {
 	desc := []any{alSym("xae-trait-disp"), tr, m, self, ar, xaeTraitKey(tr), alSym(m)}
@@ -789,7 +779,7 @@ func xaeMakeTraitDisp(tr string, m string, self int64, ar int64) XaeCallable {
 // Validates the `(Name a)` header of a trait declaration, returning (values lowercase-name tparam).
 func xaeParseTraitHdr(hdr any, smap any) any {
 	if ((!pairp(hdr)) ||
-		(!alTruthy(xaeProperListP(hdr))) ||
+		(!alTruthy(xaeCaseProperP(hdr))) ||
 		(!symbolp(alHead(hdr))) ||
 		(alHead(hdr) == nil)) {
 		return xaeRaise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
@@ -870,7 +860,7 @@ func xaeTraitChkContracts(cs any, mlow string, tname string) bool {
 	if (!pairp(cs)) {
 		return true
 	} else if (pairp(alHead(cs)) &&
-		alTruthy(xaeProperListP(alHead(cs))) &&
+		alTruthy(xaeCaseProperP(alHead(cs))) &&
 		symbolp(alHead(alHead(cs))) &&
 		pairp(alTail(alHead(cs))) &&
 		alTruthy(func() any {
@@ -1124,7 +1114,7 @@ func xaeTraitItemHead(m any) any {
 func xaeSuperSpecEntries(spec any) any {
 	if (pairp(spec) && symbolp(alHead(spec)) && (!(alHead(spec) == nil))) {
 		return []any{spec}
-	} else if (pairp(spec) && alTruthy(xaeProperListP(spec))) {
+	} else if (pairp(spec) && alTruthy(xaeCaseProperP(spec))) {
 		return spec
 	} else {
 		return nil
@@ -1214,7 +1204,7 @@ func xaeTraitChkDefaults(ms any, tname string, tp string, sups any, smap any) bo
 // registering the trait record #(name tparam methods supertraits), its method signatures and default bodies, and
 // one dispatcher per method. A trait with supertraits may declare no methods of its own.
 func xaeEvalTrait(args any, genv any) any {
-	if ((!pairp(args)) || (!alTruthy(xaeProperListP(args)))) {
+	if ((!pairp(args)) || (!alTruthy(xaeCaseProperP(args)))) {
 		return xaeRaise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
 	} else if alTruthy(xaeT18bTraitHasEffP(args)) {
 		return xaeT18bEvalTrait(args, genv)
@@ -1404,8 +1394,8 @@ func xaeTyFlowsP(src any, dst any, smap any) bool {
 		symbolp(alHead(dst)) &&
 		(!(alHead(src) == nil)) &&
 		(!(alHead(dst) == nil)) &&
-		alTruthy(xaeProperListP(src)) &&
-		alTruthy(xaeProperListP(dst)) &&
+		alTruthy(xaeCaseProperP(src)) &&
+		alTruthy(xaeCaseProperP(dst)) &&
 		alEqual(stringDowncase(alStr(alHead(src))), stringDowncase(alStr(alHead(dst))))) {
 		h := stringDowncase(alStr(alHead(src)))
 		if (alEqual(h, "fn") || alEqual(h, "function")) {
@@ -1490,8 +1480,8 @@ func xaeTyJoin(a any, b any, smap any) any {
 		symbolp(alHead(b)) &&
 		(!(alHead(a) == nil)) &&
 		(!(alHead(b) == nil)) &&
-		alTruthy(xaeProperListP(a)) &&
-		alTruthy(xaeProperListP(b)) &&
+		alTruthy(xaeCaseProperP(a)) &&
+		alTruthy(xaeCaseProperP(b)) &&
 		alEqual(stringDowncase(alStr(alHead(a))), stringDowncase(alStr(alHead(b)))) &&
 		(!(alTruthy(func() any {
 			h := stringDowncase(alStr(alHead(a)))
@@ -1595,7 +1585,7 @@ func xaeEvarWalk(ty any, pol int64, effps any, self string, smap any, acc any) a
 		return xaeEvarMark(ty, pol, effps, acc)
 	} else if (!pairp(ty)) {
 		return acc
-	} else if (!alTruthy(xaeProperListP(ty))) {
+	} else if (!alTruthy(xaeCaseProperP(ty))) {
 		return acc
 	} else if alTruthy(xaeEffArgShapeP(ty)) {
 		return xaeEvarWalkL(ty, pol, effps, self, smap, acc)
@@ -1742,7 +1732,7 @@ func xaeTypeHasUniqueP(texpr any) bool {
 		return true
 	} else if (!pairp(texpr)) {
 		return nil
-	} else if (!alTruthy(xaeProperListP(texpr))) {
+	} else if (!alTruthy(xaeCaseProperP(texpr))) {
 		return (alTruthy(xaeTypeHasUniqueP(alHead(texpr))) || alTruthy(xaeTypeHasUniqueP(alTail(texpr))))
 	} else if alTruthy(xaeSymBangP(alHead(texpr))) {
 		return true
@@ -2467,7 +2457,7 @@ func xaeT15MatchEpats(epats any, req any, tpset any, smap any, sub any) any {
 			}
 		} else if alEq(k, alSym("ctor")) {
 			if (pairp(a) &&
-				alTruthy(xaeProperListP(a)) &&
+				alTruthy(xaeCaseProperP(a)) &&
 				symbolp(alHead(a)) &&
 				(!(alHead(a) == nil)) &&
 				alEqual(stringDowncase(alStr(alHead(a))), alAt(pat, 1)) &&
@@ -2577,7 +2567,7 @@ func xaeT15EntailTupleP(tr string, req any, tpset any, cns any, smap any, depth 
 					smap,
 					depth,
 				)))
-		} else if (pairp(ty) && alTruthy(xaeProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
+		} else if (pairp(ty) && alTruthy(xaeCaseProperP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
 			ctor := stringDowncase(alStr(alHead(ty)))
 			par := alGet(smap, xaeImplParKey(tr, ctor))
 			if ((!(par == nil)) &&
@@ -2730,7 +2720,7 @@ func xaeEvalImpl(args any, genv any) any {
 		(!(alTruthy(xaeImplPlainHdrP(alHead(args), xaeGenvStructs(genv)))))) {
 		return xaeEvalImplPar(args, genv)
 	} else if ((!pairp(args)) ||
-		(!alTruthy(xaeProperListP(args))) ||
+		(!alTruthy(xaeCaseProperP(args))) ||
 		(!pairp(alHead(args))) ||
 		(!(xaeProperListLenLoop(alHead(args), 0) == 2)) ||
 		(!symbolp(alHead(alHead(args)))) ||
@@ -2875,7 +2865,7 @@ func xaeEvalImplPar(args any, genv any) any {
 	trec := xaeLookupTrait(tname, smap)
 	if (trec == nil) {
 		return xaeRaise(alCat("Impl error: unknown trait ", tname))
-	} else if ((!alTruthy(xaeProperListP(tysym))) || (!symbolp(alHead(tysym))) || (alHead(tysym) == nil)) {
+	} else if ((!alTruthy(xaeCaseProperP(tysym))) || (!symbolp(alHead(tysym))) || (alHead(tysym) == nil)) {
 		return xaeRaise(alCat("Impl error: invalid target type ", xaeFormatSexp(tysym), " for trait ", tname))
 	} else {
 		key := stringDowncase(alStr(alHead(tysym)))
@@ -3360,7 +3350,7 @@ func xaeTcallWalkOne(f any, pmap any, smap any) any {
 		return true
 	} else if (!pairp(f)) {
 		return true
-	} else if (!alTruthy(xaeProperListP(f))) {
+	} else if (!alTruthy(xaeCaseProperP(f))) {
 		return true
 	} else if (!(symbolp(alHead(f)) && (!(alHead(f) == nil)))) {
 		return xaeTcallWalk(f, pmap, smap)
@@ -3471,16 +3461,6 @@ func xaeXatSanitizeChunks(s string, i int64, n int64, seg int64, acc any) string
 			esc := func() any { if (c == 122) { return "zz" }; return alCat("z", xaeXatHex(alShr(c, 4)), xaeXatHex((c & 15))) }()
 			return xaeXatSanitizeChunks(s, alWrap((i + 1)), n, alWrap((i + 1)), alCons(esc, acc1))
 		}
-	}
-}
-
-// Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`).
-func xaeXatSanitizeLoop(s string, i int64, n int64, acc string) string {
-	body := xaeXatSanitizeChunks(s, i, n, i, nil)
-	if (alLen(acc) == 0) {
-		return body
-	} else {
-		return alCat(acc, body)
 	}
 }
 
@@ -3704,7 +3684,7 @@ func xaeXatSpecLookup(s AlSym, genv []any) any {
 func xaeXatHeads(f any, acc any) any {
 	if (!pairp(f)) {
 		return acc
-	} else if (!alTruthy(xaeProperListP(f))) {
+	} else if (!alTruthy(xaeCaseProperP(f))) {
 		return acc
 	} else if (!(symbolp(alHead(f)) && (!(alHead(f) == nil)))) {
 		return xaeXatHeadsL(f, acc)
@@ -3738,7 +3718,7 @@ func xaeXatHeadsAll(body any) any {
 func xaeXatTyKnownP(e any, smap any) bool {
 	if (!pairp(e)) {
 		return true
-	} else if (!alTruthy(xaeProperListP(e))) {
+	} else if (!alTruthy(xaeCaseProperP(e))) {
 		return true
 	} else if (!(symbolp(alHead(e)) && (!(alHead(e) == nil)))) {
 		return true
@@ -4243,7 +4223,7 @@ func xaeXatAuditThread(steps any, curExpr any, curTy string, sh any, smap any, c
 			hn := stringDowncase(alStr(s))
 			nt := xaeXatAuditCall(hn, []any{curExpr}, []any{curTy}, sh, smap, chkImpls)
 			return xaeXatAuditThread(alTail(steps), []any{s, curExpr}, nt, sh, smap, chkImpls)
-		} else if (pairp(s) && alTruthy(xaeProperListP(s)) && symbolp(alHead(s)) && (!(alHead(s) == nil))) {
+		} else if (pairp(s) && alTruthy(xaeCaseProperP(s)) && symbolp(alHead(s)) && (!(alHead(s) == nil))) {
 			hn := stringDowncase(alStr(alHead(s)))
 			if (alEqual(hn, "quote") || alEqual(hn, "quasiquote")) {
 				return xaeXatAuditThread(alTail(steps), s, "", sh, smap, chkImpls)
@@ -4420,7 +4400,7 @@ func xaeXatAuditForm(f any, sh any, smap any, chkImpls bool) string {
 		}
 	} else if (!pairp(f)) {
 		return ""
-	} else if (!alTruthy(xaeProperListP(f))) {
+	} else if (!alTruthy(xaeCaseProperP(f))) {
 		return ""
 	} else if (!(symbolp(alHead(f)) && (!(alHead(f) == nil)))) {
 		xaeXatAuditSeq(f, sh, smap, chkImpls)

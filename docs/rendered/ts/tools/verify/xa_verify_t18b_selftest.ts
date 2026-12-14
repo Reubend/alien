@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 7 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 6 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -190,22 +190,6 @@ function xanStT18bBad(): unknown {
   ];
 }
 
-/** Run every positive case, returning `(cons ok count-or-detail)`. */
-// local
-/** @caps (!try) */
-function xanStT18bAllGood(srcs: unknown, n: bigint): unknown {
-  if ((srcs === null)) {
-    return cons(true, n);
-  } else {
-    const r = xanVerifySource(head(srcs));
-    if (al_truthy(head(r))) {
-      return xanStT18bAllGood(tail(srcs), al_wrap((n + 1n)));
-    } else {
-      return cons(null, (tail(r) + " in: " + head(srcs)));
-    }
-  }
-}
-
 /** Run every negative case and confirm its diagnostic contains the expected substring. */
 // local
 /** @caps (!try) */
@@ -230,7 +214,7 @@ function xanStT18bAllBad(cases: unknown, n: bigint): unknown {
 /** Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false. */
 /** @caps (!io !try) */
 export function xanStT18bEffTraitsDyn(): unknown {
-  const gr = xanStT18bAllGood(xanStT18bGood(), 0n);
+  const gr = xanStT15AllGood(xanStT18bGood(), 0n);
   const br = xanStT18bAllBad(xanStT18bBad(), 0n);
   const cnt = xanVerifySource((xanStT18bStore() + " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))"));
   const ok = (

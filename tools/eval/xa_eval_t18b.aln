@@ -10,7 +10,7 @@
 ;; True when `texpr` is a `(dyn ...)` proper list form.
 (def xae-t18b-dyn-form-p (texpr) -> bool
   (and (pairp texpr)
-       (xae-proper-list-p texpr)
+       (xae-case-proper-p texpr)
        (symbolp (car texpr))
        (not (null (car texpr)))
        (equal (string-downcase (str (car texpr))) "dyn")))
@@ -180,11 +180,6 @@
   (let ((r (xae-t18b-trait-eff-rec tname smap)))
     (if (null r) nil (at r 1))))
 
-;; Returns the `((super-name . super-eff-args) ...)` list of trait `tname` (or nil).
-(def xae-t18b-trait-sup-effs ((tname str) smap)
-  (let ((r (xae-t18b-trait-eff-rec tname smap)))
-    (if (null r) nil (at r 2))))
-
 ;; True when any element in normalized effect list `nf` is an effect variable (not a builtin capability).
 (def- xae-t18b-nf-has-var-p (nf) -> bool
   (cond
@@ -225,7 +220,7 @@
 (def xae-t18b-trait-has-eff-p (args) -> bool
   (and (pairp args)
        (pairp (car args))
-       (xae-proper-list-p (car args))
+       (xae-case-proper-p (car args))
        (xae-t18b-list-has-eff-param-p (cdr (car args)))))
 
 ;; Scans header parameter list `ps` for any `!`-prefixed symbol or pair headed by one.
@@ -265,7 +260,7 @@
   (cond
     ((null eff) t)
     ((symbolp eff) (xae-t18b-chk-method-eff-atom eff effset mlow tname))
-    ((and (pairp eff) (xae-proper-list-p eff)) (xae-t18b-chk-method-eff-list eff effset mlow tname))
+    ((and (pairp eff) (xae-case-proper-p eff)) (xae-t18b-chk-method-eff-list eff effset mlow tname))
     (t (xae-raise (cat "Trait error: method " mlow " of trait " tname " has a malformed effect clause")))))
 
 ;; Partitions trait header parameters into `(values tps eps)` with Wave-T18B rule 1 diagnostics.
@@ -305,7 +300,7 @@
 
 ;; Parses a Wave-T18B trait header `(Name tp ... ep ...)` into `(values tname tps eps)`.
 (def- xae-t18b-parse-trait-hdr (hdr smap)
-  (if (or (not (pairp hdr)) (not (xae-proper-list-p hdr))
+  (if (or (not (pairp hdr)) (not (xae-case-proper-p hdr))
           (not (symbolp (car hdr))) (null (car hdr))
           (not (pairp (cdr hdr))))
     (xae-raise "Trait error: expected (trait (Name a ...) ...)")
@@ -338,7 +333,7 @@
          (if (or (equal base "pure") (xae-cap-name-valid-p base) (has effset low))
            t
            (xae-raise (cat "Type error: unknown effect " low))))))
-    ((and (pairp e) (xae-proper-list-p e)) (xae-t18b-chk-eff-arg-list e effset ctx))
+    ((and (pairp e) (xae-case-proper-p e)) (xae-t18b-chk-eff-arg-list e effset ctx))
     (t (xae-raise (cat "Type error: invalid effect argument " (xae-format-sexp e) " in " ctx)))))
 
 ;; Validates each effect argument in a list against `effset`.
@@ -349,24 +344,12 @@
       (xae-t18b-chk-eff-arg (car es) effset ctx)
       (xae-t18b-chk-eff-arg-list (cdr es) effset ctx))))
 
-;; Maps each supertrait type-argument symbol to its 0-based index in `tps`.
-(def- xae-t18b-super-idxs (args tps (sn str) (tname str) acc)
-  (if (not (pairp args))
-    (reverse acc)
-    (let* ((a (car args))
-           (alow (if (and (symbolp a) (not (null a))) (string-downcase (str a)) ""))
-           (idx (xae-str-index alow tps 0)))
-      (if (fx< idx 0)
-        (xae-raise (cat "Trait error: supertrait " sn " of trait " tname
-                        " must be applied to type parameters of " tname))
-        (xae-t18b-super-idxs (cdr args) tps sn tname (cons idx acc))))))
-
 ;; Parses `:super` entries that may carry trailing effect arguments into `(values sups smaps seffs)`.
 (def- xae-t18b-parse-supers (es (tname str) tps effset smap seen nacc macc eacc)
   (if (not (pairp es))
     (values (reverse nacc) (reverse macc) (reverse eacc))
     (let ((e (car es)))
-      (if (not (and (pairp e) (xae-proper-list-p e) (symbolp (car e)) (not (null (car e))) (pairp (cdr e))))
+      (if (not (and (pairp e) (xae-case-proper-p e) (symbolp (car e)) (not (null (car e))) (pairp (cdr e))))
         (xae-raise (cat "Trait error: malformed supertrait " (xae-format-sexp e) " in trait " tname))
         (let* ((sn (string-downcase (str (car e))))
                (strec (xae-lookup-trait sn smap)))
@@ -388,7 +371,7 @@
                                     (str want-e) " effect arguments, got " (str got-e))))
                    (t
                     (let* ((_ec (xae-t18b-chk-eff-arg-list eargs effset (cat "supertrait " sn)))
-                           (idxs (xae-t18b-super-idxs targs tps sn tname nil))
+                           (idxs (xae-t15-super-arg-idxs targs tps sn tname nil))
                            (skey (cat sn ":" (xae-format-sexp idxs)))
                            (padded (xae-t18b-pad-effs eargs want-e)))
                       (if (has seen skey)
@@ -470,21 +453,14 @@
     (let ((rec (xae-t18b-parse-trait-method (car ms) tname tps tpset effset amap seen smap)))
       (xae-t18b-parse-trait-methods (cdr ms) tname tps tpset effset amap (put seen (at rec 0) t) smap (cons rec acc)))))
 
-;; True when S-expression `x` contains a symbol whose lowercase spelling equals `ep`.
-(def- xae-t18b-sexp-has-ep-p (x (ep str)) -> bool
-  (cond
-    ((and (symbolp x) (not (null x))) (equal (string-downcase (str x)) ep))
-    ((pairp x) (or (xae-t18b-sexp-has-ep-p (car x) ep) (xae-t18b-sexp-has-ep-p (cdr x) ep)))
-    (t nil)))
-
 ;; True when any method in `ms` mentions effect parameter `ep` in its params, return type, or effect clause.
 (def- xae-t18b-ms-use-ep-p (ms (ep str)) -> bool
   (cond
     ((not (pairp ms)) nil)
     ((let ((m (car ms)))
-       (or (xae-t18b-sexp-has-ep-p (at m 3) ep)
-           (xae-t18b-sexp-has-ep-p (at m 2) ep)
-           (xae-t18b-sexp-has-ep-p (at m 1) ep)))
+       (or (xae-t12-mentions-p (at m 3) ep)
+           (xae-t12-mentions-p (at m 2) ep)
+           (xae-t12-mentions-p (at m 1) ep)))
      t)
     (t (xae-t18b-ms-use-ep-p (cdr ms) ep))))
 
@@ -492,7 +468,7 @@
 (def- xae-t18b-seffs-use-ep-p (seffs (ep str)) -> bool
   (cond
     ((not (pairp seffs)) nil)
-    ((xae-t18b-sexp-has-ep-p (cdr (car seffs)) ep) t)
+    ((xae-t12-mentions-p (cdr (car seffs)) ep) t)
     (t (xae-t18b-seffs-use-ep-p (cdr seffs) ep))))
 
 ;; Rejects any declared trait effect parameter not mentioned by any method or supertrait effect argument.
@@ -508,7 +484,7 @@
   (cond
     ((xae-sym-bang-p ty) (xae-evar-mark ty pol effps acc))
     ((not (pairp ty)) acc)
-    ((not (xae-proper-list-p ty)) acc)
+    ((not (xae-case-proper-p ty)) acc)
     ((xae-t18b-eff-arg-p ty) (xae-t18b-evar-walk-list ty pol effps smap acc))
     ((not (and (symbolp (car ty)) (not (null (car ty))))) (xae-t18b-evar-walk-list ty 3 effps smap acc))
     (t
@@ -723,7 +699,7 @@
 
 ;; True when an `(impl ...)` form involves Wave-T18B effect traits, impl effect args, impl effect params, or `:where`.
 (def xae-t18b-impl-needs-p (args smap) -> bool
-  (if (not (and (pairp args) (xae-proper-list-p args)))
+  (if (not (and (pairp args) (xae-case-proper-p args)))
     nil
     (let* ((isp (and (xae-t15-impl-par-form-p args) (not (xae-impl-plain-hdr-p (car args) smap))))
            (hdr (if isp (cadr args) (car args)))
@@ -769,7 +745,7 @@
      (let ((low (string-downcase (str texpr))))
        (if (has esub low) (xae-t18b-nf-to-sexp (get esub low)) texpr)))
     ((not (pairp texpr)) texpr)
-    ((not (xae-proper-list-p texpr)) texpr)
+    ((not (xae-case-proper-p texpr)) texpr)
     ((xae-t18b-eff-arg-p texpr) (xae-t18b-nf-to-sexp (xae-t18b-norm-eff texpr esub)))
     ((and (symbolp (car texpr)) (not (null (car texpr))))
      (let ((hs (string-downcase (str (car texpr))))
@@ -807,7 +783,7 @@
     (let ((c (car wcons)))
       (if (eq (at c 0) 'trait)
         (bind (_ta ea _b) (xae-t18b-split-eff-args (at c 2))
-          (if (xae-t18b-sexp-has-ep-p ea ep) t (xae-t18b-wcons-det-ep-p (cdr wcons) ep)))
+          (if (xae-t12-mentions-p ea ep) t (xae-t18b-wcons-det-ep-p (cdr wcons) ep)))
         (xae-t18b-wcons-det-ep-p (cdr wcons) ep)))))
 
 ;; Compiles and installs each `(def m ...)` of a Wave-T18B impl, enforcing normalized effect agreement under `esub`.
@@ -815,7 +791,7 @@
   (if (not (pairp dfs))
     (values tbl genv)
     (let ((d (car dfs)))
-      (if (not (and (pairp d) (xae-proper-list-p d) (xae-impl-def-head-p (car d))
+      (if (not (and (pairp d) (xae-case-proper-p d) (xae-impl-def-head-p (car d))
                     (pairp (cdr d)) (symbolp (cadr d)) (not (null (cadr d)))))
         (xae-raise (cat "Impl error: malformed method definition in impl of trait " tname))
         (let* ((mlow (string-downcase (str (cadr d))))
@@ -898,7 +874,7 @@
          (isp (and (xae-t15-impl-par-form-p args) (not (xae-impl-plain-hdr-p (car args) smap))))
          (hdr (if isp (cadr args) (car args)))
          (items (if isp (cddr args) (cdr args))))
-    (if (not (and (pairp hdr) (xae-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr)))))
+    (if (not (and (pairp hdr) (xae-case-proper-p hdr) (symbolp (car hdr)) (not (null (car hdr)))))
       (xae-raise "Impl error: expected (impl (Trait Type ...) ...)")
       (let* ((tname (string-downcase (str (car hdr))))
              (trec (xae-lookup-trait tname smap)))
@@ -942,7 +918,7 @@
                 (xae-raise (cat "Impl error: duplicate impl of trait " tname " for " key))))
          (esub (xae-t18b-build-esub eps eargs (map)))
          (neffs (xae-t18b-norm-eff-list eargs nil)))
-    (bind (abs dfs) (xae-t15-split-impl-items items nil nil)
+    (bind (abs dfs) (xae-t15-split-trait-items items nil nil)
       (let* ((abinds (xae-t15-parse-impl-assocs abs trec tname key (map) smap (map)))
              (submap (xae-t15-build-submap (xae-t15-trec-tps trec) targets abinds (map))))
         (bind (tbl1 g1) (xae-t18b-install-impl-defs dfs trec tname key (map) (map) esub abinds genv (map))
@@ -979,7 +955,7 @@
                           (xae-raise (cat "Impl error: duplicate impl of trait " tname " for " key))))
                    (_cv (xae-impl-par-chk-cons cns2 tname key smap))
                    (esub (xae-t18b-build-esub trait-eps eargs (map))))
-              (bind (abs dfs) (xae-t15-split-impl-items items nil nil)
+              (bind (abs dfs) (xae-t15-split-trait-items items nil nil)
                 (let* ((abinds (xae-t15-parse-impl-assocs abs trec tname key tpset smap (map)))
                        (submap (xae-t15-build-submap (xae-t15-trec-tps trec) targets abinds (map))))
                   (bind (tbl1 g1) (xae-t18b-install-impl-defs dfs trec tname key tpset effset esub abinds genv (map))
@@ -1014,9 +990,9 @@
 
 ;; Parses `(= (Assoc) T)` inside a `dyn` spec into `(anm . T)`, or raises a malformed dyn diagnostic.
 (def- xae-t18b-parse-dyn-assoc (x (tname str))
-  (if (and (pairp x) (xae-proper-list-p x) (fx= (xae-proper-list-len-loop x 0) 3)
+  (if (and (pairp x) (xae-case-proper-p x) (fx= (xae-proper-list-len-loop x 0) 3)
            (symbolp (car x)) (not (null (car x))) (equal (string-downcase (str (car x))) "=")
-           (pairp (cadr x)) (xae-proper-list-p (cadr x)) (fx= (xae-proper-list-len-loop (cadr x) 0) 1)
+           (pairp (cadr x)) (xae-case-proper-p (cadr x)) (fx= (xae-proper-list-len-loop (cadr x) 0) 1)
            (symbolp (car (cadr x))) (not (null (car (cadr x)))))
     (cons (string-downcase (str (car (cadr x)))) (nth 2 x))
     (xae-raise (cat "Type error: malformed dyn binding " (xae-format-sexp x) " in (dyn " tname ")"))))
@@ -1043,7 +1019,7 @@
   (cond
     ((and (symbolp spec) (not (null spec)))
      (vec (string-downcase (str spec)) nil nil))
-    ((and (pairp spec) (xae-proper-list-p spec) (symbolp (car spec)) (not (null (car spec))))
+    ((and (pairp spec) (xae-case-proper-p spec) (symbolp (car spec)) (not (null (car spec))))
      (let ((tname (string-downcase (str (car spec)))))
        (bind (eargs abinds) (xae-t18b-parse-dyn-items (cdr spec) tname nil nil (map) nil)
          (vec tname eargs abinds))))
@@ -1054,7 +1030,7 @@
   (cond
     ((and (symbolp spec) (not (null spec)))
      (vec (string-downcase (str spec)) nil nil))
-    ((and (pairp spec) (xae-proper-list-p spec) (symbolp (car spec)) (not (null (car spec))))
+    ((and (pairp spec) (xae-case-proper-p spec) (symbolp (car spec)) (not (null (car spec))))
      (xae-t18b-try-dyn-items (cdr spec) (string-downcase (str (car spec))) nil nil nil))
     (t nil)))
 
@@ -1066,9 +1042,9 @@
       (cond
         ((and (not in-assoc) (xae-t18b-eff-arg-p x))
          (xae-t18b-try-dyn-items (cdr xs) tname (cons x eacc) aacc nil))
-        ((and (pairp x) (xae-proper-list-p x) (fx= (xae-proper-list-len-loop x 0) 3)
+        ((and (pairp x) (xae-case-proper-p x) (fx= (xae-proper-list-len-loop x 0) 3)
               (symbolp (car x)) (not (null (car x))) (equal (string-downcase (str (car x))) "=")
-              (pairp (cadr x)) (xae-proper-list-p (cadr x)) (fx= (xae-proper-list-len-loop (cadr x) 0) 1)
+              (pairp (cadr x)) (xae-case-proper-p (cadr x)) (fx= (xae-proper-list-len-loop (cadr x) 0) 1)
               (symbolp (car (cadr x))) (not (null (car (cadr x)))))
          (xae-t18b-try-dyn-items (cdr xs) tname eacc (cons (cons (string-downcase (str (car (cadr x)))) (nth 2 x)) aacc) t))
         (t nil)))))
@@ -1137,7 +1113,7 @@
       (let ((spec (car args)))
         (cond
           ((symbolp spec) (values texpr 1 budget))
-          ((not (and (pairp spec) (xae-proper-list-p spec) (symbolp (car spec))))
+          ((not (and (pairp spec) (xae-case-proper-p spec) (symbolp (car spec))))
            (values texpr 1 budget))
           (t
            (bind (nitems sz b1) (xae-t18b-expand-dyn-items (cdr spec) smap tpset submap visiting budget nil 1)
@@ -1164,7 +1140,7 @@
 (def xae-t18b-mod-rw-dyn-spec (spec tpset env)
   (cond
     ((and (symbolp spec) (not (null spec))) (xae-mod-rw-sym spec (map) nil env))
-    ((and (pairp spec) (xae-proper-list-p spec) (symbolp (car spec)) (not (null (car spec))))
+    ((and (pairp spec) (xae-case-proper-p spec) (symbolp (car spec)) (not (null (car spec))))
      (cons (xae-mod-rw-sym (car spec) (map) nil env)
            (xae-t18b-mod-rw-dyn-items (cdr spec) tpset env nil)))
     (t spec)))
@@ -1379,17 +1355,6 @@
   (if (not (pairp abinds))
     acc
     (xae-t18b-abind-map (cdr abinds) (put acc (car (car abinds)) (cdr (car abinds))))))
-
-;; Finds the first associated type in `amap` referenced inside type expression `texpr`, or nil.
-(def- xae-t18b-first-used-assoc (texpr amap)
-  (cond
-    ((and (symbolp texpr) (not (null texpr)))
-     (let ((low (string-downcase (str texpr))))
-       (if (has amap low) low nil)))
-    ((pairp texpr)
-     (let ((h (xae-t18b-first-used-assoc (car texpr) amap)))
-       (if (not (null h)) h (xae-t18b-first-used-assoc (cdr texpr) amap))))
-    (t nil)))
 
 ;; Checks that every associated type in `abinds` belongs to `amap` and every used associated type is bound.
 (def xae-t18b-chk-dyn-assocs ((tname str) abinds smap) -> bool
@@ -1973,7 +1938,7 @@
     ((f64p e) 'f64)
     ((numberp e) (if (xae-fix61p e) 'i64 'int))
     ((symbolp e) (get-or env (string-downcase (str e)) nil))
-    ((and (pairp e) (xae-proper-list-p e) (symbolp (car e)) (not (null (car e))))
+    ((and (pairp e) (xae-case-proper-p e) (symbolp (car e)) (not (null (car e))))
      (xae-t18b-infer-call (string-downcase (str (car e))) (cdr e) env tpset ctx))
     (t nil)))
 
@@ -1995,7 +1960,7 @@
     nil
     (let ((cl (car cls))
           (rem (cdr cls)))
-      (if (not (and (pairp cl) (xae-proper-list-p cl) (pairp (cdr cl))))
+      (if (not (and (pairp cl) (xae-case-proper-p cl) (pairp (cdr cl))))
         nil
         (let* ((ty (xae-t18b-infer-seq (cdr cl) env tpset ctx))
                (acc (if (null first) ty (xae-t18b-join-dyn first ty (at ctx 0) tpset))))
@@ -2017,7 +1982,7 @@
   (if (not (pairp cls))
     first
     (let ((cl (car cls)))
-      (if (not (and (pairp cl) (xae-proper-list-p cl) (pairp (cdr cl))))
+      (if (not (and (pairp cl) (xae-case-proper-p cl) (pairp (cdr cl))))
         nil
         (let* ((env2 (xae-t18b-shadow-pat (car cl) env))
                (rest (cdr cl))
@@ -2034,7 +1999,7 @@
   (if (not (pairp cls))
     first
     (let ((cl (car cls)))
-      (if (not (and (pairp cl) (xae-proper-list-p cl) (pairp (cdr cl))))
+      (if (not (and (pairp cl) (xae-case-proper-p cl) (pairp (cdr cl))))
         nil
         (let* ((ty (xae-t18b-infer-seq (cdr cl) env tpset ctx))
                (acc (if (null first) ty (xae-t18b-join-dyn first ty (at ctx 0) tpset))))
@@ -2186,7 +2151,7 @@
       (let* ((ctpset (xae-tparam-set tps (map)))
              (atys (xae-t18b-infer-list args env tpset ctx nil)))
         (bind (ok b) (xae-t15-match-ty-list ftys atys ctpset (at ctx 0) (map))
-          (if (and ok (xae-t15-all-tps-bound-p tps b))
+          (if (and ok (xae-t12s-subset-map-p tps b))
             (cons (sym sn) (xae-t18b-lookup-tps tps b nil))
             nil))))))
 
@@ -2216,7 +2181,7 @@
        (let* ((ftpset (xae-tparam-set tps (map)))
               (atys (xae-t18b-infer-list args env tpset ctx nil)))
          (bind (ok b) (xae-t15-match-ty-list (at sig 3) atys ftpset (at ctx 0) (map))
-           (if (and ok (xae-t15-all-tps-bound-p tps b))
+           (if (and ok (xae-t12s-subset-map-p tps b))
              (xae-t15-subst-many rty b)
              nil)))))))
 
@@ -2518,7 +2483,7 @@
   (cond
     ((vecp e)
      (if (xae-t18b-has-forged-dyn-p e) (xae-raise "Type error: dyn values are built only by pack-dyn") t))
-    ((not (and (pairp e) (xae-proper-list-p e))) t)
+    ((not (and (pairp e) (xae-case-proper-p e))) t)
     (t
      (let ((hd (car e))
            (args (cdr e)))
@@ -2790,7 +2755,7 @@
          (ctpset (xae-tparam-set tps (map)))
          (atys (xae-t15-infer-arg-tys args env ctx nil)))
     (bind (ok b) (xae-t15-match-ty-list ftys atys ctpset (at ctx 0) (map))
-      (if (and ok (xae-t15-all-tps-bound-p tps b))
+      (if (and ok (xae-t12s-subset-map-p tps b))
         (cons (sym sn) (xae-t18b-lookup-tps tps b nil))
         nil))))
 

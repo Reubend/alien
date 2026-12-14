@@ -1,49 +1,7 @@
-% [Alien pure view (erlang) | 20 fns, 0 structs | 12 effectful]
-% effects: sys-exec=7
+% [Alien pure view (erlang) | 14 fns, 0 structs | 8 effectful]
+% effects: sys-exec=3
 -module(alien_mod).
 -export([xar_t18b_test_run/1]).
-
-%% Render Alien source to one target, returning the rendered text or empty string on parse error.
-% local
-% -spec xar_t18b_test_render(string(), string()) -> string().
-xar_t18b_test_render(Src, Lang) ->
-    Pres = xar_parse_lisp(Src),
-    case al_null(al_car(Pres)) of
-        true -> "";
-        false ->
-            Forms = al_cdr(Pres),
-            case (Lang =:= "compact-src") of
-                true -> xar_st_m_rcmp_src(Src, Forms, #{});
-                false -> case (Lang =:= "compact-ast") of
-                    true -> xar_st_m_rcmp(Forms, "", #{});
-                    false -> xar_st_m_rs(Src, Forms, Lang, nil)
-                end
-            end
-    end.
-
-%% Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors.
-% local
-% !caps: !try
-% -spec xar_t18b_test_try_render(string(), string()) -> any().
-xar_t18b_test_try_render(Src, Lang) ->
-    Pres = xar_parse_lisp(Src),
-    case al_null(al_car(Pres)) of
-        true -> {values, nil, al_cdr(Pres)};
-        false ->
-            Forms = al_cdr(Pres),
-            Tr = al_try(fun() -> case (Lang =:= "compact") of
-        true -> xar_st_m_rcmp_src(Src, Forms, #{});
-        false -> xar_st_m_rs(Src, Forms, Lang, nil)
-    end end),
-            case ((is_tuple(Tr) andalso element(1, Tr) =:= al_vec) andalso (al_at(Tr, 0) =:= ok)) of
-                true -> {values, true, al_str(al_at(Tr, 1))};
-                false ->
-                    {values, nil, al_str(case (is_tuple(Tr) andalso element(1, Tr) =:= al_vec) of
-    true -> al_at(Tr, 1);
-    false -> Tr
-end)}
-            end
-    end.
 
 %% Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code.
 % local
@@ -61,18 +19,6 @@ xar_t18b_test_clean_p(Out) ->
                 "bang_e"
             );
         false -> nil
-    end.
-
-%% Check that every substring in `needles` appears in `hay`.
-% local
-% -spec xar_t18b_test_has_all(string(), any()) -> boolean().
-xar_t18b_test_has_all(Hay, Needles) ->
-    case (Needles =:= nil orelse Needles =:= []) of
-        true -> true;
-        false -> case al_truthy(xar_str_contains_p(Hay, al_car(Needles))) of
-            true -> xar_t18b_test_has_all(Hay, al_cdr(Needles));
-            false -> nil
-        end
     end.
 
 %% Compile and run a rendered Rust view with a custom `main` tail via `rustc` (`[SKIP]` when absent).
@@ -107,40 +53,6 @@ xar_t18b_test_run_rust(Td, Stem, Rs, Tail, Want) ->
             end
     end.
 
-%% Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent).
-% local
-% !caps: (!io !fs !exec)
-% -spec xar_t18b_test_run_go(any(), string(), string(), string(), string()) -> boolean().
-xar_t18b_test_run_go(Td, Tag, GoSrc, DriverBody, Want) ->
-    Gob = xar_which_cached("go", (Td ++ "/x")),
-    case (Gob =:= "") of
-        true ->
-            xar_skip("go", (Tag ++ " go build+run"), (Td ++ "/x")),
-            true;
-        false ->
-            Dir = xar_path_join(Td, (Tag ++ "_go")),
-            _Mk = sys_mkdir(Dir),
-            PkgLine = "package alien\n",
-            Pos = string_find(GoSrc, PkgLine, 0),
-            View = case (Pos >= 0) of
-                true -> (al_sub(GoSrc, 0, Pos) ++ "package main\n" ++ al_sub(GoSrc, al_wrap((Pos + al_len(PkgLine))), al_len(GoSrc)));
-                false -> GoSrc
-            end,
-            Drv = ("package main\nimport \"fmt\"\nfunc main() {\n" ++ DriverBody ++ "\n}\n"),
-            _M = write_file(xar_path_join(Dir, "go.mod"), ("module " ++ Tag ++ "\n\ngo 1.21\n")),
-            _V = write_file(xar_path_join(Dir, "view.go"), View),
-            _D = write_file(xar_path_join(Dir, "driver_main.go"), Drv),
-            Sh = "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin",
-            R = sys_exec(["/bin/sh", "-c", Sh, "_", Gob, Dir], ""),
-            sys_exec(["/bin/rm", "-rf", "--", Dir], ""),
-            case ((al_car(R) =:= 0) andalso (xar_trim(al_car(al_cdr(R))) =:= Want)) of
-                true -> true;
-                false ->
-                    print(("  " ++ Tag ++ " go run: rc=" ++ al_str(al_car(R)) ++ " out=" ++ xar_trim(al_car(al_cdr(R))) ++ " err=" ++ xar_trim(al_nth(2, R)))),
-                    nil
-            end
-    end.
-
 %% Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent.
 % local
 % !caps: (!io !fs !exec)
@@ -159,56 +71,18 @@ xar_t18b_test_check_tsc(Td, Stem, Ts) ->
             (al_car(R) =:= 0)
     end.
 
-%% Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent.
-% local
-% !caps: (!io !fs !exec)
-% -spec xar_t18b_test_swift_tool(any(), string(), string()) -> boolean().
-xar_t18b_test_swift_tool(Td, Stem, Code) ->
-    Swb = xar_which_cached("swiftc", Td),
-    case (Swb =:= "") of
-        true ->
-            xar_skip("swiftc", (Stem ++ " swift syntax check"), (Td ++ "/x")),
-            true;
-        false ->
-            P = xar_path_join(Td, (Stem ++ ".swift")),
-            _W = write_file(P, Code),
-            R = sys_exec([Swb, "-parse", P], ""),
-            xar_safe_unlink(P),
-            (al_car(R) =:= 0)
-    end.
-
-%% Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent.
-% local
-% !caps: (!io !fs !exec)
-% -spec xar_t18b_test_kotlin_tool(any(), string(), string()) -> boolean().
-xar_t18b_test_kotlin_tool(Td, Stem, Code) ->
-    Ktb = xar_which_cached("kotlinc", Td),
-    case (Ktb =:= "") of
-        true ->
-            xar_skip("kotlinc", (Stem ++ " kotlin syntax check"), (Td ++ "/x")),
-            true;
-        false ->
-            P = xar_path_join(Td, (Stem ++ ".kt")),
-            Jar = xar_path_join(Td, (Stem ++ ".jar")),
-            _W = write_file(P, Code),
-            R = sys_exec([Ktb, P, "-d", Jar], ""),
-            xar_safe_unlink(P),
-            xar_safe_unlink(Jar),
-            (al_car(R) =:= 0)
-    end.
-
 %% Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent).
 % local
 % !caps: (!io !fs !exec)
 % -spec xar_t18b_test_check_sk(any(), string(), string(), string(), string()) -> boolean().
 xar_t18b_test_check_sk(Td, Stem, Src, Sw, Kt) ->
-    Sw2 = xar_t18b_test_render(Src, "swift"),
-    Kt2 = xar_t18b_test_render(Src, "kotlin"),
+    Sw2 = xar_t15_test_render(Src, "swift"),
+    Kt2 = xar_t15_test_render(Src, "kotlin"),
     SwOk = case (Sw =:= Sw2) of
         true ->
             case al_truthy(xar_st_sk_balanced_p(Sw)) of
                 true ->
-                    xar_t18b_test_swift_tool(Td, Stem, Sw);
+                    xar_t15_test_swift_tool(Td, Stem, Sw);
                 false -> nil
             end;
         false -> nil
@@ -217,7 +91,7 @@ xar_t18b_test_check_sk(Td, Stem, Src, Sw, Kt) ->
         true ->
             case al_truthy(xar_st_sk_balanced_p(Kt)) of
                 true ->
-                    xar_t18b_test_kotlin_tool(Td, Stem, Kt);
+                    xar_t15_test_kotlin_tool(Td, Stem, Kt);
                 false -> nil
             end;
         false -> nil
@@ -228,17 +102,17 @@ xar_t18b_test_check_sk(Td, Stem, Src, Sw, Kt) ->
 % local
 % -spec xar_t18b_test_check_compact(string(), any(), any()) -> boolean().
 xar_t18b_test_check_compact(Src, SrcNeedles, AstNeedles) ->
-    Csrc = xar_t18b_test_render(Src, "compact-src"),
-    Cast = xar_t18b_test_render(Src, "compact-ast"),
+    Csrc = xar_t15_test_render(Src, "compact-src"),
+    Cast = xar_t15_test_render(Src, "compact-ast"),
     P1 = xar_parse_lisp(Csrc),
     P2 = xar_parse_lisp(Cast),
     case (not al_null(al_car(P1))) of
         true ->
             case (not al_null(al_car(P2))) of
                 true ->
-                    case al_truthy(xar_t18b_test_has_all(Csrc, SrcNeedles)) of
+                    case al_truthy(xar_t15_test_has_list(Csrc, SrcNeedles)) of
                         true ->
-                            xar_t18b_test_has_all(Cast, AstNeedles);
+                            xar_t15_test_has_list(Cast, AstNeedles);
                         false -> nil
                     end;
                 false -> nil
@@ -352,15 +226,15 @@ xar_t18b_test_eff_text_ok(Py, Js, Ts, Rs, Go, Erl, Cpp, Sw, Kt) ->
 % -spec xar_t18b_test_eff_run(any()) -> boolean().
 xar_t18b_test_eff_run(Td) ->
     Src = xar_t18b_test_eff_src(),
-    Py = xar_t18b_test_render(Src, "py"),
-    Js = xar_t18b_test_render(Src, "js"),
-    Ts = xar_t18b_test_render(Src, "ts"),
-    Rs = xar_t18b_test_render(Src, "rust"),
-    Go = xar_t18b_test_render(Src, "go"),
-    Erl = xar_t18b_test_render(Src, "erl"),
-    Cpp = xar_t18b_test_render(Src, "cpp"),
-    Sw = xar_t18b_test_render(Src, "swift"),
-    Kt = xar_t18b_test_render(Src, "kotlin"),
+    Py = xar_t15_test_render(Src, "py"),
+    Js = xar_t15_test_render(Src, "js"),
+    Ts = xar_t15_test_render(Src, "ts"),
+    Rs = xar_t15_test_render(Src, "rust"),
+    Go = xar_t15_test_render(Src, "go"),
+    Erl = xar_t15_test_render(Src, "erl"),
+    Cpp = xar_t15_test_render(Src, "cpp"),
+    Sw = xar_t15_test_render(Src, "swift"),
+    Kt = xar_t15_test_render(Src, "kotlin"),
     Want = "57",
     PyShim = ("make_fixed = Fixed; fixed_val = lambda x: x.val\n" ++ "make_adder = Adder; adder_bias = lambda x: x.bias\n" ++ "make_mult = Mult; mult_fac = lambda x: x.fac\n" ++ "make_wrap = Wrap; wrap_inner = lambda x: x.inner\n" ++ "print(run_eff())"),
     JsShim = ("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n" ++ "const makeAdder=(bias)=>new Adder(bias), adderBias=x=>x.bias;\n" ++ "const makeMult=(fac)=>new Mult(fac), multFac=x=>x.fac;\n" ++ "const makeWrap=(inner)=>new Wrap(inner), wrapInner=x=>x.inner;\n" ++ "console.log(String(runEff()));"),
@@ -373,7 +247,7 @@ xar_t18b_test_eff_run(Td) ->
     OkTs = xar_st_run_ts(Td, "t18b-eff-ts", Ts, TsShim, Want),
     OkErl = xar_st_run_erl(Td, "t18b-eff-erl", Erl, "alien_mod:run_eff()", Want),
     OkRs = xar_t18b_test_run_rust(Td, "t18b_eff_rs", Rs, RsTail, Want),
-    OkGo = xar_t18b_test_run_go(Td, "t18beff", GoWithAcc, "fmt.Println(runEff())", Want),
+    OkGo = xar_t15_test_run_go(Td, "t18beff", GoWithAcc, "fmt.Println(runEff())", Want),
     OkCpp = xar_st_run_cpp_one(Td, "t18b_eff_cpp", Cpp, CppTail, Want),
     OkTsc = xar_t18b_test_check_tsc(Td, "t18b_eff", Ts),
     OkSk = xar_t18b_test_check_sk(Td, "t18b_eff", Src, Sw, Kt),
@@ -585,15 +459,15 @@ xar_t18b_test_dyn_text_ok(Py, Js, Ts, Rs, Go, Erl, Cpp, Sw, Kt) ->
 % -spec xar_t18b_test_dyn_run(any()) -> boolean().
 xar_t18b_test_dyn_run(Td) ->
     Src = xar_t18b_test_dyn_src(),
-    Py = xar_t18b_test_render(Src, "py"),
-    Js = xar_t18b_test_render(Src, "js"),
-    Ts = xar_t18b_test_render(Src, "ts"),
-    Rs = xar_t18b_test_render(Src, "rust"),
-    Go = xar_t18b_test_render(Src, "go"),
-    Erl = xar_t18b_test_render(Src, "erl"),
-    Cpp = xar_t18b_test_render(Src, "cpp"),
-    Sw = xar_t18b_test_render(Src, "swift"),
-    Kt = xar_t18b_test_render(Src, "kotlin"),
+    Py = xar_t15_test_render(Src, "py"),
+    Js = xar_t15_test_render(Src, "js"),
+    Ts = xar_t15_test_render(Src, "ts"),
+    Rs = xar_t15_test_render(Src, "rust"),
+    Go = xar_t15_test_render(Src, "go"),
+    Erl = xar_t15_test_render(Src, "erl"),
+    Cpp = xar_t15_test_render(Src, "cpp"),
+    Sw = xar_t15_test_render(Src, "swift"),
+    Kt = xar_t15_test_render(Src, "kotlin"),
     WantAll = "380|18",
     PyShim = ("make_fixed = Fixed; fixed_val = lambda x: x.val\n" ++ "make_bias = Bias; bias_bias = lambda x: x.bias\n" ++ "make_boxed = Boxed; boxed_n = lambda x: x.n\n" ++ "print(f\"{run_dyn()}|{run_vec()}\")"),
     JsShim = ("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n" ++ "const makeBias=(bias)=>new Bias(bias), biasBias=x=>x.bias;\n" ++ "const makeBoxed=(n)=>new Boxed(n), boxedN=x=>x.n;\n" ++ "console.log(String(runDyn()) + '|' + String(runVec()));"),
@@ -606,7 +480,7 @@ xar_t18b_test_dyn_run(Td) ->
     OkTs = xar_st_run_ts(Td, "t18b-dyn-ts", Ts, TsShim, WantAll),
     OkErl = xar_st_run_erl(Td, "t18b-dyn-erl", Erl, "{alien_mod:run_dyn(), alien_mod:run_vec()}", "{380,18}"),
     OkRs = xar_t18b_test_run_rust(Td, "t18b_dyn_rs", Rs, RsTail, WantAll),
-    OkGo = xar_t18b_test_run_go(
+    OkGo = xar_t15_test_run_go(
         Td,
         "t18bdyn",
         GoWithAcc,
@@ -699,7 +573,7 @@ xar_t18b_test_raises_all(Src, Langs, Needle) ->
     case (Langs =:= nil orelse Langs =:= []) of
         true -> true;
         false ->
-            {values, Ok, Msg} = xar_t18b_test_try_render(Src, al_car(Langs)),
+            {values, Ok, Msg} = xar_t15_test_try_render(Src, al_car(Langs)),
             case ((not al_truthy(Ok)) andalso al_truthy(xar_str_contains_p(Msg, Needle))) of
                 true -> xar_t18b_test_raises_all(Src, al_cdr(Langs), Needle);
                 false -> nil
@@ -725,7 +599,7 @@ xar_t18b_test_diag_run() ->
     OkO2 = xar_t18b_test_raises_all(O2Src, All9, "not object safe"),
     OkO3 = xar_t18b_test_raises_all(O3Src, All9, "not object safe"),
     OkO3Cmp = begin
-        {values, Ok, _O} = xar_t18b_test_try_render(O3Src, "compact"),
+        {values, Ok, _O} = xar_t15_test_try_render(O3Src, "compact"),
         Ok
     end,
     OkAssoc = xar_t18b_test_raises_all(AssocSrc, All9, "must bind associated type"),
@@ -809,27 +683,11 @@ al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
 
-al_wrap(X) when is_integer(X) ->
-    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
-
-al_at(nil, _) -> nil;
-al_at({al_vec, L}, I) ->
-    Len = length(L),
-    K = case I < 0 of true -> Len + I; false -> I end,
-    lists:nth(K + 1, L);
-al_at(L, I) when is_list(L) ->
-    Len = length(L),
-    K = case I < 0 of true -> Len + I; false -> I end,
-    lists:nth(K + 1, L).
-
 al_len(nil) -> 0;
 al_len({al_vec, L}) -> length(L);
 al_len(M) when is_map(M) -> map_size(M);
 al_len(L) when is_list(L) -> length(L);
 al_len(B) when is_binary(B) -> byte_size(B).
-
-al_sub({al_vec, L}, I, J) -> {al_vec, lists:sublist(L, I + 1, J - I)};
-al_sub(L, I, J) when is_list(L) -> lists:sublist(L, I + 1, J - I).
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of
@@ -843,17 +701,6 @@ al_car(_) -> nil.
 
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
-
-al_str(X) when is_integer(X) -> integer_to_list(X);
-al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
-al_str(X) when is_atom(X) -> atom_to_list(X);
-al_str(X) when is_list(X) -> X;
-al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_try(Thunk) ->
-    try {al_vec, [ok, Thunk()]}
-    catch _:Reason -> {al_vec, [err, Reason]}
-    end.
 
 al_null(nil) -> true;
 al_null([]) -> true;

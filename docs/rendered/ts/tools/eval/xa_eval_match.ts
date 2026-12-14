@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 225 fns, 0 structs | 23 effectful]
+// [Alien pure view (ts) | 221 fns, 0 structs | 22 effectful]
 // effects: sys-exec=1, io=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -96,7 +96,7 @@ export function xaeSmvDeclLoop(forms: unknown, tbl: unknown): unknown {
   if (pairp(forms)) {
     const f = head(forms);
     const hn = (
-      (pairp(f) && symbolp(head(f)) && pairp(tail(f)) && al_truthy(xaeProperListP(f)))
+      (pairp(f) && symbolp(head(f)) && pairp(tail(f)) && al_truthy(xaeCaseProperP(f)))
         ? stringDowncase(al_str(head(f)))
         : ""
     );
@@ -124,7 +124,7 @@ export function xaeSmvTableLoop(forms: unknown, smap: unknown, tbl: unknown): un
  * first declaration of a name wins.
  */
 export function xaeSmvTableForm(f: unknown, smap: unknown, tbl: unknown): unknown {
-  if ((pairp(f) && symbolp(head(f)) && pairp(tail(f)) && al_truthy(xaeProperListP(f)))) {
+  if ((pairp(f) && symbolp(head(f)) && pairp(tail(f)) && al_truthy(xaeCaseProperP(f)))) {
     const hn = stringDowncase(al_str(head(f)));
     const hdr = xaeSmvTypeHdr(head(tail(f)));
     if ((hdr === null)) {
@@ -149,7 +149,7 @@ export function xaeSmvTypeHdr(hdr: unknown): unknown {
     symbolp(head(hdr)) &&
     (!(head(hdr) === null)) &&
     pairp(tail(hdr)) &&
-    al_truthy(xaeProperListP(hdr)))) {
+    al_truthy(xaeCaseProperP(hdr)))) {
     return cons(stringDowncase(al_str(head(hdr))), reverse(xaeCollectSymStrs(tail(hdr), null)));
   } else {
     return null;
@@ -205,7 +205,7 @@ export function xaeSmvVariants(vars: unknown, sub: unknown, tbl: unknown, acc: u
     const v = head(vars);
     if ((symbolp(v) && (!(v === null)))) {
       return xaeSmvVariants(tail(vars), sub, tbl, cons([stringDowncase(al_str(v)), 0n, null], acc));
-    } else if ((pairp(v) && symbolp(head(v)) && (!(head(v) === null)) && al_truthy(xaeProperListP(v)))) {
+    } else if ((pairp(v) && symbolp(head(v)) && (!(head(v) === null)) && al_truthy(xaeCaseProperP(v)))) {
       const raws = xaeSmvRawFtypes(tail(v), sub, tbl, null);
       if (al_eq(raws, sym("bad"))) {
         return sym("bad");
@@ -316,7 +316,7 @@ export function xaeSmvTa(te: unknown, submap: unknown, vis: unknown, tbl: unknow
     } else {
       return xaeSmvTa(al_at(ent, 1n), new Map(), mapPut(vis, low, true), tbl, al_wrap((fuel - 1n)));
     }
-  } else if ((pairp(te) && symbolp(head(te)) && (!(head(te) === null)) && al_truthy(xaeProperListP(te)))) {
+  } else if ((pairp(te) && symbolp(head(te)) && (!(head(te) === null)) && al_truthy(xaeCaseProperP(te)))) {
     const hs = stringDowncase(al_str(head(te)));
     const ent = (tbl.get(("t:" + hs)) ?? null);
     if ((al_equal(hs, "struct") || al_equal(hs, "fn"))) {
@@ -413,7 +413,7 @@ export function xaeSmvDupLoop(stk: unknown, seen: unknown, alts: unknown, allowA
       const p = head(stk);
       const rem = tail(stk);
       const hn = stringDowncase(al_str(head(p)));
-      if ((!al_truthy(xaeProperListP(tail(p))))) {
+      if ((!al_truthy(xaeCaseProperP(tail(p))))) {
         return xaeRaise((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
       } else if (al_equal(hn, "quote")) {
         if ((pairp(tail(p)) && (tail(tail(p)) === null))) {
@@ -521,7 +521,7 @@ export function xaeSmvCheckOrVars(pat: unknown, allowAdt: unknown, tbl: unknown)
 export function xaeSmvCheckOrList(ors: unknown, allowAdt: unknown, tbl: unknown): unknown {
   if ((ors === null)) {
     return true;
-  } else if (((head(ors) === null) || (!al_truthy(xaeProperListP(head(ors)))))) {
+  } else if (((head(ors) === null) || (!al_truthy(xaeCaseProperP(head(ors)))))) {
     return xaeRaise("Match error: invalid or-pattern");
   } else {
     const alts = head(ors);
@@ -578,7 +578,7 @@ export function xaeSmvDetectPat(stk: unknown, tbl: unknown): unknown {
     const pat = head(stk);
     const hn = stringDowncase(al_str(head(pat)));
     if (al_equal(hn, "or")) {
-      return xaeSmvDetectPat(append((al_truthy(xaeProperListP(tail(pat))) ? tail(pat) : null), tail(stk)), tbl);
+      return xaeSmvDetectPat(append((al_truthy(xaeCaseProperP(tail(pat))) ? tail(pat) : null), tail(stk)), tbl);
     } else {
       const v = xaeSmvVar(tbl, hn);
       if ((v === null)) {
@@ -635,7 +635,7 @@ export function xaeSmvAnyAdtPat(stk: unknown, tbl: unknown): unknown {
     } else if ((!(xaeSmvVar(tbl, hn) === null))) {
       return true;
     } else {
-      return xaeSmvAnyAdtPat(append((al_truthy(xaeProperListP(tail(pat))) ? tail(pat) : null), tail(stk)), tbl);
+      return xaeSmvAnyAdtPat(append((al_truthy(xaeCaseProperP(tail(pat))) ? tail(pat) : null), tail(stk)), tbl);
     }
   } else if (symbolp(head(stk))) {
     const sn = stringDowncase(al_str(head(stk)));
@@ -713,7 +713,7 @@ export function xaeSmvOrCheck(stk: unknown, tname: unknown, tbl: unknown, hasg: 
     } else if ((pairp(p) && symbolp(head(p)))) {
       const hn = stringDowncase(al_str(head(p)));
       const fargs = tail(p);
-      if ((!al_truthy(xaeProperListP(fargs)))) {
+      if ((!al_truthy(xaeCaseProperP(fargs)))) {
         return xaeRaise("Match error: invalid pattern list in data match");
       } else if (al_equal(hn, "or")) {
         if ((fargs === null)) {
@@ -784,7 +784,7 @@ export function xaeSmvAdtValidate(scls: unknown, tname: unknown, tbl: unknown, s
     } else if ((pairp(pat) && symbolp(head(pat)))) {
       const hn = stringDowncase(al_str(head(pat)));
       const fargs = tail(pat);
-      if ((!al_truthy(xaeProperListP(fargs)))) {
+      if ((!al_truthy(xaeCaseProperP(fargs)))) {
         return xaeRaise("Match error: invalid pattern list in data match");
       } else if (al_equal(hn, "or")) {
         if ((fargs === null)) {
@@ -892,7 +892,7 @@ export function xaeSmvTargFor(s: string, rt: unknown, tps: unknown, targs: unkno
 export function xaeSmvSubst(rt: unknown, tps: unknown, targs: unknown): unknown {
   if ((symbolp(rt) && (!(rt === null)))) {
     return xaeSmvTargFor(stringDowncase(al_str(rt)), rt, tps, targs);
-  } else if ((pairp(rt) && pairp(tail(rt)) && al_truthy(xaeProperListP(rt)))) {
+  } else if ((pairp(rt) && pairp(tail(rt)) && al_truthy(xaeCaseProperP(rt)))) {
     return cons(head(rt), xaeSmvDomains(tail(rt), tps, targs));
   } else {
     return rt;
@@ -929,7 +929,7 @@ export function xaeSmvResolve(rt: unknown, tbl: unknown, fntps: unknown): unknow
         return cons(d, null);
       }
     }
-  } else if ((pairp(rt) && symbolp(head(rt)) && (!(head(rt) === null)) && al_truthy(xaeProperListP(rt)))) {
+  } else if ((pairp(rt) && symbolp(head(rt)) && (!(head(rt) === null)) && al_truthy(xaeCaseProperP(rt)))) {
     const d = (tbl.get(("d:" + stringDowncase(al_str(head(rt))))) ?? null);
     if ((d === null)) {
       return null;
@@ -1461,7 +1461,7 @@ export function xaeSmvParseRecv(cls: unknown, seenAfter: unknown, pcls: unknown,
     }
   } else if ((!pairp(cls))) {
     return xaeRaise("Malformed recv-match: improper argument list");
-  } else if (((!pairp(head(cls))) || (!al_truthy(xaeProperListP(head(cls)))))) {
+  } else if (((!pairp(head(cls))) || (!al_truthy(xaeCaseProperP(head(cls)))))) {
     return xaeRaise("recv-match: invalid clause");
   } else if (al_truthy(seenAfter)) {
     return xaeRaise("recv-match: :after clause must be last");
@@ -1803,23 +1803,12 @@ export function xaeSmvBinders(stk: unknown, acc: unknown): unknown {
     if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
       return xaeSmvBinders(tail(stk), acc);
     } else {
-      return xaeSmvBinders(xaeSmvPushAny(e, tail(stk)), ((!pairp(args)) ? acc : ((al_equal(hn, "let") || al_equal(hn, "let*") || al_equal(hn, "par-let")) ? xaeSmvBndNames(head(args), acc) : ((al_equal(hn, "lambda") || al_equal(hn, "mv-let") || al_equal(hn, "bind")) ? xaeSmvParamNames(head(args), acc) : ((al_equal(hn, "def") ||
+      return xaeSmvBinders(xaeXatPatPush(e, tail(stk)), ((!pairp(args)) ? acc : ((al_equal(hn, "let") || al_equal(hn, "let*") || al_equal(hn, "par-let")) ? xaeSmvBndNames(head(args), acc) : ((al_equal(hn, "lambda") || al_equal(hn, "mv-let") || al_equal(hn, "bind")) ? xaeSmvParamNames(head(args), acc) : ((al_equal(hn, "def") ||
         al_equal(hn, "defun") ||
         al_equal(hn, "def-") ||
         al_equal(hn, "defun-local") ||
         al_equal(hn, "defmacro")) ? xaeSmvParamNames((pairp(tail(args)) ? head(tail(args)) : null), xaeSmvParamNames([head(args)], acc)) : ((al_equal(hn, "setq") || al_equal(hn, "defvar")) ? xaeSmvParamNames([head(args)], acc) : (al_equal(hn, "match") ? xaeSmvClsPatSyms(tail(args), acc) : (al_equal(hn, "recv-match") ? xaeSmvClsPatSyms(args, acc) : ((al_equal(hn, "if-some") || al_equal(hn, "when-some")) ? xaeT18SmvSomeBinders(args, acc) : ((al_equal(hn, "if-match") || al_equal(hn, "when-match")) ? xaeSmvPatSyms([head(args)], acc) : acc))))))))));
     }
-  }
-}
-
-/** Pushes every element of a list, an improper tail included, onto a worklist (xa-mod-push-any). */
-export function xaeSmvPushAny(xs: unknown, stk: unknown): unknown {
-  if ((xs === null)) {
-    return stk;
-  } else if (pairp(xs)) {
-    return xaeSmvPushAny(tail(xs), cons(head(xs), stk));
-  } else {
-    return cons(xs, stk);
   }
 }
 
@@ -1919,7 +1908,7 @@ export function xaeSmvScope(params: unknown, body: unknown, sub: unknown, tbl: u
  * refinement under the definition's type parameters, then the body with its never-rebound typed parameters.
  */
 export function xaeSmvDef(f: unknown, tbl: unknown): unknown {
-  if ((pairp(tail(f)) && pairp(tail(tail(f))) && al_truthy(xaeProperListP(f)))) {
+  if ((pairp(tail(f)) && pairp(tail(tail(f))) && al_truthy(xaeCaseProperP(f)))) {
     const hinfo = (pairp(head(tail(f))) ? xaeParseFnHdr(head(tail(f))) : null);
     const fntps = ((hinfo === null) ? new Map() : al_at(hinfo, 2n));
     const params = nth(2n, f);
@@ -2016,49 +2005,6 @@ export function xaeSmvTop(forms: unknown, tbl: unknown): unknown {
  */
 export function xaeSmvProgram(forms: unknown, smap: unknown): unknown {
   return xaeSmvTop(forms, xaeSmvTable(forms, smap));
-}
-
-/**
- * A closed CLI program can only obtain a raw wrapper by constructing one, by receiving a wire value,
- * or by evaluating dynamically supplied code. Scan expanded code and its first-class builtin references;
- * any internal builtin alias is conservatively treated as a possible ingress.
- */
-// local
-function xaePlainMapProgramP(stk: readonly unknown[]): boolean {
-  if ((stk === null)) {
-    return true;
-  } else {
-    const x = head(stk);
-    const rest = tail(stk);
-    if (pairp(x)) {
-      return xaePlainMapProgramP(cons(head(x), cons(tail(x), rest)));
-    } else if (vecp(x)) {
-      return xaePlainMapProgramP(xaePushVecWork(x, al_wrap((al_len(x) - 1n)), rest));
-    } else if (symbolp(x)) {
-      switch (x) {
-        case sym("struct"):
-        case sym("defstruct"):
-        case sym("recv"):
-        case sym("recv-timeout"):
-        case sym("recv-match"):
-        case sym("xa-jit-call"):
-        {
-          return null;
-        }
-        default:
-        {
-          const name = al_str(x);
-          return (
-            (!((al_len(name) >= 2n) && (al_at(name, 0n) === 95n) && (al_at(name, 1n) === 95n)))
-              ? xaePlainMapProgramP(rest)
-              : null
-          );
-        }
-      }
-    } else {
-      return xaePlainMapProgramP(rest);
-    }
-  }
 }
 
 /** Strips an internal `(__xa_mod_top mod form)` ownership wrapper when present, returning the inner form. */
@@ -2298,16 +2244,6 @@ export function xaeXatChkPat(stk: unknown): boolean {
   }
 }
 
-/** Checks the pattern of every clause of a `match` / `recv-match`. */
-export function xaeXatChkClauses(cls: unknown): boolean {
-  if ((!pairp(cls))) {
-    return true;
-  } else {
-    const _p = (pairp(head(cls)) ? xaeXatChkPat([head(head(cls))]) : true);
-    return xaeXatChkClauses(tail(cls));
-  }
-}
-
 /** Pushes the initializer expressions of `let`-style bindings onto a worklist. */
 export function xaeXatBndInits(bs: unknown, stk: unknown): unknown {
   if ((!pairp(bs))) {
@@ -2361,7 +2297,7 @@ export function xaeXatChkLocals(stk: unknown): boolean {
       return xaeXatChkLocals(rem);
     } else {
       const h = xaeTopHead(f);
-      const args = (al_truthy(xaeProperListP(f)) ? tail(f) : null);
+      const args = (al_truthy(xaeCaseProperP(f)) ? tail(f) : null);
       if ((al_equal(h, "quote") || al_equal(h, "quasiquote"))) {
         return xaeXatChkLocals(rem);
       } else if ((al_equal(h, "let") || al_equal(h, "let*") || al_equal(h, "par-let"))) {
@@ -2385,7 +2321,7 @@ export function xaeXatChkLocals(stk: unknown): boolean {
       } else if (al_equal(h, "recv-match")) {
         return xaeXatChkLocals(xaeXatClsExprs(args, rem));
       } else {
-        return xaeXatChkLocals(append((al_truthy(xaeProperListP(f)) ? f : null), rem));
+        return xaeXatChkLocals(append((al_truthy(xaeCaseProperP(f)) ? f : null), rem));
       }
     }
   }
@@ -2580,7 +2516,7 @@ export function xaeEvalProgram(forms0: unknown, genv: unknown): unknown {
   );
   const evalForms = (al_truthy(xaeGenvCtr(genv)) ? xaeT12eWrProgram(al_at(ntr, 0n), smap1) : al_at(ntr, 0n));
   const g2 = (al_eq(al_at(genv, 17n), sym("check-maps")) ? mapPut(g1, 17n, sym("plain-maps")) : g1);
-  const [v, ng] = xaeEvalFormsLoop(xaeTraitOrder(evalForms), g2, null);
+  const [v, ng] = xaeEvalTopProgn(xaeTraitOrder(evalForms), g2, null);
   const smap2 = xaeGenvStructs(ng);
   xaeImplChkPending(reverse(al_map_get_or(smap2, sym("__xat_pending_sup"), null)), smap2);
   xaeT15ChkPending(reverse(al_map_get_or(smap2, sym("__xat_t15_pending"), null)), smap2);
@@ -2786,19 +2722,6 @@ export function xaePfoldStep(fn: unknown, combine: unknown, el: unknown, acc: un
   const [mapped, ng1] = xaeApplyTaskNt(fn, [el], genv);
   const [nacc, ng2] = xaeApplyTaskNt(combine, [acc, mapped], ng1);
   return [nacc, ng2];
-}
-
-/** Folds a proper list left-to-right with xae-pfold-step under the task barrier. */
-/** @caps (!io !fs !net !exec !actors !jit !try) */
-export function xaePfoldListLoop(fn: unknown, combine: unknown, xs: unknown, acc: unknown, genv: unknown): unknown {
-  if ((xs === null)) {
-    return [acc, genv];
-  } else if (pairp(xs)) {
-    const [nacc, ng] = xaePfoldStep(fn, combine, head(xs), acc, genv);
-    return xaePfoldListLoop(fn, combine, tail(xs), nacc, ng);
-  } else {
-    return xaeRaise("pfold expects proper list");
-  }
 }
 
 /** Reads element i from a generic or packed typed vector (vec, i64, f64, f32, i32, u8) for pfold. */

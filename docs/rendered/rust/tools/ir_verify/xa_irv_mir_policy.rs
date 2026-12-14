@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 136 fns, 0 structs | 0 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -1294,11 +1294,6 @@ pub fn xav_amir_strict_cross_unit_lbl_p(lbl: Val, fn_entries: XaiStrSet) -> bool
     } else {
         None
     }
-}
-
-/// Variadic `(rdi=argc, rsi=argv)` runtime helpers matching `xa-be-x64-rt-variadic-p`.
-pub fn xav_amir_rt_variadic_p(lbl: String) -> bool {
-    xav_rt_variadic_name_p(lbl)
 }
 
 /// True when any 8-byte aligned frame slot in `[lo, hi)` is tagged raw, uninitialized, or a dead call-clobbered spill.
@@ -4519,26 +4514,6 @@ pub fn xav_amir_cfi_rt_kind(tgt: Val) -> i64 {
             _ => {
                 0
             }
-        }
-    }
-}
-
-/// GPRs holding a closure that runtime routine `tgt` calls (audited against its AIR routine signature in
-/// src/xa_air_rt_w1_data_hamt_b.aln, xa_air_rt_w2_par*.aln, xa_acr_par.aln, xa_acr_runtime.aln and the M4b
-/// rt_b_xa_try trampoline): the thunk or function in rdi of rt_b_xa_try, rt_b_map_fold, rt_b_spawn, rt_acr_spawn,
-/// rt_b_pmap, rt_b_pmap_vec, rt_acr_pmap, rt_acr_pmap_vec, rt_b_future and rt_acr_future, and both closures (rdi, rsi)
-/// of rt_b_pfold and rt_acr_pfold; 0 for every other routine (closures inside heap lists are trusted heap words).
-// local
-fn xav_amir_rt_clo_arg_mask(tgt: Val) -> i64 {
-    match xav_amir_cfi_rt_kind(tgt) {
-        5 => {
-            128
-        }
-        6 => {
-            192
-        }
-        _ => {
-            0
         }
     }
 }

@@ -427,7 +427,7 @@ def xar_emit_mvlet(vars, prod, lvl, env, stbl, lang):
         return (env, xar_emit_ret_str(pstr, "void", lvl, lang))
     else:
         nms, tys, env2 = xar_mvlet_bind_loop(vars, env, stbl, lang, None, None)
-        has_ty = xar_any_nonnull_p(tys)
+        has_ty = xar_any_bounds_p(tys)
         line = ((
             (
                 (pad + head(nms) + ": " + head(tys) + " = " + pstr + "\n")

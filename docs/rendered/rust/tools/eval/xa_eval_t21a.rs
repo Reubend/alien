@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 213 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 210 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -322,7 +322,7 @@ fn xae_t21a_check_hdr(hdr: Val) -> Val {
             xae_raise(concat("newtype: invalid type name ", xae_format_sexp(hdr)))
         }
     } else if (pairp(hdr) &&
-        al_truthy(&(xae_proper_list_p(hdr))) &&
+        al_truthy(&(xae_case_proper_p(hdr))) &&
         al_truthy(&(xae_t21a_valid_type_ident_p(head(hdr))))) {
         if pairp(tail(hdr)) {
             xae_t21a_check_tparams(tail(hdr), map_put(HashMap::new(), string_downcase(head(hdr).to_string()), true), None)
@@ -355,7 +355,7 @@ fn xae_t21a_chk_len_expr(e: Val, tpset: Val) -> bool {
 /// Recursively scans a newtype base type for any header type parameter used as a vector length index (message 17).
 // local
 fn xae_t21a_chk_no_len_param(ty: Val, tpset: Val) -> bool {
-    if (!(pairp(ty) && al_truthy(&(xae_proper_list_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none()))) {
+    if (!(pairp(ty) && al_truthy(&(xae_case_proper_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none()))) {
         true
     } else {
         let hs = xae_unbang_type_str(head(ty));
@@ -386,7 +386,7 @@ fn xae_t21a_chk_no_len_list(xs: Val, tpset: Val) -> bool {
 /// Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`.
 // local
 fn xae_t21a_desugar_one(f: Val) -> Val {
-    if ((!al_truthy(&(xae_proper_list_p(f)))) || (!pairp(tail(f))) || (!pairp(tail(tail(f))))) {
+    if ((!al_truthy(&(xae_case_proper_p(f)))) || (!pairp(tail(f))) || (!pairp(tail(tail(f))))) {
         xae_raise("newtype: expected (newtype Name BaseType [field-name])")
     } else {
         let hdr = head(tail(f));
@@ -395,7 +395,7 @@ fn xae_t21a_desugar_one(f: Val) -> Val {
         let tps = xae_t21a_check_hdr(hdr);
         let _bt = if (al_truthy(&(xae_t21a_valid_type_sym_p(base))) ||
                 (pairp(base) &&
-                    al_truthy(&(xae_proper_list_p(base))) &&
+                    al_truthy(&(xae_case_proper_p(base))) &&
                     al_truthy(&(xae_t21a_valid_type_sym_p(head(base)))) &&
                     pairp(tail(base)))) {
             true
@@ -480,7 +480,7 @@ fn xae_t21a_parse_macros_import(f: Val) -> Val {
         symbolp(head(tail(f))) &&
         (!head(tail(f)).is_none()) &&
         (string_downcase(head(tail(f)).to_string()) == "macros") &&
-        al_truthy(&(xae_proper_list_p(f)))) {
+        al_truthy(&(xae_case_proper_p(f)))) {
         cons(true, xae_t21a_find_as_alias(tail(tail(f))))
     } else {
         cons(None, None)
@@ -587,7 +587,7 @@ fn xae_t21a_desugar_scope(forms: Val, maliases: Val, has_mm: bool, in_mod: bool,
             (!head(f).is_none()) &&
             (string_downcase(head(f).to_string()) == "module") &&
             pairp(tail(f)) &&
-            al_truthy(&(xae_proper_list_p(f)))) {
+            al_truthy(&(xae_case_proper_p(f)))) {
             let (mbody, mfound) = xae_t21a_desugar_scope(tail(tail(f)), map_put(HashMap::new(), "macros", true), has_mm, true, None, None);
             let mbody2 = if (al_truthy(&(mfound)) && (!al_truthy(&(has_mm)))) {
                 xae_t21a_strip_macros_imports(mbody, None)
@@ -778,7 +778,7 @@ fn xae_t21a_ta_exp(ty: Val, tpset: Val, sub: Val, inbody: bool, smap: Val, depth
         } else {
             ty
         }
-    } else if (pairp(ty) && al_truthy(&(xae_proper_list_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) {
+    } else if (pairp(ty) && al_truthy(&(xae_case_proper_p(ty))) && symbolp(head(ty)) && (!head(ty).is_none())) {
         let hs = string_downcase(head(ty).to_string());
         if ((hs == "struct") || (hs == "quote")) {
             ty
@@ -1372,7 +1372,7 @@ fn xae_t21a_chk_defs(forms: Val, hm: Val, smap: Val) -> bool {
         };
         if ((hn == "__xa_mod_top") && pairp(tail(tail(f)))) {
             xae_t21a_chk_defs(cons(nth(2, f), tail(forms)), hm, smap)
-        } else if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+        } else if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
             xae_t21a_chk_defs(append(tail(f), tail(forms)), hm, smap)
         } else {
             let _c = xae_t21a_chk_names(xae_t21a_form_names(hn, f, smap), hm);
@@ -1424,7 +1424,7 @@ fn xae_t21a_top_names(forms: Val, smap: Val, acc: Val, defs_p: bool) -> Val {
         };
         if ((hn == "__xa_mod_top") && pairp(tail(tail(f)))) {
             xae_t21a_top_names(cons(nth(2, f), tail(forms)), smap, acc, defs_p)
-        } else if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+        } else if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
             xae_t21a_top_names(append(tail(f), tail(forms)), smap, acc, defs_p)
         } else if ((hn == "extern-c") && symbolp(head(tail(f))) && (!head(tail(f)).is_none())) {
             xae_t21a_top_names(tail(forms), smap, vec![cons(head(tail(f)), al_at(acc, 0)), al_at(acc, 1)], defs_p)
@@ -1558,7 +1558,7 @@ pub fn xae_t21n_unalias(ty: Val, smap: Val, d: i64) -> Val {
         } else {
             ty
         }
-    } else if (pairp(ty) && symbolp(head(ty)) && (!head(ty).is_none()) && al_truthy(&(xae_proper_list_p(ty)))) {
+    } else if (pairp(ty) && symbolp(head(ty)) && (!head(ty).is_none()) && al_truthy(&(xae_case_proper_p(ty)))) {
         let a = xae_lookup_alias(string_downcase(head(ty).to_string()), smap);
         if (vecp(a) &&
             pairp(al_at(a, 0)) &&
@@ -1834,7 +1834,7 @@ pub fn xae_t21n_top(f: Val, cx: Val) -> Val {
     let h = xae_top_head(f);
     if al_truthy(&(xae_impl_def_head_p((if pairp(f) { head(f) } else { None })))) {
         xae_t21n_def(f, cx)
-    } else if ((h == "impl") && al_truthy(&(xae_proper_list_p(f))) && pairp(tail(f))) {
+    } else if ((h == "impl") && al_truthy(&(xae_case_proper_p(f))) && pairp(tail(f))) {
         if al_truthy(&(xae_t15_impl_par_form_p(tail(f)))) {
             cons(
                 head(f),
@@ -1847,7 +1847,7 @@ pub fn xae_t21n_top(f: Val, cx: Val) -> Val {
             cons(head(f), cons(head(tail(f)), xae_t21n_items(tail(tail(f)), cx, None)))
         }
     } else if ((h == "__xa_mod_top") &&
-        al_truthy(&(xae_proper_list_p(f))) &&
+        al_truthy(&(xae_case_proper_p(f))) &&
         (xae_proper_list_len_loop(f, 0) == 3)) {
         vec![head(f), head(tail(f)), xae_t21n_top(nth(2, f), cx)]
     } else if ((h == "struct") ||
@@ -1889,7 +1889,7 @@ pub fn xae_t21n_items(items: Val, cx: Val, acc: Val) -> Val {
 /// parameters (and, for an unconstrained generic, its open type variables, xae-t21n-open-tvs, or for a template its
 /// abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
 pub fn xae_t21n_def(f: Val, cx0: Val) -> Val {
-    if (!(al_truthy(&(xae_proper_list_p(f))) && (xae_proper_list_len_loop(f, 0) >= 3))) {
+    if (!(al_truthy(&(xae_case_proper_p(f))) && (xae_proper_list_len_loop(f, 0) >= 3))) {
         f
     } else {
         let cx = vec![
@@ -2024,7 +2024,7 @@ pub fn xae_t21n_abs_where(ws: Val, bs: Val, fs: Val, eqs: Val) -> Val {
     } else {
         let w = head(ws);
         let is_eq = if pairp(w) {
-            if al_truthy(&(xae_proper_list_p(w))) {
+            if al_truthy(&(xae_case_proper_p(w))) {
                 (
                     (xae_proper_list_len_loop(w, 0) == 3) &&
                     (symbolp(head(w)) && ((!head(w).is_none()) && (head(w).to_string() == "=")))
@@ -2037,7 +2037,7 @@ pub fn xae_t21n_abs_where(ws: Val, bs: Val, fs: Val, eqs: Val) -> Val {
         };
         let ta = if ((!al_truthy(&(is_eq))) &&
                 pairp(w) &&
-                al_truthy(&(xae_proper_list_p(w))) &&
+                al_truthy(&(xae_case_proper_p(w))) &&
                 symbolp(head(w)) &&
                 (!head(w).is_none())) {
             xae_t18b_strip_eff_args(tail(w))
@@ -2163,7 +2163,7 @@ pub fn xae_t21n_values_tys(pty: Val) -> Val {
     if pty.is_none() {
         None
     } else if (pairp(pty) &&
-        al_truthy(&(xae_proper_list_p(pty))) &&
+        al_truthy(&(xae_case_proper_p(pty))) &&
         symbolp(head(pty)) &&
         (string_downcase(head(pty).to_string()) == "values")) {
         tail(pty)
@@ -2187,7 +2187,7 @@ pub fn xae_t21n_bind_env(ps: Val, ptys: Val, env: Val, cx: Val) -> Val {
 
 /// Rewrites one expression (see T21A.6).
 pub fn xae_t21n_ex(e: Val, env: Val, cx: Val) -> Val {
-    if (!(pairp(e) && al_truthy(&(xae_proper_list_p(e))))) {
+    if (!(pairp(e) && al_truthy(&(xae_case_proper_p(e))))) {
         e
     } else if (symbolp(head(e)) && (!head(e).is_none())) {
         xae_t21n_form(string_downcase(head(e).to_string()), e, tail(e), env, cx)
@@ -2450,19 +2450,6 @@ pub fn xae_t21n_sp_method_p(h: String, cx: Val) -> bool {
     ((!tr.is_none()) && (pairp(al_at(tr, 1)) && (tail(al_at(tr, 1))).is_none()))
 }
 
-/// Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1.
-pub fn xae_t21n_self_idx(ptys: Val, tp: String, i: i64) -> i64 {
-    if (!pairp(ptys)) {
-        -1
-    } else if (symbolp(head(ptys)) &&
-        (!head(ptys).is_none()) &&
-        (string_downcase(head(ptys).to_string()) == tp)) {
-        i
-    } else {
-        xae_t21n_self_idx(tail(ptys), tp, al_wrap((i + 1)))
-    }
-}
-
 /// Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
 /// parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
 pub fn xae_t21n_tcall(e: Val, args: Val, env: Val, cx: Val) -> Val {
@@ -2472,7 +2459,7 @@ pub fn xae_t21n_tcall(e: Val, args: Val, env: Val, cx: Val) -> Val {
     let tp = string_downcase((head(al_at((al_at(t15, 1)).get(tnm), 1))).to_string());
     let ptys = al_at(msig, 2);
     let sargs = xae_t21n_exs(args, env, cx, None);
-    let si = xae_t21n_self_idx(ptys, tp, 0);
+    let si = xae_t12_find_tparam_idx(ptys, tp, 0);
     if ((si < 0) || (!(xae_proper_list_len_loop(args, 0) == xae_proper_list_len_loop(ptys, 0)))) {
         cons(head(e), sargs)
     } else {
@@ -2538,7 +2525,7 @@ pub fn xae_t21n_disp(tnm: String, m: String, d: Val, cx: Val) -> Val {
 /// dispatches through its vtable).
 pub fn xae_t21n_chk_p(d: Val, tn: String, cx: Val) -> bool {
     if (!d.is_none()) {
-        if al_truthy(&(al_or(xae_t21n_ment_p(d, al_at(cx, 1)), || xae_t21n_open_p(d, al_at(cx, 5))))) {
+        if al_truthy(&(al_or(xae_t21n_ment_p(d, al_at(cx, 1)), || xae_t21n_ment_p(d, al_at(cx, 5))))) {
             if al_truthy(&(xae_t21n_known_ty_p(d, tn, cx))) {
                 (!(pairp(d) && al_eq(head(d), sym("dyn"))))
             } else {
@@ -2561,7 +2548,7 @@ pub fn xae_t21n_chk_p(d: Val, tn: String, cx: Val) -> bool {
 pub fn xae_t21n_known_ty_p(ty: Val, tn: String, cx: Val) -> bool {
     if pairp(ty) {
         if symbolp(head(ty)) {
-            (if (!head(ty).is_none()) { xae_proper_list_p(ty) } else { None })
+            (if (!head(ty).is_none()) { xae_case_proper_p(ty) } else { None })
         } else {
             None
         }
@@ -2664,7 +2651,7 @@ pub fn xae_t21n_impl_ok_p(tn: String, ty: Val, cx: Val, d: i64) -> bool {
 pub fn xae_t21n_tg_bind(bi: Val, ty: Val, cx: Val) -> Val {
     let tg = head(al_at(bi, 1));
     if (pairp(tg) &&
-        al_truthy(&(xae_proper_list_p(ty))) &&
+        al_truthy(&(xae_case_proper_p(ty))) &&
         al_truthy(&(xae_t21n_dist_tps_p(tail(tg), al_at(bi, 3), HashMap::new()))) &&
         (xae_proper_list_len_loop(tail(tg), 0) == xae_proper_list_len_loop(tail(ty), 0))) {
         (true, xae_t21n_zip(tail(tg), tail(ty), HashMap::new()))
@@ -2731,7 +2718,7 @@ pub fn xae_t21n_wcs_walk(ws: Val, bm: Val, chk: Val) -> bool {
     } else {
         let w = head(ws);
         let ta = if (pairp(w) &&
-                al_truthy(&(xae_proper_list_p(w))) &&
+                al_truthy(&(xae_case_proper_p(w))) &&
                 symbolp(head(w)) &&
                 (!head(w).is_none()) &&
                 (!(head(w).to_string() == "="))) {
@@ -2885,7 +2872,7 @@ pub fn xae_t21n_chk_calls(trs: Val, d: Val, cx: Val) -> bool {
 
 /// True when static type `d` mentions a type variable of the template being rewritten (context slot 6).
 pub fn xae_t21n_abs_ment_p(d: Val, cx: Val) -> bool {
-    (if (!((al_at(cx, 6)).is_none())) { xae_t21n_open_p(d, al_at(al_at(cx, 6), 1)) } else { None })
+    (if (!((al_at(cx, 6)).is_none())) { xae_t21n_ment_p(d, al_at(al_at(cx, 6), 1)) } else { None })
 }
 
 /// Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
@@ -2903,7 +2890,7 @@ pub fn xae_t21n_chk_entail(tn: String, d0: Val, cx: Val) -> bool {
         true
     } else if symbolp(d) {
         xae_t21n_ent_trs(vec![tn], d, cx)
-    } else if (!(symbolp(head(d)) && (!head(d).is_none()) && al_truthy(&(xae_proper_list_p(d))))) {
+    } else if (!(symbolp(head(d)) && (!head(d).is_none()) && al_truthy(&(xae_case_proper_p(d))))) {
         true
     } else if al_truthy(&(xae_t21n_conc_impl_p(tn, head(d).to_string(), al_map_get_or(al_at(al_at(cx, 0), 2), tn, None)))) {
         true
@@ -2952,7 +2939,7 @@ pub fn xae_t21n_ent_trs(trs: Val, bt: Val, cx: Val) -> bool {
 /// xae-t21n-ent-trs at a constrained generic's binding `bt` when it mentions a type variable of the template; a closed
 /// binding is checked when the call runs.
 pub fn xae_t21n_ent_open(trs: Val, bt: Val, cx: Val) -> bool {
-    if (!(al_truthy(&(xae_t21n_open_p(bt, al_at(al_at(cx, 6), 1)))))) {
+    if (!(al_truthy(&(xae_t21n_ment_p(bt, al_at(al_at(cx, 6), 1)))))) {
         true
     } else {
         xae_t21n_ent_trs(trs, bt, cx)
@@ -2980,9 +2967,9 @@ pub fn xae_t21n_entailed_p(tn: String, ty: Val, cx: Val, d: i64) -> bool {
         true
     } else if (symbolp(ty) && (!ty.is_none()) && bs.contains_key(ty.to_string())) {
         xae_eff_member_p(tn, bs.get(ty.to_string()))
-    } else if (!(al_truthy(&(xae_t21n_open_p(ty, bs))))) {
+    } else if (!(al_truthy(&(xae_t21n_ment_p(ty, bs))))) {
         xae_t21n_impl_ok_p(tn, ty, cx, 0)
-    } else if (pairp(ty) && symbolp(head(ty)) && (!head(ty).is_none()) && al_truthy(&(xae_proper_list_p(ty)))) {
+    } else if (pairp(ty) && symbolp(head(ty)) && (!head(ty).is_none()) && al_truthy(&(xae_case_proper_p(ty)))) {
         let bi = (al_at(cx, 3)).get(concat(tn, "|", head(ty).to_string()));
         if (!bi.is_none()) {
             {
@@ -3024,7 +3011,7 @@ pub fn xae_t21n_ent_all_p(trs: Val, bt: Val, cx: Val, d: i64) -> bool {
 /// of blanket impls (`xa-trdyn-erasable-p`): a constructor application whose constructor has, for the trait and every
 /// supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
 pub fn xae_t21n_chk_open_pack(sp: Val, d: Val, cx: Val) -> bool {
-    if ((!(al_truthy(&(xae_t21n_open_p(d, al_at(cx, 5)))))) ||
+    if ((!(al_truthy(&(xae_t21n_ment_p(d, al_at(cx, 5)))))) ||
         ((al_at(sp, 2)).is_none() &&
             pairp(d) &&
             al_truthy(&(xae_t21n_free_impls_p(cons(al_at(sp, 0), xae_t21n_all_sups(al_at(sp, 0), cx)), head(d).to_string(), cx))))) {
@@ -3065,17 +3052,6 @@ pub fn xae_t21n_cs_free_p(cs: Val) -> bool {
         (!pairp(tail(cs)))
     } else if (symbolp(head(cs)) || (pairp(head(cs)) && tail(head(cs)).is_none())) {
         xae_t21n_cs_free_p(tail(cs))
-    } else {
-        None
-    }
-}
-
-/// True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic).
-pub fn xae_t21n_open_p(ty: Val, tvs: Val) -> bool {
-    if (symbolp(ty) && (!ty.is_none())) {
-        tvs.contains_key(ty.to_string())
-    } else if pairp(ty) {
-        al_or(xae_t21n_open_p(head(ty), tvs), || xae_t21n_open_p(tail(ty), tvs))
     } else {
         None
     }
@@ -3249,8 +3225,8 @@ pub fn xae_t21n_gmatch_1(p: Val, a: Val, tpset: Val, smap: Val, b: Val) -> Val {
         }
     } else if (pairp(pn) &&
         pairp(a) &&
-        al_truthy(&(xae_proper_list_p(pn))) &&
-        al_truthy(&(xae_proper_list_p(a))) &&
+        al_truthy(&(xae_case_proper_p(pn))) &&
+        al_truthy(&(xae_case_proper_p(a))) &&
         symbolp(head(pn)) &&
         (!head(pn).is_none()) &&
         al_eq(head(pn), head(a)) &&
@@ -3299,7 +3275,7 @@ pub fn xae_t21n_gcons_p(bt: Val, a: Val, smap: Val) -> bool {
 
 /// Normalized type `ty` with every `(? any)` inside it read as `any`.
 pub fn xae_t21n_unopt(ty: Val) -> Val {
-    if (!(pairp(ty) && al_truthy(&(xae_proper_list_p(ty))))) {
+    if (!(pairp(ty) && al_truthy(&(xae_case_proper_p(ty))))) {
         ty
     } else if (symbolp(head(ty)) &&
         (head(ty).to_string() == "?") &&
@@ -3491,7 +3467,7 @@ pub fn xae_t21n_pack_tr_specs(trs: Val, d: Val, cx: Val, vis: Val, acc: Val) -> 
         xae_t21n_pack_tr_specs(append((if tr.is_none() { None } else { xae_t21n_sup_names(al_at(tr, 3), None) }), tail(trs)), d, cx, map_put(vis, tn, true), if ((!tr.is_none()) &&
                 (!bl.is_none()) &&
                 (al_truthy(&(xae_t21n_ment_p(bl, al_at(cx, 1)))) || (al_at(cx, 1)).contains_key(hn)) &&
-                ((!(al_truthy(&(xae_t21n_open_p(bl, al_at(cx, 5)))) ||
+                ((!(al_truthy(&(xae_t21n_ment_p(bl, al_at(cx, 5)))) ||
                         (al_truthy(&(xae_t21n_abs_ment_p(bl, cx))) &&
                             (!(al_truthy(&(xae_t21n_ment_p(bl, al_at(cx, 1))))))))) ||
                     al_truthy(&(xae_t21n_cs_free_p(al_at(bi, 4))))) &&
@@ -3642,7 +3618,7 @@ pub fn xae_t21n_steps(steps: Val, ct: Val, env: Val, cx: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let s = head(steps);
-        let hd = (if (symbolp(s) && (!s.is_none())) { s } else { (if (pairp(s) && al_truthy(&(xae_proper_list_p(s))) && symbolp(head(s)) && (!head(s).is_none())) { head(s) } else { None }) });
+        let hd = (if (symbolp(s) && (!s.is_none())) { s } else { (if (pairp(s) && al_truthy(&(xae_case_proper_p(s))) && symbolp(head(s)) && (!head(s).is_none())) { head(s) } else { None }) });
         let h = (if hd.is_none() { "" } else { string_downcase(hd.to_string()) });
         let sargs0 = (if pairp(s) { tail(s) } else { None });
         let sargs = (if pairp(s) { xae_t21n_exs(sargs0, env, cx, None) } else { None });
@@ -3672,7 +3648,7 @@ pub fn xae_t21n_step_ty(s: Val, ct: Val, env: Val, cx: Val) -> Val {
     let env2 = map_put(env, xae_t21n_thr_name(), ct);
     if (symbolp(s) && (!s.is_none())) {
         xae_t21n_ty(vec![s, v], env2, cx)
-    } else if (pairp(s) && al_truthy(&(xae_proper_list_p(s))) && symbolp(head(s)) && (!head(s).is_none())) {
+    } else if (pairp(s) && al_truthy(&(xae_case_proper_p(s))) && symbolp(head(s)) && (!head(s).is_none())) {
         xae_t21n_ty(append(s, vec![v]), env2, cx)
     } else {
         None
@@ -3687,7 +3663,7 @@ pub fn xae_t21n_step_call(h: String, sargs0: Val, ct: Val, env: Val, cx: Val) ->
     let tp = string_downcase((head(al_at((al_at(t15, 1)).get(tnm), 1))).to_string());
     let ptys = al_at(msig, 2);
     let k = xae_proper_list_len_loop(sargs0, 0);
-    let si = xae_t21n_self_idx(ptys, tp, 0);
+    let si = xae_t12_find_tparam_idx(ptys, tp, 0);
     if ((si < 0) || (!(al_wrap((k + 1)) == xae_proper_list_len_loop(ptys, 0)))) {
         cons(None, None)
     } else {
@@ -3744,21 +3720,10 @@ pub fn xae_t21n_scan(stk: Val, acc: Val) -> Val {
     }
 }
 
-/// Names of `ks` not yet in `done`.
-pub fn xae_t21n_new_keys(ks: Val, done: Val, acc: Val) -> Val {
-    if (!pairp(ks)) {
-        reverse(acc)
-    } else if done.contains_key(head(ks)) {
-        xae_t21n_new_keys(tail(ks), done, acc)
-    } else {
-        xae_t21n_new_keys(tail(ks), done, cons(head(ks), acc))
-    }
-}
-
 /// Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
 /// compiler's monomorphization cap (16) fails with its diagnostic.
 pub fn xae_t21n_specs(todo: Val, d: i64, cx: Val, done: Val, acc: Val) -> Val {
-    let ks = xae_t21n_new_keys(map_keys(todo), done, None);
+    let ks = xae_t12_missing_set(map_keys(todo), done, None);
     if (!pairp(ks)) {
         reverse(acc)
     } else if (d > 16) {

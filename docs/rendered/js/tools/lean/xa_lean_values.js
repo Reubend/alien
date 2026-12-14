@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 184 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -391,15 +391,6 @@ function xalMatchExpandOrTaggedRev(ralts, restCl, rest) {
     return rest;
   } else {
     return xalMatchExpandOrTaggedRev(tail(ralts), restCl, cons([cons(head(ralts), restCl), true], rest));
-  }
-}
-
-/** Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body. */
-function xalMatchExpandOrClausesRev(ralts, restCl, rest) {
-  if ((ralts === null)) {
-    return rest;
-  } else {
-    return xalMatchExpandOrClausesRev(tail(ralts), restCl, cons(cons(head(ralts), restCl), rest));
   }
 }
 
@@ -2599,11 +2590,6 @@ function xalAnyAvalFieldGuardedP(ftypes, tps, tpEnv, smap, dmap) {
   }
 }
 
-/** Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback. */
-function xalFieldTypeKind(ty, smap, dmap) {
-  return xalFieldTypeKindIn(ty, null, smap, dmap);
-}
-
 /** Renders a list of type-argument kinds as parenthesized Lean type argument strings. */
 function xalKindLeanArgs(ks, acc) {
   if ((ks === null)) {
@@ -2824,16 +2810,6 @@ function xalTypeToLeanInner(ty, tpset, smap, dmap, topP) {
   } else {
     return "AVal";
   }
-}
-
-/** Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type. */
-function xalTypeToLean(ty, smap, dmap) {
-  return xalTypeToLeanInner(ty, null, smap, dmap, null);
-}
-
-/** Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type. */
-function xalTypeToLeanTop(ty, smap, dmap) {
-  return xalTypeToLeanInner(ty, null, smap, dmap, true);
 }
 
 /** Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations. */
@@ -3794,11 +3770,6 @@ function xalVecBaseSym(vexpr, vt) {
   }
 }
 
-/** Alias delegating base-vector symbol resolution to `xal-vec-base-sym`. */
-function xalI64vecBaseSym(vexpr, vt) {
-  return xalVecBaseSym(vexpr, vt);
-}
-
 /** Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression. */
 function xalVecLenExprSym(expr, vt) {
   if ((pairp(expr) &&
@@ -3811,26 +3782,6 @@ function xalVecLenExprSym(expr, vt) {
       al_truthy(xalnTagP(expr, sym("vec-len"))) ||
       al_truthy(xalnTagP(expr, sym("len")))))) {
     return xalVecBaseSym(nth(1n, expr), vt);
-  } else {
-    return null;
-  }
-}
-
-/** Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`. */
-function xalI64vecLenExprSym(expr, vt) {
-  return xalVecLenExprSym(expr, vt);
-}
-
-/** Extracts an integer constant value from a numeric literal or unary `(- n)` literal. */
-function xalConstIntVal(e) {
-  if (numberp(e)) {
-    return e;
-  } else if ((pairp(e) &&
-    al_truthy(xalnTagP(e, sym("-"))) &&
-    pairp(tail(e)) &&
-    (tail(tail(e)) === null) &&
-    numberp(head(tail(e))))) {
-    return (0n - head(tail(e)));
   } else {
     return null;
   }
@@ -4044,11 +3995,6 @@ function xalVecKnownLenRange(vexpr, vt) {
   }
 }
 
-/** Returns the statically guaranteed minimum length of a vector expression. */
-function xalI64vecKnownMinLen(vexpr, vt) {
-  return head(xalVecKnownLenRange(vexpr, vt));
-}
-
 /** Recovers a symbolic integer variable known to equal a vector expression's length. */
 function xalVecExprLenSym(vexpr, vt) {
   const bs = xalVecBaseSym(vexpr, vt);
@@ -4180,10 +4126,5 @@ function xalVtBindI64vecInfoIn(vt, sym_2, valExpr, evVt, boundSet) {
   } else {
     return vt5;
   }
-}
-
-/** Convenience wrapper propagating vector/interval facts for a single sequential binding. */
-function xalVtBindI64vecInfo(vt, sym_2, valExpr, evVt) {
-  return xalVtBindI64vecInfoIn(vt, sym_2, valExpr, evVt, null);
 }
 

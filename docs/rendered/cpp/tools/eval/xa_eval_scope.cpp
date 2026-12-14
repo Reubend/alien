@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 38 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -429,7 +429,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] XaeStrSet xae_mod_spec_head_set(auto ms, bool skip, XaeStrSet acc);
 [[nodiscard]] AlVal xae_trait_elem_name(auto x);
 [[nodiscard]] bool xae_kw_name_p(std::string s);
-[[nodiscard]] bool xae_mod_chk_scope_binds(auto forms, XaeStrMap binds);
 [[nodiscard]] AlVal xae_mod_priv_of_fn(std::string fnm);
 
 /// Tail of `x` after `n` elements, or nil when the structure runs out (improper lists included).
@@ -484,15 +483,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return bnd;
   } else {
     return al_put(bnd, al_string_downcase(al_str(nm)), true);
-  }
-}
-
-/// Prepends every element of a possibly improper list onto `acc`.
-[[nodiscard]] std::vector<AlVal> xae_prepend_elems(auto xs, std::vector<AlVal> acc) {
-  if (!al_is_pair(xs)) {
-    return acc;
-  } else {
-    return xae_prepend_elems(al_tail(xs), al_cons(al_head(xs), acc));
   }
 }
 
@@ -1080,17 +1070,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else {
       return hit;
     }
-  }
-}
-
-/// A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
-/// takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
-/// `xa-mod-chk-scope-traits`): the binding would silently capture the call.
-[[nodiscard]] bool xae_mod_chk_scope_traits(auto forms, std::unordered_map<std::string, std::vector<AlVal>> modmap) {
-  if (al_len(modmap) == int64_t{0}) {
-    return true;
-  } else {
-    return xae_mod_chk_scope_binds(forms, xae_mod_scope_binds_all(forms, modmap, AlMap{}));
   }
 }
 

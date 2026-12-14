@@ -1722,7 +1722,7 @@ func xaePatCheckDups(pat any, genv any, seen any) any {
 		if (!symbolp(hd)) {
 			return xaeRaise("match: invalid pattern")
 		} else if (alEq(hd, alSym("quote")) || alEq(hd, alSym("__xa_vec_lit"))) {
-			if alTruthy(xaeProperListP(pargs)) {
+			if alTruthy(xaeCaseProperP(pargs)) {
 				return seen
 			} else {
 				return xaeRaise("match: invalid pattern list")

@@ -158,15 +158,6 @@
     a
     (xan-gcd-loop b (mod a b))))
 
-;; Compute the non-negative exact BigInt greatest common divisor of two integers.
-(def xan-gcd (a b)
-  (let ((aa (xan-abs a))
-        (bb (xan-abs b)))
-    (cond
-      ((= aa 0) bb)
-      ((= bb 0) aa)
-      (t (xan-gcd-loop aa bb)))))
-
 ;; Exact ceiling division for d > 0 using Alien's exact floor division / and mod
 (def xan-ceil-div (a d)
   (let ((q (/ a d))
@@ -1470,14 +1461,6 @@
             (cons t (cons (cons hr (car ar)) (cdr ar))))))))
     (t (cons t (cons pat bnd)))))
 
-;; Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly.
-(def xan-find-last-dunder-loop (s i n last)
-  (cond
-    ((fx>= (fx+ i 1) n) last)
-    ((and (fx= (at s i) 95) (fx= (at s (fx+ i 1)) 95))
-     (xan-find-last-dunder-loop s (fx+ i 2) n i))
-    (t (xan-find-last-dunder-loop s (fx+ i 1) n last))))
-
 ;; Rewrite a list of nested match sub-patterns while threading newly bound pattern variables.
 (def xan-mod-rw-pat-list (ps cur-mod ldefs ltyps impenv mods bnd acc)
   (if (null ps)
@@ -1973,7 +1956,7 @@
                   (symbolp (car hdr)) (not (null (car hdr))) (xan-proper-list-p ds)
                   (or (not parm) (xan-proper-list-p cons-ps))))
       (cons nil "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)")
-      (let* ((sw (xan-mod-split-impl-where cons-ps nil))
+      (let* ((sw (xan-mod-where-split cons-ps nil))
              (pre-ps (car sw))
              (wtail (cdr sw))
              (tps (xan-mod-bind-syms (xan-mod-impl-tyvars pre-ps nil) (map))))
@@ -1988,13 +1971,6 @@
                                 (if parm
                                   (cons cps (cons (cons trn tyr) dr))
                                   (cons (cons trn tyr) dr)))))))))))
-
-;; Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`.
-(def- xan-mod-split-impl-where (ps acc)
-  (cond
-    ((not (pairp ps)) (cons (reverse acc) nil))
-    ((eq (car ps) ':where) (cons (reverse acc) ps))
-    (t (xan-mod-split-impl-where (cdr ps) (cons (car ps) acc)))))
 
 ;; Type variables a parameterized impl's constraint list binds, which its implemented type may mention.
 (def xan-mod-impl-tyvars (ps acc)
@@ -2201,7 +2177,7 @@
   (if (null ms)
     acc
     (xan-mod-add-new-exports (cdr ms) exps
-      (if (or (xan-t9c-str-mem-p (car ms) exps) (xan-t9c-str-mem-p (car ms) acc))
+      (if (or (xan-type-member-p (car ms) exps) (xan-type-member-p (car ms) acc))
         acc
         (cons (car ms) acc)))))
 

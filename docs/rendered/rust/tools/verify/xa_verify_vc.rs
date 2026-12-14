@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 194 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -351,34 +351,6 @@ pub fn xan_vc_prune_states(sts: Val, acc: Val) -> Val {
     }
 }
 
-/// Filter out provably dead (value, kind, state) evaluation branches using the kernel-gated refuter.
-pub fn xan_vc_prune_branches(brs: Val, acc: Val) -> Val {
-    if brs.is_none() {
-        cons(true, reverse(acc))
-    } else {
-        let br = head(brs);
-        let dr = xan_st_check_dead(al_at(br, 2));
-        if al_eq(head(dr), sym("kernel-err")) {
-            cons(None, tail(dr))
-        } else if al_eq(head(dr), sym("dead")) {
-            xan_vc_prune_branches(tail(brs), acc)
-        } else {
-            xan_vc_prune_branches(tail(brs), cons(vec![al_at(br, 0), al_at(br, 1), tail(dr)], acc))
-        }
-    }
-}
-
-/// Does kind k occur in the kind list ks (exact `equal`, kinds may carry pattern or type text)?
-pub fn xan_ev_kind_in_p(k: Val, ks: Val) -> Val {
-    if ks.is_none() {
-        None
-    } else if (k == head(ks)) {
-        true
-    } else {
-        xan_ev_kind_in_p(k, tail(ks))
-    }
-}
-
 /// Are terms a and b provably equal on this path (identical ids, or a kernel-certified refutation of a != b)?
 pub fn xan_ev_term_eq_p(st: Val, a: Val, b: Val) -> Val {
     if (a == b) {
@@ -407,7 +379,7 @@ pub fn xan_ev_terms_eq_p(st: Val, as_: Val, bs: Val) -> Val {
 pub fn xan_ev_logged_p(st: Val, ks: Val, tids: Val, evs: Val) -> Val {
     if evs.is_none() {
         None
-    } else if (al_truthy(&(xan_ev_kind_in_p(al_at(head(evs), 0), ks))) &&
+    } else if (al_truthy(&(xan_type_member_p(al_at(head(evs), 0), ks))) &&
         al_truthy(&(xan_ev_terms_eq_p(st, al_at(head(evs), 1), tids)))) {
         true
     } else {
@@ -448,7 +420,7 @@ pub fn xan_ev_id_in_p(x: Val, xs: Val) -> Val {
 pub fn xan_ev_int_seed(evs: Val, acc: Val) -> Val {
     if evs.is_none() {
         acc
-    } else if al_truthy(&(xan_ev_kind_in_p(al_at(head(evs), 0), vec![sym("int"), sym("fix"), sym("raw")]))) {
+    } else if al_truthy(&(xan_type_member_p(al_at(head(evs), 0), vec![sym("int"), sym("fix"), sym("raw")]))) {
         xan_ev_int_seed(tail(evs), cons(head(al_at(head(evs), 1)), acc))
     } else {
         xan_ev_int_seed(tail(evs), acc)
@@ -771,19 +743,9 @@ pub fn xan_ge_tsigs(g: Val) -> Val {
     al_at(g, 4)
 }
 
-/// Return the pure function call graph from the global VC environment.
-pub fn xan_ge_cg(g: Val) -> Val {
-    al_at(g, 5)
-}
-
 /// Return the currently verified function name (or nil in contract/equiv contexts to disable self-IH).
 pub fn xan_ge_cur_fn(g: Val) -> Val {
     al_at(g, 6)
-}
-
-/// Return the symbolic parameter term IDs of the currently verified function.
-pub fn xan_ge_cur_pids(g: Val) -> Val {
-    al_at(g, 7)
 }
 
 /// Return the evaluated entry decreases-measure term IDs for the currently verified recursive function.
@@ -1062,45 +1024,6 @@ pub fn xan_resolve_tp_args(tps: Val, bind: Val, acc: Val) -> Val {
     }
 }
 
-/// Lookup struct op kind: returns nil or (vec 'make sname) | (vec 'get sname fidx fty) | (vec 'with sname fidx fty)
-pub fn xan_lookup_struct_op(sym_2: Val, smap: Val, snames: Val) -> Val {
-    if snames.is_none() {
-        None
-    } else {
-        let sn = head(snames);
-        let sstr = string_downcase(sn.to_string());
-        let srec = smap.get(sn);
-        let fields = al_at(srec, 1);
-        if al_eq(sym_2, sym_2(concat("make-", sstr))) {
-            vec![sym("make"), sn, srec]
-        } else {
-            let fr = xan_lookup_struct_field_op(sym_2, sstr, sn, srec, fields, 0);
-            if (!fr.is_none()) {
-                fr
-            } else {
-                xan_lookup_struct_op(sym_2, smap, tail(snames))
-            }
-        }
-    }
-}
-
-/// Match a symbol against a struct's generated field accessor (S-f) or updater (S-with-f) names.
-pub fn xan_lookup_struct_field_op(sym_2: Val, sstr: Val, sn: Val, srec: Val, fields: Val, idx: Val) -> Val {
-    if fields.is_none() {
-        None
-    } else {
-        let f = head(fields);
-        let fstr = string_downcase(head(f).to_string());
-        if al_eq(sym_2, sym_2(concat(sstr, "-", fstr))) {
-            vec![sym("get"), sn, srec, idx, tail(f)]
-        } else if al_eq(sym_2, sym_2(concat(sstr, "-with-", fstr))) {
-            vec![sym("with"), sn, srec, idx, tail(f)]
-        } else {
-            xan_lookup_struct_field_op(sym_2, sstr, sn, srec, tail(fields), al_wrap((idx + 1)))
-        }
-    }
-}
-
 /// Evaluate a list of argument expressions sequentially across branches
 /// Returns (cons t (list (vec arg-ids arg-kinds st))) | (cons nil err)
 /// Evaluate argument expressions with optional per-argument expected kinds (bidirectional inference)
@@ -1185,22 +1108,6 @@ pub fn xan_vc_eval_args(args: Val, env: Val, st: Val, genv: Val) -> Val {
     xan_vc_eval_args_typed(args, None, env, st, genv)
 }
 
-/// Untyped-expectation sequential argument evaluator enforcing the 128-branch cap.
-pub fn xan_vc_eval_args_loop(args: Val, env: Val, acc_brs: Val, genv: Val) -> Val {
-    if args.is_none() {
-        cons(true, xan_vc_rev_arg_brs(acc_brs, None))
-    } else {
-        xan_let_ok(
-            (r(xan_vc_eval_args_step(head(args), env, acc_brs, genv, None)))(),
-            if (xan_proper_list_len(r) > 128) {
-                cons(None, "Verification failed: branch explosion limit (128) exceeded")
-            } else {
-                xan_vc_eval_args_loop(tail(args), env, r, genv)
-            }
-        )
-    }
-}
-
 /// Reverse accumulated per-branch argument ID and kind lists back into left-to-right argument order.
 pub fn xan_vc_rev_arg_brs(brs: Val, acc: Val) -> Val {
     if brs.is_none() {
@@ -1208,19 +1115,6 @@ pub fn xan_vc_rev_arg_brs(brs: Val, acc: Val) -> Val {
     } else {
         let b = head(brs);
         xan_vc_rev_arg_brs(tail(brs), cons(vec![reverse(al_at(b, 0)), reverse(al_at(b, 1)), al_at(b, 2)], acc))
-    }
-}
-
-/// Evaluate one argument expression without an expected kind across all current branches.
-pub fn xan_vc_eval_args_step(arg: Val, env: Val, brs: Val, genv: Val, acc: Val) -> Val {
-    if brs.is_none() {
-        cons(true, reverse(acc))
-    } else {
-        let b = head(brs);
-        xan_let_ok(
-            (er(xan_vc_eval(arg, env, al_at(b, 2), genv, None)))(nacc(xan_vc_append_arg_results(er, al_at(b, 0), al_at(b, 1), acc))),
-            xan_vc_eval_args_step(arg, env, tail(brs), genv, nacc)
-        )
     }
 }
 
@@ -1462,18 +1356,6 @@ pub fn xan_vc_cond_or_ests(args: Val, tsts: Val, fests: Val, genv: Val) -> Val {
 /// Symbolically split states across short-circuiting (or ...), collecting surviving true and false path sets.
 pub fn xan_vc_cond_or(args: Val, env: Val, tsts: Val, fsts: Val, genv: Val) -> Val {
     xan_vc_cond_or_ests(args, tsts, xan_vc_tag_env(env, fsts, None), genv)
-}
-
-/// Evaluate a boolean predicate across a list of states and partition into true- and false-state lists.
-pub fn xan_vc_cond_map_list(pred: Val, env: Val, sts: Val, genv: Val, tacc: Val, facc: Val) -> Val {
-    if sts.is_none() {
-        cons(true, cons(reverse(tacc), reverse(facc)))
-    } else {
-        xan_let_ok(
-            (r(xan_vc_eval_cond(pred, env, head(sts), genv)))(),
-            xan_vc_cond_map_list(pred, env, tail(sts), genv, xan_rev_append(head(r), tacc), xan_rev_append(tail(r), facc))
-        )
-    }
 }
 
 /// Evaluate a let/let* body as a boolean condition across each bound (env . state) branch.
@@ -2666,24 +2548,6 @@ pub fn xan_pow2_loop(k: Val, acc: Val) -> Val {
         acc
     } else {
         xan_pow2_loop(al_wrap((k - 1)), (acc * 2))
-    }
-}
-
-/// Prove every integer-typed argument in a call or constructor fits within its required runtime domain [lo, hi].
-pub fn xan_vc_prove_int_args_range(aids: Val, ks: Val, lo: Val, hi: Val, st: Val, desc: Val) -> Val {
-    if aids.is_none() {
-        cons(true, st)
-    } else {
-        let aid = head(aids);
-        let k = head(ks);
-        if al_eq(k, sym("int")) {
-            xan_let_ok(
-                (r(xan_vc_prove_range(st, aid, lo, hi, desc)))(),
-                xan_vc_prove_int_args_range(tail(aids), tail(ks), lo, hi, r, desc)
-            )
-        } else {
-            xan_vc_prove_int_args_range(tail(aids), tail(ks), lo, hi, st, desc)
-        }
     }
 }
 

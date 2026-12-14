@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 10 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 8 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xan_st_t21a_newtypes/0]).
 
@@ -117,44 +117,11 @@ xan_st_t21a_trait_bad() ->
         al_cons(("(newtype UserId i64) " ++ Show ++ " (impl (Show UserId) (def show ((x UserId)) -> i64 (userid-val x)))" ++ " (def f ((x i64)) -> i64 (show x))"), "Missing impl for trait method call show at type i64")
     ].
 
-%% Runs every positive Wave-T21A case, returning `(cons ok count-or-detail)`.
-% local
-% !caps: (!try)
-% -spec xan_st_t21a_all_good(any(), integer()) -> any().
-xan_st_t21a_all_good(Srcs, N) ->
-    case (Srcs =:= nil orelse Srcs =:= []) of
-        true -> al_cons(true, N);
-        false ->
-            R = xan_verify_source(al_car(Srcs)),
-            case al_truthy(al_car(R)) of
-                true -> xan_st_t21a_all_good(al_cdr(Srcs), al_wrap((N + 1)));
-                false -> al_cons(nil, (al_cdr(R) ++ " in: " ++ al_car(Srcs)))
-            end
-    end.
-
-%% Runs every negative Wave-T21A case, asserting failure with the expected substring.
-% local
-% !caps: (!try)
-% -spec xan_st_t21a_all_bad(any(), integer()) -> any().
-xan_st_t21a_all_bad(Cases, N) ->
-    case (Cases =:= nil orelse Cases =:= []) of
-        true -> al_cons(true, N);
-        false ->
-            R = xan_verify_source(al_car(al_car(Cases))),
-            case al_truthy(al_car(R)) of
-                true -> al_cons(nil, ("accepted: " ++ al_car(al_car(Cases))));
-                false -> case (not al_truthy(xan_str_contains_p(al_cdr(R), al_cdr(al_car(Cases))))) of
-                    true -> al_cons(nil, ("wrong reason (" ++ al_cdr(R) ++ ") expected (" ++ al_cdr(al_car(Cases)) ++ ") for: " ++ al_car(al_car(Cases))));
-                    false -> xan_st_t21a_all_bad(al_cdr(Cases), al_wrap((N + 1)))
-                end
-            end
-    end.
-
 %% Wave-T21 Pillar A self-test suite for alien-verify.
 % !caps: (!io !try)
 xan_st_t21a_newtypes() ->
-    Gr = xan_st_t21a_all_good(xan_append_fast(xan_st_t21a_good(), xan_st_t21a_trait_good()), 0),
-    Br = xan_st_t21a_all_bad(xan_append_fast(xan_st_t21a_bad(), xan_st_t21a_trait_bad()), 0),
+    Gr = xan_st_t15_all_good(xan_append_fast(xan_st_t21a_good(), xan_st_t21a_trait_good()), 0),
+    Br = xan_st_t18b_all_bad(xan_append_fast(xan_st_t21a_bad(), xan_st_t21a_trait_bad()), 0),
     Cnt = xan_verify_source((xan_st_t21a_port() ++ " (def ok ((p Port)) -> i64 (ensures (and (>= result 1) (<= result 65535))) (port-val p))" ++ " (def mk () -> Port (make-port 80))")),
     Ok = case al_truthy(al_car(Gr)) of
         true ->
@@ -189,9 +156,6 @@ xan_st_t21a_newtypes() ->
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
-
-al_wrap(X) when is_integer(X) ->
-    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
 
 al_at(nil, _) -> nil;
 al_at({al_vec, L}, I) ->

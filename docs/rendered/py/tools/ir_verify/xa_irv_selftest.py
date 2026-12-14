@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 92 fns, 0 structs | 26 effectful]
+# [Alien pure view (python) | 91 fns, 0 structs | 25 effectful]
 # effects: sys-exec=1, spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -5451,13 +5451,6 @@ def xav_run_air_extra_negs(rs: list[Any], cnt: int, verbose, logs_rev: XaiStrLis
                 if al_truthy(verbose)
                 else logs_rev
             ))
-
-# Run all AIR-H/AIR-L and lowered x86-64 MIR negative fault-injection tests, failing if any faulty case passes.
-# !caps: !io
-def xav_run_air_neg_loop(tests: XaiNegCaseList, cnt: int, verbose):
-    ok, ncnt, logs, err = xav_run_air_neg_rt_loop(tests, xav_make_rt_tables(), cnt, verbose, None)
-    xav_print_lines(logs)
-    return (ok, ncnt, err)
 
 # Source fixture shared by the runtime regression corpus and the AIR verifier suites.
 def xav_air_funcall_mv_path() -> str:

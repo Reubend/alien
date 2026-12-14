@@ -1273,10 +1273,6 @@
       (equal op "h.vec.len") (equal op "h.str.len") (equal op "h.str.cat") (equal op "h.map.get")
       (equal op "h.map.put") (equal op "h.map.put.reuse") (equal op "h.rev.reuse")))
 
-;; Return the memory base operand: the first argument after an optional leading (type T) form.
-(def xav-air-mem-base (args) -> any
-  (xav-air-nth-opnd (xav-air-after-ty args) 0))
-
 ;; Tests whether an instruction carries a `(type ptr)` operand: a raw pointer stored to and reloaded from memory or
 ;; the TC block leaves SSA, so Rule P1 could not see it cross a safepoint.
 (def xav-air-has-ptr-type-arg-p (args) -> bool

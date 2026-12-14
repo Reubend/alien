@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 204 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -513,7 +513,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xan_t18b_cons_each(auto x, auto ts, auto acc);
 [[nodiscard]] AlVal xan_t18b_inst_tuples(auto pi, auto tuples, auto st);
 [[nodiscard]] AlVal xan_t18b_serve_loop(auto pis, auto tup, auto st);
-[[nodiscard]] AlVal xan_t18b_split_where(auto xs, auto acc);
 [[nodiscard]] AlVal xan_t18b_split_gen_pre(auto ps, std::string g, auto tvs, auto eps, auto cs);
 [[nodiscard]] AlVal xan_t18b_shorthand_cs(auto trs, auto v, auto cs);
 [[nodiscard]] AlVal xan_t18b_solve_one(auto c, auto tvars, auto geps, auto sols, auto st, auto acc);
@@ -543,7 +542,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xan_t18b_tw_branches(auto xs, auto env, auto want, auto st, auto acc, auto tys, bool all);
 [[nodiscard]] AlVal xan_t18b_tw_cond(auto e, auto env, auto want, auto st);
 [[nodiscard]] AlVal xan_t18b_tw_cls(auto cls, auto env, auto want, auto st, auto acc);
-[[nodiscard]] AlVal xan_t18b_param_env(auto ps, auto env);
 [[nodiscard]] bool xan_t18b_scalar_ty_p(std::string s);
 [[nodiscard]] AlVal xan_t18b_scrub_ty_list(auto xs, auto dts);
 [[nodiscard]] AlVal xan_t18b_scrub_expr_list(auto xs, auto st, auto dts);
@@ -2288,21 +2286,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return (!(al_is_null(al_member(al_format_sexp(tup), al_map_get_or(al_at_c<5>(st), tn, nullptr)))));
 }
 
-/// Match a list of pattern types against concrete types over `vars`.
-// local
-[[nodiscard]] AlVal xan_t18b_match_list(auto ps, auto as, auto vars, auto bm, auto assocs) {
-  if (!al_is_pair(ps)) {
-    return al_cons(true, bm);
-  } else {
-    const auto r = xan_t15_match(al_head(ps), al_head(as), vars, bm, assocs);
-    if (al_is_null(al_head(r))) {
-      return r;
-    } else {
-      return xan_t18b_match_list(al_tail(ps), al_tail(as), vars, al_tail(r), assocs);
-    }
-  }
-}
-
 /// True when every variable in `vars` is bound in `bm`.
 // local
 [[nodiscard]] bool xan_t18b_all_bound(auto vars, auto bm) {
@@ -2456,7 +2439,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 // local
 [[nodiscard]] AlVal xan_t18b_pimpl_try(auto pi, auto tup, auto st) {
   const auto vars = xan_t18b_map_car(al_at_c<1>(pi));
-  const auto m = xan_t18b_match_list(al_at_c<4>(pi), tup, vars, AlMap{}, AlMap{});
+  const auto m = xan_t15_match_list(al_at_c<4>(pi), tup, vars, AlMap{}, AlMap{});
   if (al_is_null(al_head(m)) ||
     (!(xan_t18b_all_bound(vars, al_tail(m)))) ||
     (!(xan_t18b_pimpl_shorthand_ok(al_at_c<1>(pi), al_tail(m), st)))) {
@@ -2808,7 +2791,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 // local
 [[nodiscard]] AlVal xan_t18b_parse_gen_hdr(auto hdr) {
   const auto g = al_string_downcase(al_str(al_head(hdr)));
-  const auto sw = xan_t18b_split_where(al_tail(hdr), nullptr);
+  const auto sw = xan_t15_split_where(al_tail(hdr), nullptr);
   return xan_t18b_split_gen_pre(
     al_head(sw),
     g,
@@ -2816,18 +2799,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     nullptr,
     al_if(al_eq(al_tail(sw), al_sym("none")), [&]() { return nullptr; }, [&]() { return al_tail(sw); })
   );
-}
-
-/// Split a list at `:where` into `(cons pre post)` (`'none` if absent).
-// local
-[[nodiscard]] AlVal xan_t18b_split_where(auto xs, auto acc) {
-  if (!al_is_pair(xs)) {
-    return al_cons(al_reverse(acc), al_sym("none"));
-  } else if (al_eq(al_head(xs), al_sym(":where"))) {
-    return al_cons(al_reverse(acc), al_tail(xs));
-  } else {
-    return xan_t18b_split_where(al_tail(xs), al_cons(al_head(xs), acc));
-  }
 }
 
 /// Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars.
@@ -3009,7 +2980,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return acc;
   } else {
     const auto inst = al_head(is);
-    const auto m = xan_t18b_match_list(targs, al_at_c<1>(inst), tvars, tm, AlMap{});
+    const auto m = xan_t15_match_list(targs, al_at_c<1>(inst), tvars, tm, AlMap{});
     if (al_is_null(al_head(m))) {
       return xan_t18b_ext_etrait(tr, targs, eargs, tvars, geps, tm, em, imp, al_tail(is), acc);
     } else {
@@ -3540,7 +3511,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xan_t18b_res_method(auto tr, auto mrec, auto atys, auto want, auto st) {
   const auto tps = al_at_c<1>(tr);
   const auto ptys = xan_t18b_param_tys(al_at_c<1>(mrec), nullptr);
-  const auto m1 = xan_t18b_match_list(ptys, atys, tps, AlMap{}, al_at_c<6>(st));
+  const auto m1 = xan_t15_match_list(ptys, atys, tps, AlMap{}, al_at_c<6>(st));
   const auto m2 = al_if((al_truthy(al_head(m1)) && (!al_is_null(want)) && (!al_is_null(al_at_c<2>(mrec)))), [&]() { return xan_t15_match(al_at_c<2>(mrec), want, tps, al_tail(m1), al_at_c<6>(st)); }, [&]() { return m1; });
   if (al_is_null(al_head(m1))) {
     return xan_t18b_wbad(
@@ -3660,7 +3631,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       return nullptr;
     }
   }();
-  const auto m1 = xan_t18b_match_list(ptys, atys, al_at_c<1>(gr), AlMap{}, al_at_c<6>(st));
+  const auto m1 = xan_t15_match_list(ptys, atys, al_at_c<1>(gr), AlMap{}, al_at_c<6>(st));
   const auto m2 = al_if((al_truthy(al_head(m1)) && (!al_is_null(want)) && (!al_is_null(rt))), [&]() { return xan_t15_match(rt, want, al_at_c<1>(gr), al_tail(m1), al_at_c<6>(st)); }, [&]() { return m1; });
   if (!(al_truthy(al_head(m1)) && al_truthy(al_head(m2)))) {
     return xan_t18b_wbad(
@@ -3796,7 +3767,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else if (al_is_null(tvs)) {
       return rt;
     } else {
-      const auto m = xan_t18b_match_list(ptys, atys, tvs, AlMap{}, AlMap{});
+      const auto m = xan_t15_match_list(ptys, atys, tvs, AlMap{}, AlMap{});
       if (al_truthy(al_head(m))) {
         return xan_t15_tsubst(rt, al_tail(m));
       } else {
@@ -4073,7 +4044,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto body = al_if(al_truthy(has_ret), [&]() { return al_tail(al_tail(al_tail(al_tail(e)))); }, [&]() { return al_tail(al_tail(e)); });
     const auto r = xan_t18b_tw_tails(
       body,
-      xan_t18b_param_env(al_head(al_tail(e)), env),
+      xan_t15_param_env(al_head(al_tail(e)), env),
       al_if(al_truthy(has_ret), [&]() { return al_nth(int64_t{3}, e); }, [&]() { return nullptr; }),
       st,
       nullptr,
@@ -4186,25 +4157,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Bind declared parameter types into `env`.
-// local
-[[nodiscard]] AlVal xan_t18b_param_env(auto ps, auto env) {
-  if (!al_is_pair(ps)) {
-    return env;
-  } else if (al_is_sym(al_head(ps)) && (!al_is_null(al_head(ps)))) {
-    return xan_t18b_param_env(al_tail(ps), al_put(env, al_head(ps), al_sym("none")));
-  } else if (al_is_pair(al_head(ps)) &&
-    al_is_sym(al_head(al_head(ps))) &&
-    al_is_pair(al_tail(al_head(ps)))) {
-    return xan_t18b_param_env(
-      al_tail(ps),
-      al_put(env, al_head(al_head(ps)), al_head(al_tail(al_head(ps))))
-    );
-  } else {
-    return xan_t18b_param_env(al_tail(ps), env);
-  }
-}
-
 /// Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
 /// contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
 /// declared result must match (a scalar name takes no type arguments, so no applied type is unwrapped here).
@@ -4278,7 +4230,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto body = al_if(al_truthy(has_cap), [&]() { return al_tail(rest1); }, [&]() { return rest1; });
     const auto r = xan_t18b_tw_tails(
       body,
-      xan_t18b_param_env(al_nth(int64_t{2}, d), AlMap{}),
+      xan_t15_param_env(al_nth(int64_t{2}, d), AlMap{}),
       xan_t18b_want_ret(rt),
       st,
       nullptr,
@@ -4583,7 +4535,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       (xan_proper_list_len(f) == int64_t{5})) {
       const auto rl = xan_t18b_tw(
         al_nth(int64_t{3}, f),
-        xan_t18b_param_env(al_nth(int64_t{2}, f), AlMap{}),
+        xan_t15_param_env(al_nth(int64_t{2}, f), AlMap{}),
         nullptr,
         st
       );
@@ -4592,7 +4544,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       } else {
         const auto rr = xan_t18b_tw(
           al_nth(int64_t{4}, f),
-          xan_t18b_param_env(al_nth(int64_t{2}, f), AlMap{}),
+          xan_t15_param_env(al_nth(int64_t{2}, f), AlMap{}),
           nullptr,
           st
         );
@@ -4835,7 +4787,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (al_is_null(is)) {
     return false;
   } else if (al_eq(al_at_c<5>(al_head(is)), al_sym("param")) &&
-    al_truthy(al_head(xan_t18b_match_list(
+    al_truthy(al_head(xan_t15_match_list(
       al_at_c<4>(pi),
       al_at_c<1>(al_head(is)),
       xan_t18b_map_car(al_at_c<1>(pi)),

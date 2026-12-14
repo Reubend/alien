@@ -724,7 +724,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }();
   [[maybe_unused]] const auto _uj = xar_safe_unlink(f_js);
   const auto ts_ok = [&]() -> AlVal {
-    const auto [ok, _e] = xar_t18_st_check_tsc(td, "t21b_bor", ts);
+    const auto [ok, _e] = xar_t15_test_check_tsc(td, "t21b_bor", ts);
     return ok;
   }();
   const auto rs_tail = "fn main() { println!(\"{}\", run_bor()); }\n";

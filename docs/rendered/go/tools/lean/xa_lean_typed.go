@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 150 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -702,11 +702,6 @@ func xalVecIdxSafeP(vexpr any, iexpr any, vt any) any {
 	}
 }
 
-// Alias delegating typed vector index bounds checking to `xal-vec-idx-safe-p`.
-func xalI64vecIdxSafeP(vexpr any, iexpr any, vt any) any {
-	return xalVecIdxSafeP(vexpr, iexpr, vt)
-}
-
 // Proves a `u8-vec-find` start offset satisfies `0 <= start <= len(v)` so it cannot trigger an OOB trap.
 func xalVecStartSafeP(vexpr any, sexpr any, vt any) any {
 	sb := xalExprIbound(sexpr, vt)
@@ -1207,17 +1202,6 @@ func xalIntArithTerm(aop any, ks any, rs any) any {
 		return alCat("(", aop, " ", nth(0, rs), " ", nth(1, rs), ")")
 	} else {
 		return xalFoldInfix(aop, alTail(rs), alHead(rs))
-	}
-}
-
-// Check that every operand kind is 'int or an unvalidated int.
-func xalIntKindsLoop(ks any) any {
-	if (ks == nil) {
-		return true
-	} else if (alEq(alHead(ks), alSym("int")) || alTruthy(xalUtdIntP(alHead(ks)))) {
-		return xalIntKindsLoop(alTail(ks))
-	} else {
-		return nil
 	}
 }
 
@@ -3563,19 +3547,10 @@ func xalTypedOrDep(args any, vt any, tsigs any, tenv any) any {
 	}
 }
 
-// Rebinds parallel `let` variables from temporary `__xal_pb_N` names after all initializers have been evaluated.
-func xalEmitParLetRebinds(pnames any, tnames any, bstr any) any {
-	if (pnames == nil) {
-		return bstr
-	} else {
-		return alCat("(let ", alHead(pnames), " := ", alHead(tnames), "; ", xalEmitParLetRebinds(alTail(pnames), alTail(tnames), bstr), ")")
-	}
-}
-
 // Evaluates parallel `let` initializers into sequential `__xal_pb_N` temps to preserve non-recursive scoping in Lean.
 func xalEmitParLetTemps(pnames any, vstrs any, bstr any, idx any, tnames any) any {
 	if (vstrs == nil) {
-		return xalEmitParLetRebinds(pnames, reverse(tnames), bstr)
+		return xalTypedLetStarEmit(pnames, reverse(tnames), bstr)
 	} else {
 		tn := alCat("__xal_pb_", alStr(idx))
 		return alCat("(let ", tn, " := ", alHead(vstrs), "; ", xalEmitParLetTemps(pnames, alTail(vstrs), bstr, alWrap((idx + 1)), alCons(tn, tnames)), ")")
@@ -4586,26 +4561,6 @@ func xalTypedExprCore(expr any, vt any, tsigs any, tenv any, propCtx any, expect
 				dmap,
 			)
 		}
-	}
-}
-
-// Contract Prop / Term Translator for <name>_spec theorem emission
-// Maps integer arithmetic operators in contract clauses to Lean infix operators or `Int.fdiv`/`Int.fmod`.
-func xalContractArithOp(op any) any {
-	__xar_case_k := op
-	switch __xar_case_k {
-	case alSym("+"):
-		return "+"
-	case alSym("-"):
-		return "-"
-	case alSym("*"):
-		return "*"
-	case alSym("/"):
-		return "Int.fdiv"
-	case alSym("mod"):
-		return "Int.fmod"
-	default:
-		return nil
 	}
 }
 

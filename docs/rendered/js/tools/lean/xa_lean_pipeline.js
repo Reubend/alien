@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 217 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -886,11 +886,6 @@ function xalMnormCont(res, kstk) {
   }
 }
 
-/** Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps. */
-function xalFailVec4(msg) {
-  return [null, msg, 0n, 0n];
-}
-
 /** Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates. */
 function xalCollectStkFromDefuns(defuns, acc) {
   if ((defuns === null)) {
@@ -1142,11 +1137,6 @@ function xalTranslateEmitOpts(modName, defuns, tdeclsOrd, laws, defMap, tenv, us
       }
     }
   }
-}
-
-/** Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude. */
-function xalTranslateEmit(modName, defuns, tdeclsOrd, laws, defMap, tenv) {
-  return xalTranslateEmitOpts(modName, defuns, tdeclsOrd, laws, defMap, tenv, null, "");
 }
 
 /**
@@ -2445,19 +2435,6 @@ function xalT9cFindMethod(ms, low) {
     return head(ms);
   } else {
     return xalT9cFindMethod(tail(ms), low);
-  }
-}
-
-/** Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel. */
-// local
-/** @param {readonly unknown[]} ms @param {ReadonlyMap<string, boolean>} got @returns {(string | null)} */
-function xalT9cMissingMethod(ms, got) {
-  if ((ms === null)) {
-    return null;
-  } else if (got.has(stringDowncase(al_str(al_at(head(ms), 0n))))) {
-    return xalT9cMissingMethod(tail(ms), got);
-  } else {
-    return stringDowncase(al_str(al_at(head(ms), 0n)));
   }
 }
 

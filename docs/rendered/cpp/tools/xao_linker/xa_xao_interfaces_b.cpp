@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 127 fns, 0 structs | 8 effectful]
+// [Alien pure view (cpp) | 126 fns, 0 structs | 8 effectful]
 
 #include <any>
 #include <cstddef>
@@ -562,7 +562,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] std::tuple<AlVal, AlVal> xal_iface_hdr_loop(auto s, auto i, auto n, auto depth, auto bdepth, auto mode, auto may_if, auto acc);
 [[nodiscard]] bool xal_xif_tgen_retry_p(XalStrlist metas);
 [[nodiscard]] AlVal xal_xif_meta_dup_key_1(std::string m);
-[[nodiscard]] std::vector<AlVal> xal_xif_trait_meth_names(auto ms, std::string tname, std::vector<AlVal> acc);
 [[nodiscard]] AlVal xal_xif_trait_collide_loop(int64_t i, int64_t n, XalIdxvecmap imap, std::unordered_map<std::string, XalIntlist> owners, std::unordered_map<std::string, int64_t> mowners, std::unordered_map<std::string, int64_t> iowners, std::unordered_map<std::string, AlVal> sowners, XalStrlist paths);
 [[nodiscard]] std::vector<AlVal> xal_imported_descs(XalStrlist names, std::string tname, std::vector<AlVal> acc);
 [[nodiscard]] std::vector<AlVal> xal_xif_context(XalIdxvecmap imap, int64_t n, XalStrset ovr);
@@ -2642,24 +2641,11 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
         if (al_equal(h, "__xa_trait_meta2")) {
           return xal_t15_trait2_members(f, acc);
         } else if (al_is_pair(f) && (xal_list_len(f) == int64_t{5}) && al_is_str(al_nth(int64_t{1}, f))) {
-          return xal_xif_trait_meth_names(al_nth(int64_t{4}, f), al_nth(int64_t{1}, f), acc);
+          return xal_t15_assoc_names(al_nth(int64_t{4}, f), al_nth(int64_t{1}, f), acc);
         } else {
           return acc;
         }
       }()
-    );
-  }
-}
-
-/// Pairs each method name of one trait record's method list with the trait name.
-[[nodiscard]] std::vector<AlVal> xal_xif_trait_meth_names(auto ms, std::string tname, std::vector<AlVal> acc) {
-  if (!al_is_pair(ms)) {
-    return acc;
-  } else {
-    return xal_xif_trait_meth_names(
-      al_tail(ms),
-      tname,
-      al_if((al_is_pair(al_head(ms)) && al_is_str(al_head(al_head(ms)))), [&]() { return al_cons(al_cons(al_head(al_head(ms)), tname), acc); }, [&]() { return acc; })
     );
   }
 }

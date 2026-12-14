@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 84 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -526,30 +526,6 @@ def xar_go_field_name(raw, kw):
     else:
         return xar_go_fix_head(xar_go_ucfirst(base), kw)
 
-# Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names.
-def xar_go_user_defs_loop(stk, acc):
-    if (stk is None):
-        return acc
-    else:
-        f = head(stk)
-        rest = tail(stk)
-        if (not (pairp(f) and symbolp(head(f)))):
-            return xar_go_user_defs_loop(rest, acc)
-        elif ((al_eq(head(f), sym("def")) or
-                al_eq(head(f), sym("defun")) or
-                al_eq(head(f), sym("def-")) or
-                al_eq(head(f), sym("defun-local"))) and
-            pairp(tail(f)) and
-            al_truthy(xar_fn_hdr_p(head(tail(f))))):
-            _fsym, fraw, _tps = xar_split_fn_hdr(head(tail(f)))
-            return xar_go_user_defs_loop(rest, map_put(acc, fraw, True))
-        elif (al_eq(head(f), sym("defmacro")) and pairp(tail(f)) and symbolp(head(tail(f)))):
-            return xar_go_user_defs_loop(rest, map_put(acc, str(head(tail(f))), True))
-        elif (al_eq(head(f), sym("module")) and pairp(tail(f))):
-            return xar_go_user_defs_loop(xar_append_fast(tail(tail(f)), rest), acc)
-        else:
-            return xar_go_user_defs_loop(rest, acc)
-
 xar_cge_m_twin(def__2(
     xar_l_mangle_bases_and_map,
     names(kw, bases, bmap),
@@ -616,7 +592,7 @@ def xar_go_build_mangle(forms, stbl):
     kw00 = map_put(xar_go_kw_map(), "qm-on", True)
     kw0 = xar_top_slash_marks(stbl, xar_merge_map(kw00, xar_qual_mods_loop(forms, {})))
     names = xar_collect_syms(forms, None, {}, None)
-    udefs = xar_go_user_defs_loop(forms, {})
+    udefs = xar_user_defs_loop(forms, {})
     inames = xar_go_internal_names()
     res0 = map_put(xar_list_to_set(xar_go_helper_names()), "_", True)
     taken0 = xar_mark_internal(map_keys(inames), res0)
@@ -1260,13 +1236,6 @@ xar_cge_m_twin(def__2(
             (xar_l_pick("alNaN()", "al_nan()") if (not al_num_eq(x, x)) else (xar_l_pick("alInf(1)", "al_inf(1.0)") if al_equal(t0, "inf") else (xar_l_pick("alInf(-1)", "al_inf(-1.0)") if al_equal(t0, "-inf") else (xar_l_pick("alNegZero()", t0) if al_equal(t0, "-0.0") else t0))))
     )(str(x))
 ))
-
-# Dispatch numeric literals to the Go integer or floating-point literal renderer.
-def xar_go_num_lit(x):
-    if f64p(x):
-        return xar_go_f64_lit(x)
-    else:
-        return xar_go_int_lit(x)
 
 xar_cge_m_twin(def__2(
     xar_l_fold_cons,

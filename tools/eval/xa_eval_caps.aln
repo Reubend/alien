@@ -288,7 +288,7 @@
                     clenv genv (fx+ n 1) acc))
     ((and (equal s "let") (pairp (cdr e)))
      (let ((l2 (xae-caps-param-names (cadr e) locals)))
-       (xae-caps-scan (xae-caps-push-inits (cadr e) locals (xae-caps-push-forms (cddr e) l2 rem)) clenv genv (fx+ n 1) acc)))
+       (xae-caps-scan (xae-t12e-push-inits (cadr e) locals (xae-caps-push-forms (cddr e) l2 rem)) clenv genv (fx+ n 1) acc)))
     ((and (equal s "let*") (pairp (cdr e)))
      (let ((pr (xae-caps-push-letstar-inits (cadr e) locals rem)))
        (xae-caps-scan (xae-caps-push-forms (cddr e) (car pr) (cdr pr)) clenv genv (fx+ n 1) acc)))
@@ -322,13 +322,6 @@
   (if (not (pairp cls))
     rem
     (xae-caps-push-clauses (cdr cls) locals (if (pairp (car cls)) (xae-caps-push-forms (car cls) locals rem) rem))))
-
-;; Pushes every binding initializer of a `let` binding list.
-(def xae-caps-push-inits (bnds locals rem)
-  (if (not (pairp bnds))
-    rem
-    (xae-caps-push-inits (cdr bnds) locals
-      (if (and (pairp (car bnds)) (pairp (cdr (car bnds)))) (cons (cons (cadr (car bnds)) locals) rem) rem))))
 
 ;; Pushes `let*` binding initializers sequentially, each seeing only earlier bindings, returning `(final-locals . stk)`.
 (def xae-caps-push-letstar-inits (bnds locals rem)

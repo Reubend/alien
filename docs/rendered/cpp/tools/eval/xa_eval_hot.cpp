@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 91 fns, 0 structs | 43 effectful]
+// [Alien pure view (cpp) | 89 fns, 0 structs | 43 effectful]
 
 #include <any>
 #include <cstddef>
@@ -542,7 +542,6 @@ using AlInt = int64_t;
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_eval_cond_clauses_d(auto cls, auto lenv, auto genv, int64_t d);
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_eval_case_clauses_d(auto key, auto cls, auto lenv, auto genv, int64_t d);
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_eval_qq(auto form, auto depth, auto lenv, auto genv);
-[[nodiscard]] AlVal xae_proper_list_p(auto xs);
 [[nodiscard]] AlVal xae_thread_validate_steps(auto steps);
 [[nodiscard]] AlVal xae_eval_thread_steps_d(auto steps, auto val, auto lenv, auto genv, int64_t d);
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_eval_raw_d(auto expr, auto lenv, auto genv, int64_t d);
@@ -714,7 +713,7 @@ using AlInt = int64_t;
       const auto rty = [&]() -> AlVal {
         if (al_truthy(has_ret) &&
           (al_is_sym(al_head(al_tail(after))) ||
-            al_truthy(xae_proper_list_p(al_head(al_tail(after)))))) {
+            al_truthy(xae_case_proper_p(al_head(al_tail(after)))))) {
           const auto rpair = xae_split_ret_refinement(al_head(al_tail(after)), smap, tpset);
           return xae_xat_decl_tyname(al_head(rpair), tpset, smap);
         } else {
@@ -759,7 +758,7 @@ using AlInt = int64_t;
             ""
           )
         );
-      } else if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
+      } else if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
         return xae_xat_prescan_defs(al_tail(forms), xae_xat_prescan_defs(al_tail(f), smap));
       } else if (al_equal(hn, "__xa_mod_top") && al_is_pair(al_tail(f)) && al_is_pair(al_tail(al_tail(f)))) {
         return xae_xat_prescan_defs(
@@ -866,23 +865,6 @@ using AlInt = int64_t;
     } else {
       return true;
     }
-  }
-}
-
-/// Audits the method bodies of one top-level `impl` form during the post-load whole-program pass.
-[[nodiscard]] AlVal xae_xat_audit_top_impl(auto dfs, auto smap) {
-  if (!al_is_pair(dfs)) {
-    return true;
-  } else {
-    {
-      const auto d = al_head(dfs);
-      if (al_is_pair(d) && al_truthy(xae_impl_def_head_p(al_head(d)))) {
-        (void)(xae_xat_audit_top_def(d, smap));
-      } else {
-        (void)(true);
-      }
-    }
-    return xae_xat_audit_top_impl(al_tail(dfs), smap);
   }
 }
 
@@ -1946,7 +1928,7 @@ using AlInt = int64_t;
 // local
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] AlVal xae_eval_thread_d(auto args, auto lenv, auto genv, int64_t d) {
-  if ((!al_is_pair(args)) || (!al_truthy(xae_proper_list_p(args)))) {
+  if ((!al_is_pair(args)) || (!al_truthy(xae_case_proper_p(args)))) {
     return xae_raise("Syntax error: ->> requires at least 1 argument");
   } else if (al_is_null(al_tail(args))) {
     return xae_eval_raw_d(al_head(args), lenv, genv, d);
@@ -2691,17 +2673,6 @@ using AlInt = int64_t;
   }
 }
 
-/// Returns true iff a value is nil or a nil-terminated pair chain.
-[[nodiscard]] AlVal xae_proper_list_p(auto xs) {
-  if (al_is_null(xs)) {
-    return true;
-  } else if (al_is_pair(xs)) {
-    return xae_proper_list_p(al_tail(xs));
-  } else {
-    return nullptr;
-  }
-}
-
 /// Rejects special forms and reserved keywords as ->> thread-last step heads for compiler parity.
 [[nodiscard]] AlVal xae_thread_bad_head_p(auto hn) {
   return (al_equal(hn, "quote") ||
@@ -2762,7 +2733,7 @@ using AlInt = int64_t;
     } else {
       return true;
     }
-  } else if (al_is_pair(step) && al_truthy(xae_proper_list_p(step))) {
+  } else if (al_is_pair(step) && al_truthy(xae_case_proper_p(step))) {
     const auto shd = al_head(step);
     if (al_is_pair(shd) ||
       (al_is_sym(shd) &&
@@ -2908,7 +2879,7 @@ using AlInt = int64_t;
   } else if (al_is_pair(expr) &&
     al_is_sym(al_head(expr)) &&
     al_eq(al_head(expr), al_sym("progn")) &&
-    al_truthy(xae_proper_list_p(expr))) {
+    al_truthy(xae_case_proper_p(expr))) {
     return xae_eval_top_progn(al_tail(expr), genv, nullptr);
   } else if (al_is_pair(expr) && al_is_sym(al_head(expr)) && xae_top_decl_head_p(al_head(expr))) {
     return xae_eval_top_decl(al_head(expr), al_tail(expr), genv);

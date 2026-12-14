@@ -124,7 +124,7 @@
     (values (reverse acc-v) (reverse acc-p))
     (let* ((fa (car fatoms))
            (base (xar-erl-var-base fa))
-           (vn (if (has used base) (xar-erl-fresh-var-loop base 1 used) base)))
+           (vn (if (has used base) (xar-ts-fresh-imp-id base 1 used) base)))
       (xar-erl-struct-ctor-args (cdr fatoms) (put used vn t)
         (cons vn acc-v) (cons (cat fa " = " vn) acc-p)))))
 
@@ -1106,8 +1106,4 @@
                                     (out (xar-go-fix-utf8 (cat banner mod-hdr rec-str type-str fn-str helper-str))))
                                (vec out df st ef (xar-count-lines out)))))))))))))))
     (values (at r 0) (at r 1) (at r 2) (at r 3) (at r 4))))
-
-;; Render parsed Alien forms to Erlang without raw-source docblocks.
-(def xar-render-erl-program (forms annotate cases)
-  (xar-render-erl-program-docs forms annotate cases (map)))
 

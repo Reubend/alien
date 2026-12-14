@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 229 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -506,11 +506,6 @@ pub fn xan_t9c_gt_implset(gt: Val) -> Val {
 /// Lowered record of every impl method, keyed by trait, type, and method.
 pub fn xan_t9c_gt_implmeth(gt: Val) -> Val {
     al_at(gt, 3)
-}
-
-/// Concrete types implementing each trait, in declaration order.
-pub fn xan_t9c_gt_impltypes(gt: Val) -> Val {
-    al_at(gt, 4)
 }
 
 /// Constrained generic records, keyed by canonical function name.
@@ -1113,7 +1108,7 @@ pub fn xan_t9c_parse_supers(sv: Val, traits: Val, tvlc: Val, tname: Val) -> Val 
 pub fn xan_t9c_super_add(trlc: Val, traits: Val, acc: Val, fuel: Val) -> Val {
     if (fuel <= 0) {
         acc
-    } else if al_truthy(&(xan_t9c_str_mem_p(trlc, acc))) {
+    } else if al_truthy(&(xan_type_member_p(trlc, acc))) {
         acc
     } else if (!traits.contains_key(trlc)) {
         cons(trlc, acc)
@@ -1503,7 +1498,7 @@ pub fn xan_t9c_pimpl_form_p(f: Val) -> Val {
 pub fn xan_t9c_tvs_all_used_p(tvs: Val, tmpl: Val) -> Val {
     if tvs.is_none() {
         true
-    } else if (!(al_truthy(&(xan_t9c_str_mem_p(xan_t9c_lc(head(tvs)), xan_t9c_ty_tvs(tmpl, tvs, None)))))) {
+    } else if (!(al_truthy(&(xan_type_member_p(xan_t9c_lc(head(tvs)), xan_t9c_ty_tvs(tmpl, tvs, None)))))) {
         None
     } else {
         xan_t9c_tvs_all_used_p(tail(tvs), tmpl)
@@ -2652,7 +2647,7 @@ pub fn xan_t9c_sig_ret(sig: Val, args: Val, env: Val, gt: Val) -> Val {
 pub fn xan_t9c_ty_tvs(ty: Val, tvs: Val, acc: Val) -> Val {
     if al_truthy(&(xan_name_sym_p(ty))) {
         if (al_truthy(&(xan_t9c_member_lc_p(ty, tvs))) &&
-            (!(al_truthy(&(xan_t9c_str_mem_p(xan_t9c_lc(ty), acc)))))) {
+            (!(al_truthy(&(xan_type_member_p(xan_t9c_lc(ty), acc)))))) {
             cons(xan_t9c_lc(ty), acc)
         } else {
             acc
@@ -2977,22 +2972,11 @@ pub fn xan_t9c_rw_items(es: Val, env: Val, tvenv: Val, cmap: Val, gt: Val, ctx: 
     }
 }
 
-/// String membership check used for trait-bound lists and type-variable tag sets.
-pub fn xan_t9c_str_mem_p(s: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if (s == head(xs)) {
-        true
-    } else {
-        xan_t9c_str_mem_p(s, tail(xs))
-    }
-}
-
 /// Deduplicated union of two lowercase type-variable tag lists.
 pub fn xan_t9c_tvs_union(a: Val, b: Val) -> Val {
     if a.is_none() {
         b
-    } else if al_truthy(&(xan_t9c_str_mem_p(head(a), b))) {
+    } else if al_truthy(&(xan_type_member_p(head(a), b))) {
         xan_t9c_tvs_union(tail(a), b)
     } else {
         xan_t9c_tvs_union(tail(a), cons(head(a), b))
@@ -3254,7 +3238,7 @@ pub fn xan_t9c_poly_scalar_builtin_p(hlc: Val) -> Val {
 pub fn xan_t9c_tvs_have_trait_p(tvs: Val, trlc: Val, cmap: Val) -> Val {
     if tvs.is_none() {
         true
-    } else if (!(al_truthy(&(xan_t9c_str_mem_p(trlc, al_map_get_or(cmap, head(tvs), None)))))) {
+    } else if (!(al_truthy(&(xan_type_member_p(trlc, al_map_get_or(cmap, head(tvs), None)))))) {
         None
     } else {
         xan_t9c_tvs_have_trait_p(tail(tvs), trlc, cmap)
@@ -3892,18 +3876,6 @@ pub fn xan_t9c_tuple_count(trs: Val, impltypes: Val, acc: Val, cap: Val) -> Val 
         acc
     } else {
         xan_t9c_tuple_count(tail(trs), impltypes, al_wrap((acc * xan_proper_list_len(xan_t9c_intersect_types(head(trs), impltypes)))), cap)
-    }
-}
-
-/// True when a program declares a module, in which case thread forms are left to the pipeline's own expansion
-/// pass so module binder hygiene is still checked against the real parameter scope.
-pub fn xan_t9c_has_module_p(forms: Val) -> Val {
-    if forms.is_none() {
-        None
-    } else if (pairp(head(forms)) && symbolp(head(head(forms))) && al_eq(head(head(forms)), sym("module"))) {
-        true
-    } else {
-        xan_t9c_has_module_p(tail(forms))
     }
 }
 

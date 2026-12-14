@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -434,11 +434,6 @@ func xarStblWithBoundsIn(stbl any, env any, tps any, bounds any, tpset any) any 
 	}
 }
 
-// Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active.
-func xarStblWithBounds(stbl any, tps any, bounds any, tpset any) any {
-	return xarStblWithBoundsIn(stbl, nil, tps, bounds, tpset)
-}
-
 // All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order.
 func xarCurBoundTvsIn(raw string, env any, stbl any) any {
 	if (stbl == nil) {
@@ -458,11 +453,6 @@ func xarCurBoundTvsIn(raw string, env any, stbl any) any {
 	}
 }
 
-// All rendered type parameters in scope whose bound declares a bare trait method, in declaration order.
-func xarCurBoundTvs(mlow string, stbl any) any {
-	return xarCurBoundTvsIn(mlow, nil, stbl)
-}
-
 // Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`.
 func xarCurBoundTvIn(raw string, env any, stbl any) any {
 	tvs := xarCurBoundTvsIn(raw, env, stbl)
@@ -471,11 +461,6 @@ func xarCurBoundTvIn(raw string, env any, stbl any) any {
 	} else {
 		return nil
 	}
-}
-
-// Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`.
-func xarCurBoundTv(mlow string, stbl any) any {
-	return xarCurBoundTvIn(mlow, nil, stbl)
 }
 
 // Record typed parameter raw type expressions into `acc`, clearing untyped names so shadowing stays
@@ -1092,11 +1077,6 @@ func xarRustCallBoundTvIn(raw string, args any, env any, stbl any) any {
 	}
 }
 
-// Pick the Rust type parameter qualifying a bare trait-method call site without module context.
-func xarRustCallBoundTv(raw string, args any, stbl any) any {
-	return xarRustCallBoundTvIn(raw, args, nil, stbl)
-}
-
 // Prepare arguments for a Rust bound-qualified trait call: borrow `(fn ...)`-typed identifiers with
 // `&` (since `impl Fn` is not `Clone` and `&F` implements `Fn`), and `.clone()` other identifiers.
 func xarRustCloneBoundArgsTyped(rawArgs any, vals any, stbl any, acc XarStrlist) XarStrlist {
@@ -1679,11 +1659,6 @@ func xarImplBaseRawIn(tkey string, implMod any, ty any) string {
 	return alCat(tstem, "-", xarTyExprLabel(ty))
 }
 
-// Dashed base name of one impl without module context (`ord-i64`).
-func xarImplBaseRaw(traitRaw any, ty any) string {
-	return alCat(stringDowncase(traitRaw), "-", xarTyExprLabel(ty))
-}
-
 // Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
 // ordinary function renderers emit its body and targets without overloading keep distinct names.
 // A parameterized impl's constraints become the member's constrained generic header.
@@ -1733,18 +1708,6 @@ func xarImplRenamedMembersIn(f any, tkey string, implMod any) any {
 	)
 }
 
-// All renamed member definitions of an impl without module context.
-func xarImplRenamedMembers(f any) any {
-	traw, ty := xarImplHdr(f)
-	base := xarImplBaseRaw(traw, ty)
-	return xarMapList(
-		xarImplMembers(f),
-		func(d any) any {
-			return xarImplMemberRename(base, d, xarImplCons(f))
-		},
-	)
-}
-
 // Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
 // passes straight through.
 func xarParamSyms(params any, acc any) any {
@@ -1778,18 +1741,6 @@ func xarMakeForwarderDefIn(mlow string, tkey string, rec any) any {
 	} else {
 		return []any{alSym("def"), alSym(mlow), params, call}
 	}
-}
-
-// Build a synthesized forwarder definition for a bare impl form without module context.
-func xarMakeForwarderDef(mlow string, impl any) any {
-	return xarMakeForwarderDefIn(
-		mlow,
-		func() any {
-			traw, _ := xarImplHdr(impl)
-			return stringDowncase(traw)
-		}(),
-		[]any{impl, nil, map[any]any{}, map[any]any{}},
-	)
 }
 
 // Collect one synthesized forwarder per trait method that exactly one impl provides and that the
@@ -1869,13 +1820,6 @@ func xarImplExpansionPartsIn(f any, tkey string, implMod any, stbl any) (any, an
 	return mems, fwds
 }
 
-// Definitions one impl contributes to a target without module context.
-func xarImplExpansionDefs(f any, stbl any) any {
-	traw, _ := xarImplHdr(f)
-	mems, fwds := xarImplExpansionPartsIn(f, stringDowncase(traw), nil, stbl)
-	return xarAppendFast(mems, fwds)
-}
-
 // Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
 // tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
 func xarExpandImplFormsCtx(forms any, modCtx any, stbl any, acc any) any {
@@ -1910,11 +1854,6 @@ func xarExpandImplFormsCtx(forms any, modCtx any, stbl any, acc any) any {
 func xarExpandImplFormsIn(forms any, env any, stbl any, acc any) any {
 	mctx := func() any { if (env == nil) { return xarModCtxEmpty(nil) }; return xarEnvToModCtx(env) }()
 	return xarExpandImplFormsCtx(forms, mctx, stbl, acc)
-}
-
-// Replace every `impl` block by the per-impl definitions it expands to without module context.
-func xarExpandImplForms(forms any, acc any) any {
-	return xarExpandImplFormsIn(forms, nil, nil, acc)
 }
 
 // Replace the trait's type variable by `ty` throughout a type expression, so a default method's
@@ -2230,20 +2169,6 @@ func xarImplDefaultStubLows(f any) any {
 // True when an impl member is a synthesized default stub rather than a user override.
 func xarImplMemberStubP(f any, d any) bool {
 	return xarStrInListP(stringDowncase(xarImplMemberName(d)), xarImplDefaultStubLows(f))
-}
-
-// True when a top-level form is a shared default function the desugaring synthesized (its name is
-// registered under `__synth_defs`), which annotations must never present as user source.
-func xarSynthDefP(f any, stbl any) bool {
-	return (pairp(f) &&
-		symbolp(alHead(f)) &&
-		pairp(alTail(f)) &&
-		(!(stbl == nil)) &&
-		alHas(stbl, "__synth_defs") &&
-		alTruthy(func() any {
-			h := alHead(alTail(f))
-			return alHas(alGet(stbl, "__synth_defs"), stringDowncase(alStr(func() any { if pairp(h) { return alHead(h) }; return h }())))
-		}()))
 }
 
 // Lowercased shared default-function names a marked trait records.

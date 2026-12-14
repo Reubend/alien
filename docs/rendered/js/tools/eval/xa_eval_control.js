@@ -1629,7 +1629,7 @@ function xaePatCheckDups(pat, genv, seen) {
     if ((!symbolp(hd))) {
       return xaeRaise("match: invalid pattern");
     } else if ((al_eq(hd, sym("quote")) || al_eq(hd, sym("__xa_vec_lit")))) {
-      if (al_truthy(xaeProperListP(pargs))) {
+      if (al_truthy(xaeCaseProperP(pargs))) {
         return seen;
       } else {
         return xaeRaise("match: invalid pattern list");

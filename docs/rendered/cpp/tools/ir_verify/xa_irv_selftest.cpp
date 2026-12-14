@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 92 fns, 0 structs | 26 effectful]
+// [Alien pure view (cpp) | 91 fns, 0 structs | 25 effectful]
 // effects: sys-exec=1, spawn=1
 
 #include <any>
@@ -5772,14 +5772,6 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       );
     }
   }
-}
-
-/// Run all AIR-H/AIR-L and lowered x86-64 MIR negative fault-injection tests, failing if any faulty case passes.
-// effects: !io
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xav_run_air_neg_loop(XaiNegCaseList tests, int64_t cnt, auto verbose) {
-  const auto [ok, ncnt, logs, err] = xav_run_air_neg_rt_loop(tests, xav_make_rt_tables(), cnt, verbose, nullptr);
-  (void)(xav_print_lines(logs));
-  return std::make_tuple(ok, ncnt, err);
 }
 
 /// Source fixture shared by the runtime regression corpus and the AIR verifier suites.

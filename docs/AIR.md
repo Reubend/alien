@@ -412,7 +412,7 @@ Ops marked privileged are accepted only in modules carrying the `privileged` att
 - Floats are IEEE-754, round-to-nearest. Both scalar (`l.fadd`/`l.fsub`/`l.fmul`/`l.fdiv`) and SIMD (`v.add`/`v.sub`/`v.mul`/`v.div`) float binary ops preserve exact AIR operand order (`a op b`, never commuting operands when `dst` aliases `b`), so NaN payload selection when both operands are NaN is bit-identical across `-O1` and `-O2` (scalar and auto-vectorized) and across x86-64 and AArch64. The sign of a newly generated default NaN (e.g. `0.0 / 0.0`) still differs by target and is observable only through `l.bitcast`; printing canonicalises NaN, and bitcasts of computed default NaNs are excluded from cross-target differential tests.
 - Atomics and shared words must be naturally aligned (AArch64 `ldar`/`cas` fault; x86-64 split locks raise `#AC`).
 - Loads and stores to `val` bases must stay within the object (the verifier checks constant offsets against known kinds).
-- The Lean model's [`aFxDiv`](../tools/lean/xa_lean_prelude.aln#L1560) returns 0 for `b = 0`, while AIR traps. This is consistent with Lean's partial-correctness policy (a trap produces no result) and is intentional.
+- The Lean model's [`aFxDiv`](../tools/lean/xa_lean_prelude.aln#L1552) returns 0 for `b = 0`, while AIR traps. This is consistent with Lean's partial-correctness policy (a trap produces no result) and is intentional.
 
 ### 5.4 Traps
 

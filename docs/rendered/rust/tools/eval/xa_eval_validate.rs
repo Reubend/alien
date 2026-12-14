@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 149 fns, 0 structs | 18 effectful]
+// [Alien pure view (rust) | 147 fns, 0 structs | 17 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -757,7 +757,7 @@ pub fn xae_pv_def_form(args: Val) -> Val {
 
 /// Rejects a dotted entry in a proper def parameter list (the head of the forms after the def name) with the compiler's message.
 pub fn xae_pv_chk_dotted_params(rest: Val) -> Val {
-    if (pairp(rest) && al_truthy(&(xae_proper_list_p(head(rest))))) {
+    if (pairp(rest) && al_truthy(&(xae_case_proper_p(head(rest))))) {
         xae_pv_chk_dotted_entries(head(rest))
     } else {
         true
@@ -768,7 +768,7 @@ pub fn xae_pv_chk_dotted_params(rest: Val) -> Val {
 pub fn xae_pv_chk_dotted_entries(ps: Val) -> Val {
     if (!pairp(ps)) {
         true
-    } else if (pairp(head(ps)) && (!al_truthy(&(xae_proper_list_p(head(ps)))))) {
+    } else if (pairp(head(ps)) && (!al_truthy(&(xae_case_proper_p(head(ps)))))) {
         xae_raise("Malformed expression: improper argument list")
     } else {
         xae_pv_chk_dotted_entries(tail(ps))
@@ -1414,17 +1414,6 @@ pub fn xae_pvi_forms(forms: Val) -> Val {
     xae_pvi_top_list(forms)
 }
 
-/// Evaluates a sequence of top-level forms in order, threading genv and returning the final form's value.
-// !caps: (!io !fs !net !exec !actors !jit !try)
-pub fn xae_eval_forms_loop(forms: Val, genv: Val, last: Val) -> Val {
-    if forms.is_none() {
-        (last, genv)
-    } else {
-        let (v, ng) = xae_eval(head(forms), genv);
-        xae_eval_forms_loop(tail(forms), ng, v)
-    }
-}
-
 /// Adds one non-&rest parameter or binding symbol into a macro-shadowing lexical map.
 pub fn xae_mac_bind_one(p: Val, lex: Val) -> Val {
     let s = (if pairp(p) { head(p) } else { p });
@@ -1872,7 +1861,7 @@ pub fn xae_mac_tag_forms(xs: Val, in_pg: Val, stk: Val) -> Val {
 pub fn xae_mac_flat_progns(xs: Val, acc: Val) -> Val {
     if (!pairp(xs)) {
         reverse(acc)
-    } else if ((xae_top_head(head(xs)) == "progn") && al_truthy(&(xae_proper_list_p(head(xs))))) {
+    } else if ((xae_top_head(head(xs)) == "progn") && al_truthy(&(xae_case_proper_p(head(xs))))) {
         xae_mac_flat_progns(append(tail(head(xs)), tail(xs)), acc)
     } else {
         xae_mac_flat_progns(tail(xs), cons(head(xs), acc))
@@ -1936,7 +1925,7 @@ pub fn xae_chk_top_progn_decls(forms: Val, defs: XaeStrSet) -> bool {
         true
     } else {
         let f = xae_unwrap_mod_top(head(forms));
-        if ((xae_top_head(f) == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+        if ((xae_top_head(f) == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
             xae_chk_progn_body(tail(f), defs);
         } else {
             true;
@@ -1952,7 +1941,7 @@ pub fn xae_chk_progn_body(xs: Val, defs: XaeStrSet) -> bool {
     } else {
         let x = head(xs);
         let hn = xae_top_head(x);
-        if ((hn == "progn") && al_truthy(&(xae_proper_list_p(x)))) {
+        if ((hn == "progn") && al_truthy(&(xae_case_proper_p(x)))) {
             xae_chk_progn_body(append(tail(x), tail(xs)), defs)
         } else if al_truthy(&(xae_progn_decl_head_p(hn, defs))) {
             xae_raise(concat("Unbound variable: ", hn))
@@ -2415,7 +2404,7 @@ pub fn xae_mac_collect_set(forms: Vec<Val>, acc: XaeStrSet) -> XaeStrSet {
     } else {
         let f = head(forms);
         if (pairp(f) && symbolp(head(f)) && (string_downcase(head(f).to_string()) == "defmacro")) {
-            if ((!al_truthy(&(xae_proper_list_p(f)))) ||
+            if ((!al_truthy(&(xae_case_proper_p(f)))) ||
                 (xae_proper_list_len_loop(f, 0) < 4) ||
                 (!symbolp(head(tail(f))))) {
                 xae_raise("Malformed defmacro")
@@ -2587,17 +2576,6 @@ pub fn xae_mac_exp_case(cls: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv:
     }
 }
 
-/// Pushes all elements (and dotted tail) of a pattern list onto the pattern-binder extraction stack.
-pub fn xae_mac_push_any(xs: Val, stk: Val) -> Val {
-    if xs.is_none() {
-        stk
-    } else if pairp(xs) {
-        xae_mac_push_any(tail(xs), cons(head(xs), stk))
-    } else {
-        cons(xs, stk)
-    }
-}
-
 /// Extracts pattern-bound variable names into the lexical map so macro calls shadowed by match vars are skipped; a
 /// nested `else` binds like any name (a bare top-level `else` head is handled by `xae-mac-clause-pat-lex`).
 pub fn xae_mac_pat_lex(stk: Val, lex: Val) -> Val {
@@ -2622,9 +2600,9 @@ pub fn xae_mac_pat_lex(stk: Val, lex: Val) -> Val {
                 xae_mac_pat_lex((if pairp(tail(p)) { cons(head(tail(p)), rem) } else { rem }), lex)
             } else if al_truthy(&(xae_t18_rec_pat_p(p))) {
                 let it = xae_t18_rec_extract_items(tail(p), None, None);
-                xae_mac_pat_lex(xae_mac_push_any(tail(it), rem), xae_t18_add_binders_set(head(it), lex))
+                xae_mac_pat_lex(xae_xat_pat_push(tail(it), rem), xae_t18_add_binders_set(head(it), lex))
             } else {
-                xae_mac_pat_lex(xae_mac_push_any(tail(p), rem), lex)
+                xae_mac_pat_lex(xae_xat_pat_push(tail(p), rem), lex)
             }
         } else {
             xae_mac_pat_lex(rem, lex)
@@ -2690,7 +2668,7 @@ pub fn xae_mac_exp_tsteps(sts: Val, mmap: Val, lex: Val, mid: Val, tot: Val, men
         if (pairp(st) && symbolp(head(st))) {
             let (na, m1, t1) = xae_mac_exp_list(tail(st), mmap, lex, mid, tot, menv, None);
             xae_mac_exp_tsteps(tail(sts), mmap, lex, m1, t1, menv, cons(cons(head(st), na), acc))
-        } else if (pairp(st) && pairp(head(st)) && al_truthy(&(xae_proper_list_p(st)))) {
+        } else if (pairp(st) && pairp(head(st)) && al_truthy(&(xae_case_proper_p(st)))) {
             let (ns, m1, t1) = xae_mac_exp_list(st, mmap, lex, mid, tot, menv, None);
             xae_mac_exp_tsteps(tail(sts), mmap, lex, m1, t1, menv, cons(ns, acc))
         } else {
@@ -2706,7 +2684,7 @@ pub fn xae_mac_exp_expr(expr: Val, mmap: Val, lex: Val, step: Val, mid: Val, tot
         (expr, mid, tot)
     } else if ((step == 0) && (!(al_truthy(&(xae_mac_uses_any(vec![expr], mmap)))))) {
         (expr, mid, tot)
-    } else if (!al_truthy(&(xae_proper_list_p(expr)))) {
+    } else if (!al_truthy(&(xae_case_proper_p(expr)))) {
         if (symbolp(head(expr)) &&
             al_truthy(&({
                 let hn = string_downcase(head(expr).to_string());
@@ -2801,7 +2779,7 @@ pub fn xae_mac_exp_expr(expr: Val, mmap: Val, lex: Val, step: Val, mid: Val, tot
 pub fn xae_mac_exp_top_mac(f: Val, mmap: Val, step: Val, mid: Val, tot: Val, menv: Val, lex: Val) -> Val {
     if (pairp(f) && symbolp(head(f)) && mmap.contains_key(string_downcase(head(f).to_string()))) {
         let hn = string_downcase(head(f).to_string());
-        if (!al_truthy(&(xae_proper_list_p(f)))) {
+        if (!al_truthy(&(xae_case_proper_p(f)))) {
             xae_raise(concat("Malformed macro call in ", hn))
         } else if (step >= 256) {
             xae_raise(concat("Macro expansion depth limit exceeded in ", hn))
@@ -2926,17 +2904,17 @@ pub fn xae_mac_exp_top_loop(todo: Val, mmap: Val, mid: Val, tot: Val, menv: Val,
                 if (pairp(ef) &&
                     symbolp(head(ef)) &&
                     (string_downcase(head(ef).to_string()) == "progn") &&
-                    al_truthy(&(xae_proper_list_p(ef)))) {
+                    al_truthy(&(xae_case_proper_p(ef)))) {
                     xae_mac_exp_top_loop(append(xae_mac_flat_progns(tail(ef), None), rem), mmap, m1, t1, menv, acc, own, cmap)
                 } else {
                     xae_mac_exp_top_loop(cons(ef, rem), mmap, m1, t1, menv, acc, own, cmap)
                 }
             } else if ((hn == "progn") &&
-                al_truthy(&(xae_proper_list_p(f))) &&
+                al_truthy(&(xae_case_proper_p(f))) &&
                 al_truthy(&(xae_mac_uses_any(vec![f], mmap)))) {
                 xae_mac_exp_top_loop(append(xae_mac_flat_progns(tail(f), None), rem), mmap, mid, tot, menv, acc, own, cmap)
             } else if (((hn == "impl") || (hn == "trait")) &&
-                al_truthy(&(xae_proper_list_p(f))) &&
+                al_truthy(&(xae_case_proper_p(f))) &&
                 pairp(tail(f)) &&
                 al_truthy(&(xae_mac_uses_any(vec![f], mmap)))) {
                 let (ms, m1, t1) = xae_mac_exp_impl_members(tail(tail(f)), mmap, mid, tot, menv, None, own, cmap);

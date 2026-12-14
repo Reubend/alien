@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 201 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 198 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -217,17 +217,6 @@ def xan_gcd_loop(a, b):
         return a
     else:
         return xan_gcd_loop(b, (a % b))
-
-# Compute the non-negative exact BigInt greatest common divisor of two integers.
-def xan_gcd(a, b):
-    aa = xan_abs(a)
-    bb = xan_abs(b)
-    if al_num_eq(aa, 0):
-        return bb
-    elif al_num_eq(bb, 0):
-        return aa
-    else:
-        return xan_gcd_loop(aa, bb)
 
 # Exact ceiling division for d > 0 using Alien's exact floor division / and mod
 def xan_ceil_div(a, d):
@@ -2853,15 +2842,6 @@ def xan_mod_rw_pat(pat, cur_mod, ldefs, ltyps, impenv, mods, bnd):
     else:
         return cons(True, cons(pat, bnd))
 
-# Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly.
-def xan_find_last_dunder_loop(s, i, n, last):
-    if (al_wrap((i + 1)) >= n):
-        return last
-    elif (al_num_eq(al_at(s, i), 95) and al_num_eq(al_at(s, al_wrap((i + 1))), 95)):
-        return xan_find_last_dunder_loop(s, al_wrap((i + 2)), n, i)
-    else:
-        return xan_find_last_dunder_loop(s, al_wrap((i + 1)), n, last)
-
 # Rewrite a list of nested match sub-patterns while threading newly bound pattern variables.
 def xan_mod_rw_pat_list(ps, cur_mod, ldefs, ltyps, impenv, mods, bnd, acc):
     if (ps is None):
@@ -3549,7 +3529,7 @@ def xan_mod_rw_impl(f, cur_mod, ldefs, ltyps, impenv, mods):
         ((not al_truthy(parm)) or al_truthy(xan_proper_list_p(cons_ps))))):
         return cons(None, "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)")
     else:
-        sw = xan_mod_split_impl_where(cons_ps, None)
+        sw = xan_mod_where_split(cons_ps, None)
         pre_ps = head(sw)
         wtail = tail(sw)
         tps = xan_mod_bind_syms(xan_mod_impl_tyvars(pre_ps, None), {})
@@ -3576,16 +3556,6 @@ def xan_mod_rw_impl(f, cur_mod, ldefs, ltyps, impenv, mods):
                     ]
                 )
         )((cps0 if (wtail is None) else xan_append_fast(cps0, cons(head(wtail), wcs)))))
-
-# Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`.
-# local
-def xan_mod_split_impl_where(ps, acc):
-    if (not pairp(ps)):
-        return cons(reverse(acc), None)
-    elif al_eq(head(ps), sym(":where")):
-        return cons(reverse(acc), ps)
-    else:
-        return xan_mod_split_impl_where(tail(ps), cons(head(ps), acc))
 
 # Type variables a parameterized impl's constraint list binds, which its implemented type may mention.
 def xan_mod_impl_tyvars(ps, acc):
@@ -3830,7 +3800,7 @@ def xan_mod_add_new_exports(ms, exps, acc):
     else:
         return xan_mod_add_new_exports(tail(ms), exps, (
             acc
-            if (al_truthy(xan_t9c_str_mem_p(head(ms), exps)) or al_truthy(xan_t9c_str_mem_p(head(ms), acc)))
+            if (al_truthy(xan_type_member_p(head(ms), exps)) or al_truthy(xan_type_member_p(head(ms), acc)))
             else cons(head(ms), acc)
         ))
 

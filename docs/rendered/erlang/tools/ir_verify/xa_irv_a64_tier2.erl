@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 197 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 196 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_t2_find_ev_sec/2, xav_t2_find_section/1, xav_t2_find_air_fn_tag/1, xav_t2_conv_has_p/2, xav_t2_recompute_layout/3, xav_t2_bytes/1, xav_t2_lmod_funcs/1, xav_t2_find_air_fn/2, xav_t2_air_fn_parts/1, xav_t2_check_air_abi_mod/1, xav_t2_scan_air_calls/5, xav_a64_tier2_check/4, xav_t2_seed_raw_mv_mvmin/4, xav_tier2_verify_mod/4, xav_t2_raw_mv_set/2, xav_x64_tier2_verify_mod/3, xav_a64_tier2_verify_mod/3]).
+-export([xav_t2_find_ev_sec/2, xav_t2_find_section/1, xav_t2_find_air_fn_tag/1, xav_t2_conv_has_p/2, xav_t2_recompute_layout/3, xav_t2_bytes/1, xav_t2_lmod_funcs/1, xav_t2_find_air_fn/2, xav_t2_air_fn_parts/1, xav_t2_check_air_abi_mod/1, xav_t2_scan_air_calls/5, xav_t2_seed_raw_mv_mvmin/4, xav_tier2_verify_mod/4, xav_t2_raw_mv_set/2, xav_x64_tier2_verify_mod/3, xav_a64_tier2_verify_mod/3]).
 
 %% Extract the first section tagged `tag` from an `(ev 1 ...)` evidence element, or nil.
 % -spec xav_t2_find_ev_sec(any(), string()) -> any().
@@ -5351,32 +5351,6 @@ xav_tier2_verify_bound(Arch, Fent, Imap, Afn, V2P, HasLmod, LblToAir) ->
                 end
             end
         end
-    end.
-
-%% Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
-%% argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
-% -spec xav_a64_tier2_check(list(), any(), any(), any()) -> {boolean(), string()}.
-xav_a64_tier2_check(Fent, Imap, Cfg, Lmod) ->
-    Afns = xav_t2_lmod_funcs(Lmod),
-    HasLmod = (is_list(Afns) andalso Afns =/= []),
-    case (not al_truthy(HasLmod)) of
-        true -> xav_tier2_verify_bound("a64", Fent, Imap, nil, nil, nil, #{});
-        false ->
-            {values, OkA, MsgA} = xav_t2_check_air_abi_mod(Lmod),
-            case (not al_truthy(OkA)) of
-                true -> {values, nil, MsgA};
-                false ->
-                    FnName = case ((is_list(Fent) andalso Fent =/= []) andalso is_list(al_nth(0, Fent))) of
-                        true -> al_nth(0, Fent);
-                        false -> "?"
-                    end,
-                    Fmap = xav_t2_air_fn_map(Afns, #{}),
-                    {values, OkB, MsgB, Afn} = xav_t2_bind_one_air_fn(Fent, FnName, Fmap, nil, true),
-                    case (not al_truthy(OkB)) of
-                        true -> {values, nil, MsgB};
-                        false -> xav_tier2_verify_bound("a64", Fent, Imap, Afn, nil, true, #{})
-                    end
-            end
     end.
 
 %% Fill mutable `!vec` `v` from index `i` with elements of list `xs` in O(N) in place.

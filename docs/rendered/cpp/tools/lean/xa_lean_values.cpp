@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 184 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -959,19 +959,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       al_tail(ralts),
       rest_cl,
       al_cons(std::vector<AlVal>{al_cons(al_head(ralts), rest_cl), true}, rest)
-    );
-  }
-}
-
-/// Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body.
-[[nodiscard]] AlVal xal_match_expand_or_clauses_rev(auto ralts, auto rest_cl, auto rest) {
-  if (al_is_null(ralts)) {
-    return rest;
-  } else {
-    return xal_match_expand_or_clauses_rev(
-      al_tail(ralts),
-      rest_cl,
-      al_cons(al_cons(al_head(ralts), rest_cl), rest)
     );
   }
 }
@@ -3169,11 +3156,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback.
-[[nodiscard]] AlVal xal_field_type_kind(auto ty, auto smap, auto dmap) {
-  return xal_field_type_kind_in(ty, nullptr, smap, dmap);
-}
-
 /// Renders a list of type-argument kinds as parenthesized Lean type argument strings.
 [[nodiscard]] AlVal xal_kind_lean_args(auto ks, auto acc) {
   if (al_is_null(ks)) {
@@ -3411,16 +3393,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else {
     return "AVal";
   }
-}
-
-/// Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type.
-[[nodiscard]] AlVal xal_type_to_lean(auto ty, auto smap, auto dmap) {
-  return xal_type_to_lean_inner(ty, nullptr, smap, dmap, nullptr);
-}
-
-/// Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type.
-[[nodiscard]] AlVal xal_type_to_lean_top(auto ty, auto smap, auto dmap) {
-  return xal_type_to_lean_inner(ty, nullptr, smap, dmap, true);
 }
 
 /// Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations.
@@ -4480,11 +4452,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Alias delegating base-vector symbol resolution to `xal-vec-base-sym`.
-[[nodiscard]] AlVal xal_i64vec_base_sym(auto vexpr, auto vt) {
-  return xal_vec_base_sym(vexpr, vt);
-}
-
 /// Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression.
 [[nodiscard]] AlVal xal_vec_len_expr_sym(auto expr, auto vt) {
   if (al_is_pair(expr) &&
@@ -4497,26 +4464,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       al_truthy(xaln_tag_p(expr, al_sym("vec-len"))) ||
       al_truthy(xaln_tag_p(expr, al_sym("len"))))) {
     return xal_vec_base_sym(al_nth(int64_t{1}, expr), vt);
-  } else {
-    return nullptr;
-  }
-}
-
-/// Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`.
-[[nodiscard]] AlVal xal_i64vec_len_expr_sym(auto expr, auto vt) {
-  return xal_vec_len_expr_sym(expr, vt);
-}
-
-/// Extracts an integer constant value from a numeric literal or unary `(- n)` literal.
-[[nodiscard]] AlVal xal_const_int_val(auto e) {
-  if (al_is_int(e)) {
-    return e;
-  } else if (al_is_pair(e) &&
-    al_truthy(xaln_tag_p(e, al_sym("-"))) &&
-    al_is_pair(al_tail(e)) &&
-    al_is_null(al_tail(al_tail(e))) &&
-    al_is_int(al_head(al_tail(e)))) {
-    return (int64_t{0} - al_head(al_tail(e)));
   } else {
     return nullptr;
   }
@@ -4754,11 +4701,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Returns the statically guaranteed minimum length of a vector expression.
-[[nodiscard]] AlVal xal_i64vec_known_min_len(auto vexpr, auto vt) {
-  return al_head(xal_vec_known_len_range(vexpr, vt));
-}
-
 /// Recovers a symbolic integer variable known to equal a vector expression's length.
 [[nodiscard]] AlVal xal_vec_expr_len_sym(auto vexpr, auto vt) {
   const auto bs = xal_vec_base_sym(vexpr, vt);
@@ -4908,10 +4850,5 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else {
     return vt5;
   }
-}
-
-/// Convenience wrapper propagating vector/interval facts for a single sequential binding.
-[[nodiscard]] AlVal xal_vt_bind_i64vec_info(auto vt, auto sym, auto val_expr, auto ev_vt) {
-  return xal_vt_bind_i64vec_info_in(vt, sym, val_expr, ev_vt, nullptr);
 }
 

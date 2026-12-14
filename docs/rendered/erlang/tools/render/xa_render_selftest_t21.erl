@@ -463,7 +463,7 @@ xar_t21b_check_toolchains(Td, Py, Js, Ts, Rs, Cpp, GoS, Erl, Sw, Kt) ->
     end,
     _Uj = xar_safe_unlink(FJs),
     TsOk = begin
-        {values, Ok_1, _E_1} = xar_t18_st_check_tsc(Td, "t21b_bor", Ts),
+        {values, Ok_1, _E_1} = xar_t15_test_check_tsc(Td, "t21b_bor", Ts),
         Ok_1
     end,
     RsTail = "fn main() { println!(\"{}\", run_bor()); }\n",

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 130 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_recognize/4, xav_a64_csp_check_ev/4, xav_a64_csp_check/4]).
 
@@ -266,39 +266,6 @@ xav_a64_csp_edge_ren(Ax, O, Bid, Tw) ->
 % -spec xav_a64_csp_edge_path(list(), integer(), integer(), integer()) -> any().
 xav_a64_csp_edge_path(Ax, X, Bid, Fuel) ->
     xav_a64_csp_edge_paths(Ax, X, Bid).
-
-%% Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
-%% block to `(parent . edge-args)`, `k` blocks visited).
-% local
-% -spec xav_a64_csp_edge_bfs(list(), integer(), list(), list(), map(), integer()) -> any().
-xav_a64_csp_edge_bfs(Ax, Bid, Cur, Nxt, Par, K) ->
-    case ((Cur =:= nil orelse Cur =:= []) andalso (Nxt =:= nil orelse Nxt =:= [])) of
-        true -> none;
-        false -> case (Cur =:= nil orelse Cur =:= []) of
-            true -> xav_a64_csp_edge_bfs(Ax, Bid, lists:reverse(Nxt), nil, Par, K);
-            false -> case (K > 256) of
-                true -> none;
-                false -> Af = al_at(Ax, 0),
-                U = al_car(Cur),
-                Es = al_at(al_at(Af, 7), U),
-                Hit = xav_a64_csp_alist(Bid, Es),
-                case (is_list(Hit) andalso Hit =/= []) of
-                    true -> xav_a64_csp_edge_chain(Ax, Par, U, [xav_a64_csp_edges_ren(Ax, Es, Bid)]);
-                    false ->
-                        R = xav_list_fold(
-                            fun(Acc, E2) -> case (maps:is_key(al_car(E2), al_car(Acc)) orelse
-                                    (not al_truthy(xav_a64_csp_codeless_p(Ax, al_car(E2), 0)))) of
-                                    true -> Acc;
-                                    false -> [al_put(al_car(Acc), al_car(E2), al_cons(U, al_cdr(E2))) | al_cons(al_car(E2), al_cdr(Acc))]
-                                end end,
-                            al_cons(Par, Nxt),
-                            Es
-                        ),
-                        xav_a64_csp_edge_bfs(Ax, Bid, al_cdr(Cur), al_cdr(R), al_car(R), al_wrap((K + 1)))
-                end
-            end
-        end
-    end.
 
 %% True when the hot ranges of block `bid` from position `i` through its terminator hold labels and unconditional
 %% branches only (`ax` slot 5: the machine vector): a block whose code a pass threaded or fused away, or whose only code
@@ -1572,18 +1539,6 @@ xav_a64_csp_run_start(V, K) ->
         false -> xav_a64_csp_run_start(V, al_wrap((K - 1)))
     end.
 
-%% First index at or after `i` ending the site scan (a site cut), or `n`.
-% local
-% -spec xav_a64_csp_run_end(list(), integer(), integer()) -> integer().
-xav_a64_csp_run_end(V, I, N) ->
-    case (I >= N) of
-        true -> N;
-        false -> case al_truthy(xav_a64_csp_site_cut_p(al_at(V, I))) of
-            true -> I;
-            false -> xav_a64_csp_run_end(V, al_wrap((I + 1)), N)
-        end
-    end.
-
 %% True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`.
 % local
 % -spec xav_a64_csp_span_hits_p(any(), integer(), boolean()) -> boolean().
@@ -2479,28 +2434,6 @@ xav_a64_csp_defs_fold(Af, V, Ov, Bound, Sp, Ds, Dsites, Hm, Cm) ->
         Ds
     ).
 
-%% AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`).
-% local
-% -spec xav_a64_csp_use_pos(list(), any(), string()) -> list().
-xav_a64_csp_use_pos(Af, Li, Nm) ->
-    xav_list_fold(
-        fun(Acc, B) -> Iv = al_at(B, 6),
-            A1 = xav_list_fold(
-                fun(A, I) -> case al_truthy(member(Nm, xav_a64_csp_uses(al_at(Iv, I), nil))) of
-                        true -> al_cons(al_cons(al_at(B, 0), I), A);
-                        false -> A
-                    end end,
-                Acc,
-                xav_a64_csp_range(0, al_len(Iv), nil)
-            ),
-            case al_truthy(member(Nm, xav_a64_csp_term_uses(Af, Li, al_at(B, 4)))) of
-                true -> al_cons(al_cons(al_at(B, 0), al_len(Iv)), A1);
-                false -> A1
-            end end,
-        nil,
-        al_at(Af, 1)
-    ).
-
 %% Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
 %% some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
 %% `L(c)` rooted (xav-a64-csp-r1-err), and every value of `L(c)` held before the call and every result of the call still
@@ -2724,15 +2657,6 @@ xav_a64_csp_blk_last_end(Hm, Bid, I, Best) ->
                 end
             )
     end.
-
-%% AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members).
-% local
-% -spec xav_a64_csp_use_pos_root(list(), any(), string(), map()) -> list().
-xav_a64_csp_use_pos_root(Af, Li, Nm, Al) ->
-    al_map_fold(fun(Acc, K, Ty) -> case (xav_a64_csp_root(Al, K, 16) =:= Nm) of
-        true -> (xav_a64_csp_use_pos(Af, Li, K) ++ Acc);
-        false -> Acc
-    end end, xav_a64_csp_use_pos(Af, Li, Nm), al_at(Af, 3)).
 
 %% `(vec af ranges)` of the imap section `im` under prepared module `prep`: the bound AIR function (nil for an AIR-free
 %% dump or an `a64-aead-hw` leaf) and the range entries, or a diagnostic string.

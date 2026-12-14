@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 38 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -239,15 +239,6 @@ func xaeBindOne(nm any, bnd XaeStrSet) XaeStrSet {
 		return bnd
 	} else {
 		return alNarrow[XaeStrSet](alPut(bnd, stringDowncase(alStr(nm)), true))
-	}
-}
-
-// Prepends every element of a possibly improper list onto `acc`.
-func xaePrependElems(xs any, acc []any) []any {
-	if (!pairp(xs)) {
-		return acc
-	} else {
-		return xaePrependElems(alTail(xs), alCons(alHead(xs), acc))
 	}
 }
 
@@ -771,17 +762,6 @@ func xaeModTraitBindHit(forms any, binds XaeStrMap) any {
 		} else {
 			return hit
 		}
-	}
-}
-
-// A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
-// takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
-// `xa-mod-chk-scope-traits`): the binding would silently capture the call.
-func xaeModChkScopeTraits(forms any, modmap map[string][]any) bool {
-	if (alLen(modmap) == 0) {
-		return true
-	} else {
-		return xaeModChkScopeBinds(forms, xaeModScopeBindsAll(forms, modmap, map[any]any{}))
 	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 133 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 131 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -15,12 +15,6 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Read unsigned byte at offset `p` in `s`.
-// local
-fn xav_fp_u8(s: String, p: i64) -> i64 {
-    al_at(s, p)
-}
 
 /// Read signed 8-bit integer at offset `p` in `s`.
 // local
@@ -2602,25 +2596,12 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
     }
 }
 
-/// Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id).
-// local
-fn xav_fp_meet_map(a: HashMap<Val, Val>, b: HashMap<Val, Val>, ks: Vec<Val>, acc: HashMap<Val, Val>) -> HashMap<Val, Val> {
-    if ks.is_none() {
-        acc
-    } else {
-        let k = head(ks);
-        let va = a.get(k);
-        let vb = b.get(k);
-        xav_fp_meet_map(a, b, tail(ks), (if ((!va.is_none()) && (va == vb)) { map_put(acc, k, va) } else { acc }))
-    }
-}
-
 /// Meet two abstract states `#(gmask regs slots cc-flag)` at a CFG merge point.
 // local
 fn xav_fp_meet_state(a: Vec<Val>, b: Vec<Val>) -> Vec<Val> {
     let gm = (al_at(a, 0) & al_at(b, 0));
-    let rm = xav_fp_meet_map(al_at(a, 1), al_at(b, 1), map_keys(al_at(a, 1)), HashMap::new());
-    let sm = xav_fp_meet_map(al_at(a, 2), al_at(b, 2), map_keys(al_at(a, 2)), HashMap::new());
+    let rm = xav_fpx_sm_meet(al_at(a, 1), al_at(b, 1), map_keys(al_at(a, 1)), HashMap::new());
+    let sm = xav_fpx_sm_meet(al_at(a, 2), al_at(b, 2), map_keys(al_at(a, 2)), HashMap::new());
     let cc = (if (al_at(a, 3) == al_at(b, 3)) { al_at(a, 3) } else { 0 });
     vec![gm, rm, sm, cc]
 }

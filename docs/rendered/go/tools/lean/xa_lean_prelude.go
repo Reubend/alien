@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -960,17 +960,6 @@ func xalExpandTypeAliases(forms any) any {
 	)
 }
 
-// Checks whether a lowercased parameter name already occurs among a function's fixed parameter symbols.
-func xalParamDupCiP(ps any, targetLow any) any {
-	if (ps == nil) {
-		return nil
-	} else if alEqual(stringDowncase(alStr(alHead(ps))), targetLow) {
-		return true
-	} else {
-		return xalParamDupCiP(alTail(ps), targetLow)
-	}
-}
-
 // Enforce Lean-extraction purity and type-annotation validity across pre-parsed `defun`, `struct`, `data`, laws, and top-level forms.
 func xalVerifyPurityWithParsed(parsed any, tmap any, fnTmap any, allowed any, effects any, vmap any) any {
 	if (parsed == nil) {
@@ -994,7 +983,8 @@ func xalVerifyPurityWithParsed(parsed any, tmap any, fnTmap any, allowed any, ef
 				((alAt(drec, 4) == nil) ||
 					alTruthy(xalTypeExprPWithEff(alAt(drec, 4), localFnTmap, epset, true, nil))))) {
 				return alCons(nil, alCat("invalid type annotation in defun ", alStr(alAt(drec, 0))))
-			} else if (alTruthy(hasRest) && alTruthy(xalParamDupCiP(alAt(drec, 1), stringDowncase(alStr(restName))))) {
+			} else if (alTruthy(hasRest) &&
+				alTruthy(xalTparamsHasNameP(alAt(drec, 1), stringDowncase(alStr(restName))))) {
 				return alCons(nil, alCat("Type error: duplicate &rest parameter ", alStr(restName), " in defun ", alStr(alAt(drec, 0))))
 			} else if (alTruthy(hasRest) &&
 				(!(restTy == nil)) &&

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 251 fns, 0 structs | 55 effectful]
+// [Alien pure view (go) | 247 fns, 0 structs | 54 effectful]
 // effects: sys-exec=7
 package alien
 
@@ -761,24 +761,13 @@ func xacFindNl(s string, i int64, n int64) int64 {
 	}
 }
 
-// Advance past leading whitespace and blank lines before extracting an error summary.
-func xacSkipWsNl(s string, i int64, n int64) int64 {
-	if (i >= n) {
-		return i
-	} else if alTruthy(xacWsByteP(alAt(s, i))) {
-		return xacSkipWsNl(s, alWrap((i + 1)), n)
-	} else {
-		return i
-	}
-}
-
 // Extract the headline diagnostic line before any Backtrace section, stripping a leading LispError prefix.
 func xacFirstErrLine(s any) string {
 	if (s == nil) {
 		return ""
 	} else {
 		n := alLen(s)
-		st := xacSkipWsNl(s, 0, n)
+		st := xacTrimLeft(s, 0, n)
 		s1 := alSub(s, st, n)
 		bt := xacStrFindFrom(s1, "\nBacktrace:", 0)
 		s2 := func() any { if (bt >= 0) { return alSub(s1, 0, bt) }; return s1 }()
@@ -1138,12 +1127,6 @@ func xacStatRegularExecP(st any) bool {
 			mode := nth(2, st)
 			return (((mode & 61440) == 32768) && (!((mode & 73) == 0)))
 		}()))
-}
-
-// Check via a single sys-stat that a path exists, is a regular file (S_IFREG), and has an execute bit.
-// !caps: (!fs-ro !try)
-func xacRegularExecP(path string) bool {
-	return xacStatRegularExecP(xacTryStat(path))
 }
 
 // Return (path . stat-tuple) for the first absolute, regular, executable path from a candidate list, or nil.
@@ -1891,15 +1874,6 @@ func xacResolveIrVerifyBin(opts XacOpts, selfDir string) XacResult[string] {
 		"ir verifier",
 		"--ir-verify-bin",
 	)
-}
-
-// Reverse-append a reversed prefix list onto a tail list in O(n) tail-recursive steps.
-func xacRevAppend[A any](rxs []A, tail []A) []A {
-	if (rxs == nil) {
-		return tail
-	} else {
-		return xacRevAppend(alTail(rxs), alCons(alHead(rxs), tail))
-	}
 }
 
 // Unlink a path only if it exists as a regular file.
@@ -3293,25 +3267,13 @@ func xacWarnDefName(hdr any) string {
 	}
 }
 
-// Extract binder symbol name from `x` or `(x T)`.
-// local
-func xacWarnBinderName(b any) string {
-	if (symbolp(b) && (!(b == nil))) {
-		return stringDowncase(alStr(b))
-	} else if pairp(b) {
-		return xacWarnSymStr(alHead(b))
-	} else {
-		return ""
-	}
-}
-
 // Add parameter names from a parameter list into `env`.
 // local
 func xacWarnBindParams(ps any, env XacStrSet) XacStrSet {
 	if (!pairp(ps)) {
 		return env
 	} else {
-		nm := xacWarnBinderName(alHead(ps))
+		nm := xacWarnDefName(alHead(ps))
 		return xacWarnBindParams(
 			alTail(ps),
 			func() any { if (alEqual(nm, "") || alEqual(nm, "&rest")) { return env }; return alPut(env, nm, true) }(),
@@ -3729,7 +3691,7 @@ func xacWarnBndsBindP(bnds any, target string) bool {
 		return nil
 	} else {
 		b := alHead(bnds)
-		if (pairp(b) && alEqual(xacWarnBinderName(alHead(b)), target)) {
+		if (pairp(b) && alEqual(xacWarnDefName(alHead(b)), target)) {
 			return true
 		} else {
 			return xacWarnBndsBindP(alTail(bnds), target)
@@ -3759,7 +3721,7 @@ func xacWarnPushLetstarFree(bnds any, body any, target string, stk []any) []any 
 	} else {
 		b := alHead(bnds)
 		s1 := func() any { if (pairp(b) && pairp(alTail(b))) { return alCons(alCons(nth(1, b), 0), stk) }; return stk }()
-		if (pairp(b) && alEqual(xacWarnBinderName(alHead(b)), target)) {
+		if (pairp(b) && alEqual(xacWarnDefName(alHead(b)), target)) {
 			return s1
 		} else {
 			return xacWarnPushLetstarFree(alTail(bnds), body, target, s1)
@@ -3929,7 +3891,7 @@ func xacWarnCheckLet(bnds any, body any, env XacStrSet, benv XacStrSet, lenv Xac
 		if (!(pairp(b) && pairp(alTail(b)))) {
 			return xacWarnCheckLet(alTail(bnds), body, env, benv, lenv, blenv, mask, ctx, fn, lbl, stk, warns)
 		} else {
-			nm := xacWarnBinderName(alHead(b))
+			nm := xacWarnDefName(alHead(b))
 			ign := xacWarnIgnoredP(nm)
 			stag := func() any { if alHas(lenv, nm) { return alSym("shadow-local") }; return alSym("shadow-param") }()
 			w1 := func() any { if ((!alTruthy(ign)) && (!((mask & 2) == 0)) && alHas(env, nm)) { return alCons([]any{"shadow", nm, alCat("variable '", nm, "' shadows outer binding"), fn, stag}, warns) }; return warns }()
@@ -3972,7 +3934,7 @@ func xacWarnCheckLetstar(bnds any, body any, env XacStrSet, lenv XacStrSet, mask
 		if (!(pairp(b) && pairp(alTail(b)))) {
 			return xacWarnCheckLetstar(alTail(bnds), body, env, lenv, mask, ctx, fn, stk, warns)
 		} else {
-			nm := xacWarnBinderName(alHead(b))
+			nm := xacWarnDefName(alHead(b))
 			ign := xacWarnIgnoredP(nm)
 			stag := func() any { if alHas(lenv, nm) { return alSym("shadow-local") }; return alSym("shadow-param") }()
 			w1 := func() any { if ((!alTruthy(ign)) && (!((mask & 2) == 0)) && alHas(env, nm)) { return alCons([]any{"shadow", nm, alCat("variable '", nm, "' shadows outer binding"), fn, stag}, warns) }; return warns }()

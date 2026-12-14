@@ -573,7 +573,7 @@ def xae_t21_scan(pending, count: int, names, expr, signed: bool):
         nm = (string_downcase(str(node)) if al_truthy(xae_t12_len_sym_p(node)) else None)
         if al_truthy(xae_t21_f64_lit_p(node)):
             return xae_t21_budget_error(expr)
-        elif (pairp(node) and al_truthy(xae_proper_list_p(node))):
+        elif (pairp(node) and al_truthy(xae_case_proper_p(node))):
             return xae_t21_scan(xae_t21_push_nodes(tail(node), al_wrap((depth + 1)), rem), al_wrap((count + 1)), names, expr, signed)
         elif (al_truthy(xae_t21_int_lit_p(node)) and (not al_truthy(signed)) and (node < 0)):
             return xae_t21_negative_error(node)
@@ -634,7 +634,7 @@ def xae_t21_parse_work(x, expr, signed: bool):
         return xae_t21_budget_error(expr)
     elif (not (nm is None)):
         return [0, [cons(nm, 1)]]
-    elif (pairp(x) and al_truthy(xae_proper_list_p(x))):
+    elif (pairp(x) and al_truthy(xae_case_proper_p(x))):
         return xae_t21_parse_op(x, expr, signed)
     else:
         return xae_raise(("Type error: " + xae_format_sexp(x) + " is not a length operator; lengths use +, - and * by an integer literal"))
@@ -666,7 +666,7 @@ def xae_t21_len_shape_p(x) -> bool:
                 if symbolp(head(x))
                 else None
             )
-            if al_truthy(xae_proper_list_p(x))
+            if al_truthy(xae_case_proper_p(x))
             else None
         )
         if pairp(x)
@@ -875,7 +875,7 @@ def xae_t21_chk_rec_field_loop(stk) -> bool:
         rem = tail(stk)
         if ((not pairp(x)) or al_truthy(xae_t12_quote_type_p(x))):
             return xae_t21_chk_rec_field_loop(rem)
-        elif (symbolp(head(x)) and (not (head(x) is None)) and al_truthy(xae_proper_list_p(x))):
+        elif (symbolp(head(x)) and (not (head(x) is None)) and al_truthy(xae_case_proper_p(x))):
             hs = xae_unbang_type_str(head(x))
             args = tail(x)
             n = xae_proper_list_len_loop(args, 0)
@@ -909,7 +909,7 @@ def xae_t21_roles_len_loop(stk, rem):
     else:
         x = head(stk)
         r = tail(stk)
-        if (pairp(x) and al_truthy(xae_proper_list_p(x))):
+        if (pairp(x) and al_truthy(xae_case_proper_p(x))):
             return xae_t21_roles_len_loop(append(tail(x), r), rem)
         elif al_truthy(xae_t12_len_sym_p(x)):
             return xae_t21_roles_len_loop(r, cons(cons(x, True), rem))
@@ -1003,7 +1003,7 @@ def xae_t21_rec_field_occs(idx: int, fields, acc):
         )(string_downcase(str(head(ft)))) if (pairp(ft) and
             symbolp(head(ft)) and
             (not (head(ft) is None)) and
-            al_truthy(xae_proper_list_p(ft))) else None))
+            al_truthy(xae_case_proper_p(ft))) else None))
         return xae_t21_rec_field_occs(idx, tail(fields), (acc if (vn is None) else cons([idx, ksym, vn, None], acc)))
 
 # Extracts length occurrences `#(param-idx field-ksym slot optp)` for one normalized parameter descriptor.

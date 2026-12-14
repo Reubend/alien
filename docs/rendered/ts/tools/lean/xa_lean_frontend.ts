@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 203 fns, 0 structs | 7 effectful]
+// [Alien pure view (ts) | 189 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2048,11 +2048,6 @@ export function xalValidLetBindsEffP(binds: unknown, tmap: unknown, epset: unkno
   }
 }
 
-/** Validates the shape and optional type annotations of all bindings in a let/let* /par-let form. */
-export function xalValidLetBindsP(binds: unknown, tmap: unknown): unknown {
-  return xalValidLetBindsEffP(binds, tmap, null);
-}
-
 /** Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T). */
 export function xalMvBinderSyms(bnds: unknown, acc: unknown): unknown {
   if ((bnds === null)) {
@@ -3430,11 +3425,6 @@ export function xalParseOneCapWith(sym_2: unknown, epset: unknown): unknown {
   }
 }
 
-/** Parses and validates one `!cap` annotation without declared effect variables. */
-export function xalParseOneCap(sym_2: unknown): unknown {
-  return xalParseOneCapWith(sym_2, null);
-}
-
 /** Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears. */
 export function xalParseCapListLoopWith(xs: unknown, epset: unknown, hasother: unknown, hasConcrete: unknown, acc: unknown): unknown {
   if ((xs === null)) {
@@ -3493,11 +3483,6 @@ export function xalTypeExprListEffP(xs: unknown, tmap: unknown, epset: unknown, 
   } else {
     return null;
   }
-}
-
-/** Validates that every element of a type-argument list is a well-formed Alien type expression. */
-export function xalTypeExprListP(xs: unknown, tmap: unknown, allowBang: unknown): unknown {
-  return xalTypeExprListEffP(xs, tmap, null, allowBang);
 }
 
 /** Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types. */
@@ -3750,21 +3735,6 @@ export function xalRestListTypeP(ty: unknown, tmap: unknown, epset: unknown): un
   }
 }
 
-/** Recognizes valid Alien type expressions without declared effect variables in scope. */
-export function xalTypeExprPWith(expr: unknown, tmap: unknown, allowBang: unknown, inArg: unknown): unknown {
-  return xalTypeExprPWithEff(expr, tmap, null, allowBang, inArg);
-}
-
-/** Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations). */
-export function xalTypeExprP(expr: unknown, tmap: unknown): unknown {
-  return xalTypeExprPWith(expr, tmap, true, null);
-}
-
-/** Alias delegating type-expression recognition during signature parsing. */
-export function xalTypeExprHeadP(expr: unknown, tmap: unknown): unknown {
-  return xalTypeExprP(expr, tmap);
-}
-
 /**
  * Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
  * anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
@@ -3976,11 +3946,6 @@ export function xalSplitRetRefinementIn(rawret: unknown, tmap: unknown, epset: u
   }
 }
 
-/** Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter. */
-export function xalSplitRetRefinementWith(rawret: unknown, tmap: unknown): unknown {
-  return xalSplitRetRefinementIn(rawret, tmap, null, null);
-}
-
 /** Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body. */
 export function xalSplitContractsLoop(forms: unknown, reqsRev: unknown, ensRev: unknown, decsRev: unknown): unknown {
   if ((pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms))))) {
@@ -4086,27 +4051,6 @@ export function xalTparamSymValidP(tp: unknown): unknown {
       )
       : null
   );
-}
-
-/** Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`. */
-export function xalParseTparamsChecked(tps: unknown, nstr: unknown, seen: unknown, acc: unknown): unknown {
-  if ((tps === null)) {
-    return cons(true, reverse(acc));
-  } else if ((!pairp(tps))) {
-    return cons(null, ("Type error: malformed type parameter list in " + nstr));
-  } else {
-    const tp = head(tps);
-    if ((!al_truthy(xalTparamSymValidP(tp)))) {
-      return cons(null, ("Type error: invalid type parameter " + al_str(tp) + " in " + nstr));
-    } else {
-      const low = stringDowncase(al_str(tp));
-      if (seen.has(low)) {
-        return cons(null, ("Type error: duplicate type parameter " + low + " in " + nstr));
-      } else {
-        return xalParseTparamsChecked(tail(tps), nstr, mapPut(seen, low, true), cons(tp, acc));
-      }
-    }
-  }
 }
 
 /** Validates a generic function header parameter list, partitioning value type params from `!e` effect params. */
@@ -4289,30 +4233,6 @@ export function xalParseDefunFormWith(f: unknown, tmap: unknown): unknown {
   }
 }
 
-/** Parses a def/defun form without a user-defined type map (builtin types only). */
-export function xalParseDefunForm(f: unknown): unknown {
-  return xalParseDefunFormWith(f, null);
-}
-
-/** Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct. */
-export function xalCheckTparamsLoop(tps: unknown, seen: unknown): unknown {
-  if ((tps === null)) {
-    return true;
-  } else {
-    const tp = head(tps);
-    if (al_truthy(xalTparamSymValidP(tp))) {
-      const low = stringDowncase(al_str(tp));
-      if ((!seen.has(low))) {
-        return xalCheckTparamsLoop(tail(tps), mapPut(seen, low, true));
-      } else {
-        return null;
-      }
-    } else {
-      return null;
-    }
-  }
-}
-
 /** Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names. */
 export function xalTypeDeclNameValidP(nm: unknown): unknown {
   return (
@@ -4441,11 +4361,6 @@ export function xalParseDefstructFormWith(f: unknown, tmap: unknown): unknown {
   } else {
     return null;
   }
-}
-
-/** Parses a defstruct/struct declaration without an external user-type map. */
-export function xalParseDefstructForm(f: unknown): unknown {
-  return xalParseDefstructFormWith(f, null);
 }
 
 /** Returns nil or (vec vname fields ftypes) */
@@ -4634,16 +4549,6 @@ export function xalCheckOptTypesValidEffP(tys: unknown, tmap: unknown, epset: un
   }
 }
 
-/** Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations. */
-export function xalCheckOptTypesValidWithP(tys: unknown, tmap: unknown, allowBang: unknown): unknown {
-  return xalCheckOptTypesValidEffP(tys, tmap, null, allowBang, null);
-}
-
-/** Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed). */
-export function xalCheckOptTypesValidP(tys: unknown, tmap: unknown): unknown {
-  return xalCheckOptTypesValidWithP(tys, tmap, true);
-}
-
 /** Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields). */
 export function xalCheckVariantsTypesValidEffP(vs: unknown, tmap: unknown, epset: unknown): unknown {
   if ((vs === null)) {
@@ -4653,11 +4558,6 @@ export function xalCheckVariantsTypesValidEffP(vs: unknown, tmap: unknown, epset
   } else {
     return null;
   }
-}
-
-/** Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields). */
-export function xalCheckVariantsTypesValidP(vs: unknown, tmap: unknown): unknown {
-  return xalCheckVariantsTypesValidEffP(vs, tmap, null);
 }
 
 /** Collects all type parameters declared by generic structs and data types into tmap for defun signature validation. */

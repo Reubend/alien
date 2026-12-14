@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 196 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4827,30 +4827,6 @@ func xavTier2VerifyBound(arch string, fent []any, imap any, afn any, v2P bool, h
 						}
 					}
 				}
-			}
-		}
-	}
-}
-
-// Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
-// argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
-func xavA64Tier2Check(fent []any, imap any, cfg any, lmod any) (bool, string) {
-	afns := xavT2LmodFuncs(lmod)
-	hasLmod := pairp(afns)
-	if (!alTruthy(hasLmod)) {
-		return xavTier2VerifyBound("a64", fent, imap, nil, nil, nil, map[any]any{})
-	} else {
-		okA, msgA := xavT2CheckAirAbiMod(lmod)
-		if (!alTruthy(okA)) {
-			return nil, msgA
-		} else {
-			fnName := func() any { if (pairp(fent) && stringp(nth(0, fent))) { return nth(0, fent) }; return "?" }()
-			fmap := xavT2AirFnMap(afns, map[any]any{})
-			okB, msgB, afn := xavT2BindOneAirFn(fent, fnName, fmap, nil, true)
-			if (!alTruthy(okB)) {
-				return nil, msgB
-			} else {
-				return xavTier2VerifyBound("a64", fent, imap, afn, nil, true, map[any]any{})
 			}
 		}
 	}

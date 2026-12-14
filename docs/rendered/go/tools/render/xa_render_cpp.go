@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -929,35 +929,6 @@ func xarCppDeclPascal(raw any, curmod any, stbl any, kw any) any {
 	return xarCppFixHead(base, kw)
 }
 
-// Collect user-defined function, macro, and `defvar` names across top-level and module forms to guard C++ prelude names.
-func xarCppUserDefsLoop(stk any, acc any) any {
-	if (stk == nil) {
-		return acc
-	} else {
-		f := alHead(stk)
-		rest := alTail(stk)
-		if (!(pairp(f) && symbolp(alHead(f)))) {
-			return xarCppUserDefsLoop(rest, acc)
-		} else if ((alEq(alHead(f), alSym("def")) ||
-				alEq(alHead(f), alSym("defun")) ||
-				alEq(alHead(f), alSym("def-")) ||
-				alEq(alHead(f), alSym("defun-local"))) &&
-			pairp(alTail(f)) &&
-			alTruthy(xarFnHdrP(alHead(alTail(f))))) {
-			_, fraw, _ := xarSplitFnHdr(alHead(alTail(f)))
-			return xarCppUserDefsLoop(rest, alPut(acc, fraw, true))
-		} else if ((alEq(alHead(f), alSym("defmacro")) || alEq(alHead(f), alSym("defvar"))) &&
-			pairp(alTail(f)) &&
-			symbolp(alHead(alTail(f)))) {
-			return xarCppUserDefsLoop(rest, alPut(acc, alStr(alHead(alTail(f))), true))
-		} else if (alEq(alHead(f), alSym("module")) && pairp(alTail(f))) {
-			return xarCppUserDefsLoop(xarAppendFast(alTail(alTail(f)), rest), acc)
-		} else {
-			return xarCppUserDefsLoop(rest, acc)
-		}
-	}
-}
-
 // Mark slash-bearing top-level `def`/`defmacro`/`defvar` declarations with `tl:` so they never split as `mod::member`.
 func xarCppTopSlashDefsLoop(forms any, stbl any, kw any) any {
 	if (forms == nil) {
@@ -999,7 +970,7 @@ func xarCppBuildMangle(forms any, stbl any) any {
 	kw0 := xarCppTopSlashDefsLoop(forms, stbl, kw01)
 	names0 := xarCollectSyms(forms, nil, map[any]any{}, nil)
 	names := xarAppendFast(names0, xarSynthCtorNames(forms, xarNameSet(names0, map[any]any{}), nil))
-	udefs := xarCppUserDefsLoop(forms, map[any]any{})
+	udefs := xarErlCollectAllUdefs(forms, map[any]any{})
 	inames := xarCppInternalNames()
 	res0 := alPut(xarListToSet(xarCppHelperNames()), "_", true)
 	taken0 := xarMarkInternal(mapKeys(inames), res0)
@@ -1838,20 +1809,6 @@ func xarCppTraitImplProtos(recs any, tkey string, wantMod any, env any, stbl any
 	}
 }
 
-// Prototypes of one impl's members.
-func xarCppImplProtos(ds any, env any, stbl any, acc XarStrlist) string {
-	if (ds == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		return xarCppImplProtos(
-			alTail(ds),
-			env,
-			stbl,
-			alCons(xarCppRenderDefunProto(alHead(ds), "pub", env, stbl), acc),
-		)
-	}
-}
-
 // Render a Wave-T9C trait as a C++20 concept conjoined with its `:super` concepts: the impls provide
 // plain overloads, so the concept states exactly the call expressions a conforming type must support.
 func xarCppRenderTraitEnv(f any, env any, stbl any) any {
@@ -2323,19 +2280,6 @@ func xarCppStaticBoolP(expr any, env any, stbl any) any {
 		} else {
 			return nil
 		}
-	}
-}
-
-// Check whether every expression in a list statically yields C++20 `bool`.
-func xarCppAllStaticBoolP(xs any, env any, stbl any) any {
-	if (xs == nil) {
-		return true
-	} else if (!pairp(xs)) {
-		return nil
-	} else if alTruthy(xarCppStaticBoolP(alHead(xs), env, stbl)) {
-		return xarCppAllStaticBoolP(alTail(xs), env, stbl)
-	} else {
-		return nil
 	}
 }
 

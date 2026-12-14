@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 133 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 131 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -208,12 +208,6 @@ func alNarrow[T any](x any) T {
 		if f, ok := x.(float64); ok { return any(&f).(T) }
 	}
 	return x.(T)
-}
-
-// Read unsigned byte at offset `p` in `s`.
-// local
-func xavFpU8(s string, p int64) int64 {
-	return alAt(s, p)
 }
 
 // Read signed 8-bit integer at offset `p` in `s`.
@@ -2769,30 +2763,12 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 	}
 }
 
-// Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id).
-// local
-func xavFpMeetMap(a map[any]any, b map[any]any, ks []any, acc map[any]any) map[any]any {
-	if (ks == nil) {
-		return acc
-	} else {
-		k := alHead(ks)
-		va := alGet(a, k)
-		vb := alGet(b, k)
-		return xavFpMeetMap(
-			a,
-			b,
-			alTail(ks),
-			func() any { if ((!(va == nil)) && alEqual(va, vb)) { return alPut(acc, k, va) }; return acc }(),
-		)
-	}
-}
-
 // Meet two abstract states `#(gmask regs slots cc-flag)` at a CFG merge point.
 // local
 func xavFpMeetState(a []any, b []any) []any {
 	gm := (alAt(a, 0) & alAt(b, 0))
-	rm := xavFpMeetMap(alAt(a, 1), alAt(b, 1), mapKeys(alAt(a, 1)), map[any]any{})
-	sm := xavFpMeetMap(alAt(a, 2), alAt(b, 2), mapKeys(alAt(a, 2)), map[any]any{})
+	rm := xavFpxSmMeet(alAt(a, 1), alAt(b, 1), mapKeys(alAt(a, 1)), map[any]any{})
+	sm := xavFpxSmMeet(alAt(a, 2), alAt(b, 2), mapKeys(alAt(a, 2)), map[any]any{})
 	cc := func() any { if alEqual(alAt(a, 3), alAt(b, 3)) { return alAt(a, 3) }; return 0 }()
 	return []any{gm, rm, sm, cc}
 }

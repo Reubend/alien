@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -282,20 +282,6 @@ func xavA64CspPath(p any) string {
 		return s
 	} else {
 		return ""
-	}
-}
-
-// True for a fixnum list of length `k`.
-// local
-func xavA64CspFxListP(xs any, k int64) bool {
-	if (k == 0) {
-		return (xs == nil)
-	} else if (!pairp(xs)) {
-		return nil
-	} else if (!alTruthy(fixnump(alHead(xs)))) {
-		return nil
-	} else {
-		return xavA64CspFxListP(alTail(xs), alWrap((k - 1)))
 	}
 }
 
@@ -2769,12 +2755,6 @@ func xavA64CspTokAdd(x any, nm any) any {
 	} else {
 		return alCons(alSym("w"), nm)
 	}
-}
-
-// True when tokens `a` and `b` share a value name.
-// local
-func xavA64CspSameValP(a any, b any) bool {
-	return pairp(xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b)))
 }
 
 // `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged.

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 81 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1197,13 +1197,6 @@ pub fn xao_t15_lg_expr_d(e: Val, shadow: Val, int_vars: Val, impure_fns: Val, de
             cons(head(r), al_wrap((tail(r) + 1)))
         }
     }
-}
-
-/// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-/// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-/// Returns `(new-expr . count)`.
-pub fn xao_t15_lg_expr(e: Val, shadow: Val, int_vars: Val, impure_fns: Val) -> Val {
-    xao_t15_lg_expr_d(e, shadow, int_vars, impure_fns, 0)
 }
 
 /// Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 251 fns, 0 structs | 55 effectful]
+# [Alien pure view (python) | 247 fns, 0 structs | 54 effectful]
 # effects: sys-exec=7
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -512,22 +512,13 @@ def xac_find_nl(s: str, i: int, n: int) -> int:
         else:
             return xac_find_nl(s, al_wrap((i + 1)), n)
 
-# Advance past leading whitespace and blank lines before extracting an error summary.
-def xac_skip_ws_nl(s: str, i: int, n: int) -> int:
-    if (i >= n):
-        return i
-    elif al_truthy(xac_ws_byte_p(al_at(s, i))):
-        return xac_skip_ws_nl(s, al_wrap((i + 1)), n)
-    else:
-        return i
-
 # Extract the headline diagnostic line before any Backtrace section, stripping a leading LispError prefix.
 def xac_first_err_line(s: Any) -> str:
     if (s is None):
         return ""
     else:
         n = al_len(s)
-        st = xac_skip_ws_nl(s, 0, n)
+        st = xac_trim_left(s, 0, n)
         s1 = al_sub(s, st, n)
         bt = xac_str_find_from(s1, "\nBacktrace:", 0)
         s2 = (al_sub(s1, 0, bt) if (bt >= 0) else s1)
@@ -835,11 +826,6 @@ def xac_stat_regular_exec_p(st: Any) -> bool:
         if (not (st is None))
         else None
     )
-
-# Check via a single sys-stat that a path exists, is a regular file (S_IFREG), and has an execute bit.
-# !caps: (!fs-ro !try)
-def xac_regular_exec_p(path: str) -> bool:
-    return xac_stat_regular_exec_p(xac_try_stat(path))
 
 # Return (path . stat-tuple) for the first absolute, regular, executable path from a candidate list, or nil.
 # local
@@ -1439,13 +1425,6 @@ def xac_resolve_fmt_bin(opts: XacOpts, self_dir: str) -> XacResult[str]:
 # !caps: (!fs-ro !exec !try)
 def xac_resolve_ir_verify_bin(opts: XacOpts, self_dir: str) -> XacResult[str]:
     return xac_resolve_tool(opts, "ir-verify-bin", self_dir, ["alien-ir-verify"], "ir verifier", "--ir-verify-bin")
-
-# Reverse-append a reversed prefix list onto a tail list in O(n) tail-recursive steps.
-def xac_rev_append[A](rxs: list[A], tail_2: list[A]) -> list[A]:
-    if (rxs is None):
-        return tail_2
-    else:
-        return xac_rev_append(tail(rxs), cons(head(rxs), tail_2))
 
 # Unlink a path only if it exists as a regular file.
 # !caps: (!fs !try)
@@ -2785,23 +2764,13 @@ def xac_warn_def_name(hdr: Any) -> str:
     else:
         return ""
 
-# Extract binder symbol name from `x` or `(x T)`.
-# local
-def xac_warn_binder_name(b: Any) -> str:
-    if (symbolp(b) and (not (b is None))):
-        return string_downcase(str(b))
-    elif pairp(b):
-        return xac_warn_sym_str(head(b))
-    else:
-        return ""
-
 # Add parameter names from a parameter list into `env`.
 # local
 def xac_warn_bind_params(ps: Any, env: XacStrSet) -> XacStrSet:
     if (not pairp(ps)):
         return env
     else:
-        nm = xac_warn_binder_name(head(ps))
+        nm = xac_warn_def_name(head(ps))
         return xac_warn_bind_params(tail(ps), (env if (al_equal(nm, "") or al_equal(nm, "&rest")) else map_put(env, nm, True)))
 
 # True when every element of `xs` is a `!`-prefixed capability/effect symbol (e.g. `(!io !fs)`).
@@ -3141,7 +3110,7 @@ def xac_warn_bnds_bind_p(bnds: Any, target: str) -> bool:
         return None
     else:
         b = head(bnds)
-        if (pairp(b) and al_equal(xac_warn_binder_name(head(b)), target)):
+        if (pairp(b) and al_equal(xac_warn_def_name(head(b)), target)):
             return True
         else:
             return xac_warn_bnds_bind_p(tail(bnds), target)
@@ -3163,7 +3132,7 @@ def xac_warn_push_letstar_free(bnds: Any, body: Any, target: str, stk: list[Any]
     else:
         b = head(bnds)
         s1 = (cons(cons(nth(1, b), 0), stk) if (pairp(b) and pairp(tail(b))) else stk)
-        if (pairp(b) and al_equal(xac_warn_binder_name(head(b)), target)):
+        if (pairp(b) and al_equal(xac_warn_def_name(head(b)), target)):
             return s1
         else:
             return xac_warn_push_letstar_free(tail(bnds), body, target, s1)
@@ -3308,7 +3277,7 @@ def xac_warn_check_let(bnds: Any, body: Any, env: XacStrSet, benv: XacStrSet, le
         if (not (pairp(b) and pairp(tail(b)))):
             return xac_warn_check_let(tail(bnds), body, env, benv, lenv, blenv, mask, ctx, fn, lbl, stk, warns)
         else:
-            nm = xac_warn_binder_name(head(b))
+            nm = xac_warn_def_name(head(b))
             ign = xac_warn_ignored_p(nm)
             stag = (sym("shadow-local") if (nm in lenv) else sym("shadow-param"))
             w1 = (
@@ -3337,7 +3306,7 @@ def xac_warn_check_letstar(bnds: Any, body: Any, env: XacStrSet, lenv: XacStrSet
         if (not (pairp(b) and pairp(tail(b)))):
             return xac_warn_check_letstar(tail(bnds), body, env, lenv, mask, ctx, fn, stk, warns)
         else:
-            nm = xac_warn_binder_name(head(b))
+            nm = xac_warn_def_name(head(b))
             ign = xac_warn_ignored_p(nm)
             stag = (sym("shadow-local") if (nm in lenv) else sym("shadow-param"))
             w1 = (

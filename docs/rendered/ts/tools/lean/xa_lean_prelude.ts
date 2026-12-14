@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 129 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -802,17 +802,6 @@ export function xalExpandTypeAliases(forms: unknown): unknown {
   );
 }
 
-/** Checks whether a lowercased parameter name already occurs among a function's fixed parameter symbols. */
-export function xalParamDupCiP(ps: unknown, targetLow: unknown): unknown {
-  if ((ps === null)) {
-    return null;
-  } else if (al_equal(stringDowncase(al_str(head(ps))), targetLow)) {
-    return true;
-  } else {
-    return xalParamDupCiP(tail(ps), targetLow);
-  }
-}
-
 /** Enforce Lean-extraction purity and type-annotation validity across pre-parsed `defun`, `struct`, `data`, laws, and top-level forms. */
 export function xalVerifyPurityWithParsed(parsed: unknown, tmap: unknown, fnTmap: unknown, allowed: unknown, effects: unknown, vmap: unknown): unknown {
   if ((parsed === null)) {
@@ -837,7 +826,7 @@ export function xalVerifyPurityWithParsed(parsed: unknown, tmap: unknown, fnTmap
           al_truthy(xalTypeExprPWithEff(al_at(drec, 4n), localFnTmap, epset, true, null)))))) {
         return cons(null, ("invalid type annotation in defun " + al_str(al_at(drec, 0n))));
       } else if ((al_truthy(hasRest) &&
-        al_truthy(xalParamDupCiP(al_at(drec, 1n), stringDowncase(al_str(restName)))))) {
+        al_truthy(xalTparamsHasNameP(al_at(drec, 1n), stringDowncase(al_str(restName)))))) {
         return cons(
           null,
           ("Type error: duplicate &rest parameter " + al_str(restName) + " in defun " + al_str(al_at(drec, 0n)))

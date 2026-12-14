@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 100 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 99 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_kt_render_stmts/6, xar_kt_bind_params/4, xar_kt_record_param_types/3, xar_kt_collect_field_names/3, xar_render_kotlin_program_full/4]).
 
@@ -390,7 +390,7 @@ xar_kt_plain_var_pat_p(P, Env, Stbl) ->
                 Nm = al_str(P),
                 ((not (Nm =:= "nil")) andalso
                     (not (Nm =:= "t")) andalso
-                    al_null(xar_kt_prescan_lookup("__kt_adts", Nm, Env, Stbl)))
+                    al_null(xar_sw_prescan_lookup("__kt_adts", Nm, Env, Stbl)))
             end;
         false -> nil
     end.
@@ -413,7 +413,7 @@ xar_kt_when_subj_pat_p(Pat, Env, Stbl) ->
                     true -> true;
                     false -> case (is_atom(al_car(Pat)) andalso
                         al_truthy(xar_proper_list_p(al_cdr(Pat))) andalso
-                        (not al_null(xar_kt_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl)))) of
+                        (not al_null(xar_sw_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl)))) of
                         true -> xar_all_p(al_cdr(Pat), fun(P) -> xar_kt_plain_var_pat_p(P, Env, Stbl) end);
                         false -> nil
                     end
@@ -439,7 +439,7 @@ xar_kt_collect_pat_adt(Pat, Env, Stbl, OwnerKey, Seen) ->
         end,
         Vinfo = case (Vraw =:= nil orelse Vraw =:= []) of
             true -> nil;
-            false -> xar_kt_prescan_lookup("__kt_adts", Vraw, Env, Stbl)
+            false -> xar_sw_prescan_lookup("__kt_adts", Vraw, Env, Stbl)
         end,
         case (Vinfo =:= nil orelse Vinfo =:= []) of
             true -> {values, OwnerKey, Seen};
@@ -519,7 +519,7 @@ xar_kt_pat_head_key(Pat, Env, Stbl) ->
     end,
     Vinfo = case (Vraw =:= nil orelse Vraw =:= []) of
         true -> nil;
-        false -> xar_kt_prescan_lookup("__kt_adts", Vraw, Env, Stbl)
+        false -> xar_sw_prescan_lookup("__kt_adts", Vraw, Env, Stbl)
     end,
     case (Vinfo =:= nil orelse Vinfo =:= []) of
         true -> nil;
@@ -604,7 +604,7 @@ xar_kt_pat_binds(Pat, Access, Env, Stbl, Acc) ->
             case ((Nm =:= "_") orelse
                 (Nm =:= "nil") orelse
                 (Nm =:= "t") orelse
-                (not al_null(xar_kt_prescan_lookup("__kt_adts", Nm, Env, Stbl)))) of
+                (not al_null(xar_sw_prescan_lookup("__kt_adts", Nm, Env, Stbl)))) of
                 true -> Acc;
                 false -> al_cons(al_cons(Pat, Access), Acc)
             end;
@@ -625,7 +625,7 @@ xar_kt_pat_binds(Pat, Access, Env, Stbl, Acc) ->
                         false -> case (is_atom(al_car(Pat)) andalso ((al_car(Pat) =:= list) orelse (al_car(Pat) =:= vec))) of
                             true -> xar_kt_pat_idx_binds(al_cdr(Pat), 0, Access, Env, Stbl, Acc);
                             false -> case is_atom(al_car(Pat)) of
-                                true -> Vinfo = xar_kt_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl),
+                                true -> Vinfo = xar_sw_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl),
                                 case (not (Vinfo =:= nil orelse Vinfo =:= [])) of
                                     true -> xar_kt_pat_field_binds(al_at(Vinfo, 5), al_cdr(Pat), Access, Env, Stbl, Acc);
                                     false -> case al_truthy(xar_stbl_has_in_p(al_str(al_car(Pat)), Env, Stbl)) of
@@ -678,7 +678,7 @@ xar_kt_when_subj_lhs(Pat, Env, Stbl, IsAdt) ->
                 true -> xar_kt_render_expr(Pat, Env, Stbl);
                 false -> case is_atom(Pat) of
                     true -> Nm = al_str(Pat),
-                    Vinfo = xar_kt_prescan_lookup("__kt_adts", Nm, Env, Stbl),
+                    Vinfo = xar_sw_prescan_lookup("__kt_adts", Nm, Env, Stbl),
                     case (not (Vinfo =:= nil orelse Vinfo =:= [])) of
                         true -> ("is " ++ xar_kt_qual_type(al_at(Vinfo, 0), al_at(Vinfo, 1), Env, Kw) ++ "." ++ al_at(Vinfo, 2));
                         false -> case (Nm =:= "nil") of
@@ -695,7 +695,7 @@ xar_kt_when_subj_lhs(Pat, Env, Stbl, IsAdt) ->
                     false -> case ((is_list(Pat) andalso Pat =/= []) andalso is_atom(al_car(Pat)) andalso (al_car(Pat) =:= quote)) of
                         true -> xar_kt_render_quote(al_car(al_cdr(Pat)));
                         false -> case ((is_list(Pat) andalso Pat =/= []) andalso is_atom(al_car(Pat))) of
-                            true -> Vinfo_1 = xar_kt_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl),
+                            true -> Vinfo_1 = xar_sw_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl),
                             case (not (Vinfo_1 =:= nil orelse Vinfo_1 =:= [])) of
                                 true -> ("is " ++ xar_kt_qual_type(al_at(Vinfo_1, 0), al_at(Vinfo_1, 1), Env, Kw) ++ "." ++ al_at(Vinfo_1, 2));
                                 false -> "else"
@@ -823,7 +823,7 @@ xar_kt_pat_cond(Pat, Scrut, Env, Stbl) ->
                 true -> (Scrut ++ " == " ++ xar_kt_render_expr(Pat, Env, Stbl));
                 false -> case is_atom(Pat) of
                     true -> Nm = al_str(Pat),
-                    Vinfo = xar_kt_prescan_lookup("__kt_adts", Nm, Env, Stbl),
+                    Vinfo = xar_sw_prescan_lookup("__kt_adts", Nm, Env, Stbl),
                     case (not (Vinfo =:= nil orelse Vinfo =:= [])) of
                         true -> (Scrut ++ " is " ++ xar_kt_qual_type(al_at(Vinfo, 0), al_at(Vinfo, 1), Env, Kw) ++ "." ++ al_at(Vinfo, 2));
                         false -> case (Nm =:= "nil") of
@@ -856,7 +856,7 @@ xar_kt_pat_cond(Pat, Scrut, Env, Stbl) ->
                                     false -> case (is_atom(al_car(Pat)) andalso ((al_car(Pat) =:= list) orelse (al_car(Pat) =:= vec))) of
                                         true -> xar_kt_join_conds(al_cons((Scrut ++ " is List<*> && " ++ Scrut ++ ".size == " ++ al_str(xar_proper_list_len(al_cdr(Pat)))), xar_kt_pat_idx_conds(al_cdr(Pat), 0, Scrut, Env, Stbl, nil)));
                                         false -> case is_atom(al_car(Pat)) of
-                                            true -> Vinfo_1 = xar_kt_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl),
+                                            true -> Vinfo_1 = xar_sw_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl),
                                             case (not (Vinfo_1 =:= nil orelse Vinfo_1 =:= [])) of
                                                 true -> xar_kt_join_conds(al_cons((Scrut ++ " is " ++ xar_kt_qual_type(al_at(Vinfo_1, 0), al_at(Vinfo_1, 1), Env, Kw) ++ "." ++ al_at(Vinfo_1, 2)), xar_kt_pat_field_conds(al_at(Vinfo_1, 5), al_cdr(Pat), Scrut, Env, Stbl, nil)));
                                                 false -> case al_truthy(xar_stbl_has_in_p(al_str(al_car(Pat)), Env, Stbl)) of
@@ -875,28 +875,6 @@ xar_kt_pat_cond(Pat, Scrut, Env, Stbl) ->
                 end
             end
         end
-    end.
-
-%% Map pattern variable symbols directly to their `scrut.field` expressions inside a Kotlin `:when` guard.
-% local
-xar_kt_guard_env(Bnds, Env) ->
-    case (Bnds =:= nil orelse Bnds =:= []) of
-        true -> Env;
-        false ->
-            Sym = al_car(al_car(Bnds)),
-            Ax = al_cdr(al_car(Bnds)),
-            Rm = al_put(xar_env_rmap(Env), al_str(Sym), Ax),
-            xar_kt_guard_env(
-                al_cdr(Bnds),
-                al_vec([
-                    Rm,
-                    xar_env_used(Env),
-                    xar_env_kw(Env),
-                    xar_env_curmod(Env),
-                    xar_env_aliases(Env),
-                    xar_env_unqual(Env)
-                ])
-            )
     end.
 
 %% Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
@@ -938,7 +916,7 @@ xar_kt_render_match_when_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, Ha
                     end,
                     IsElse = ((not al_truthy(HasG)) andalso (Cbase =:= "true")),
                     Genv = case al_truthy(HasG) of
-                        true -> xar_kt_guard_env(Bnds, Env);
+                        true -> xar_sw_guard_env(Bnds, Env);
                         false -> Env
                     end,
                     Gstr = case al_truthy(HasG) of
@@ -995,7 +973,7 @@ xar_kt_pat_has_bind_p(Pat, Env, Stbl) ->
         ((not (Nm =:= "_")) andalso
             (not (Nm =:= "nil")) andalso
             (not (Nm =:= "t")) andalso
-            al_null(xar_kt_prescan_lookup("__kt_adts", Nm, Env, Stbl)));
+            al_null(xar_sw_prescan_lookup("__kt_adts", Nm, Env, Stbl)));
         false -> case (not (is_list(Pat) andalso Pat =/= [])) of
             true -> nil;
             false -> case (is_atom(al_car(Pat)) andalso (al_car(Pat) =:= quote)) of

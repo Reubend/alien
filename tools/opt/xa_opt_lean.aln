@@ -318,10 +318,6 @@
         (xao-cert-steps-ok-p-ctx (cdr steps) vmap shadow int-vars law-map bmap tctx)
         nil))))
 
-;; Verify that every step in a proof chain uses only built-in/const-fold rules and certificateable terms.
-(def xao-cert-steps-ok-p (steps vmap shadow bmap)
-  (xao-cert-steps-ok-p-ctx steps vmap shadow nil nil bmap nil))
-
 ;; Verify per-argument proof certificates for a bottom-up optimized operator application under `tctx`.
 (def- xao-cert-arg-pcerts-ok-p-ctx (origs opts pcs vmap shadow int-vars law-map bmap tctx)
   (cond
@@ -331,10 +327,6 @@
      (if (xao-cert-pcert-ok-p-ctx (car origs) (car opts) (car pcs) vmap shadow int-vars law-map bmap tctx)
        (xao-cert-arg-pcerts-ok-p-ctx (cdr origs) (cdr opts) (cdr pcs) vmap shadow int-vars law-map bmap tctx)
        nil))))
-
-;; Verify per-argument proof certificates for a bottom-up optimized operator application.
-(def xao-cert-arg-pcerts-ok-p (origs opts pcs vmap shadow bmap)
-  (xao-cert-arg-pcerts-ok-p-ctx origs opts pcs vmap shadow nil nil bmap nil))
 
 ;; Verify binding RHS proof certificates for a let or let* form under `tctx`, tracking `int-vars` for step replay.
 (def- xao-cert-bcerts-ok-p-ctx (bcerts vmap shadow eval-iv seq-p vmap-out shadow-out iv-out law-map bmap tctx)
@@ -364,12 +356,6 @@
                 (xao-cert-bcerts-ok-p-ctx (cdr bcerts) vm1 sh1 iv1 t vm1 sh1 iv1 law-map bmap tctx)
                 (xao-cert-bcerts-ok-p-ctx (cdr bcerts) vmap shadow eval-iv nil vm1 sh1 iv1 law-map bmap tctx)))))))))
 
-;; Verify binding RHS proof certificates for a let or let* form before Lean 4 emission.
-(def xao-cert-bcerts-ok-p (bcerts vmap shadow seq-p vmap-out shadow-out bmap)
-  (bind (ok vm2 sh2 _iv2)
-    (xao-cert-bcerts-ok-p-ctx bcerts vmap shadow nil seq-p vmap-out shadow-out nil nil bmap nil)
-    (values ok vm2 sh2)))
-
 ;; Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof under `tctx`.
 (def- xao-cert-pcert-ok-p-ctx (orig opt pcert vmap shadow int-vars law-map bmap tctx)
   (if (null pcert)
@@ -395,10 +381,6 @@
               (xao-cert-arg-pcerts-ok-p-ctx (at pcert 2) (at pcert 3) (at pcert 4) vmap shadow int-vars law-map bmap tctx)
               (xao-cert-steps-ok-p-ctx (at pcert 5) vmap shadow int-vars law-map bmap tctx)))
         (t nil)))))
-
-;; Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof.
-(def xao-cert-pcert-ok-p (orig opt pcert vmap shadow bmap)
-  (xao-cert-pcert-ok-p-ctx orig opt pcert vmap shadow nil nil bmap nil))
 
 ;; Return true if an inferred Lean 4 semantic predicate guarantees trap-free totality.
 (def xao-pred-is-total-p (pk)
@@ -663,10 +645,6 @@
                (xao-emit-cert-one-step-ctx (nth didx a1) (nth didx a2) srule sdir vmap vshadow int-vars law-map tctx c1)
                (values (cat "exact congrArg (fun _xa_hole => " ctx-s ") (by " sub-t ")") c2)))))))))
 
-;; Emit a Lean 4 tactic proof for one equational rewrite step, wrapping nested edits in congrArg.
-(def xao-emit-cert-one-step (sfrom sto srule sdir vmap shadow int-vars law-map ctr)
-  (xao-emit-cert-one-step-ctx sfrom sto srule sdir vmap shadow int-vars law-map nil ctr))
-
 ;; Accumulate Eq.trans prefixes in order under `tctx`, sharing one closing parenthesis per preceding step.
 (def- xao-emit-cert-step-chain-loop-ctx (steps vmap shadow int-vars law-map tctx ctr (prefix xao-str-list) (suffix xao-str-list))
   (let* ((st (car steps))
@@ -688,10 +666,6 @@
   (if (null steps)
     (values "rfl" ctr)
     (xao-emit-cert-step-chain-loop-ctx steps vmap shadow int-vars law-map tctx ctr nil nil)))
-
-;; Chain Lean rewrite steps in one pass without repeatedly copying the remaining proof string.
-(def xao-emit-cert-step-chain (steps vmap shadow int-vars law-map ctr)
-  (xao-emit-cert-step-chain-ctx steps vmap shadow int-vars law-map nil ctr))
 
 ;; Replace the nth element of a list (used to step arguments one by one during app congruence proof emission).
 (def (xao-replace-nth-loop a) ((xs (list a)) (idx i64) (val a) (cur i64) (acc (list a))) -> (list a)
@@ -724,10 +698,6 @@
                     (values step-t c3)
                     (bind (mid-s c4) (xao-emit-cert-expr (cons op next-args) vmap c3)
                       (values (cat "exact Eq.trans (b := " mid-s ") (by " step-t ") (by " rest-t ")") c4))))))))))))
-
-;; Emit sequential congrArg + Eq.trans proofs for optimized call arguments followed by outer e-graph steps.
-(def xao-emit-cert-app-args (op cur-args arg-opts arg-pcs idx vmap pmap shadow int-vars law-map outer-steps ctr)
-  (xao-emit-cert-app-args-ctx op cur-args arg-opts arg-pcs idx vmap pmap shadow int-vars law-map outer-steps nil ctr))
 
 ;; Unconditional AlienOptRules closure lemma for a partial fix (fx ops) or int (generic + - *) predicate, or nil.
 (def xao-cert-closure-lemma (pk op)
@@ -797,10 +767,6 @@
               (values (cat "exact evalLet_congr (by " rhs-t
                            ") (fun " lid " => by " rest-t ")") c2))))))))
 
-;; Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a sequential let* expression.
-(def xao-emit-cert-letstar-proof (bcerts orig-body opt-body body-pc vmap pmap shadow int-vars law-map ctr)
-  (xao-emit-cert-letstar-proof-ctx bcerts orig-body opt-body body-pc vmap pmap shadow int-vars law-map nil ctr))
-
 ;; Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression under `tctx`.
 (def- xao-emit-cert-let-proof-ctx (bcerts orig-body opt-body body-pc eval-vm eval-pm eval-sh eval-iv body-vm body-pm body-sh body-iv law-map tctx ctr)
   (if (null bcerts)
@@ -829,10 +795,6 @@
               (values (cat "exact evalLet_congr (by " rhs-t
                            ") (fun " lid " => by " rest-t ")") c2))))))))
 
-;; Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression.
-(def xao-emit-cert-let-proof (bcerts orig-body opt-body body-pc eval-vm eval-pm eval-sh eval-iv body-vm body-pm body-sh body-iv law-map ctr)
-  (xao-emit-cert-let-proof-ctx bcerts orig-body opt-body body-pc eval-vm eval-pm eval-sh eval-iv body-vm body-pm body-sh body-iv law-map nil ctr))
-
 ;; Dispatch Lean 4 tactic proof generation over structured proof certificates under `tctx`.
 (def- xao-emit-cert-proof-ctx (orig opt pcert vmap pmap shadow int-vars law-map tctx ctr)
   (if (or (equal orig opt) (null pcert))
@@ -851,10 +813,6 @@
          (xao-emit-cert-app-args-ctx (at pcert 1) (at pcert 2) (at pcert 3) (at pcert 4) 0
                                      vmap pmap shadow int-vars law-map (at pcert 5) tctx ctr))
         (t (values "rfl" ctr))))))
-
-;; Dispatch Lean 4 tactic proof generation over structured proof certificates (steps, let*, let, app).
-(def xao-emit-cert-proof (orig opt pcert vmap pmap shadow int-vars law-map ctr)
-  (xao-emit-cert-proof-ctx orig opt pcert vmap pmap shadow int-vars law-map nil ctr))
 
 ;; Build Lean 4 theorem parameter binders, value mappings, and initial semantic predicates for a defun (skipping valid `&rest`).
 ;; Only an i64/fixnum parameter outside a BigInt-capable scope gets the `BitVec 61` fix61 binder; an exact `int`
@@ -909,10 +867,6 @@
                "    " s-opt " := by\n"
                "  " s-proof "\n"
                "#print axioms " tname "\n\n"))))))
-
-;; Emit one Lean 4 equivalence theorem and `#print axioms` check inside a scratch arena so temporary string/proof allocations stay bounded.
-(def xao-emit-defun-cert-body ((tname str) (bstr str) e-orig e-opt pc (vmap xao-sym-str-map) (pmap xao-sym-any-map) (psh xao-shadow-set) (piv xao-sym-any-map) (law-map xao-law-map)) -> str
-  (xao-emit-defun-cert-body-ctx tname bstr e-orig e-opt pc vmap pmap psh piv law-map nil))
 
 ;; Emit one complete Lean 4 soundness theorem and #print axioms check for a rewritten defun.
 (def xao-emit-defun-cert ((rec vec) (law-map xao-law-map) (bmap xao-sym-set) (seen-thms xao-str-set)) -> (values str xao-str-set)

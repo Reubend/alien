@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 113 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1253,12 +1253,6 @@ function xaoCheckCenvPureCtx(pvars, cenv, rawtbl, shadow, impureFns, tctx) {
   }
 }
 
-/** Verify cached purity of all concretized pattern variables required pure by a rewrite rule. */
-/** @param {XaoSymList} pvars @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoShadowSet} shadow @returns {boolean} */
-function xaoCheckCenvPure(pvars, cenv, rawtbl, shadow, impureFns) {
-  return xaoCheckCenvPureCtx(pvars, cenv, rawtbl, shadow, impureFns, null);
-}
-
 /** Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`. */
 /** @param {XaoReqList} reqs @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoShadowSet} shadow @param {XaoSymAnyMap} intVars @returns {boolean} */
 function xaoCheckCenvReqsCtx(reqs, cenv, rawtbl, shadow, intVars, tctx) {
@@ -1282,12 +1276,6 @@ function xaoCheckCenvReqsCtx(reqs, cenv, rawtbl, shadow, intVars, tctx) {
       }
     }
   }
-}
-
-/** Verify type and totality guards on the concrete expressions chosen for a matched rewrite. */
-/** @param {XaoReqList} reqs @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoShadowSet} shadow @param {XaoSymAnyMap} intVars @returns {boolean} */
-function xaoCheckCenvReqs(reqs, cenv, rawtbl, shadow, intVars) {
-  return xaoCheckCenvReqsCtx(reqs, cenv, rawtbl, shadow, intVars, null);
 }
 
 /** Concrete expression of every bound law variable of a concretized e-match. */
@@ -1316,12 +1304,6 @@ function xaoCenvHasNonIntCtxP(ks, cenv, rawtbl, shadow, intVars, tctx) {
   }
 }
 
-/** Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`. */
-/** @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoShadowSet} shadow @param {XaoSymAnyMap} intVars @returns {boolean} */
-function xaoCenvHasNonIntP(ks, cenv, rawtbl, shadow, intVars) {
-  return xaoCenvHasNonIntCtxP(ks, cenv, rawtbl, shadow, intVars, null);
-}
-
 /** Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`. */
 /** @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoShadowSet} shadow @param {XaoSymAnyMap} intVars @returns {boolean} */
 function xaoCenvHasNonfixTypedCtxP(ks, cenv, rawtbl, shadow, intVars, tctx) {
@@ -1335,12 +1317,6 @@ function xaoCenvHasNonfixTypedCtxP(ks, cenv, rawtbl, shadow, intVars, tctx) {
       return xaoCenvHasNonfixTypedCtxP(tail(ks), cenv, rawtbl, shadow, intVars, tctx);
     }
   }
-}
-
-/** Return true if any concretized e-match variable mentions an `int`- or `num`-typed value. */
-/** @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoSymAnyMap} intVars @returns {boolean} */
-function xaoCenvHasNonfixTypedP(ks, cenv, rawtbl, intVars) {
-  return xaoCenvHasNonfixTypedCtxP(ks, cenv, rawtbl, new Map(), intVars, null);
 }
 
 /**
@@ -1370,12 +1346,6 @@ function xaoMatchTypeOkCtxP(rname, repl, cenv, rawtbl, shadow, intVars, k, tctx)
   } else {
     return true;
   }
-}
-
-/** E-graph form of xao-law-type-ok-k-p without extra effect/alias context. */
-/** @param {XaoSymIntMap} cenv @param {XaoRawTable} rawtbl @param {XaoShadowSet} shadow @param {XaoSymAnyMap} intVars @returns {boolean} */
-function xaoMatchTypeOkP(rname, repl, cenv, rawtbl, shadow, intVars, k) {
-  return xaoMatchTypeOkCtxP(rname, repl, cenv, rawtbl, shadow, intVars, k, null);
 }
 
 /** Recursively intern substituted argument patterns into the e-graph. */
@@ -1466,11 +1436,6 @@ function xaoApplyOneMatchCtx(m, nodeCap, eg, impureFns, shadow, intVars, rctx, t
   }
 }
 
-/** Guard-check, concretize, intern, and union one e-match without extra effect/alias context. */
-function xaoApplyOneMatch(m, nodeCap, eg, impureFns, shadow, intVars, rctx) {
-  return xaoApplyOneMatchCtx(m, nodeCap, eg, impureFns, shadow, intVars, rctx, null);
-}
-
 /** Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred. */
 function xaoApplyMatchesLoopCtx(matches, nodeCap, eg, impureFns, shadow, intVars, rctx, tctx, chg) {
   if ((matches === null)) {
@@ -1479,11 +1444,6 @@ function xaoApplyMatchesLoopCtx(matches, nodeCap, eg, impureFns, shadow, intVars
     const [schg, eg1] = xaoApplyOneMatchCtx(head(matches), nodeCap, eg, impureFns, shadow, intVars, rctx, tctx);
     return xaoApplyMatchesLoopCtx(tail(matches), nodeCap, eg1, impureFns, shadow, intVars, rctx, tctx, (al_truthy(chg) ? chg : schg));
   }
-}
-
-/** Apply a batch of tiered e-matches to the e-graph and report whether any union occurred. */
-function xaoApplyMatchesLoop(matches, nodeCap, eg, impureFns, shadow, intVars, rctx, chg) {
-  return xaoApplyMatchesLoopCtx(matches, nodeCap, eg, impureFns, shadow, intVars, rctx, null, chg);
 }
 
 /**
@@ -1675,11 +1635,6 @@ function xaoSatLoopCtx(eg, rootNid, lawIdx, iter, maxIters, nodeCap, impureFns, 
       return xaoSatLoopCtx(eg3, rootNid, lawIdx, al_wrap((iter + 1n)), maxIters, nodeCap, impureFns, shadow, intVars, rctx, tctx);
     }
   }
-}
-
-/** Drive equality saturation without extra effect/alias context. */
-function xaoSatLoop(eg, rootNid, lawIdx, iter, maxIters, nodeCap, impureFns, shadow, intVars, rctx) {
-  return xaoSatLoopCtx(eg, rootNid, lawIdx, iter, maxIters, nodeCap, impureFns, shadow, intVars, rctx, null);
 }
 
 /**
@@ -1887,13 +1842,6 @@ function xaoFlipDir(dir) {
   } else {
     return sym("fwd");
   }
-}
-
-/** Add a directed edge entry to the proof-graph adjacency map. */
-/** @param {bigint} u @param {bigint} v @param {boolean} fwdP @param {readonly unknown[]} edge @param {XaoAdjMap} adj @returns {XaoAdjMap} */
-function xaoAddAdj(u, v, fwdP, edge, adj) {
-  const old = al_map_get_or(adj, u, null);
-  return mapPut(adj, u, cons([v, fwdP, edge], old));
 }
 
 /** Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table. */

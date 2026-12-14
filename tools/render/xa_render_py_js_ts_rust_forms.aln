@@ -398,7 +398,7 @@
     (if (or (null vars) (not (xar-proper-list-p vars)))
       (values env (xar-emit-ret-str pstr "void" lvl lang))
       (bind (nms tys env2) (xar-mvlet-bind-loop vars env stbl lang nil nil)
-        (let* ((has-ty (xar-any-nonnull-p tys))
+        (let* ((has-ty (xar-any-bounds-p tys))
                (line
                  (cond
                    ((equal lang "py")

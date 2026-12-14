@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 228 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 222 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -601,10 +601,8 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] AlVal xae_t15_stamp_call_args(auto args, auto ptys, auto env, auto scope, auto ctx, auto acc);
 [[nodiscard]] bool xae_t15_chk_cns_traits(auto trs, auto ty, auto ctx);
 [[nodiscard]] bool xae_t15_wcons_mentions_tp_p(auto wcons, std::string tp);
-[[nodiscard]] bool xae_t15_sexp_has_sym_p(auto x, std::string tp);
 [[nodiscard]] AlVal xae_t15_subst_wcons_scope(auto wcons, auto binds, auto acc);
 [[nodiscard]] bool xae_t15_body_has_mp_call_p(auto expr, auto ctx);
-[[nodiscard]] bool xae_t15_body_calls_fn_p(auto expr, std::string fnm);
 [[nodiscard]] AlVal xae_t15_zip_let_bnds(auto ps, auto sargs, auto acc);
 [[nodiscard]] AlVal xae_t15_stamp_expr(auto e, auto env, auto want, auto scope, auto ctx);
 [[nodiscard]] AlVal xae_t15_stamp_all_want(auto args, auto ewant, auto env, auto scope, auto ctx, auto acc);
@@ -664,15 +662,15 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] bool xae_t15_impl_par_form_p(auto args) {
   return (al_is_pair(args) &&
     al_is_pair(al_tail(args)) &&
-    al_truthy(xae_proper_list_p(args)) &&
-    al_truthy(xae_proper_list_p(al_head(args))) &&
+    al_truthy(xae_case_proper_p(args)) &&
+    al_truthy(xae_case_proper_p(al_head(args))) &&
     al_truthy([&]() -> AlVal {
       const auto y = al_head(al_tail(args));
       return al_and(
         al_is_pair(y),
         [&]() -> AlVal {
           return al_and(
-            xae_proper_list_p(y),
+            xae_case_proper_p(y),
             [&]() -> AlVal {
               return al_and(
                 al_is_pair(al_tail(y)),
@@ -704,7 +702,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 // local
 [[nodiscard]] AlVal xae_t15_parse_where_one(auto c, std::string nstr) {
   if (!(al_is_pair(c) &&
-    al_truthy(xae_proper_list_p(c)) &&
+    al_truthy(xae_case_proper_p(c)) &&
     al_is_sym(al_head(c)) &&
     (!al_is_null(al_head(c))))) {
     return xae_raise(al_cat("Type error: malformed :where constraint ", xae_format_sexp(c), " in ", nstr));
@@ -714,7 +712,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     if (al_equal(hd, "=")) {
       if ((n == int64_t{3}) &&
         al_is_pair(al_head(al_tail(c))) &&
-        al_truthy(xae_proper_list_p(al_head(al_tail(c)))) &&
+        al_truthy(xae_case_proper_p(al_head(al_tail(c)))) &&
         al_is_sym(al_head(al_head(al_tail(c)))) &&
         (!al_is_null(al_head(al_head(al_tail(c))))) &&
         al_is_pair(al_tail(al_head(al_tail(c))))) {
@@ -911,7 +909,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     } else if (al_truthy(xae_t12_quote_type_p(et))) {
       return true;
     } else if (al_is_pair(et) &&
-      al_truthy(xae_proper_list_p(et)) &&
+      al_truthy(xae_case_proper_p(et)) &&
       al_is_sym(al_head(et)) &&
       (!al_is_null(al_head(et))) &&
       al_truthy([&]() -> AlVal {
@@ -919,7 +917,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
         return (al_equal(hs, "fn") || al_equal(hs, "function"));
       }())) {
       if (al_is_pair(al_tail(et)) && al_is_pair(al_tail(al_tail(et)))) {
-        if (al_is_pair(al_head(al_tail(et))) && al_truthy(xae_proper_list_p(al_head(al_tail(et))))) {
+        if (al_is_pair(al_head(al_tail(et))) && al_truthy(xae_case_proper_p(al_head(al_tail(et))))) {
           (void)(xae_t15_chk_list_depth(al_head(al_tail(et)), smap, tpset, depth));
         } else {
           (void)(true);
@@ -928,7 +926,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
       } else {
         return true;
       }
-    } else if (al_is_pair(et) && al_truthy(xae_proper_list_p(et))) {
+    } else if (al_is_pair(et) && al_truthy(xae_case_proper_p(et))) {
       return xae_t15_chk_list_depth(al_tail(et), smap, tpset, depth);
     } else {
       return true;
@@ -1006,7 +1004,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
         al_is_sym(al_head(al_tail(args))) &&
         (!al_is_null(al_head(al_tail(args))))));
   } else if (al_is_pair(al_head(args)) &&
-    al_truthy(xae_proper_list_p(al_head(args))) &&
+    al_truthy(xae_case_proper_p(al_head(args))) &&
     al_is_sym(al_head(al_head(args))) &&
     (!al_is_null(al_head(al_head(args)))) &&
     xae_t15_kw_sym_p(al_string_downcase(al_str(al_head(al_head(args)))))) {
@@ -1033,7 +1031,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     return acc;
   } else {
     const auto a = al_head(args);
-    if (al_is_pair(a) && al_truthy(xae_proper_list_p(a))) {
+    if (al_is_pair(a) && al_truthy(xae_case_proper_p(a))) {
       const auto n = xae_proper_list_len_loop(a, int64_t{0});
       if (n == int64_t{2}) {
         return xae_t15_alias_refs_rec_args(
@@ -1081,7 +1079,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else {
     const auto a = al_head(args);
     if (al_is_pair(a) &&
-      al_truthy(xae_proper_list_p(a)) &&
+      al_truthy(xae_case_proper_p(a)) &&
       al_is_sym(al_head(a)) &&
       (!al_is_null(al_head(a))) &&
       xae_t15_kw_sym_p(al_string_downcase(al_str(al_head(a))))) {
@@ -1314,7 +1312,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else if (al_is_pair(texpr) &&
     al_is_sym(al_head(texpr)) &&
     (!al_is_null(al_head(texpr))) &&
-    al_truthy(xae_proper_list_p(texpr))) {
+    al_truthy(xae_case_proper_p(texpr))) {
     const auto low = al_string_downcase(al_str(al_head(texpr)));
     const auto arec = xae_lookup_alias(low, smap);
     return ((!al_is_null(arec)) &&
@@ -1351,7 +1349,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 /// qualifies both bare `Elem` and `(Elem c)` projections to `m/Elem` inside and outside the module.
 [[nodiscard]] AlVal xae_t15_mod_add_trait_assocs(auto f, auto typmap) {
   const auto hdr = al_if(al_is_pair(al_tail(f)), [&]() { return al_head(al_tail(f)); }, [&]() { return nullptr; });
-  const auto ar = al_if((al_is_pair(hdr) && al_truthy(xae_proper_list_p(hdr))), [&]() { return xae_t18b_hdr_tp_count(al_tail(hdr)); }, [&]() { return int64_t{1}; });
+  const auto ar = al_if((al_is_pair(hdr) && al_truthy(xae_case_proper_p(hdr))), [&]() { return xae_t18b_hdr_tp_count(al_tail(hdr)); }, [&]() { return int64_t{1}; });
   const auto items = al_if(al_is_pair(al_tail(f)), [&]() { return xae_trait_body_items(al_tail(al_tail(f))); }, [&]() { return nullptr; });
   return xae_t15_mod_add_assocs_loop(items, ar, typmap);
 }
@@ -1391,7 +1389,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     return al_reverse(acc);
   } else {
     const auto a = al_head(args);
-    if (al_is_pair(a) && al_truthy(xae_proper_list_p(a))) {
+    if (al_is_pair(a) && al_truthy(xae_case_proper_p(a))) {
       const auto n = xae_proper_list_len_loop(a, int64_t{0});
       if (n == int64_t{2}) {
         return xae_t15_mod_rw_rec_args(
@@ -1426,7 +1424,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 
 /// Rewrites a trait associated-type declaration `(:type Name Bound ...)` in module scope.
 [[nodiscard]] AlVal xae_t15_mod_rw_assoc_decl(auto m, auto curmod, auto env, std::string tdisp) {
-  if (!(al_truthy(xae_proper_list_p(m)) &&
+  if (!(al_truthy(xae_case_proper_p(m)) &&
     al_is_pair(al_tail(m)) &&
     al_is_sym(al_head(al_tail(m))) &&
     (!al_is_null(al_head(al_tail(m)))))) {
@@ -1440,7 +1438,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 
 /// Rewrites an impl associated-type binding `(:type Name T)` in module scope.
 [[nodiscard]] AlVal xae_t15_mod_rw_assoc_bind(auto d, auto env) {
-  if (!(al_truthy(xae_proper_list_p(d)) &&
+  if (!(al_truthy(xae_case_proper_p(d)) &&
     (xae_proper_list_len_loop(d, int64_t{0}) == int64_t{3}) &&
     al_is_sym(al_head(al_tail(d))) &&
     (!al_is_null(al_head(al_tail(d)))))) {
@@ -1463,7 +1461,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
       env,
       al_cons([&]() -> AlVal {
         if (al_is_pair(c) &&
-          al_truthy(xae_proper_list_p(c)) &&
+          al_truthy(xae_case_proper_p(c)) &&
           al_is_sym(al_head(c)) &&
           (!al_is_null(al_head(c)))) {
           const auto h = al_string_downcase(al_str(al_head(c)));
@@ -1536,14 +1534,14 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   );
   const auto items = al_if(al_truthy(has_sup), [&]() { return al_tail(al_tail(body)); }, [&]() { return body; });
   return ((al_is_pair(hdr) &&
-      al_truthy(xae_proper_list_p(hdr)) &&
+      al_truthy(xae_case_proper_p(hdr)) &&
       (xae_proper_list_len_loop(hdr, int64_t{0}) >= int64_t{3})) ||
     xae_t15_has_assoc_entry_p(items));
 }
 
 /// True when an `(impl ...)` declaration must be handled by the Wave-T15 N-ary / associated-type impl evaluator.
 [[nodiscard]] bool xae_t15_impl_needs_mp_p(auto args, auto smap) {
-  if (!(al_is_pair(args) && al_truthy(xae_proper_list_p(args)))) {
+  if (!(al_is_pair(args) && al_truthy(xae_case_proper_p(args)))) {
     return false;
   } else {
     const auto isp = (xae_t15_impl_par_form_p(args) && (!(al_truthy(xae_impl_plain_hdr_p(al_head(args), smap)))));
@@ -1552,7 +1550,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     const auto tname = al_if((al_is_pair(hdr) && al_is_sym(al_head(hdr)) && (!al_is_null(al_head(hdr)))), [&]() { return al_string_downcase(al_str(al_head(hdr))); }, [&]() { return ""; });
     const auto trec = al_if(al_equal(tname, ""), [&]() { return nullptr; }, [&]() { return xae_lookup_trait(tname, smap); });
     return ((al_is_pair(hdr) &&
-        al_truthy(xae_proper_list_p(hdr)) &&
+        al_truthy(xae_case_proper_p(hdr)) &&
         (xae_proper_list_len_loop(hdr, int64_t{0}) >= int64_t{3})) ||
       xae_t15_has_assoc_entry_p(body) ||
       ((!al_is_null(trec)) &&
@@ -1689,7 +1687,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_t15_parse_trait_hdr(auto hdr, auto smap) {
   if ((!al_is_pair(hdr)) ||
-    (!al_truthy(xae_proper_list_p(hdr))) ||
+    (!al_truthy(xae_case_proper_p(hdr))) ||
     (!al_is_sym(al_head(hdr))) ||
     al_is_null(al_head(hdr)) ||
     (!al_is_pair(al_tail(hdr)))) {
@@ -1740,7 +1738,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else {
     const auto e = al_head(es);
     if (!(al_is_pair(e) &&
-      al_truthy(xae_proper_list_p(e)) &&
+      al_truthy(xae_case_proper_p(e)) &&
       al_is_sym(al_head(e)) &&
       (!al_is_null(al_head(e))) &&
       al_is_pair(al_tail(e)))) {
@@ -1796,7 +1794,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     return al_reverse(acc);
   } else {
     const auto a = al_head(aes);
-    if (!(al_truthy(xae_proper_list_p(a)) &&
+    if (!(al_truthy(xae_case_proper_p(a)) &&
       al_is_pair(al_tail(a)) &&
       al_is_sym(al_head(al_tail(a))) &&
       (!al_is_null(al_head(al_tail(a)))))) {
@@ -1856,7 +1854,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     (!al_is_null(texpr)) &&
     al_has(amap, al_string_downcase(al_str(texpr)))) {
     return al_cons(texpr, xae_t15_syms_of_strs(tps, nullptr));
-  } else if (al_is_pair(texpr) && al_truthy(xae_proper_list_p(texpr))) {
+  } else if (al_is_pair(texpr) && al_truthy(xae_case_proper_p(texpr))) {
     const auto h = al_head(texpr);
     if (al_is_sym(h) && (!al_is_null(h)) && al_has(amap, al_string_downcase(al_str(h)))) {
       return al_cons(h, xae_t15_expand_bare_assoc_list(al_tail(texpr), amap, tps, nullptr));
@@ -2171,18 +2169,6 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Splits an impl's member forms into `(values assoc-bindings def-forms)`.
-// local
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_t15_split_impl_items(auto items, auto bacc, auto dacc) {
-  if (!al_is_pair(items)) {
-    return std::make_tuple(al_reverse(bacc), al_reverse(dacc));
-  } else if (xae_t15_assoc_form_p(al_head(items))) {
-    return xae_t15_split_impl_items(al_tail(items), al_cons(al_head(items), bacc), dacc);
-  } else {
-    return xae_t15_split_impl_items(al_tail(items), bacc, al_cons(al_head(items), dacc));
-  }
-}
-
 /// True when `texpr` contains any `!`-prefixed uniqueness annotation (ignoring concrete effects in `(fn ... eff)`).
 // local
 [[nodiscard]] bool xae_t15_has_uniq_bang_p(auto texpr) {
@@ -2250,7 +2236,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     return xae_t15_chk_all_assocs_bound(xae_t15_trec_assocs(trec), acc, tname, key);
   } else {
     const auto b = al_head(bs);
-    if (!(al_truthy(xae_proper_list_p(b)) &&
+    if (!(al_truthy(xae_case_proper_p(b)) &&
       (xae_proper_list_len_loop(b, int64_t{0}) == int64_t{3}) &&
       al_is_sym(al_head(al_tail(b))) &&
       (!al_is_null(al_head(al_tail(b)))))) {
@@ -2352,7 +2338,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
       return xae_raise(al_cat("Impl error: invalid target type ", low, " for trait ", tname));
     }
   } else if (al_is_pair(p) &&
-    al_truthy(xae_proper_list_p(p)) &&
+    al_truthy(xae_case_proper_p(p)) &&
     al_is_sym(al_head(p)) &&
     (!al_is_null(al_head(p)))) {
     const auto ctor = al_string_downcase(al_str(al_head(p)));
@@ -2587,7 +2573,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else {
     const auto d = al_head(dfs);
     if (!(al_is_pair(d) &&
-      al_truthy(xae_proper_list_p(d)) &&
+      al_truthy(xae_case_proper_p(d)) &&
       al_truthy(xae_impl_def_head_p(al_head(d))) &&
       al_is_pair(al_tail(d)) &&
       al_is_sym(al_head(al_tail(d))) &&
@@ -2706,7 +2692,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   const auto hdr = al_if(al_truthy(isp), [&]() { return al_head(al_tail(args)); }, [&]() { return al_head(args); });
   const auto items = al_if(al_truthy(isp), [&]() { return al_tail(al_tail(args)); }, [&]() { return al_tail(args); });
   if (!(al_is_pair(hdr) &&
-    al_truthy(xae_proper_list_p(hdr)) &&
+    al_truthy(xae_case_proper_p(hdr)) &&
     al_is_sym(al_head(hdr)) &&
     (!al_is_null(al_head(hdr))))) {
     return xae_raise("Impl error: expected (impl (Trait Type ...) ...)");
@@ -2737,7 +2723,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   const auto key = xae_t15_tuple_key(tys);
   const auto pats = xae_t15_conc_pats(tys, nullptr);
   [[maybe_unused]] const auto _ov = xae_t15_chk_overlap(pats, xae_t15r_tgt_disp(targets), tname, smap);
-  const auto [abs, dfs] = xae_t15_split_impl_items(items, nullptr, nullptr);
+  const auto [abs, dfs] = xae_t15_split_trait_items(items, nullptr, nullptr);
   const auto abinds = xae_t15_parse_impl_assocs(abs, trec, tname, key, AlMap{}, smap, AlMap{});
   const auto submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, AlMap{});
   [[maybe_unused]] const auto _sg = xae_t15r_chk_mp_sigs(
@@ -2794,7 +2780,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     const auto key = xae_t15_pat_key(pats, nullptr);
     [[maybe_unused]] const auto _ov = xae_t15_chk_overlap(pats, xae_t15r_tgt_disp(targets), tname, smap);
     [[maybe_unused]] const auto _cv = xae_impl_par_chk_cons(cns, tname, key, smap);
-    const auto [abs, dfs] = xae_t15_split_impl_items(items, nullptr, nullptr);
+    const auto [abs, dfs] = xae_t15_split_trait_items(items, nullptr, nullptr);
     const auto abinds = xae_t15_parse_impl_assocs(
       abs,
       trec,
@@ -2896,7 +2882,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else if (al_eq(k, al_sym("ctor"))) {
     const auto c = al_at_c<1>(pat);
     if (al_equal(c, "list")) {
-      if (al_is_null(v) || (al_is_pair(v) && al_truthy(xae_proper_list_p(v)))) {
+      if (al_is_null(v) || (al_is_pair(v) && al_truthy(xae_case_proper_p(v)))) {
         return int64_t{3};
       } else {
         return int64_t{-1};
@@ -2967,35 +2953,6 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
       return xae_t15_rt_find_best(al_tail(entries), tps, vmap, smap, al_head(entries), sc);
     } else {
       return xae_t15_rt_find_best(al_tail(entries), tps, vmap, smap, best, best_sc);
-    }
-  }
-}
-
-/// Validates `:where` constraints of a `def` header against declared traits and associated types in `smap`.
-[[nodiscard]] bool xae_t15_validate_where_cons(auto wcons, std::string fname, auto tpset, auto smap) {
-  if (!al_is_pair(wcons)) {
-    return true;
-  } else {
-    const auto c = al_head(wcons);
-    if (al_eq(al_at_c<0>(c), al_sym("trait"))) {
-      const auto tr = al_at_c<1>(c);
-      const auto args = al_at_c<2>(c);
-      const auto trec = xae_lookup_trait(tr, smap);
-      if (al_is_null(trec)) {
-        return al_truthy(xae_raise(al_cat("Type error: unknown trait ", tr, " in :where of ", fname)));
-      } else if (!(xae_proper_list_len_loop(args, int64_t{0}) == xae_proper_list_len_loop(xae_t15_trec_tps(trec), int64_t{0}))) {
-        return al_truthy(xae_raise(al_cat("Type error: trait ", tr, " expects ", al_str(xae_proper_list_len_loop(xae_t15_trec_tps(trec), int64_t{0})), " type arguments, got ", al_str(xae_proper_list_len_loop(args, int64_t{0})))));
-      } else {
-        return xae_t15_validate_where_cons(al_tail(wcons), fname, tpset, smap);
-      }
-    } else {
-      const auto anm = al_at_c<1>(c);
-      const auto arec = xae_t15_lookup_assoc(anm, smap);
-      if (al_is_null(arec)) {
-        return al_truthy(xae_raise(al_cat("Type error: unknown associated type ", anm, " in :where of ", fname)));
-      } else {
-        return xae_t15_validate_where_cons(al_tail(wcons), fname, tpset, smap);
-      }
     }
   }
 }
@@ -3190,19 +3147,6 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
           return acc;
         }
       }()
-    );
-  }
-}
-
-/// Lowercases a list of symbols into strings.
-// local
-[[nodiscard]] AlVal xae_t15_syms_low(auto xs, auto acc) {
-  if (!al_is_pair(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xae_t15_syms_low(
-      al_tail(xs),
-      al_if((al_is_sym(al_head(xs)) && (!al_is_null(al_head(xs)))), [&]() { return al_cons(al_string_downcase(al_str(al_head(xs))), acc); }, [&]() { return acc; })
     );
   }
 }
@@ -3895,7 +3839,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else if (al_is_sym(e)) {
     return al_map_get_or(env, al_string_downcase(al_str(e)), al_sym("any"));
   } else if (!(al_is_pair(e) &&
-    al_truthy(xae_proper_list_p(e)) &&
+    al_truthy(xae_case_proper_p(e)) &&
     al_is_sym(al_head(e)) &&
     (!al_is_null(al_head(e))))) {
     return al_sym("any");
@@ -4762,7 +4706,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
         return al_list(al_sym("&open"), al_sym(al_at_c<2>(r)));
       }
     }()));
-  } else if (al_is_pair(t0) && al_truthy(xae_proper_list_p(t0))) {
+  } else if (al_is_pair(t0) && al_truthy(xae_case_proper_p(t0))) {
     return xae_t15_canon_list(t0, nullptr);
   } else {
     return t0;
@@ -5233,26 +5177,19 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   } else if (al_truthy([&]() -> AlVal {
     const auto c = al_head(wcons);
     if (al_eq(al_at_c<0>(c), al_sym("eq"))) {
-      return (xae_t15_sexp_has_sym_p(al_at_c<2>(c), tp) || xae_t15_sexp_has_sym_p(al_at_c<3>(c), tp));
+      return al_or(
+        xae_t12_mentions_p(al_at_c<2>(c), tp),
+        [&]() -> AlVal {
+          return xae_t12_mentions_p(al_at_c<3>(c), tp);
+        }
+      );
     } else {
-      return xae_t15_sexp_has_sym_p(al_at_c<2>(c), tp);
+      return xae_t12_mentions_p(al_at_c<2>(c), tp);
     }
   }())) {
     return true;
   } else {
     return xae_t15_wcons_mentions_tp_p(al_tail(wcons), tp);
-  }
-}
-
-/// True when `x` contains a symbol matching lowercase `tp`.
-// local
-[[nodiscard]] bool xae_t15_sexp_has_sym_p(auto x, std::string tp) {
-  if (al_is_sym(x) && (!al_is_null(x))) {
-    return al_equal(al_string_downcase(al_str(x)), tp);
-  } else if (al_is_pair(x)) {
-    return (xae_t15_sexp_has_sym_p(al_head(x), tp) || xae_t15_sexp_has_sym_p(al_tail(x), tp));
-  } else {
-    return false;
   }
 }
 
@@ -5429,7 +5366,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
           }
         );
         const auto [raw_ctrs, body] = xae_t15_split_raw_contracts(rem, nullptr);
-        if (xae_t15_body_has_mp_call_p(body, ctx) && (!(xae_t15_body_calls_fn_p(body, h)))) {
+        if (xae_t15_body_has_mp_call_p(body, ctx) && (!(al_truthy(xae_t12_mentions_p(body, h))))) {
           const auto [sps, _pns] = xae_t15_guard_param_specs(ps, b2, tpset, ctx, false, int64_t{0}, nullptr, nullptr);
           const auto benv = xae_t15_stamp_bind_params(sps, AlMap{});
           const auto cscope = xae_t15_subst_wcons_scope(wcons, b2, nullptr);
@@ -5455,17 +5392,6 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
         }
       }
     }
-  }
-}
-
-/// True when every type parameter in `tps` has a concrete binding in `binds`.
-[[nodiscard]] bool xae_t15_all_tps_bound_p(auto tps, auto binds) {
-  if (!al_is_pair(tps)) {
-    return true;
-  } else if (al_has(binds, al_head(tps))) {
-    return xae_t15_all_tps_bound_p(al_tail(tps), binds);
-  } else {
-    return false;
   }
 }
 
@@ -5513,18 +5439,6 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// True when `expr` calls `fnm` recursively.
-// local
-[[nodiscard]] bool xae_t15_body_calls_fn_p(auto expr, std::string fnm) {
-  if (al_is_sym(expr) && (!al_is_null(expr))) {
-    return al_equal(al_string_downcase(al_str(expr)), fnm);
-  } else if (al_is_pair(expr)) {
-    return (xae_t15_body_calls_fn_p(al_head(expr), fnm) || xae_t15_body_calls_fn_p(al_tail(expr), fnm));
-  } else {
-    return false;
-  }
-}
-
 /// Pairs parameter binder names from `ps` with evaluated argument expressions `sargs` into `let` bindings.
 // local
 [[nodiscard]] AlVal xae_t15_zip_let_bnds(auto ps, auto sargs, auto acc) {
@@ -5545,7 +5459,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 // local
 [[nodiscard]] AlVal xae_t15_stamp_expr(auto e, auto env, auto want, auto scope, auto ctx) {
   if (!(al_is_pair(e) &&
-    al_truthy(xae_proper_list_p(e)) &&
+    al_truthy(xae_case_proper_p(e)) &&
     al_is_sym(al_head(e)) &&
     (!al_is_null(al_head(e))))) {
     return e;

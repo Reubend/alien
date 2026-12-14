@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 190 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 173 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xao_compile_pat_args/3, xao_compile_pat/2, xao_pat_var_seq_loop/2, xao_pat_var_seq/1, xao_pat_size_loop/2, xao_pat_size/1, xao_uniq_syms_loop/2, xao_all_in_list_p/2, xao_make_law_ex/9, xao_total_reqs_for_vars/2, xao_make_law/5, xao_law_name/1, xao_law_bidi/1, xao_law_vars/1, xao_law_lhs/1, xao_law_rhs/1, xao_law_fwd_pure/1, xao_law_bwd_pure/1, xao_law_lhs_sz/1, xao_law_rhs_sz/1, xao_law_fwd_reqs/1, xao_law_bwd_reqs/1, xao_dir_safe_p/2, xao_build_law_map_loop/2, xao_build_law_map/1, xao_parse_law_form/1, xao_ls_pow2/1, xao_ls_fix_wrap/1, xao_ls_fix_op_p/1, xao_ls_eval_args/3, xao_ls_fold/3, xao_ls_apply/2, xao_ls_eval/2, xao_ls_unsupported_args/1, xao_ls_unsupported/1, xao_ls_special/1, xao_ls_sample/2, xao_ls_assign/3, xao_ls_trial/2, xao_law_sanity_loop/3, xao_law_sanity/1, xao_law_unchecked_note/1, xao_parse_law_forms_loop/3, xao_parse_law_forms/1, xao_load_laws_file/1, xao_const_fold_op_p/1, xao_fold_fixnum_result/1, xao_eval_const_fold/3, xao_eval_generic_fold/3, xao_match_sexp_list/3, xao_match_sexp/3, xao_subst_sexp_list/3, xao_subst_sexp/2, xao_int_lit_p/1, xao_var_is_fix_p/2, xao_var_is_int_p/2, xao_var_is_nonfix_typed_p/2, xao_var_is_num_typed_p/2, xao_var_is_list_p/2, xao_last_elem/1, xao_fix_op_p/1, xao_int_ret1_op_p/1, xao_int_expr_list_p/3, xao_int_result_p/3, xao_fix_result_p/3, xao_total_fix_list_p/3, xao_total_fix_p/3, xao_total_int_list_p/3, xao_total_int_p/3, xao_list_result_p/3, xao_total_pred1_op_p/1, xao_total_cmp_int_op_p/1, xao_total_cmp_fix_op_p/1, xao_total_expr_list_ctx_p/4, xao_total_expr_ctx_p/4, xao_total_expr_p/3, xao_expr_satisfies_req_ctx_p/5, xao_expr_satisfies_req_p/4, xao_pat_uses_shadow_list_p/2, xao_pat_uses_shadow_p/2, xao_check_env_pure_ctx/5, xao_check_env_pure/4, xao_check_env_reqs_ctx/5, xao_check_env_reqs/4, xao_type_narrowing_law_p/1, xao_branch_class/3, xao_if_branches_same_class_p/4, xao_trivial_term_p/3, xao_if_drop_ok_p/4, xao_root_narrow_ok_p/6, xao_i64_law_p/1, xao_exact_int_safe_law_p/1, xao_raw_i64_ftys_p/2, xao_match_clause_iv/6, xao_expr_has_nonfix_typed_ctx_p/4, xao_expr_has_num_typed_ctx_p/4, xao_expr_has_nonfix_typed_p/2, xao_expr_has_num_typed_p/2, xao_expr_taint_kind_ctx/4, xao_expr_taint_kind/3, xao_scrutinee_pvar_kind_ctx/5, xao_scrutinee_pvar_kind/4, xao_intvars_put_syms/3, xao_intvars_bind_pat_vars/3, xao_env_has_nonfix_typed_ctx_p/5, xao_env_has_nonfix_typed_p/3, xao_law_exact_int_blocked_ctx_p/6, xao_law_exact_int_blocked_p/4, xao_push_ni_exprs/4, xao_push_ni_cond/5, xao_push_ni_case/5, xao_push_ni_match/7, xao_bind_mv_values_loop/6, xao_bind_mv_single_loop/5, xao_bind_update_mv_intvars/6, xao_expr_may_be_non_int_loop_ctx/2, xao_expr_may_be_non_int_ctx_p/4, xao_expr_may_be_non_int_p/3, xao_env_has_non_int_ctx_p/5, xao_env_has_non_int_p/4, xao_law_type_ok_k_ctx_p/7, xao_law_type_ok_k_p/6, xao_verify_root_step/8, xao_verify_root_step_k_ctx/10, xao_verify_root_step_k/9, xao_find_single_diff_loop/3, xao_find_single_bind_diff/3, xao_bind_update_intvars_into_ctx/5, xao_bind_update_intvars_into/4, xao_bind_update_intvars_ctx/4, xao_bind_update_intvars/3, xao_let_update_envs_ctx/6, xao_let_update_envs/5, xao_letstar_step_envs/4, xao_find_single_diff_prefix/4, xao_find_single_bind_diff_iv/4, xao_find_letstar_bind_diff_ctx/7, xao_find_letstar_bind_diff/6, xao_letstar_final_envs_ctx/5, xao_letstar_final_envs/4, xao_binds_rhs_setq_syms/2, xao_vstep_let/9, xao_vstep_letstar/9, xao_vstep_lambda/9, xao_vstep_mv_bind/9, xao_vstep_case/9, xao_vstep_match/10, xao_vstep_cond/9, xao_verify_one_step_ctx_eff/9, xao_verify_one_step_ctx/8, xao_verify_one_step/6, xao_verify_chain_loop/7, xao_verify_chain_loop_k_ctx/9, xao_verify_chain_loop_k/8, xao_verify_rewrite_ctx/7, xao_verify_rewrite_with/5, xao_verify_rewrite/4, xao_litget_verify/5, xao_litget_verify_list/5, al_toplevel/0]).
+-export([xao_compile_pat_args/3, xao_compile_pat/2, xao_pat_var_seq_loop/2, xao_pat_var_seq/1, xao_pat_size_loop/2, xao_pat_size/1, xao_uniq_syms_loop/2, xao_all_in_list_p/2, xao_make_law_ex/9, xao_total_reqs_for_vars/2, xao_make_law/5, xao_law_name/1, xao_law_bidi/1, xao_law_vars/1, xao_law_lhs/1, xao_law_rhs/1, xao_law_fwd_pure/1, xao_law_bwd_pure/1, xao_law_lhs_sz/1, xao_law_rhs_sz/1, xao_law_fwd_reqs/1, xao_law_bwd_reqs/1, xao_dir_safe_p/2, xao_build_law_map_loop/2, xao_build_law_map/1, xao_parse_law_form/1, xao_ls_pow2/1, xao_ls_fix_wrap/1, xao_ls_fix_op_p/1, xao_ls_eval_args/3, xao_ls_fold/3, xao_ls_apply/2, xao_ls_eval/2, xao_ls_unsupported_args/1, xao_ls_unsupported/1, xao_ls_special/1, xao_ls_sample/2, xao_ls_assign/3, xao_ls_trial/2, xao_law_sanity_loop/3, xao_law_sanity/1, xao_law_unchecked_note/1, xao_parse_law_forms_loop/3, xao_parse_law_forms/1, xao_load_laws_file/1, xao_const_fold_op_p/1, xao_fold_fixnum_result/1, xao_eval_const_fold/3, xao_eval_generic_fold/3, xao_match_sexp_list/3, xao_match_sexp/3, xao_subst_sexp_list/3, xao_subst_sexp/2, xao_int_lit_p/1, xao_var_is_fix_p/2, xao_var_is_int_p/2, xao_var_is_nonfix_typed_p/2, xao_var_is_num_typed_p/2, xao_var_is_list_p/2, xao_last_elem/1, xao_fix_op_p/1, xao_int_ret1_op_p/1, xao_int_expr_list_p/3, xao_int_result_p/3, xao_fix_result_p/3, xao_total_fix_list_p/3, xao_total_fix_p/3, xao_total_int_list_p/3, xao_total_int_p/3, xao_list_result_p/3, xao_total_pred1_op_p/1, xao_total_cmp_int_op_p/1, xao_total_cmp_fix_op_p/1, xao_total_expr_list_ctx_p/4, xao_total_expr_ctx_p/4, xao_total_expr_p/3, xao_expr_satisfies_req_ctx_p/5, xao_expr_satisfies_req_p/4, xao_pat_uses_shadow_list_p/2, xao_pat_uses_shadow_p/2, xao_check_env_pure_ctx/5, xao_check_env_reqs_ctx/5, xao_type_narrowing_law_p/1, xao_branch_class/3, xao_if_branches_same_class_p/4, xao_trivial_term_p/3, xao_if_drop_ok_p/4, xao_root_narrow_ok_p/6, xao_i64_law_p/1, xao_exact_int_safe_law_p/1, xao_raw_i64_ftys_p/2, xao_match_clause_iv/6, xao_expr_has_nonfix_typed_ctx_p/4, xao_expr_has_num_typed_ctx_p/4, xao_expr_has_nonfix_typed_p/2, xao_expr_taint_kind_ctx/4, xao_expr_taint_kind/3, xao_scrutinee_pvar_kind_ctx/5, xao_scrutinee_pvar_kind/4, xao_intvars_put_syms/3, xao_intvars_bind_pat_vars/3, xao_env_has_nonfix_typed_ctx_p/5, xao_law_exact_int_blocked_ctx_p/6, xao_push_ni_exprs/4, xao_push_ni_cond/5, xao_push_ni_case/5, xao_push_ni_match/7, xao_bind_mv_values_loop/6, xao_bind_mv_single_loop/5, xao_bind_update_mv_intvars/6, xao_expr_may_be_non_int_loop_ctx/2, xao_expr_may_be_non_int_ctx_p/4, xao_expr_may_be_non_int_p/3, xao_env_has_non_int_ctx_p/5, xao_law_type_ok_k_ctx_p/7, xao_verify_root_step/8, xao_verify_root_step_k_ctx/10, xao_find_single_diff_loop/3, xao_bind_update_intvars_into_ctx/5, xao_bind_update_intvars_ctx/4, xao_let_update_envs_ctx/6, xao_find_single_diff_prefix/4, xao_find_single_bind_diff_iv/4, xao_find_letstar_bind_diff_ctx/7, xao_letstar_final_envs_ctx/5, xao_binds_rhs_setq_syms/2, xao_vstep_let/9, xao_vstep_letstar/9, xao_vstep_lambda/9, xao_vstep_mv_bind/9, xao_vstep_case/9, xao_vstep_match/10, xao_vstep_cond/9, xao_verify_one_step_ctx_eff/9, xao_verify_one_step_ctx/8, xao_verify_chain_loop/7, xao_verify_chain_loop_k_ctx/9, xao_verify_chain_loop_k/8, xao_verify_rewrite_ctx/7, xao_verify_rewrite/4, xao_litget_verify/5, xao_litget_verify_list/5, al_toplevel/0]).
 
 %% Recursively compile each argument pattern of an operator application pattern.
 xao_compile_pat_args(Args, Vars, Acc) ->
@@ -1198,10 +1198,6 @@ xao_check_env_pure_ctx(Pvars, Env, ImpureFns, Shadow, Tctx) ->
             end
     end.
 
-%% Verify that every matched variable requiring purity bound a pure expression.
-xao_check_env_pure(Pvars, Env, ImpureFns, Shadow) ->
-    xao_check_env_pure_ctx(Pvars, Env, ImpureFns, Shadow, nil).
-
 %% Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`.
 xao_check_env_reqs_ctx(Reqs, Env, Shadow, IntVars, Tctx) ->
     case (Reqs =:= nil orelse Reqs =:= []) of
@@ -1218,10 +1214,6 @@ xao_check_env_reqs_ctx(Reqs, Env, Shadow, IntVars, Tctx) ->
                 end
             end
     end.
-
-%% Verify that every matched variable satisfies its law's type and totality guard requirements.
-xao_check_env_reqs(Reqs, Env, Shadow, IntVars) ->
-    xao_check_env_reqs_ctx(Reqs, Env, Shadow, IntVars, nil).
 
 %% Built-in laws whose result is statically narrower than the redex: the compiler types and/or forms, car/cdr of a
 %% cons, (append nil x) and generic + - * results as `any`, while the result is a typed variable or literal, so the
@@ -2414,11 +2406,6 @@ xao_expr_has_num_typed_ctx_p(E, Shadow, IntVars, Tctx) ->
 xao_expr_has_nonfix_typed_p(E, IntVars) ->
     xao_expr_has_nonfix_typed_ctx_p(E, #{}, IntVars, nil).
 
-%% Return true if an expression mentions any value of declared static type `num`/`number`.
-% -spec xao_expr_has_num_typed_p(any(), xao_sym_any_map()) -> boolean().
-xao_expr_has_num_typed_p(E, IntVars) ->
-    xao_expr_has_num_typed_ctx_p(E, #{}, IntVars, nil).
-
 %% Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions.
 % -spec xao_expr_taint_kind_ctx(any(), any(), xao_sym_any_map(), any()) -> any().
 xao_expr_taint_kind_ctx(E, Shadow, IntVars, Tctx) ->
@@ -2493,11 +2480,6 @@ xao_env_has_nonfix_typed_ctx_p(Ks, Env, Shadow, IntVars, Tctx) ->
         end
     end.
 
-%% Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value.
-% -spec xao_env_has_nonfix_typed_p(any(), any(), xao_sym_any_map()) -> boolean().
-xao_env_has_nonfix_typed_p(Ks, Env, IntVars) ->
-    xao_env_has_nonfix_typed_ctx_p(Ks, Env, #{}, IntVars, nil).
-
 %% Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value.
 % -spec xao_law_exact_int_blocked_ctx_p(any(), any(), any(), any(), xao_sym_any_map(), any()) -> boolean().
 xao_law_exact_int_blocked_ctx_p(Rname, Ks, Env, Shadow, IntVars, Tctx) ->
@@ -2506,12 +2488,6 @@ xao_law_exact_int_blocked_ctx_p(Rname, Ks, Env, Shadow, IntVars, Tctx) ->
             xao_env_has_nonfix_typed_ctx_p(Ks, Env, Shadow, IntVars, Tctx);
         false -> nil
     end.
-
-%% Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
-%% operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
-% -spec xao_law_exact_int_blocked_p(any(), any(), any(), xao_sym_any_map()) -> boolean().
-xao_law_exact_int_blocked_p(Rname, Ks, Env, IntVars) ->
-    xao_law_exact_int_blocked_ctx_p(Rname, Ks, Env, #{}, IntVars, nil).
 
 %% Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist.
 xao_push_ni_exprs(Xs, Sh, Iv, Stk) ->
@@ -2856,11 +2832,6 @@ xao_env_has_non_int_ctx_p(Ks, Env, Shadow, IntVars, Tctx) ->
         end
     end.
 
-%% Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-% -spec xao_env_has_non_int_p(any(), any(), any(), xao_sym_any_map()) -> boolean().
-xao_env_has_non_int_p(Ks, Env, Shadow, IntVars) ->
-    xao_env_has_non_int_ctx_p(Ks, Env, Shadow, IntVars, nil).
-
 %% Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
 %% `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
 % -spec xao_law_type_ok_k_ctx_p(any(), any(), any(), any(), xao_sym_any_map(), any(), any()) -> boolean().
@@ -2901,11 +2872,6 @@ xao_law_type_ok_k_ctx_p(Rname, Env, Res, Shadow, IntVars, K, Tctx) ->
             end
         end
     end.
-
-%% Static-type guard for one law instance (default empty type context).
-% -spec xao_law_type_ok_k_p(any(), any(), any(), any(), xao_sym_any_map(), any()) -> boolean().
-xao_law_type_ok_k_p(Rname, Env, Res, Shadow, IntVars, K) ->
-    xao_law_type_ok_k_ctx_p(Rname, Env, Res, Shadow, IntVars, K, nil).
 
 %% Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards.
 xao_verify_root_step(SubFrom, SubTo, RuleName, Dir, LawMap, ImpureFns, Shadow, IntVars) ->
@@ -2986,21 +2952,6 @@ xao_verify_root_step_k_ctx(SubFrom, SubTo, RuleName, Dir, LawMap, ImpureFns, Sha
         end
     end.
 
-%% Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context.
-xao_verify_root_step_k(SubFrom, SubTo, RuleName, Dir, LawMap, ImpureFns, Shadow, IntVars, K) ->
-    xao_verify_root_step_k_ctx(
-        SubFrom,
-        SubTo,
-        RuleName,
-        Dir,
-        LawMap,
-        ImpureFns,
-        Shadow,
-        IntVars,
-        K,
-        nil
-    ).
-
 %% Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
 %% or (cons t (cons a b)) if exactly 1 diff.
 xao_find_single_diff_loop(Xs, Ys, Found) ->
@@ -3016,34 +2967,6 @@ xao_find_single_diff_loop(Xs, Ys, Found) ->
                 false -> case (not (Found =:= nil orelse Found =:= [])) of
                     true -> nil;
                     false -> xao_find_single_diff_loop(al_cdr(Xs), al_cdr(Ys), al_cons(al_car(Xs), al_car(Ys)))
-                end
-            end
-        end
-    end.
-
-%% Find the unique differing binding RHS between two structurally identical let binding lists.
-xao_find_single_bind_diff(B1, B2, Found) ->
-    case ((B1 =:= nil orelse B1 =:= []) andalso (B2 =:= nil orelse B2 =:= [])) of
-        true -> case (Found =:= nil orelse Found =:= []) of
-            true -> nil;
-            false -> al_cons(true, Found)
-        end;
-        false -> case ((not (is_list(B1) andalso B1 =/= [])) orelse (not (is_list(B2) andalso B2 =/= []))) of
-            true -> nil;
-            false -> P1 = al_car(B1),
-            P2 = al_car(B2),
-            case (not ((is_list(P1) andalso P1 =/= []) andalso
-                (is_list(P2) andalso P2 =/= []) andalso
-                al_truthy(xao_list_len_eq(P1, 2)) andalso
-                al_truthy(xao_list_len_eq(P2, 2)) andalso
-                (al_car(P1) =:= al_car(P2)))) of
-                true -> nil;
-                false -> case (al_car(al_cdr(P1)) =:= al_car(al_cdr(P2))) of
-                    true -> xao_find_single_bind_diff(al_cdr(B1), al_cdr(B2), Found);
-                    false -> case (not (Found =:= nil orelse Found =:= [])) of
-                        true -> nil;
-                        false -> xao_find_single_bind_diff(al_cdr(B1), al_cdr(B2), al_cons(al_car(al_cdr(P1)), al_car(al_cdr(P2))))
-                    end
                 end
             end
         end
@@ -3104,17 +3027,9 @@ xao_bind_update_intvars_into_ctx(B, Shadow, EvalIv, TargetIv, Tctx) ->
             end
     end.
 
-%% Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context.
-xao_bind_update_intvars_into(B, Shadow, EvalIv, TargetIv) ->
-    xao_bind_update_intvars_into_ctx(B, Shadow, EvalIv, TargetIv, nil).
-
 %% Update an integer/list type environment in place from one let* binding under `tctx`.
 xao_bind_update_intvars_ctx(B, Shadow, Iv, Tctx) ->
     xao_bind_update_intvars_into_ctx(B, Shadow, Iv, Iv, Tctx).
-
-%% Update an integer/list type environment in place from one let* binding.
-xao_bind_update_intvars(B, Shadow, Iv) ->
-    xao_bind_update_intvars_into_ctx(B, Shadow, Iv, Iv, nil).
 
 %% Extend shadow and type environments for a parallel let/par-let body under `tctx`.
 xao_let_update_envs_ctx(Binds, Shadow, Iv, Bsh, Biv, Tctx) ->
@@ -3134,29 +3049,6 @@ xao_let_update_envs_ctx(Binds, Shadow, Iv, Bsh, Biv, Tctx) ->
                         xao_bind_update_intvars_into_ctx(B, Shadow, Iv, Biv, Tctx),
                         Tctx
                     )
-            end
-    end.
-
-%% Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope.
-xao_let_update_envs(Binds, Shadow, Iv, Bsh, Biv) ->
-    xao_let_update_envs_ctx(Binds, Shadow, Iv, Bsh, Biv, nil).
-
-%% Advance shadow and type environments through sequential let* bindings up to a target binding.
-xao_letstar_step_envs(Binds, TargetB, Shadow, Iv) ->
-    case (Binds =:= nil orelse Binds =:= []) of
-        true -> {values, Shadow, Iv};
-        false ->
-            B = al_car(Binds),
-            Vs = xao_bind_var_sym(B),
-            case (B =:= TargetB) of
-                true -> {values, Shadow, Iv};
-                false ->
-                    Sh1 = case (Vs =:= nil orelse Vs =:= []) of
-                        true -> Shadow;
-                        false -> al_put(Shadow, Vs, true)
-                    end,
-                    Iv1 = xao_bind_update_intvars(B, Shadow, Iv),
-                    xao_letstar_step_envs(al_cdr(Binds), TargetB, Sh1, Iv1)
             end
     end.
 
@@ -3256,10 +3148,6 @@ xao_find_letstar_bind_diff_ctx(B1, B2, Shadow, Iv, Muts, Found, Tctx) ->
         end
     end.
 
-%% Find the single differing let* binding RHS without extra effect/alias context.
-xao_find_letstar_bind_diff(B1, B2, Shadow, Iv, Muts, Found) ->
-    xao_find_letstar_bind_diff_ctx(B1, B2, Shadow, Iv, Muts, Found, nil).
-
 %% Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`.
 xao_letstar_final_envs_ctx(Binds, Shadow, Iv, Muts, Tctx) ->
     case (Binds =:= nil orelse Binds =:= []) of
@@ -3278,10 +3166,6 @@ xao_letstar_final_envs_ctx(Binds, Shadow, Iv, Muts, Tctx) ->
             Iv1 = xao_intvars_del_mut_syms(Muts, xao_bind_update_intvars_ctx(B, Shadow, Iv0, Tctx)),
             xao_letstar_final_envs_ctx(al_cdr(Binds), Sh1, Iv1, Muts, Tctx)
     end.
-
-%% Compute the shadow and type environments active in a let* body after all sequential bindings.
-xao_letstar_final_envs(Binds, Shadow, Iv, Muts) ->
-    xao_letstar_final_envs_ctx(Binds, Shadow, Iv, Muts, nil).
 
 %% Collect all variables mutated by setq inside the RHS expressions of a binding list.
 xao_binds_rhs_setq_syms(Binds, Acc) ->
@@ -3893,10 +3777,6 @@ xao_verify_one_step_ctx_eff(From, To, RuleName, Dir, LawMap, ImpureFns, Shadow, 
 xao_verify_one_step_ctx(From, To, RuleName, Dir, LawMap, ImpureFns, Shadow, IntVars) ->
     xao_verify_one_step_ctx_eff(From, To, RuleName, Dir, LawMap, ImpureFns, Shadow, IntVars, nil).
 
-%% Verify a single equational rewrite step under empty lexical shadow and type environments.
-xao_verify_one_step(From, To, RuleName, Dir, LawMap, ImpureFns) ->
-    xao_verify_one_step_ctx_eff(From, To, RuleName, Dir, LawMap, ImpureFns, #{}, #{}, nil).
-
 %% Replay and verify a sequential chain of proof steps from source expression to target expression.
 xao_verify_chain_loop(Cur, Target, Steps, LawMap, ImpureFns, Shadow, IntVars) ->
     xao_verify_chain_loop_k_ctx(Cur, Target, Steps, LawMap, ImpureFns, Shadow, IntVars, nil, nil).
@@ -3934,10 +3814,6 @@ xao_verify_rewrite_ctx(OrigExpr, OptExpr, ProofSteps, Laws, ImpureFns, Shadow, I
             LawMap = xao_build_law_map(Laws),
             xao_verify_chain_loop(OrigExpr, OptExpr, ProofSteps, LawMap, ImpureFns, Shadow, IntVars)
     end.
-
-%% Independently verify an equational proof certificate with an interprocedural impure-function map.
-xao_verify_rewrite_with(OrigExpr, OptExpr, ProofSteps, Laws, ImpureFns) ->
-    xao_verify_rewrite_ctx(OrigExpr, OptExpr, ProofSteps, Laws, ImpureFns, #{}, #{}).
 
 %% Independently verify an equational proof certificate under default empty environments.
 xao_verify_rewrite(OrigExpr, OptExpr, ProofSteps, Laws) ->

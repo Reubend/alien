@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 171 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 169 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/9, xav_a64_gc_andbm_t7_mask/4, xav_a64_gc_orrm_kill/3, xav_a64_gc_om_inter/4, xav_a64_gc_om_call_keep/3, xav_a64_gc_cset_om/4, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5, xav_a64_gc_bm0_fix_p/2, xav_a64_gc_fxv_addr_p/3, xav_a64_gc_fxv_flag_om/3, xav_a64_gc_fxv_bcond/3, xav_a64_nzcv_cc_eval/2]).
 
@@ -82,21 +82,6 @@ xav_a64_csp_path(P) ->
                         false -> ""
                     end
                 end
-            end
-        end
-    end.
-
-%% True for a fixnum list of length `k`.
-% local
-% -spec xav_a64_csp_fx_list_p(any(), integer()) -> boolean().
-xav_a64_csp_fx_list_p(Xs, K) ->
-    case (K =:= 0) of
-        true -> (Xs =:= nil orelse Xs =:= []);
-        false -> case (not (is_list(Xs) andalso Xs =/= [])) of
-            true -> nil;
-            false -> case (not al_truthy(fixnump(al_car(Xs)))) of
-                true -> nil;
-                false -> xav_a64_csp_fx_list_p(al_cdr(Xs), al_wrap((K - 1)))
             end
         end
     end.
@@ -2690,12 +2675,6 @@ xav_a64_csp_tok_add(X, Nm) ->
         true -> xav_a64_csp_tmk(al_car(X), al_cons(Nm, xav_a64_csp_tnames(X)));
         false -> al_cons(w, Nm)
     end.
-
-%% True when tokens `a` and `b` share a value name.
-% local
-% -spec xav_a64_csp_same_val_p(any(), any()) -> boolean().
-xav_a64_csp_same_val_p(A, B) ->
-    al_pairp(xav_a64_csp_tinter(xav_a64_csp_tnames(A), xav_a64_csp_tnames(B))).
 
 %% `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged.
 % local

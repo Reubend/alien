@@ -622,27 +622,6 @@
        (cat "Cannot access XAO cache directory (permission denied): " cache-dir))
       (t nil))))
 
-;; Run the independent filesystem preflight while the coordinator hashes compiler bytes.
-(def- xal-preflight-worker ((parent pid) (cache-dir str) (out-elf str)) (!fs-ro !exec !actors !try)
-  (let ((res (xa-try (lambda ()
-                       (bind (status dir key secret stage) (xal-preflight-build cache-dir out-elf)
-                         (vec status dir key secret stage))))))
-    (send parent (vec 'xal-preflight (self) res))))
-
-;; Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
-;; Serial/one-worker builds and small compiler files keep the cheaper sequential path.
-(def- xal-preflight-and-key ((cache-dir str) (out-elf str) (target str) (tc-mode str) (bytes str) (workers i64)) (!fs-ro !exec !actors !try)
-  (if (and (not (fx= workers 1)) (fx>= (len bytes) 4194304))
-    (let* ((worker (spawn xal-preflight-worker (list (self) cache-dir out-elf)))
-           (comp-key (xal-compiler-cache-key-tc target tc-mode bytes))
-           (r (recv-match ((vec 'xal-preflight pid result) :when (equal pid worker) result))))
-      (if (eq (at r 0) 'ok)
-        (let ((p (at r 1)))
-          (values (at p 0) (at p 1) (at p 2) (at p 3) (at p 4) comp-key))
-        (error (at r 1))))
-    (bind (pstat pdir kp sec sinfo) (xal-preflight-build cache-dir out-elf)
-      (values pstat pdir kp sec sinfo nil))))
-
 ;; Encode typechecking, verification, float contraction, `-O2`, `--acr`/`--acr-coop`, and AArch64 LSE into the cache key.
 (def xal-compiler-build-mode-ex ((tc-mode str) (verify-ir bool) (fpc str) (o2 bool) (acr-mode str) (a64-lse str)) -> str
   (let* ((m0 (xal-compiler-build-mode tc-mode verify-ir fpc))
@@ -1801,20 +1780,12 @@
 (def xal-dbg-mode-p ((tc-mode str)) -> bool
   (fx>= (string-find tc-mode "+dbg" 0) 0))
 
-;; Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid.
-(def- xal-dbg-hex-val ((c i64)) -> i64
-  (cond
-    ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
-    ((and (fx>= c 97) (fx<= c 102)) (fx- c 87))
-    ((and (fx>= c 65) (fx<= c 70)) (fx- c 55))
-    (t -1)))
-
 ;; Decode a hex-encoded byte string `s` from `i` to `n`.
 (def- xal-dbg-hex-decode ((s str) (i i64) (n i64) (acc xal-StrList)) -> str
   (if (fx>= (fx+ i 1) n)
     (bytes-concat (reverse acc))
-    (let ((hi (xal-dbg-hex-val (at s i)))
-          (lo (xal-dbg-hex-val (at s (fx+ i 1)))))
+    (let ((hi (xal-hex-nib (at s i)))
+          (lo (xal-hex-nib (at s (fx+ i 1)))))
       (if (or (fx< hi 0) (fx< lo 0))
         (bytes-concat (reverse acc))
         (xal-dbg-hex-decode s (fx+ i 2) n (cons (bytes-byte (fxor (fxshl hi 4) lo)) acc))))))

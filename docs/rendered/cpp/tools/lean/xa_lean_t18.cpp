@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 72 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -494,7 +494,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] bool xal_t18_fields_refined_p(auto fs);
 [[nodiscard]] std::optional<std::string> xal_t18_pred_bool_join(auto ps, auto binder, std::string bvar, AlSym bkind, std::string op, auto acc);
 [[nodiscard]] bool xal_t18_has_ref_list_p(auto xs, auto amap, auto tmap, int64_t depth);
-[[nodiscard]] AlVal xal_t18_find_plain_alias(auto nm, auto forms);
 [[nodiscard]] std::vector<AlVal> xal_t18_rw_ctr_elem(auto ty, auto ck, auto kty, auto elem, auto subject, auto amap, auto tmap);
 [[nodiscard]] bool xal_t18_has_list_p(auto xs, auto msym, auto kexpr);
 [[nodiscard]] AlVal xal_t18_drop_has(auto xs, auto sym, auto acc);
@@ -1538,41 +1537,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     } else {
       return nullptr;
     }
-  }
-}
-
-/// Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification.
-[[nodiscard]] AlVal xal_t18_chase_plain_alias(auto ty, auto forms, auto amap, int64_t depth) {
-  if (depth <= int64_t{0}) {
-    return ty;
-  } else if (!(al_is_sym(ty) && (!al_is_null(ty)))) {
-    return ty;
-  } else if (al_has(amap, ty)) {
-    return ty;
-  } else {
-    const auto tgt = xal_t18_find_plain_alias(ty, forms);
-    if (al_is_null(tgt)) {
-      return ty;
-    } else {
-      return xal_t18_chase_plain_alias(tgt, forms, amap, al_fx_sub(depth, int64_t{1}));
-    }
-  }
-}
-
-/// Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil.
-// local
-[[nodiscard]] AlVal xal_t18_find_plain_alias(auto nm, auto forms) {
-  if (!al_is_pair(forms)) {
-    return nullptr;
-  } else if (al_is_pair(al_head(forms)) &&
-    al_truthy(xal_proper_list_p(al_head(forms))) &&
-    (xal_proper_list_len(al_head(forms)) == int64_t{3}) &&
-    al_is_sym(al_head(al_head(forms))) &&
-    al_equal(al_string_downcase(al_str(al_head(al_head(forms)))), "type") &&
-    al_eq(al_head(al_tail(al_head(forms))), nm)) {
-    return al_nth(int64_t{2}, al_head(forms));
-  } else {
-    return xal_t18_find_plain_alias(nm, al_tail(forms));
   }
 }
 

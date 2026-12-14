@@ -652,7 +652,7 @@ private fun xaeT21Scan(pending: Any?, count: Long, names: Any?, expr: Any?, sign
                 xaeT21F64LitP(node) -> {
                     return xaeT21BudgetError(expr)
                 }
-                (pairp(node) && xaeProperListP(node) != null) -> {
+                (pairp(node) && xaeCaseProperP(node) != null) -> {
                     return xaeT21Scan(xaeT21PushNodes(node.second, depth + 1L, rem), count + 1L, names, expr, signed)
                 }
                 (xaeT21IntLitP(node) && !signed && node < 0L) -> {
@@ -744,7 +744,7 @@ private fun xaeT21ParseWork(x: Any?, expr: Any?, signed: Boolean): Any? {
         nm != null -> {
             return listOf(0L, listOf(Pair(nm, 1L)))
         }
-        (pairp(x) && xaeProperListP(x) != null) -> {
+        (pairp(x) && xaeCaseProperP(x) != null) -> {
             return xaeT21ParseOp(x, expr, signed)
         }
         else -> {
@@ -773,7 +773,7 @@ fun xaeT21ParseData(expr: Any?, signed: Boolean): Any? {
 // Non-raising shape check recognizing compound linear length expressions (`+`, `-`, `*`) for type disambiguation.
 fun xaeT21LenShapeP(x: Any?): Boolean {
     return (pairp(x) &&
-        xaeProperListP(x) != null &&
+        xaeCaseProperP(x) != null &&
         symbolp(x.first) &&
         x.first != null &&
         run {
@@ -1036,7 +1036,7 @@ private fun xaeT21ChkRecFieldLoop(stk: Any?): Boolean {
             (!pairp(x) || xaeT12QuoteTypeP(x) != null) -> {
                 return xaeT21ChkRecFieldLoop(rem)
             }
-            (symbolp(x.first) && x.first != null && xaeProperListP(x) != null) -> {
+            (symbolp(x.first) && x.first != null && xaeCaseProperP(x) != null) -> {
                 val hs = xaeUnbangTypeStr(x.first)
                 val args = x.second
                 val n = xaeProperListLenLoop(args, 0L)
@@ -1083,7 +1083,7 @@ private fun xaeT21RolesLenLoop(stk: Any?, rem: Any?): Any? {
         val x = stk.first
         val r = stk.second
         when {
-            (pairp(x) && xaeProperListP(x) != null) -> {
+            (pairp(x) && xaeCaseProperP(x) != null) -> {
                 return xaeT21RolesLenLoop(append(x.second, r), rem)
             }
             xaeT12LenSymP(x) != null -> {
@@ -1166,7 +1166,7 @@ private fun xaeT21RecFieldOccs(idx: Long, fields: Any?, acc: Any?): Any? {
                 optp != null -> {
                     null
                 }
-                (pairp(ft) && symbolp(ft.first) && ft.first != null && xaeProperListP(ft) != null) -> {
+                (pairp(ft) && symbolp(ft.first) && ft.first != null && xaeCaseProperP(ft) != null) -> {
                     val hs = stringDowncase(ft.first.toString())
                     val `as` = ft.second
                     val n = xaeProperListLenLoop(`as`, 0L)

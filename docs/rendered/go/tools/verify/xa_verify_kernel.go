@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 package alien
 
@@ -308,25 +308,6 @@ func xanLinCoeff(cs any, v any) any {
 			return 0
 		} else {
 			return xanLinCoeff(alTail(cs), v)
-		}
-	}
-}
-
-// Return the gcd across sparse coefficients, stopping at a unit coefficient.
-func xanLinCoeffsGcd(cs any, g any) any {
-	if (cs == nil) {
-		return g
-	} else {
-		c := alTail(alHead(cs))
-		if (alEq(c, 1) || alEq(c, -1)) {
-			return 1
-		} else {
-			ng := xanGcd(g, c)
-			if (ng == 1) {
-				return 1
-			} else {
-				return xanLinCoeffsGcd(alTail(cs), ng)
-			}
 		}
 	}
 }
@@ -3150,26 +3131,6 @@ func xanSScanPolyStrict(act any, pmap any, dsteps any, st any) any {
 			}
 		} else {
 			return xanSScanPolyStrict(alTail(act), pmap, dsteps, st)
-		}
-	}
-}
-
-// Collect variables used as operands OR results of mul/fdiv/fmod so unit-eq elim preserves NL structure
-func xanSCollectNlVars(tids any, terms any, m any) any {
-	if (tids == nil) {
-		return m
-	} else {
-		tid := alHead(tids)
-		td := alGet(terms, tid)
-		tag := alAt(td, 0)
-		if (alEq(tag, alSym("mul")) || alEq(tag, alSym("fdiv")) || alEq(tag, alSym("fmod"))) {
-			return xanSCollectNlVars(
-				alTail(tids),
-				terms,
-				alPut(alPut(alPut(m, tid, true), alAt(td, 1), true), alAt(td, 2), true),
-			)
-		} else {
-			return xanSCollectNlVars(alTail(tids), terms, m)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 251 fns, 0 structs | 55 effectful]
+// [Alien pure view (cpp) | 247 fns, 0 structs | 54 effectful]
 // effects: sys-exec=7
 
 #include <any>
@@ -1226,24 +1226,13 @@ template <typename A = AlVal>
   }
 }
 
-/// Advance past leading whitespace and blank lines before extracting an error summary.
-[[nodiscard]] int64_t xac_skip_ws_nl(std::string s, int64_t i, int64_t n) {
-  if (i >= n) {
-    return i;
-  } else if (xac_ws_byte_p(al_at(s, i))) {
-    return xac_skip_ws_nl(s, al_fx_add(i, int64_t{1}), n);
-  } else {
-    return i;
-  }
-}
-
 /// Extract the headline diagnostic line before any Backtrace section, stripping a leading LispError prefix.
 [[nodiscard]] std::string xac_first_err_line(AlVal s) {
   if (al_is_null(s)) {
     return "";
   } else {
     const auto n = al_len(s);
-    const auto st = xac_skip_ws_nl(s, int64_t{0}, n);
+    const auto st = xac_trim_left(s, int64_t{0}, n);
     const auto s1 = al_sub(s, st, n);
     const auto bt = xac_str_find_from(s1, "\nBacktrace:", int64_t{0});
     const auto s2 = al_if((bt >= int64_t{0}), [&]() { return al_sub(s1, int64_t{0}, bt); }, [&]() { return s1; });
@@ -1609,12 +1598,6 @@ template <typename A = AlVal>
       const auto mode = al_nth(int64_t{2}, st);
       return (((mode & int64_t{61440}) == int64_t{32768}) && (!((mode & int64_t{73}) == int64_t{0})));
     }()));
-}
-
-/// Check via a single sys-stat that a path exists, is a regular file (S_IFREG), and has an execute bit.
-// effects: (!fs-ro !try)
-[[nodiscard]] bool xac_regular_exec_p(std::string path) {
-  return xac_stat_regular_exec_p(xac_try_stat(path));
 }
 
 /// Return (path . stat-tuple) for the first absolute, regular, executable path from a candidate list, or nil.
@@ -2384,16 +2367,6 @@ template <typename A = AlVal>
     "ir verifier",
     "--ir-verify-bin"
   );
-}
-
-/// Reverse-append a reversed prefix list onto a tail list in O(n) tail-recursive steps.
-template <typename A = AlVal>
-[[nodiscard]] std::vector<A> xac_rev_append(std::vector<A> rxs, std::vector<A> tail) {
-  if (al_list_empty(rxs)) {
-    return tail;
-  } else {
-    return xac_rev_append(al_tail(rxs), al_cons(al_head(rxs), tail));
-  }
 }
 
 /// Unlink a path only if it exists as a regular file.
@@ -3812,25 +3785,13 @@ template <typename A = AlVal>
   }
 }
 
-/// Extract binder symbol name from `x` or `(x T)`.
-// local
-[[nodiscard]] std::string xac_warn_binder_name(AlVal b) {
-  if (al_is_sym(b) && (!al_is_null(b))) {
-    return al_string_downcase(al_str(b));
-  } else if (al_is_pair(b)) {
-    return xac_warn_sym_str(al_head(b));
-  } else {
-    return "";
-  }
-}
-
 /// Add parameter names from a parameter list into `env`.
 // local
 [[nodiscard]] XacStrSet xac_warn_bind_params(AlVal ps, XacStrSet env) {
   if (!al_is_pair(ps)) {
     return env;
   } else {
-    const auto nm = xac_warn_binder_name(al_head(ps));
+    const auto nm = xac_warn_def_name(al_head(ps));
     return xac_warn_bind_params(
       al_tail(ps),
       al_if((al_equal(nm, "") || al_equal(nm, "&rest")), [&]() { return env; }, [&]() { return al_put(env, nm, true); })
@@ -4280,7 +4241,7 @@ template <typename A = AlVal>
     return false;
   } else {
     const auto b = al_head(bnds);
-    if (al_is_pair(b) && al_equal(xac_warn_binder_name(al_head(b)), target)) {
+    if (al_is_pair(b) && al_equal(xac_warn_def_name(al_head(b)), target)) {
       return true;
     } else {
       return xac_warn_bnds_bind_p(al_tail(bnds), target);
@@ -4310,7 +4271,7 @@ template <typename A = AlVal>
   } else {
     const auto b = al_head(bnds);
     const auto s1 = al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return al_cons(al_cons(al_nth(int64_t{1}, b), int64_t{0}), stk); }, [&]() { return stk; });
-    if (al_is_pair(b) && al_equal(xac_warn_binder_name(al_head(b)), target)) {
+    if (al_is_pair(b) && al_equal(xac_warn_def_name(al_head(b)), target)) {
       return s1;
     } else {
       return xac_warn_push_letstar_free(al_tail(bnds), body, target, s1);
@@ -4528,7 +4489,7 @@ template <typename A = AlVal>
         warns
       );
     } else {
-      const auto nm = xac_warn_binder_name(al_head(b));
+      const auto nm = xac_warn_def_name(al_head(b));
       const auto ign = xac_warn_ignored_p(nm);
       const auto stag = (al_has(lenv, nm) ? al_sym("shadow-local") : al_sym("shadow-param"));
       const auto w1 = [&]() -> AlVal {
@@ -4589,7 +4550,7 @@ template <typename A = AlVal>
     if (!(al_is_pair(b) && al_is_pair(al_tail(b)))) {
       return xac_warn_check_letstar(al_tail(bnds), body, env, lenv, mask, ctx, fn, stk, warns);
     } else {
-      const auto nm = xac_warn_binder_name(al_head(b));
+      const auto nm = xac_warn_def_name(al_head(b));
       const auto ign = xac_warn_ignored_p(nm);
       const auto stag = (al_has(lenv, nm) ? al_sym("shadow-local") : al_sym("shadow-param"));
       const auto w1 = [&]() -> AlVal {

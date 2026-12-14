@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 150 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -467,11 +467,6 @@ function xalVecIdxSafeP(vexpr, iexpr, vt) {
   } else {
     return null;
   }
-}
-
-/** Alias delegating typed vector index bounds checking to `xal-vec-idx-safe-p`. */
-function xalI64vecIdxSafeP(vexpr, iexpr, vt) {
-  return xalVecIdxSafeP(vexpr, iexpr, vt);
 }
 
 /** Proves a `u8-vec-find` start offset satisfies `0 <= start <= len(v)` so it cannot trigger an OOB trap. */
@@ -975,17 +970,6 @@ function xalIntArithTerm(aop, ks, rs) {
     return ("(" + aop + " " + nth(0n, rs) + " " + nth(1n, rs) + ")");
   } else {
     return xalFoldInfix(aop, tail(rs), head(rs));
-  }
-}
-
-/** Check that every operand kind is 'int or an unvalidated int. */
-function xalIntKindsLoop(ks) {
-  if ((ks === null)) {
-    return true;
-  } else if ((al_eq(head(ks), sym("int")) || al_truthy(xalUtdIntP(head(ks))))) {
-    return xalIntKindsLoop(tail(ks));
-  } else {
-    return null;
   }
 }
 
@@ -3109,19 +3093,10 @@ function xalTypedOrDep(args, vt, tsigs, tenv) {
   }
 }
 
-/** Rebinds parallel `let` variables from temporary `__xal_pb_N` names after all initializers have been evaluated. */
-function xalEmitParLetRebinds(pnames, tnames, bstr) {
-  if ((pnames === null)) {
-    return bstr;
-  } else {
-    return ("(let " + head(pnames) + " := " + head(tnames) + "; " + xalEmitParLetRebinds(tail(pnames), tail(tnames), bstr) + ")");
-  }
-}
-
 /** Evaluates parallel `let` initializers into sequential `__xal_pb_N` temps to preserve non-recursive scoping in Lean. */
 function xalEmitParLetTemps(pnames, vstrs, bstr, idx, tnames) {
   if ((vstrs === null)) {
-    return xalEmitParLetRebinds(pnames, reverse(tnames), bstr);
+    return xalTypedLetStarEmit(pnames, reverse(tnames), bstr);
   } else {
     const tn = ("__xal_pb_" + al_str(idx));
     return ("(let " + tn + " := " + head(vstrs) + "; " + xalEmitParLetTemps(pnames, tail(vstrs), bstr, al_wrap((idx + 1n)), cons(tn, tnames)) + ")");
@@ -4094,39 +4069,6 @@ function xalTypedExprCore(expr, vt, tsigs, tenv, propCtx, expectedK) {
       }
     } else {
       return xalTypedExprI64Vectors(hd, args, len_2, vt, tsigs, tenv, propCtx, expectedK, vmap, sop, smap, dmap);
-    }
-  }
-}
-
-/**
- * Contract Prop / Term Translator for <name>_spec theorem emission
- * Maps integer arithmetic operators in contract clauses to Lean infix operators or `Int.fdiv`/`Int.fmod`.
- */
-function xalContractArithOp(op) {
-  switch (op) {
-    case sym("+"):
-    {
-      return "+";
-    }
-    case sym("-"):
-    {
-      return "-";
-    }
-    case sym("*"):
-    {
-      return "*";
-    }
-    case sym("/"):
-    {
-      return "Int.fdiv";
-    }
-    case sym("mod"):
-    {
-      return "Int.fmod";
-    }
-    default:
-    {
-      return null;
     }
   }
 }

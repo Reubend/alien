@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 60 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 59 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_t21_len_shape_p/1, xar_t21_collect_len_vars/2, xar_t21_compound_len_p/3, xar_t21_len_raw_str/1, xar_t21_len_ident/2, xar_t21_prepare_vecops/2, xar_t21_render_pjtr/4, xar_t21_render_go/3, xar_t21_render_cpp/3, xar_t21_render_erl/3, xar_t21_render_swift/3, xar_t21_render_kotlin/3, xar_t21_pjtr_prelude/2, xar_t21_go_prelude/1, xar_t21_cpp_vec_push_def/0, xar_t21_cpp_prelude/1, xar_t21_erl_prelude/1, xar_t21_swift_prelude/1, xar_t21_kotlin_prelude/1]).
 
@@ -471,24 +471,6 @@ xar_t21_builtin_ret_ty(Hn) ->
         end
     end.
 
-%% Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins).
-% local
-xar_t21_bind_params(Ps, Vmap) ->
-    case (not (is_list(Ps) andalso Ps =/= [])) of
-        true -> Vmap;
-        false -> case (is_atom(al_car(Ps)) andalso (string:lowercase(al_str(al_car(Ps))) =:= "&rest")) of
-            true -> xar_t21_bind_params(al_cdr(Ps), Vmap);
-            false -> {values, Psym, Ht, Ty} = xar_split_typed_item(al_car(Ps)),
-            xar_t21_bind_params(
-                al_cdr(Ps),
-                al_put(Vmap, string:lowercase(al_str(Psym)), case al_truthy(Ht) of
-                    true -> Ty;
-                    false -> nil
-                end)
-            )
-        end
-    end.
-
 %% Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`.
 % local
 xar_t21_bind_vars(Vs, Vmap) ->
@@ -702,7 +684,7 @@ end};
     false -> al_car(lists:reverse(Ts_1))
 end};
                                             false -> case ((Hn =:= "lambda") andalso al_pairp(al_cdr(X))) of
-                                                true -> Vm2_2 = xar_t21_bind_params(al_car(al_cdr(X)), Vmap),
+                                                true -> Vm2_2 = xar_t18b_bind_params(al_car(al_cdr(X)), Vmap),
                                                 {values, Es_3, _Ts_1} = xar_t21_walk_exprs(al_cdr(al_cdr(X)), Vm2_2, Idx, Scope, Lang, nil, nil),
                                                 {values, [Hd | al_cons(al_car(al_cdr(X)), Es_3)], nil};
                                                 false -> case ((Hn =:= "if") andalso (xar_proper_list_len(X) >= 3)) of
@@ -832,7 +814,7 @@ xar_t21_split_def_prefix(Rest, Acc) ->
 % -spec xar_t21_walk_def(any(), any(), string(), string()) -> any().
 xar_t21_walk_def(F, Idx, Scope, Lang) ->
     Params = al_nth(2, F),
-    Vmap = xar_t21_bind_params(Params, #{}),
+    Vmap = xar_t18b_bind_params(Params, #{}),
     Rest = al_cdr(al_cdr(al_cdr(F))),
     {values, Pre, Body} = xar_t21_split_def_prefix(Rest, nil),
     {values, B2, _Ts} = xar_t21_walk_exprs(Body, Vmap, Idx, Scope, Lang, nil, nil),

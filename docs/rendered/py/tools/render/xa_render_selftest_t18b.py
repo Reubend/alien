@@ -1,20 +1,10 @@
-# [Alien pure view (python) | 20 fns, 0 structs | 12 effectful]
-# effects: sys-exec=7
+# [Alien pure view (python) | 14 fns, 0 structs | 8 effectful]
+# effects: sys-exec=3
 from __future__ import annotations
 # Alien semantics helpers used below
-class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
-    __slots__ = ("name",)
-    def __init__(self, name): self.name = name
-    def __repr__(self): return self.name
-_al_syms = {}
-def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
-def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
-    if a is b: return True
-    if (a is None or a is False) and (b is None or b is False): return True
-    return True if (type(a) is int and type(b) is int and a == b) else None
 def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
     if (a is None or a is False) and (b is None or b is False): return True
     if type(a) is not type(b): return None
@@ -29,51 +19,8 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
         return True
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
-def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-    if v is None: return None
-    return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
-def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
-    if not isinstance(s, str): return s[i:j]
-    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
-def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Render Alien source to one target, returning the rendered text or empty string on parse error.
-# local
-def xar_t18b_test_render(src: str, lang: str) -> str:
-    pres = xar_parse_lisp(src)
-    if (head(pres) is None):
-        return ""
-    else:
-        forms = tail(pres)
-        if al_equal(lang, "compact-src"):
-            return xar_st_m_rcmp_src(src, forms, {})
-        elif al_equal(lang, "compact-ast"):
-            return xar_st_m_rcmp(forms, "", {})
-        else:
-            return xar_st_m_rs(src, forms, lang, None)
-
-# Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors.
-# local
-# !caps: !try
-def xar_t18b_test_try_render(src: str, lang: str):
-    pres = xar_parse_lisp(src)
-    if (head(pres) is None):
-        return (None, tail(pres))
-    else:
-        forms = tail(pres)
-        tr = xa_try(
-            (lambda : (
-                xar_st_m_rcmp_src(src, forms, {})
-                if al_equal(lang, "compact")
-                else xar_st_m_rs(src, forms, lang, None)
-            ))
-        )
-        if (vecp(tr) and al_eq(al_at(tr, 0), sym("ok"))):
-            return (True, str(al_at(tr, 1)))
-        else:
-            return (None, str((al_at(tr, 1) if vecp(tr) else tr)))
 
 # Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code.
 # local
@@ -91,16 +38,6 @@ def xar_t18b_test_clean_p(out: str) -> bool:
         if (al_len(out) > 0)
         else None
     )
-
-# Check that every substring in `needles` appears in `hay`.
-# local
-def xar_t18b_test_has_all(hay: str, needles) -> bool:
-    if (needles is None):
-        return True
-    elif al_truthy(xar_str_contains_p(hay, head(needles))):
-        return xar_t18b_test_has_all(hay, tail(needles))
-    else:
-        return None
 
 # Compile and run a rendered Rust view with a custom `main` tail via `rustc` (`[SKIP]` when absent).
 # local
@@ -128,37 +65,6 @@ def xar_t18b_test_run_rust(td, stem: str, rs: str, tail_2: str, want: str) -> bo
                 print(("  " + stem + " rust run: got=" + xar_trim(head(tail(rr))) + " want=" + want))
                 return None
 
-# Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent).
-# local
-# !caps: (!io !fs !exec)
-def xar_t18b_test_run_go(td, tag: str, go_src: str, driver_body: str, want: str) -> bool:
-    gob = xar_which_cached("go", (td + "/x"))
-    if al_equal(gob, ""):
-        xar_skip("go", (tag + " go build+run"), (td + "/x"))
-        return True
-    else:
-        dir = xar_path_join(td, (tag + "_go"))
-        _mk = sys_mkdir(dir)
-        pkg_line = "package alien\n"
-        pos = string_find(go_src, pkg_line, 0)
-        view = (
-            (al_sub(go_src, 0, pos) + "package main\n" + al_sub(go_src, al_wrap((pos + al_len(pkg_line))), al_len(go_src)))
-            if (pos >= 0)
-            else go_src
-        )
-        drv = ("package main\nimport \"fmt\"\nfunc main() {\n" + driver_body + "\n}\n")
-        _m = write_file(xar_path_join(dir, "go.mod"), ("module " + tag + "\n\ngo 1.21\n"))
-        _v = write_file(xar_path_join(dir, "view.go"), view)
-        _d = write_file(xar_path_join(dir, "driver_main.go"), drv)
-        sh = "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin"
-        r = sys_exec(["/bin/sh", "-c", sh, "_", gob, dir], "")
-        sys_exec(["/bin/rm", "-rf", "--", dir], "")
-        if (al_num_eq(head(r), 0) and al_equal(xar_trim(head(tail(r))), want)):
-            return True
-        else:
-            print(("  " + tag + " go run: rc=" + str(head(r)) + " out=" + xar_trim(head(tail(r))) + " err=" + xar_trim(nth(2, r))))
-            return None
-
 # Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent.
 # local
 # !caps: (!io !fs !exec)
@@ -174,51 +80,19 @@ def xar_t18b_test_check_tsc(td, stem: str, ts: str) -> bool:
         xar_safe_unlink(tp)
         return al_bool(al_num_eq(head(r), 0))
 
-# Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent.
-# local
-# !caps: (!io !fs !exec)
-def xar_t18b_test_swift_tool(td, stem: str, code: str) -> bool:
-    swb = xar_which_cached("swiftc", td)
-    if al_equal(swb, ""):
-        xar_skip("swiftc", (stem + " swift syntax check"), (td + "/x"))
-        return True
-    else:
-        p = xar_path_join(td, (stem + ".swift"))
-        _w = write_file(p, code)
-        r = sys_exec([swb, "-parse", p], "")
-        xar_safe_unlink(p)
-        return al_bool(al_num_eq(head(r), 0))
-
-# Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent.
-# local
-# !caps: (!io !fs !exec)
-def xar_t18b_test_kotlin_tool(td, stem: str, code: str) -> bool:
-    ktb = xar_which_cached("kotlinc", td)
-    if al_equal(ktb, ""):
-        xar_skip("kotlinc", (stem + " kotlin syntax check"), (td + "/x"))
-        return True
-    else:
-        p = xar_path_join(td, (stem + ".kt"))
-        jar = xar_path_join(td, (stem + ".jar"))
-        _w = write_file(p, code)
-        r = sys_exec([ktb, p, "-d", jar], "")
-        xar_safe_unlink(p)
-        xar_safe_unlink(jar)
-        return al_bool(al_num_eq(head(r), 0))
-
 # Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent).
 # local
 # !caps: (!io !fs !exec)
 def xar_t18b_test_check_sk(td, stem: str, src: str, sw: str, kt: str) -> bool:
-    sw2 = xar_t18b_test_render(src, "swift")
-    kt2 = xar_t18b_test_render(src, "kotlin")
+    sw2 = xar_t15_test_render(src, "swift")
+    kt2 = xar_t15_test_render(src, "kotlin")
     sw_ok = (
-        (xar_t18b_test_swift_tool(td, stem, sw) if al_truthy(xar_st_sk_balanced_p(sw)) else None)
+        (xar_t15_test_swift_tool(td, stem, sw) if al_truthy(xar_st_sk_balanced_p(sw)) else None)
         if al_equal(sw, sw2)
         else None
     )
     kt_ok = (
-        (xar_t18b_test_kotlin_tool(td, stem, kt) if al_truthy(xar_st_sk_balanced_p(kt)) else None)
+        (xar_t15_test_kotlin_tool(td, stem, kt) if al_truthy(xar_st_sk_balanced_p(kt)) else None)
         if al_equal(kt, kt2)
         else None
     )
@@ -227,15 +101,15 @@ def xar_t18b_test_check_sk(td, stem: str, src: str, sw: str, kt: str) -> bool:
 # Verify compact-src and compact-ast both preserve all expected syntax substrings and re-parse cleanly.
 # local
 def xar_t18b_test_check_compact(src: str, src_needles, ast_needles) -> bool:
-    csrc = xar_t18b_test_render(src, "compact-src")
-    cast = xar_t18b_test_render(src, "compact-ast")
+    csrc = xar_t15_test_render(src, "compact-src")
+    cast = xar_t15_test_render(src, "compact-ast")
     p1 = xar_parse_lisp(csrc)
     p2 = xar_parse_lisp(cast)
     return (
         (
             (
-                xar_t18b_test_has_all(cast, ast_needles)
-                if al_truthy(xar_t18b_test_has_all(csrc, src_needles))
+                xar_t15_test_has_list(cast, ast_needles)
+                if al_truthy(xar_t15_test_has_list(csrc, src_needles))
                 else None
             )
             if (not (head(p2) is None))
@@ -348,15 +222,15 @@ def xar_t18b_test_eff_text_ok(py: str, js: str, ts: str, rs: str, go: str, erl: 
 # !caps: (!io !fs !exec)
 def xar_t18b_test_eff_run(td) -> bool:
     src = xar_t18b_test_eff_src()
-    py = xar_t18b_test_render(src, "py")
-    js = xar_t18b_test_render(src, "js")
-    ts = xar_t18b_test_render(src, "ts")
-    rs = xar_t18b_test_render(src, "rust")
-    go = xar_t18b_test_render(src, "go")
-    erl = xar_t18b_test_render(src, "erl")
-    cpp = xar_t18b_test_render(src, "cpp")
-    sw = xar_t18b_test_render(src, "swift")
-    kt = xar_t18b_test_render(src, "kotlin")
+    py = xar_t15_test_render(src, "py")
+    js = xar_t15_test_render(src, "js")
+    ts = xar_t15_test_render(src, "ts")
+    rs = xar_t15_test_render(src, "rust")
+    go = xar_t15_test_render(src, "go")
+    erl = xar_t15_test_render(src, "erl")
+    cpp = xar_t15_test_render(src, "cpp")
+    sw = xar_t15_test_render(src, "swift")
+    kt = xar_t15_test_render(src, "kotlin")
     want = "57"
     py_shim = ("make_fixed = Fixed; fixed_val = lambda x: x.val\n" + "make_adder = Adder; adder_bias = lambda x: x.bias\n" + "make_mult = Mult; mult_fac = lambda x: x.fac\n" + "make_wrap = Wrap; wrap_inner = lambda x: x.inner\n" + "print(run_eff())")
     js_shim = ("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n" + "const makeAdder=(bias)=>new Adder(bias), adderBias=x=>x.bias;\n" + "const makeMult=(fac)=>new Mult(fac), multFac=x=>x.fac;\n" + "const makeWrap=(inner)=>new Wrap(inner), wrapInner=x=>x.inner;\n" + "console.log(String(runEff()));")
@@ -369,7 +243,7 @@ def xar_t18b_test_eff_run(td) -> bool:
     ok_ts = xar_st_run_ts(td, "t18b-eff-ts", ts, ts_shim, want)
     ok_erl = xar_st_run_erl(td, "t18b-eff-erl", erl, "alien_mod:run_eff()", want)
     ok_rs = xar_t18b_test_run_rust(td, "t18b_eff_rs", rs, rs_tail, want)
-    ok_go = xar_t18b_test_run_go(td, "t18beff", go_with_acc, "fmt.Println(runEff())", want)
+    ok_go = xar_t15_test_run_go(td, "t18beff", go_with_acc, "fmt.Println(runEff())", want)
     ok_cpp = xar_st_run_cpp_one(td, "t18b_eff_cpp", cpp, cpp_tail, want)
     ok_tsc = xar_t18b_test_check_tsc(td, "t18b_eff", ts)
     ok_sk = xar_t18b_test_check_sk(td, "t18b_eff", src, sw, kt)
@@ -570,15 +444,15 @@ def xar_t18b_test_dyn_text_ok(py: str, js: str, ts: str, rs: str, go: str, erl: 
 # !caps: (!io !fs !exec)
 def xar_t18b_test_dyn_run(td) -> bool:
     src = xar_t18b_test_dyn_src()
-    py = xar_t18b_test_render(src, "py")
-    js = xar_t18b_test_render(src, "js")
-    ts = xar_t18b_test_render(src, "ts")
-    rs = xar_t18b_test_render(src, "rust")
-    go = xar_t18b_test_render(src, "go")
-    erl = xar_t18b_test_render(src, "erl")
-    cpp = xar_t18b_test_render(src, "cpp")
-    sw = xar_t18b_test_render(src, "swift")
-    kt = xar_t18b_test_render(src, "kotlin")
+    py = xar_t15_test_render(src, "py")
+    js = xar_t15_test_render(src, "js")
+    ts = xar_t15_test_render(src, "ts")
+    rs = xar_t15_test_render(src, "rust")
+    go = xar_t15_test_render(src, "go")
+    erl = xar_t15_test_render(src, "erl")
+    cpp = xar_t15_test_render(src, "cpp")
+    sw = xar_t15_test_render(src, "swift")
+    kt = xar_t15_test_render(src, "kotlin")
     want_all = "380|18"
     py_shim = ("make_fixed = Fixed; fixed_val = lambda x: x.val\n" + "make_bias = Bias; bias_bias = lambda x: x.bias\n" + "make_boxed = Boxed; boxed_n = lambda x: x.n\n" + "print(f\"{run_dyn()}|{run_vec()}\")")
     js_shim = ("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n" + "const makeBias=(bias)=>new Bias(bias), biasBias=x=>x.bias;\n" + "const makeBoxed=(n)=>new Boxed(n), boxedN=x=>x.n;\n" + "console.log(String(runDyn()) + '|' + String(runVec()));")
@@ -591,7 +465,13 @@ def xar_t18b_test_dyn_run(td) -> bool:
     ok_ts = xar_st_run_ts(td, "t18b-dyn-ts", ts, ts_shim, want_all)
     ok_erl = xar_st_run_erl(td, "t18b-dyn-erl", erl, "{alien_mod:run_dyn(), alien_mod:run_vec()}", "{380,18}")
     ok_rs = xar_t18b_test_run_rust(td, "t18b_dyn_rs", rs, rs_tail, want_all)
-    ok_go = xar_t18b_test_run_go(td, "t18bdyn", go_with_acc, "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())", want_all)
+    ok_go = xar_t15_test_run_go(
+        td,
+        "t18bdyn",
+        go_with_acc,
+        "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())",
+        want_all
+    )
     ok_cpp = xar_st_run_cpp_one(td, "t18b_dyn_cpp", cpp, cpp_tail, want_all)
     ok_tsc = xar_t18b_test_check_tsc(td, "t18b_dyn", ts)
     ok_sk = xar_t18b_test_check_sk(td, "t18b_dyn", src, sw, kt)
@@ -669,7 +549,7 @@ def xar_t18b_test_raises_all(src: str, langs, needle: str) -> bool:
     if (langs is None):
         return True
     else:
-        ok, msg = xar_t18b_test_try_render(src, head(langs))
+        ok, msg = xar_t15_test_try_render(src, head(langs))
         if ((not al_truthy(ok)) and al_truthy(xar_str_contains_p(msg, needle))):
             return xar_t18b_test_raises_all(src, tail(langs), needle)
         else:
@@ -692,7 +572,7 @@ def xar_t18b_test_diag_run() -> bool:
     ok_o1 = xar_t18b_test_raises_all(o1_src, all9, "not object safe")
     ok_o2 = xar_t18b_test_raises_all(o2_src, all9, "not object safe")
     ok_o3 = xar_t18b_test_raises_all(o3_src, all9, "not object safe")
-    ok_o3_cmp = (lambda ok, _o: ok)(*(xar_t18b_test_try_render(o3_src, "compact")))
+    ok_o3_cmp = (lambda ok, _o: ok)(*(xar_t15_test_try_render(o3_src, "compact")))
     ok_assoc = xar_t18b_test_raises_all(assoc_src, all9, "must bind associated type")
     ok_bdyn = xar_t18b_test_raises_all(bdyn_src, all9, "!dyn is not a valid effect argument")
     ok_unk = xar_t18b_test_raises_all(unk_pack_src, ["py", "js", "ts", "go", "erl"], "requires a statically known receiver type")

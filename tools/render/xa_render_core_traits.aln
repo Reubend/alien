@@ -150,10 +150,6 @@
       stbl
       (put (if (null stbl) (map) stbl) "__cur_bounds" m))))
 
-;; Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active.
-(def xar-stbl-with-bounds (stbl tps bounds tpset)
-  (xar-stbl-with-bounds-in stbl nil tps bounds tpset))
-
 ;; All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order.
 (def xar-cur-bound-tvs-in ((raw str) env stbl)
   (if (null stbl)
@@ -164,18 +160,10 @@
         (bind (tl _mlow) (xar-method-trait-in raw env stbl)
           (if (null tl) nil (get bm tl)))))))
 
-;; All rendered type parameters in scope whose bound declares a bare trait method, in declaration order.
-(def xar-cur-bound-tvs ((mlow str) stbl)
-  (xar-cur-bound-tvs-in mlow nil stbl))
-
 ;; Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`.
 (def xar-cur-bound-tv-in ((raw str) env stbl)
   (let ((tvs (xar-cur-bound-tvs-in raw env stbl)))
     (if (and (pairp tvs) (null (cdr tvs))) (car tvs) nil)))
-
-;; Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`.
-(def xar-cur-bound-tv ((mlow str) stbl)
-  (xar-cur-bound-tv-in mlow nil stbl))
 
 ;; Record typed parameter raw type expressions into `acc`, clearing untyped names so shadowing stays
 ;; accurate when Rust resolves trait dispatch arguments.
@@ -526,10 +514,6 @@
                nil
                (car tvs)))
             (t (xar-rust-pick-tv-from-args args tpset tvs stbl))))))))
-
-;; Pick the Rust type parameter qualifying a bare trait-method call site without module context.
-(def xar-rust-call-bound-tv ((raw str) args stbl)
-  (xar-rust-call-bound-tv-in raw args nil stbl))
 
 ;; Prepare arguments for a Rust bound-qualified trait call: borrow `(fn ...)`-typed identifiers with
 ;; `&` (since `impl Fn` is not `Clone` and `&F` implements `Fn`), and `.clone()` other identifiers.
@@ -899,10 +883,6 @@
          (tstem (if (or (null tmod) (equal tmod impl-mod)) tbase (xar-slash-to-dash tkey))))
     (cat tstem "-" (xar-ty-expr-label ty))))
 
-;; Dashed base name of one impl without module context (`ord-i64`).
-(def xar-impl-base-raw (trait-raw ty) -> str
-  (cat (string-downcase trait-raw) "-" (xar-ty-expr-label ty)))
-
 ;; Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
 ;; ordinary function renderers emit its body and targets without overloading keep distinct names.
 ;; A parameterized impl's constraints become the member's constrained generic header.
@@ -937,12 +917,6 @@
           (cs (xar-impl-cons f)))
       (xar-map-list (xar-impl-members f) (lambda (d) (xar-impl-member-rename base d cs))))))
 
-;; All renamed member definitions of an impl without module context.
-(def xar-impl-renamed-members (f)
-  (bind (traw ty) (xar-impl-hdr f)
-    (let ((base (xar-impl-base-raw traw ty)))
-      (xar-map-list (xar-impl-members f) (lambda (d) (xar-impl-member-rename base d (xar-impl-cons f)))))))
-
 ;; Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
 ;; passes straight through.
 (def xar-param-syms (params acc)
@@ -969,10 +943,6 @@
             (if has-ret
               (list 'def (sym mlow) params (sym "->") ret call)
               (list 'def (sym mlow) params call))))))))
-
-;; Build a synthesized forwarder definition for a bare impl form without module context.
-(def xar-make-forwarder-def ((mlow str) impl)
-  (xar-make-forwarder-def-in mlow (bind (traw _ty) (xar-impl-hdr impl) (string-downcase traw)) (vec impl nil (map) (map))))
 
 ;; Collect one synthesized forwarder per trait method that exactly one impl provides and that the
 ;; trait owns in its module.
@@ -1020,12 +990,6 @@
                  nil)))
     (values mems fwds)))
 
-;; Definitions one impl contributes to a target without module context.
-(def xar-impl-expansion-defs (f stbl)
-  (bind (traw _ty) (xar-impl-hdr f)
-    (bind (mems fwds) (xar-impl-expansion-parts-in f (string-downcase traw) nil stbl)
-      (xar-append-fast mems fwds))))
-
 ;; Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
 ;; tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
 (def xar-expand-impl-forms-ctx (forms mod-ctx stbl acc)
@@ -1047,10 +1011,6 @@
 (def xar-expand-impl-forms-in (forms env stbl acc)
   (let ((mctx (if (null env) (xar-mod-ctx-empty nil) (xar-env-to-mod-ctx env))))
     (xar-expand-impl-forms-ctx forms mctx stbl acc)))
-
-;; Replace every `impl` block by the per-impl definitions it expands to without module context.
-(def xar-expand-impl-forms (forms acc)
-  (xar-expand-impl-forms-in forms nil nil acc))
 
 ;; ---- Wave-T11 default trait methods: shared desugaring ----
 
@@ -1235,13 +1195,6 @@
 ;; True when an impl member is a synthesized default stub rather than a user override.
 (def xar-impl-member-stub-p (f d) -> bool
   (xar-str-in-list-p (string-downcase (xar-impl-member-name d)) (xar-impl-default-stub-lows f)))
-
-;; True when a top-level form is a shared default function the desugaring synthesized (its name is
-;; registered under `__synth_defs`), which annotations must never present as user source.
-(def xar-synth-def-p (f stbl) -> bool
-  (and (pairp f) (symbolp (car f)) (pairp (cdr f)) (not (null stbl)) (has stbl "__synth_defs")
-       (let ((h (cadr f)))
-         (has (get stbl "__synth_defs") (string-downcase (str (if (pairp h) (car h) h)))))))
 
 ;; Lowercased shared default-function names a marked trait records.
 (def xar-trait-synth-names (tf)

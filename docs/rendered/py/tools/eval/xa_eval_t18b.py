@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 231 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 227 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -55,7 +55,7 @@ def xae_t18b_dyn_form_p(texpr) -> bool:
                 symbolp(head(texpr)) and
                 (al_bool((not (head(texpr) is None))) and al_equal(string_downcase(str(head(texpr))), "dyn"))
             )
-            if al_truthy(xae_proper_list_p(texpr))
+            if al_truthy(xae_case_proper_p(texpr))
             else None
         )
         if pairp(texpr)
@@ -279,14 +279,6 @@ def xae_t18b_trait_vars(tname: str, smap):
     else:
         return al_at(r, 1)
 
-# Returns the `((super-name . super-eff-args) ...)` list of trait `tname` (or nil).
-def xae_t18b_trait_sup_effs(tname: str, smap):
-    r = xae_t18b_trait_eff_rec(tname, smap)
-    if (r is None):
-        return None
-    else:
-        return al_at(r, 2)
-
 # True when any element in normalized effect list `nf` is an effect variable (not a builtin capability).
 # local
 def xae_t18b_nf_has_var_p(nf) -> bool:
@@ -347,7 +339,7 @@ def xae_t18b_trait_has_eff_p(args) -> bool:
         (
             (
                 xae_t18b_list_has_eff_param_p(tail(head(args)))
-                if al_truthy(xae_proper_list_p(head(args)))
+                if al_truthy(xae_case_proper_p(head(args)))
                 else None
             )
             if pairp(head(args))
@@ -401,7 +393,7 @@ def xae_t18b_chk_method_eff(eff, effset, mlow: str, tname: str) -> bool:
         return True
     elif symbolp(eff):
         return xae_t18b_chk_method_eff_atom(eff, effset, mlow, tname)
-    elif (pairp(eff) and al_truthy(xae_proper_list_p(eff))):
+    elif (pairp(eff) and al_truthy(xae_case_proper_p(eff))):
         return xae_t18b_chk_method_eff_list(eff, effset, mlow, tname)
     else:
         return xae_raise(("Trait error: method " + mlow + " of trait " + tname + " has a malformed effect clause"))
@@ -452,7 +444,7 @@ def xae_t18b_parse_trait_params(ps, tname: str, seen, tpacc, epacc):
 # local
 def xae_t18b_parse_trait_hdr(hdr, smap):
     if ((not pairp(hdr)) or
-        (not al_truthy(xae_proper_list_p(hdr))) or
+        (not al_truthy(xae_case_proper_p(hdr))) or
         (not symbolp(head(hdr))) or
         (head(hdr) is None) or
         (not pairp(tail(hdr)))):
@@ -491,7 +483,7 @@ def xae_t18b_chk_eff_arg(e, effset, ctx: str) -> bool:
                 return True
             else:
                 return xae_raise(("Type error: unknown effect " + low))
-    elif (pairp(e) and al_truthy(xae_proper_list_p(e))):
+    elif (pairp(e) and al_truthy(xae_case_proper_p(e))):
         return xae_t18b_chk_eff_arg_list(e, effset, ctx)
     else:
         return xae_raise(("Type error: invalid effect argument " + xae_format_sexp(e) + " in " + ctx))
@@ -505,20 +497,6 @@ def xae_t18b_chk_eff_arg_list(es, effset, ctx: str) -> bool:
         xae_t18b_chk_eff_arg(head(es), effset, ctx)
         return xae_t18b_chk_eff_arg_list(tail(es), effset, ctx)
 
-# Maps each supertrait type-argument symbol to its 0-based index in `tps`.
-# local
-def xae_t18b_super_idxs(args, tps, sn: str, tname: str, acc):
-    if (not pairp(args)):
-        return reverse(acc)
-    else:
-        a = head(args)
-        alow = (string_downcase(str(a)) if (symbolp(a) and (not (a is None))) else "")
-        idx = xae_str_index(alow, tps, 0)
-        if (idx < 0):
-            return xae_raise(("Trait error: supertrait " + sn + " of trait " + tname + " must be applied to type parameters of " + tname))
-        else:
-            return xae_t18b_super_idxs(tail(args), tps, sn, tname, cons(idx, acc))
-
 # Parses `:super` entries that may carry trailing effect arguments into `(values sups smaps seffs)`.
 # local
 def xae_t18b_parse_supers(es, tname: str, tps, effset, smap, seen, nacc, macc, eacc):
@@ -527,7 +505,7 @@ def xae_t18b_parse_supers(es, tname: str, tps, effset, smap, seen, nacc, macc, e
     else:
         e = head(es)
         if (not (pairp(e) and
-            al_truthy(xae_proper_list_p(e)) and
+            al_truthy(xae_case_proper_p(e)) and
             symbolp(head(e)) and
             (not (head(e) is None)) and
             pairp(tail(e)))):
@@ -553,7 +531,7 @@ def xae_t18b_parse_supers(es, tname: str, tps, effset, smap, seen, nacc, macc, e
                     return xae_raise(("Trait error: supertrait " + sn + " of trait " + tname + " expects at most " + str(want_e) + " effect arguments, got " + str(got_e)))
                 else:
                     _ec = xae_t18b_chk_eff_arg_list(eargs, effset, ("supertrait " + sn))
-                    idxs = xae_t18b_super_idxs(targs, tps, sn, tname, None)
+                    idxs = xae_t15_super_arg_idxs(targs, tps, sn, tname, None)
                     skey = (sn + ":" + xae_format_sexp(idxs))
                     padded = xae_t18b_pad_effs(eargs, want_e)
                     if (skey in seen):
@@ -648,16 +626,6 @@ def xae_t18b_parse_trait_methods(ms, tname: str, tps, tpset, effset, amap, seen,
         rec = xae_t18b_parse_trait_method(head(ms), tname, tps, tpset, effset, amap, seen, smap)
         return xae_t18b_parse_trait_methods(tail(ms), tname, tps, tpset, effset, amap, map_put(seen, al_at(rec, 0), True), smap, cons(rec, acc))
 
-# True when S-expression `x` contains a symbol whose lowercase spelling equals `ep`.
-# local
-def xae_t18b_sexp_has_ep_p(x, ep: str) -> bool:
-    if (symbolp(x) and (not (x is None))):
-        return al_equal(string_downcase(str(x)), ep)
-    elif pairp(x):
-        return al_or(xae_t18b_sexp_has_ep_p(head(x), ep), lambda: xae_t18b_sexp_has_ep_p(tail(x), ep))
-    else:
-        return None
-
 # True when any method in `ms` mentions effect parameter `ep` in its params, return type, or effect clause.
 # local
 def xae_t18b_ms_use_ep_p(ms, ep: str) -> bool:
@@ -666,8 +634,8 @@ def xae_t18b_ms_use_ep_p(ms, ep: str) -> bool:
     elif al_truthy((
         lambda m:
             al_or(
-                xae_t18b_sexp_has_ep_p(al_at(m, 3), ep),
-                lambda: al_or(xae_t18b_sexp_has_ep_p(al_at(m, 2), ep), lambda: xae_t18b_sexp_has_ep_p(al_at(m, 1), ep))
+                xae_t12_mentions_p(al_at(m, 3), ep),
+                lambda: al_or(xae_t12_mentions_p(al_at(m, 2), ep), lambda: xae_t12_mentions_p(al_at(m, 1), ep))
             )
     )(head(ms))):
         return True
@@ -679,7 +647,7 @@ def xae_t18b_ms_use_ep_p(ms, ep: str) -> bool:
 def xae_t18b_seffs_use_ep_p(seffs, ep: str) -> bool:
     if (not pairp(seffs)):
         return None
-    elif al_truthy(xae_t18b_sexp_has_ep_p(tail(head(seffs)), ep)):
+    elif al_truthy(xae_t12_mentions_p(tail(head(seffs)), ep)):
         return True
     else:
         return xae_t18b_seffs_use_ep_p(tail(seffs), ep)
@@ -702,7 +670,7 @@ def xae_t18b_evar_walk(ty, pol: int, effps, smap, acc):
         return xae_evar_mark(ty, pol, effps, acc)
     elif (not pairp(ty)):
         return acc
-    elif (not al_truthy(xae_proper_list_p(ty))):
+    elif (not al_truthy(xae_case_proper_p(ty))):
         return acc
     elif al_truthy(xae_t18b_eff_arg_p(ty)):
         return xae_t18b_evar_walk_list(ty, pol, effps, smap, acc)
@@ -957,7 +925,7 @@ def xae_t18b_validate_where_cons(wcons, ctx: str, tpset, effset, smap) -> bool:
 
 # True when an `(impl ...)` form involves Wave-T18B effect traits, impl effect args, impl effect params, or `:where`.
 def xae_t18b_impl_needs_p(args, smap) -> bool:
-    if (not (pairp(args) and al_truthy(xae_proper_list_p(args)))):
+    if (not (pairp(args) and al_truthy(xae_case_proper_p(args)))):
         return None
     else:
         isp = (
@@ -1037,7 +1005,7 @@ def xae_t18b_subst_eff_type(texpr, esub):
             return texpr
     elif (not pairp(texpr)):
         return texpr
-    elif (not al_truthy(xae_proper_list_p(texpr))):
+    elif (not al_truthy(xae_case_proper_p(texpr))):
         return texpr
     elif al_truthy(xae_t18b_eff_arg_p(texpr)):
         return xae_t18b_nf_to_sexp(xae_t18b_norm_eff(texpr, esub))
@@ -1089,7 +1057,7 @@ def xae_t18b_wcons_det_ep_p(wcons, ep: str) -> bool:
         c = head(wcons)
         if al_eq(al_at(c, 0), sym("trait")):
             _ta, ea, _b = xae_t18b_split_eff_args(al_at(c, 2))
-            if al_truthy(xae_t18b_sexp_has_ep_p(ea, ep)):
+            if al_truthy(xae_t12_mentions_p(ea, ep)):
                 return True
             else:
                 return xae_t18b_wcons_det_ep_p(tail(wcons), ep)
@@ -1104,7 +1072,7 @@ def xae_t18b_install_impl_defs(dfs, trec, tname: str, key: str, tpset, effset, e
     else:
         d = head(dfs)
         if (not (pairp(d) and
-            al_truthy(xae_proper_list_p(d)) and
+            al_truthy(xae_case_proper_p(d)) and
             al_truthy(xae_impl_def_head_p(head(d))) and
             pairp(tail(d)) and
             symbolp(head(tail(d))) and
@@ -1238,7 +1206,7 @@ def xae_t18b_eval_impl(args, genv):
     hdr = (head(tail(args)) if al_truthy(isp) else head(args))
     items = (tail(tail(args)) if al_truthy(isp) else tail(args))
     if (not (pairp(hdr) and
-        al_truthy(xae_proper_list_p(hdr)) and
+        al_truthy(xae_case_proper_p(hdr)) and
         symbolp(head(hdr)) and
         (not (head(hdr) is None)))):
         return xae_raise("Impl error: expected (impl (Trait Type ...) ...)")
@@ -1293,7 +1261,7 @@ def xae_t18b_eval_impl_conc(targets, eargs, items, trec, tname: str, eps, smap, 
     )
     esub = xae_t18b_build_esub(eps, eargs, {})
     neffs = xae_t18b_norm_eff_list(eargs, None)
-    abs_2, dfs = xae_t15_split_impl_items(items, None, None)
+    abs_2, dfs = xae_t15_split_trait_items(items, None, None)
     abinds = xae_t15_parse_impl_assocs(abs_2, trec, tname, key, {}, smap, {})
     submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, {})
     tbl1, g1 = xae_t18b_install_impl_defs(dfs, trec, tname, key, {}, {}, esub, abinds, genv, {})
@@ -1330,7 +1298,7 @@ def xae_t18b_eval_impl_par(tpdecls, targets, eargs, items, trec, tname: str, tra
         )
         _cv = xae_impl_par_chk_cons(cns2, tname, key, smap)
         esub = xae_t18b_build_esub(trait_eps, eargs, {})
-        abs_2, dfs = xae_t15_split_impl_items(items, None, None)
+        abs_2, dfs = xae_t15_split_trait_items(items, None, None)
         abinds = xae_t15_parse_impl_assocs(abs_2, trec, tname, key, tpset, smap, {})
         submap = xae_t15_build_submap(xae_t15_trec_tps(trec), targets, abinds, {})
         tbl1, g1 = xae_t18b_install_impl_defs(dfs, trec, tname, key, tpset, effset, esub, abinds, genv, {})
@@ -1363,13 +1331,13 @@ def xae_t18b_chk_no_dyn_eff(e, tname: str) -> bool:
 # local
 def xae_t18b_parse_dyn_assoc(x, tname: str):
     if (pairp(x) and
-        al_truthy(xae_proper_list_p(x)) and
+        al_truthy(xae_case_proper_p(x)) and
         al_num_eq(xae_proper_list_len_loop(x, 0), 3) and
         symbolp(head(x)) and
         (not (head(x) is None)) and
         al_equal(string_downcase(str(head(x))), "=") and
         pairp(head(tail(x))) and
-        al_truthy(xae_proper_list_p(head(tail(x)))) and
+        al_truthy(xae_case_proper_p(head(tail(x)))) and
         al_num_eq(xae_proper_list_len_loop(head(tail(x)), 0), 1) and
         symbolp(head(head(tail(x)))) and
         (not (head(head(tail(x))) is None))):
@@ -1404,7 +1372,7 @@ def xae_t18b_parse_dyn_spec(spec):
     if (symbolp(spec) and (not (spec is None))):
         return [string_downcase(str(spec)), None, None]
     elif (pairp(spec) and
-        al_truthy(xae_proper_list_p(spec)) and
+        al_truthy(xae_case_proper_p(spec)) and
         symbolp(head(spec)) and
         (not (head(spec) is None))):
         tname = string_downcase(str(head(spec)))
@@ -1418,7 +1386,7 @@ def xae_t18b_try_parse_dyn_spec(spec):
     if (symbolp(spec) and (not (spec is None))):
         return [string_downcase(str(spec)), None, None]
     elif (pairp(spec) and
-        al_truthy(xae_proper_list_p(spec)) and
+        al_truthy(xae_case_proper_p(spec)) and
         symbolp(head(spec)) and
         (not (head(spec) is None))):
         return xae_t18b_try_dyn_items(tail(spec), string_downcase(str(head(spec))), None, None, None)
@@ -1435,13 +1403,13 @@ def xae_t18b_try_dyn_items(xs, tname: str, eacc, aacc, in_assoc: bool):
         if ((not al_truthy(in_assoc)) and al_truthy(xae_t18b_eff_arg_p(x))):
             return xae_t18b_try_dyn_items(tail(xs), tname, cons(x, eacc), aacc, None)
         elif (pairp(x) and
-            al_truthy(xae_proper_list_p(x)) and
+            al_truthy(xae_case_proper_p(x)) and
             al_num_eq(xae_proper_list_len_loop(x, 0), 3) and
             symbolp(head(x)) and
             (not (head(x) is None)) and
             al_equal(string_downcase(str(head(x))), "=") and
             pairp(head(tail(x))) and
-            al_truthy(xae_proper_list_p(head(tail(x)))) and
+            al_truthy(xae_case_proper_p(head(tail(x)))) and
             al_num_eq(xae_proper_list_len_loop(head(tail(x)), 0), 1) and
             symbolp(head(head(tail(x)))) and
             (not (head(head(tail(x))) is None))):
@@ -1540,7 +1508,7 @@ def xae_t18b_expand_dyn_in(texpr, smap, tpset, submap, visiting, budget: int):
         spec = head(args)
         if symbolp(spec):
             return (texpr, 1, budget)
-        elif (not (pairp(spec) and al_truthy(xae_proper_list_p(spec)) and symbolp(head(spec)))):
+        elif (not (pairp(spec) and al_truthy(xae_case_proper_p(spec)) and symbolp(head(spec)))):
             return (texpr, 1, budget)
         else:
             nitems, sz, b1 = xae_t18b_expand_dyn_items(tail(spec), smap, tpset, submap, visiting, budget, None, 1)
@@ -1571,7 +1539,7 @@ def xae_t18b_mod_rw_dyn_spec(spec, tpset, env):
     if (symbolp(spec) and (not (spec is None))):
         return xae_mod_rw_sym(spec, {}, None, env)
     elif (pairp(spec) and
-        al_truthy(xae_proper_list_p(spec)) and
+        al_truthy(xae_case_proper_p(spec)) and
         symbolp(head(spec)) and
         (not (head(spec) is None))):
         return cons(
@@ -1868,24 +1836,6 @@ def xae_t18b_abind_map(abinds, acc):
         return acc
     else:
         return xae_t18b_abind_map(tail(abinds), map_put(acc, head(head(abinds)), tail(head(abinds))))
-
-# Finds the first associated type in `amap` referenced inside type expression `texpr`, or nil.
-# local
-def xae_t18b_first_used_assoc(texpr, amap):
-    if (symbolp(texpr) and (not (texpr is None))):
-        low = string_downcase(str(texpr))
-        if (low in amap):
-            return low
-        else:
-            return None
-    elif pairp(texpr):
-        h = xae_t18b_first_used_assoc(head(texpr), amap)
-        if (not (h is None)):
-            return h
-        else:
-            return xae_t18b_first_used_assoc(tail(texpr), amap)
-    else:
-        return None
 
 # Checks that every associated type in `abinds` belongs to `amap` and every used associated type is bound.
 def xae_t18b_chk_dyn_assocs(tname: str, abinds, smap) -> bool:
@@ -2655,7 +2605,7 @@ def xae_t18b_infer_ty(e, env, tpset, ctx):
             return sym("int")
     elif symbolp(e):
         return al_map_get_or(env, string_downcase(str(e)), None)
-    elif (pairp(e) and al_truthy(xae_proper_list_p(e)) and symbolp(head(e)) and (not (head(e) is None))):
+    elif (pairp(e) and al_truthy(xae_case_proper_p(e)) and symbolp(head(e)) and (not (head(e) is None))):
         return xae_t18b_infer_call(string_downcase(str(head(e))), tail(e), env, tpset, ctx)
     else:
         return None
@@ -2682,7 +2632,7 @@ def xae_t18b_infer_cond(cls, env, tpset, ctx, first):
     else:
         cl = head(cls)
         rem = tail(cls)
-        if (not (pairp(cl) and al_truthy(xae_proper_list_p(cl)) and pairp(tail(cl)))):
+        if (not (pairp(cl) and al_truthy(xae_case_proper_p(cl)) and pairp(tail(cl)))):
             return None
         else:
             ty = xae_t18b_infer_seq(tail(cl), env, tpset, ctx)
@@ -2711,7 +2661,7 @@ def xae_t18b_infer_match(cls, env, tpset, ctx, first):
         return first
     else:
         cl = head(cls)
-        if (not (pairp(cl) and al_truthy(xae_proper_list_p(cl)) and pairp(tail(cl)))):
+        if (not (pairp(cl) and al_truthy(xae_case_proper_p(cl)) and pairp(tail(cl)))):
             return None
         else:
             env2 = xae_t18b_shadow_pat(head(cl), env)
@@ -2739,7 +2689,7 @@ def xae_t18b_infer_case(cls, env, tpset, ctx, first):
         return first
     else:
         cl = head(cls)
-        if (not (pairp(cl) and al_truthy(xae_proper_list_p(cl)) and pairp(tail(cl)))):
+        if (not (pairp(cl) and al_truthy(xae_case_proper_p(cl)) and pairp(tail(cl)))):
             return None
         else:
             ty = xae_t18b_infer_seq(tail(cl), env, tpset, ctx)
@@ -3042,7 +2992,7 @@ def xae_t18b_infer_ctor(crec, args, env, tpset, ctx):
         ctpset = xae_tparam_set(tps, {})
         atys = xae_t18b_infer_list(args, env, tpset, ctx, None)
         ok, b = xae_t15_match_ty_list(ftys, atys, ctpset, al_at(ctx, 0), {})
-        if (al_truthy(ok) and al_truthy(xae_t15_all_tps_bound_p(tps, b))):
+        if (al_truthy(ok) and al_truthy(xae_t12s_subset_map_p(tps, b))):
             return cons(string_to_symbol(sn), xae_t18b_lookup_tps(tps, b, None))
         else:
             return None
@@ -3081,7 +3031,7 @@ def xae_t18b_infer_fn_call(sig, args, env, tpset, ctx):
         ftpset = xae_tparam_set(tps, {})
         atys = xae_t18b_infer_list(args, env, tpset, ctx, None)
         ok, b = xae_t15_match_ty_list(al_at(sig, 3), atys, ftpset, al_at(ctx, 0), {})
-        if (al_truthy(ok) and al_truthy(xae_t15_all_tps_bound_p(tps, b))):
+        if (al_truthy(ok) and al_truthy(xae_t12s_subset_map_p(tps, b))):
             return xae_t15_subst_many(rty, b)
         else:
             return None
@@ -3479,7 +3429,7 @@ def xae_t18b_audit_expr(e, env, tpset, effset, cns, wcons, ctx) -> bool:
             return xae_raise("Type error: dyn values are built only by pack-dyn")
         else:
             return True
-    elif (not (pairp(e) and al_truthy(xae_proper_list_p(e)))):
+    elif (not (pairp(e) and al_truthy(xae_case_proper_p(e)))):
         return True
     else:
         hd = head(e)
@@ -3818,7 +3768,7 @@ def xae_t18b_infer_t15_gctor(grec, args, env, ctx):
     ctpset = xae_tparam_set(tps, {})
     atys = xae_t15_infer_arg_tys(args, env, ctx, None)
     ok, b = xae_t15_match_ty_list(ftys, atys, ctpset, al_at(ctx, 0), {})
-    if (al_truthy(ok) and al_truthy(xae_t15_all_tps_bound_p(tps, b))):
+    if (al_truthy(ok) and al_truthy(xae_t12s_subset_map_p(tps, b))):
         return cons(string_to_symbol(sn), xae_t18b_lookup_tps(tps, b, None))
     else:
         return None

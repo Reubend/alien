@@ -8,17 +8,6 @@
 ;;; Section 1: Shared Wave-T18 Self-Test Helpers
 ;;; ============================================================================
 
-;; Render Alien source to one target, returning empty string if parsing fails.
-(def- xar-t18-st-render ((src str) (lang str)) -> str
-  (let ((pres (xar-parse-lisp src)))
-    (if (null (car pres))
-      ""
-      (let ((forms (cdr pres)))
-        (cond
-          ((equal lang "compact-src") (xar-st-m-rcmp-src src forms (map)))
-          ((equal lang "compact-ast") (xar-st-m-rcmp forms "" (map)))
-          (t (xar-st-m-rs src forms lang nil)))))))
-
 ;; Render Alien source inside `xa-try`, returning `(values ok output-or-error)`.
 (def- xar-t18-st-try-render ((src str) (lang str)) !try
   (let ((pres (xar-parse-lisp src)))
@@ -43,13 +32,6 @@
          "__xar_t18_map_has" "__xar_t18_map_get" "__xar_t18_map_size" "__xar_t18_failure"
          "__xar_t18_nominal" "__xar_t18_field" "__xar_t18_nonnil" "__xar_t18_equal"
          "__xar_t18_exact" "__xar_t18_rs_some" "__xar_t15_call" "__xar_t15_generic")))
-
-;; Check that every substring in `needles` occurs in `hay`.
-(def- xar-t18-st-has-list ((hay str) needles) -> bool
-  (cond
-    ((null needles) t)
-    ((xar-str-contains-p hay (car needles)) (xar-t18-st-has-list hay (cdr needles)))
-    (t nil)))
 
 ;; Verify a fail-closed diagnostic uses the exact Section 10.2 unsupported-construct format for `lang`.
 (def- xar-t18-st-unsupported-p ((msg str) (lang str)) -> bool
@@ -99,22 +81,6 @@
           (progn
             (print (cat "  " label " py: rc=" (str (car r)) " got=" got " want=" want " err=" (xar-trim (nth 2 r))))
             nil))))))
-
-;; Type-check rendered TypeScript with `tsc --noEmit --strict` when installed, else emit `[SKIP]`.
-(def- xar-t18-st-check-tsc (td (stem str) (ts str)) (!io !fs !exec)
-  (let ((tsc (xar-which-cached "tsc" td)))
-    (if (equal tsc "")
-      (progn
-        (xar-skip "tsc" (cat stem " tsc --noEmit --strict") (cat td "/x"))
-        (values t "SKIPPED"))
-      (let* ((tp (xar-path-join td (cat stem "_strict.ts")))
-             (_w (write-file tp ts))
-             (r (sys-exec (list tsc "--noEmit" "--strict" "--target" "ES2022" "--module" "ES2022" tp) ""))
-             (err (xar-trim (cat (nth 1 r) " " (nth 2 r)))))
-        (xar-safe-unlink tp)
-        (if (fx= (car r) 0)
-          (values t "")
-          (progn (print (cat "  " stem " tsc: " err)) (values nil err)))))))
 
 ;; Compile and execute the typed Swift view, or report the underlying tool is absent.
 (def- xar-t18-st-check-swift (td (stem str) (code str)) -> bool (!io !fs !exec)
@@ -311,10 +277,10 @@
 (def- xar-t18-st-sec7-dyn (td (is312 bool)) -> bool (!io !fs !exec !try)
   (let* ((src (xar-t18-st-sec7-src))
          (esrc (xar-t18-st-sec7-erl-src))
-         (py (xar-t18-st-render src "py"))
-         (js (xar-t18-st-render src "js"))
-         (ts (xar-t18-st-render src "ts"))
-         (erl (xar-t18-st-render esrc "erl"))
+         (py (xar-t15-test-render src "py"))
+         (js (xar-t15-test-render src "js"))
+         (ts (xar-t15-test-render src "ts"))
+         (erl (xar-t15-test-render esrc "erl"))
          (py-want "5003|10|4|0|7|3|2|mf|mf|1|True|True|True|8|-1|[1, 3]|True")
          (js-want "5003|10|4|0|7|3|2|mf|mf|1|true|true|true|8|-1|1,3|true")
          (erl-want "{5003,10,4,0,7,2,mf,mf,1,no,nil,no,8,-1,[1,3],none}")
@@ -325,7 +291,7 @@
          (ok-ts (xar-st-run-ts td "t18_sec7_ts" ts (xar-t18-st-sec7-js-drv t) js-want))
          (ok-erl (xar-st-run-erl td "t18-sec7-erl" erl (xar-t18-st-sec7-erl-expr) erl-want)))
     (bind (ef-ok ef-msg) (xar-t18-st-try-render src "erl")
-      (bind (tsc-ok tsc-err) (xar-t18-st-check-tsc td "t18_sec7" ts)
+      (bind (tsc-ok tsc-err) (xar-t15-test-check-tsc td "t18_sec7" ts)
         (let* ((erl-fc (and (not ef-ok) (xar-str-contains-p ef-msg "render: type pattern str is not supported in erl")))
                (ok (and nom ok-py ok-js ok-ts tsc-ok ok-erl erl-fc)))
           (xar-st-report "t18-sec7-dynamic" ok
@@ -572,10 +538,10 @@
 ;; Execute the mixed ADT + nil typed-match fixture across py (>=3.10 for PEP 634), js, ts, and erl.
 (def- xar-t18-st-adt-mix-dyn (td) -> bool (!io !fs !exec)
   (let* ((src (xar-t18-st-adt-mix-src))
-         (py (xar-t18-st-render src "py"))
-         (js (xar-t18-st-render src "js"))
-         (ts (xar-t18-st-render src "ts"))
-         (erl (xar-t18-st-render src "erl"))
+         (py (xar-t15-test-render src "py"))
+         (js (xar-t15-test-render src "js"))
+         (ts (xar-t15-test-render src "ts"))
+         (erl (xar-t15-test-render src "erl"))
          (py-drv (cat "def _mf(fn):\n"
                       "    try: fn(); return 'noerr'\n"
                       "    except Exception as e: return 'mf' if 'Match failure' in str(e) else str(e)\n"
@@ -599,10 +565,10 @@
 ;; Self-test 2: defaults-phase ordering, absent/present nil, strict bool, fix61, binding forms across py/js/ts/erl.
 (def- xar-t18-st-sem-dyn (td (is312 bool)) -> bool (!io !fs !exec)
   (let* ((src (xar-t18-st-sem-src))
-         (py (xar-t18-st-render src "py"))
-         (js (xar-t18-st-render src "js"))
-         (ts (xar-t18-st-render src "ts"))
-         (erl (xar-t18-st-render src "erl"))
+         (py (xar-t15-test-render src "py"))
+         (js (xar-t15-test-render src "js"))
+         (ts (xar-t15-test-render src "ts"))
+         (erl (xar-t15-test-render src "erl"))
          (nom (and (xar-t18-st-no-markers-p py) (xar-t18-st-no-markers-p js)
                    (xar-t18-st-no-markers-p ts) (xar-t18-st-no-markers-p erl)))
          (ok-py (xar-t18-st-run-py td "t18-sem-py" py (xar-t18-st-sem-py-drv) (xar-t18-st-sem-py-want) is312))
@@ -848,8 +814,8 @@
 ;; Run the same typed cases through native Go and Rust compilers and compare their outputs.
 (def- xar-t18-st-native-review (td) -> bool (!io !fs !exec)
   (let* ((src (xar-t18-st-native-review-src))
-         (go-out (xar-t18-st-render src "go"))
-         (rs-out (xar-t18-st-render src "rust"))
+         (go-out (xar-t15-test-render src "go"))
+         (rs-out (xar-t15-test-render src "rust"))
          (header "use std::collections::HashMap;\npub type Symbol = &'static str;\nfn sym(s: &'static str) -> Symbol { s }\n")
          (tail (cat "fn main() { println!(\"{}|{}|{}|{}|{}|{}|{}|{}\", "
                    "test_map(HashMap::new()), test_map(HashMap::from([(\":a\", 7)])), "
@@ -909,11 +875,11 @@
 (def- xar-t18-st-check-compact () -> bool
   (let* ((s7 (xar-t18-st-sec7-src))
          (ss (xar-t18-st-sem-src))
-         (c7s (xar-t18-st-render s7 "compact-src"))
-         (c7a (xar-t18-st-render s7 "compact-ast"))
-         (c7s2 (xar-t18-st-render c7s "compact-src"))
-         (css (xar-t18-st-render ss "compact-src"))
-         (csa (xar-t18-st-render ss "compact-ast"))
+         (c7s (xar-t15-test-render s7 "compact-src"))
+         (c7a (xar-t15-test-render s7 "compact-ast"))
+         (c7s2 (xar-t15-test-render c7s "compact-src"))
+         (css (xar-t15-test-render ss "compact-src"))
+         (csa (xar-t15-test-render ss "compact-ast"))
          (p7s (xar-parse-lisp c7s))
          (p7a (xar-parse-lisp c7a))
          (p7std (xa-std-parse-lisp c7s))
@@ -926,18 +892,18 @@
          (fx= (xar-proper-list-len p7std) 6)
          (fx= (xar-proper-list-len (cdr p7s)) 6)
          (not (null (car pss))) (not (null (car psa)))
-         (xar-t18-st-has-list c7s
+         (xar-t15-test-has-list c7s
            (list "(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))"
                  "(: n i64)" "(: s str)" "(record (:path p) &open)"
                  "(if-match (record (:a (: x i64)) &open) v (* x 2) -1)"
                  "(if-some ((x a) (y (+ x b))) (list x y) 'none)"))
-         (xar-t18-st-has-list css
+         (xar-t15-test-has-list css
            (list "(record (:host) (:port p) &open)"
                  "(when-some ((x a) ((y i64) (+ x b))) (+ x y))"
                  "(when-match (record (:k (: n i64)) &open) v (+ n 1))"))
-         (xar-t18-st-has-list c7a
+         (xar-t15-test-has-list c7a
            (list "(record" "(: n i64)" "(: s str)" "(if-match" "(if-some"))
-         (xar-t18-st-has-list csa
+         (xar-t15-test-has-list csa
            (list "(when-some" "(when-match")))))
 
 ;; Verify Contract Section 6 pattern/binding diagnostics and Section 10.2 unsupported-construct diagnostics.
@@ -1013,9 +979,9 @@
 ;; Verify scope and nesting regressions against Python, JS, and Erlang, not only emitted text.
 (def- xar-t18-st-review-run (td (is312 bool)) -> bool (!io !fs !exec)
   (let* ((src (xar-t18-st-review-src))
-         (py (xar-t18-st-render src "py"))
-         (js (xar-t18-st-render src "js"))
-         (erl (xar-t18-st-render src "erl"))
+         (py (xar-t15-test-render src "py"))
+         (js (xar-t15-test-render src "js"))
+         (erl (xar-t15-test-render src "erl"))
          (p (xar-t18-st-run-py td "t18-review-py" py "print(driver())" "[9, 7, 11, 22, 0, 7, 0, 42, 0, 0, 1]" is312))
          (j (xar-st-run-js td "t18-review-js" js "console.log(driver().map(String).join(','));" "9,7,11,22,0,7,0,42,0,0,1"))
          (e (xar-st-run-erl td "t18-review-erl" erl "alien_mod:driver()" "[9,7,11,22,0,7,0,42,0,0,1]")))

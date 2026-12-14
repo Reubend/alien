@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 185 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 184 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1112,10 +1112,6 @@ def xav_fpm_eq_p(a: XaiFpMap, b: XaiFpMap) -> bool:
         return True
     else:
         return xav_fpm_eq_loop(map_keys(a), a, b)
-
-# Test whether a bit is set in the abstract state's frame/provenance flags word.
-def xav_flag_p(flags: int, bit: int) -> bool:
-    return al_bool((not al_num_eq((flags & bit), 0)))
 
 # Set a bit in the abstract state's frame/provenance flags word.
 def xav_flag_set(flags: int, bit: int) -> int:

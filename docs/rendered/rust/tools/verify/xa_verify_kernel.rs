@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -155,25 +155,6 @@ pub fn xan_lin_coeff(cs: Val, v: Val) -> Val {
             0
         } else {
             xan_lin_coeff(tail(cs), v)
-        }
-    }
-}
-
-/// Return the gcd across sparse coefficients, stopping at a unit coefficient.
-pub fn xan_lin_coeffs_gcd(cs: Val, g: Val) -> Val {
-    if cs.is_none() {
-        g
-    } else {
-        let c = tail(head(cs));
-        if (al_eq(c, 1) || al_eq(c, -1)) {
-            1
-        } else {
-            let ng = xan_gcd(g, c);
-            if (ng == 1) {
-                1
-            } else {
-                xan_lin_coeffs_gcd(tail(cs), ng)
-            }
         }
     }
 }
@@ -2660,22 +2641,6 @@ pub fn xan_s_scan_poly_strict(act: Val, pmap: Val, dsteps: Val, st: Val) -> Val 
             }
         } else {
             xan_s_scan_poly_strict(tail(act), pmap, dsteps, st)
-        }
-    }
-}
-
-/// Collect variables used as operands OR results of mul/fdiv/fmod so unit-eq elim preserves NL structure
-pub fn xan_s_collect_nl_vars(tids: Val, terms: Val, m: Val) -> Val {
-    if tids.is_none() {
-        m
-    } else {
-        let tid = head(tids);
-        let td = terms.get(tid);
-        let tag = al_at(td, 0);
-        if (al_eq(tag, sym("mul")) || al_eq(tag, sym("fdiv")) || al_eq(tag, sym("fmod"))) {
-            xan_s_collect_nl_vars(tail(tids), terms, map_put(map_put(map_put(m, tid, true), al_at(td, 1), true), al_at(td, 2), true))
-        } else {
-            xan_s_collect_nl_vars(tail(tids), terms, m)
         }
     }
 }

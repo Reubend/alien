@@ -300,23 +300,6 @@
       "_"
       (xar-go-fix-head (xar-go-ucfirst base) kw))))
 
-;; Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names.
-(def xar-go-user-defs-loop (stk acc)
-  (if (null stk)
-    acc
-    (let ((f (car stk)) (rest (cdr stk)))
-      (cond
-        ((not (and (pairp f) (symbolp (car f)))) (xar-go-user-defs-loop rest acc))
-        ((and (or (eq (car f) 'def) (eq (car f) 'defun) (eq (car f) 'def-) (eq (car f) 'defun-local))
-              (pairp (cdr f)) (xar-fn-hdr-p (cadr f)))
-         (bind (_fsym fraw _tps) (xar-split-fn-hdr (cadr f))
-           (xar-go-user-defs-loop rest (put acc fraw t))))
-        ((and (eq (car f) 'defmacro) (pairp (cdr f)) (symbolp (cadr f)))
-         (xar-go-user-defs-loop rest (put acc (str (cadr f)) t)))
-        ((and (eq (car f) 'module) (pairp (cdr f)))
-         (xar-go-user-defs-loop (xar-append-fast (cddr f) rest) acc))
-        (t (xar-go-user-defs-loop rest acc))))))
-
 (xar-cge-m-twin
   ;; Precompute base Go/C++20 identifiers and a raw-to-base map in one pass so collision assignment avoids re-sanitizing symbols.
   (def xar-L-mangle-bases-and-map (names kw bases bmap)
@@ -347,7 +330,7 @@
   (let* ((kw00 (put (xar-go-kw-map) "qm-on" t))
          (kw0 (xar-top-slash-marks stbl (xar-merge-map kw00 (xar-qual-mods-loop forms (map)))))
          (names (xar-collect-syms forms nil (map) nil))
-         (udefs (xar-go-user-defs-loop forms (map)))
+         (udefs (xar-user-defs-loop forms (map)))
          (inames (xar-go-internal-names))
          (res0 (put (xar-list-to-set (xar-go-helper-names)) "_" t))
          (taken0 (xar-mark-internal (map-keys inames) res0))
@@ -829,10 +812,6 @@
         ((equal t0 "-inf") (xar-L-pick "alInf(-1)" "al_inf(-1.0)"))
         ((equal t0 "-0.0") (xar-L-pick "alNegZero()" t0))
         (t t0)))))
-
-;; Dispatch numeric literals to the Go integer or floating-point literal renderer.
-(def xar-go-num-lit (x)
-  (if (f64p x) (xar-go-f64-lit x) (xar-go-int-lit x)))
 
 (xar-cge-m-twin
   ;; Fold reversed element expressions into nested `alCons(...)` / `al_cons(...)` calls to preserve dotted list tails.

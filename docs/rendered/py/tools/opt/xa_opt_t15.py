@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 82 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 81 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1064,12 +1064,6 @@ def xao_t15_lg_expr_d(e, shadow, int_vars, impure_fns, depth: int):
         else:
             r = xao_t15_lg_expr_d(v, shadow, int_vars, impure_fns, al_wrap((depth + 1)))
             return cons(head(r), al_wrap((tail(r) + 1)))
-
-# Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-# `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-# Returns `(new-expr . count)`.
-def xao_t15_lg_expr(e, shadow, int_vars, impure_fns):
-    return xao_t15_lg_expr_d(e, shadow, int_vars, impure_fns, 0)
 
 # Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
 # binding form. The verifier uses it for all subforms; the rewriter never rewrites the subforms outside a binder's

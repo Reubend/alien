@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 209 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -731,20 +731,6 @@ func xaoIntvarsMarkNonIntSyms(syms []any, iv XaoSymAnyMap) XaoSymAnyMap {
 	}
 }
 
-// Remove parameter names from the known integer/list type environment on inner binder entry.
-func xaoIntvarsDelParams(params []any, iv XaoSymAnyMap) XaoSymAnyMap {
-	if (params == nil) {
-		return iv
-	} else {
-		ps := xaoParamSym(alHead(params))
-		if (ps == nil) {
-			return xaoIntvarsDelParams(alTail(params), iv)
-		} else {
-			return xaoIntvarsDelParams(alTail(params), alDel(iv, ps))
-		}
-	}
-}
-
 // Build a typed `'non-int` type-env entry carrying the declared type and its defining alias map for match-binder resolution.
 func xaoMkNonIntIv(ty any, aliases any) any {
 	if (ty == nil) {
@@ -819,11 +805,6 @@ func xaoIntvarsUpdateBinderParamsLoop(params []any, iv XaoSymAnyMap, afterRest b
 			}
 		}
 	}
-}
-
-// Update the type environment on lambda or bind/mv-let entry: drop outer facts and mark rest or non-int binders as `'non-int`.
-func xaoIntvarsUpdateBinderParams(params []any, iv XaoSymAnyMap) XaoSymAnyMap {
-	return xaoIntvarsUpdateBinderParamsLoop(params, iv, nil, nil)
 }
 
 // Alias-aware lambda binder environment update: a binder annotated with a declared alias of `int` or `num` keeps
@@ -997,12 +978,6 @@ func xaoUniqTypedVecCtorP(s string) bool {
 		alEqual(s, "!f32-vec") ||
 		alEqual(s, "!i32-vec") ||
 		alEqual(s, "!u8-vec"))
-}
-
-// Return true if a form is an exact non-negative integer literal within the length-indexed vector bound (0..1048576).
-// local
-func xaoValidVecLenP(x any) bool {
-	return (numberp(x) && (!f64p(x)) && (x >= 0) && (x <= 1048576))
 }
 
 // Wave-T12 #5 / Wave-T21 Pillar C: a vector length slot is a literal, header length variable, or bounded linear length expression.
@@ -1595,32 +1570,6 @@ func xaoMakeTctxFullCtors(epset any, aliases any, tpset any, ctors any) any {
 	}
 }
 
-// Iterative worklist checking that an `(or ...)` union contains at least one non-nil member after flattening nested `(or ...)`.
-func xaoOrHasNonNilLoop(stk any) bool {
-	if (stk == nil) {
-		return nil
-	} else {
-		e := alHead(stk)
-		rem := alTail(stk)
-		if (e == nil) {
-			return xaoOrHasNonNilLoop(rem)
-		} else if (pairp(e) &&
-			alTruthy(xaoProperListP(e)) &&
-			symbolp(alHead(e)) &&
-			(!(alHead(e) == nil)) &&
-			alEqual(stringDowncase(alStr(alHead(e))), "or")) {
-			return xaoOrHasNonNilLoop(xaoAppendFast(alTail(e), rem))
-		} else {
-			return true
-		}
-	}
-}
-
-// Return true if a union member list contains at least one non-nil type member (rejecting all-nil `(or nil nil)`).
-func xaoOrHasNonNilP(args any) bool {
-	return xaoOrHasNonNilLoop(args)
-}
-
 // Lowercase a list of type-parameter symbols into a string list for generic alias instantiation.
 func xaoLowerSymsLoop(xs any, acc any) any {
 	if (xs == nil) {
@@ -1636,22 +1585,6 @@ func xaoPushTargsTag[A any, B any](xs []A, tag B, stk []struct{ Head A; Tail B }
 		return stk
 	} else {
 		return xaoPushTargsTag(alTail(xs), tag, alCons(alCons(alHead(xs), tag), stk))
-	}
-}
-
-// Push type arguments onto the alias-aware validation worklist, preserving each item's subst, visiting set, depth, and active decl table.
-func xaoPushTargsCtx(xs any, tag any, subst any, visiting any, depth int64, stk any) any {
-	if (xs == nil) {
-		return stk
-	} else {
-		return xaoPushTargsCtx(
-			alTail(xs),
-			tag,
-			subst,
-			visiting,
-			depth,
-			alCons([]any{alHead(xs), tag, subst, visiting, depth, nil}, stk),
-		)
 	}
 }
 
@@ -1923,12 +1856,6 @@ func xaoPushNominalArgs(aparams any, args any, epset any, subst any, visiting an
 			)
 		}
 	}
-}
-
-// Bind generic alias parameters to their concrete argument expressions, capturing the caller's substitution map per arg.
-func xaoBindAliasSubst(aparams any, args any, callerSubst any, acc any) any {
-	r := xaoBindAliasSubstEff(aparams, args, nil, callerSubst, map[any]any{}, nil, 0, acc, nil)
-	return alCons(alAt(r, 0), alAt(r, 1))
 }
 
 // Follow top-level `(type ...)` aliases (with cycle and depth guard) to test whether a type resolves to `list` or `(list T)`.
@@ -2759,15 +2686,6 @@ func xaoCollectTypeAliasesLoop(forms any, aliases any) any {
 	return alCons(alAt(r, 0), alAt(r, 1))
 }
 
-// Build a lowercased string set from a list of lowercased type-parameter names.
-func xaoStrListToSet(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaoStrListToSet(alTail(xs), alPut(acc, alHead(xs), true))
-	}
-}
-
 // Validate every collected `(type ...)`, `(struct ...)`, `(defstruct ...)`, and `(data ...)` body under its own `(tpset, epset)` and per-scope variant tracking.
 // local
 func xaoValidateTypeDeclsLoop(decls any, aliases any, seenVars any) bool {
@@ -2812,21 +2730,6 @@ func xaoValidateTypeDeclsLoop(decls any, aliases any, seenVars any) bool {
 			} else {
 				panic("non-exhaustive")
 			}
-		}
-	}
-}
-
-// Validate every collected declaration entry in `aliases` by key list.
-func xaoValidateTypeAliasesLoop(ks any, aliases any) bool {
-	if (ks == nil) {
-		return true
-	} else {
-		k := alHead(ks)
-		entry := alGet(aliases, k)
-		if alTruthy(xaoValidateTypeDeclsLoop([]any{alCons(k, entry)}, aliases, map[any]any{})) {
-			return xaoValidateTypeAliasesLoop(alTail(ks), aliases)
-		} else {
-			panic("non-exhaustive")
 		}
 	}
 }
@@ -3060,20 +2963,10 @@ func xaoRetMentionsResultLoopWith(stk any, tpset any, epset any) any {
 	}
 }
 
-// Explicit-stack walk checking whether an expression contains an unquoted reference to `result` (excluding `(Result T ...)` ADT type heads).
-func xaoRetMentionsResultLoop(stk any) any {
-	return xaoRetMentionsResultLoopWith(stk, nil, nil)
-}
-
 // Return true when a return-annotation subform mentions `result` unquoted under `tpset`/`epset` (indicating a refinement predicate).
 // local
 func xaoRetMentionsResultWithP(expr any, tpset any, epset any) any {
 	return xaoRetMentionsResultLoopWith([]any{expr}, tpset, epset)
-}
-
-// Return true when a return-annotation subform mentions `result` unquoted (indicating a refinement predicate).
-func xaoRetMentionsResultP(expr any) any {
-	return xaoRetMentionsResultLoopWith([]any{expr}, nil, nil)
 }
 
 // Recognize known refinement predicate heads to distinguish refinements from nested parameterized types.
@@ -3184,11 +3077,6 @@ func xaoOrLooksLikePredWithP(p0 any, valEnv any) bool {
 	return xaoOrLooksLikePredLoop(alTail(p0), valEnv)
 }
 
-// Return true when an `(or ...)` return subform looks like a boolean refinement predicate without value-scope lookup.
-func xaoOrLooksLikePredP(p0 any) bool {
-	return xaoOrLooksLikePredLoop(alTail(p0), nil)
-}
-
 // Distinguish a refinement predicate from a nested type argument using optional `val-env` for defined predicate functions.
 func xaoRetIsPredWithP(p0 any, tpset any, epset any, valEnv any) bool {
 	if alTruthy(xaoRetMentionsResultWithP(p0, tpset, epset)) {
@@ -3202,11 +3090,6 @@ func xaoRetIsPredWithP(p0 any, tpset any, epset any, valEnv any) bool {
 	} else {
 		return xaoRetPredHeadP(p0)
 	}
-}
-
-// Distinguish a refinement predicate from a nested type argument, treating type-like `(or ...)` forms as union types so invalid unions stay in the base type.
-func xaoRetIsPredP(p0 any, tpset any, epset any) bool {
-	return xaoRetIsPredWithP(p0, tpset, epset, nil)
 }
 
 // Validate generic type and effect parameters in a struct, data, or type header, rejecting empty, slash-containing, reserved, duplicate, and invalid `!` names.
@@ -3591,11 +3474,6 @@ func xaoValidCapListWithP(xs any, epset any) bool {
 	}
 }
 
-// Validate that every element in a parenthesized capability list is a valid builtin capability symbol.
-func xaoValidCapListP(xs any) bool {
-	return xaoProperListAllP(xs, xaoValidCapSymP)
-}
-
 // Recognize a valid def-header capability spec (single cap/!e or non-empty list of caps/!e) under effect scope `epset`.
 func xaoValidCapSpecWithP(c0 any, epset any) bool {
 	return (alTruthy(xaoValidCapSymWithP(c0, epset)) ||
@@ -3605,21 +3483,6 @@ func xaoValidCapSpecWithP(c0 any, epset any) bool {
 // Recognize a valid single capability symbol or list of capability symbols in a def header.
 func xaoValidCapSpecP(c0 any) any {
 	return xaoValidCapSpecWithP(c0, nil)
-}
-
-// Validate the 3rd-argument effect spec of (fn (A ...) R eff): (), !pure, !cap/!e, or (!c1 !e).
-func xaoValidFnEffSpecP(eff any, epset any) bool {
-	if (eff == nil) {
-		return true
-	} else if (symbolp(eff) && alEqual(stringDowncase(alStr(eff)), "!pure")) {
-		return true
-	} else if alTruthy(xaoValidCapSymWithP(eff, epset)) {
-		return true
-	} else if (pairp(eff) && alTruthy(xaoValidCapListWithP(eff, epset))) {
-		return true
-	} else {
-		return nil
-	}
 }
 
 // Capability slot exactly as the compiler's xa-defun-split-cap reads it: any `!` symbol or a list headed by one
@@ -3707,11 +3570,6 @@ func xaoBinderTypeOkWithP(ty any, epset any) bool {
 	return xaoTypeExprLoopEff([]any{alCons(ty, true)}, nil, epset, true)
 }
 
-// Validate a type annotation appearing in a lambda param or bind/mv-let binder without effect params, rejecting ! unique types.
-func xaoBinderTypeOkP(ty any) bool {
-	return xaoBinderTypeOkWithP(ty, nil)
-}
-
 // Validate one bare or typed (sym T) binder for lambda or bind/mv-let under effect scope `epset` (rejecting ! unique types and `&rest`).
 func xaoValidTypedBinderWithP(b any, epset any) bool {
 	if ((b == nil) || (symbolp(b) && (!alTruthy(xaoRestKwP(b))))) {
@@ -3723,11 +3581,6 @@ func xaoValidTypedBinderWithP(b any, epset any) bool {
 	} else {
 		return nil
 	}
-}
-
-// Validate one bare or typed (sym T) binder for lambda or bind/mv-let without effect params (rejecting ! unique types).
-func xaoValidTypedBinderP(b any) bool {
-	return xaoValidTypedBinderWithP(b, nil)
 }
 
 // Validate a proper list of mixed bare and typed (sym T) binders under effect scope `epset`.
@@ -3875,11 +3728,6 @@ func xaoSplitLambdaPartsWith(expr any, epset any) (any, any, any, any) {
 	}
 }
 
-// Split a lambda form into (values valid-p params ret-prefix body) without enclosing effect params.
-func xaoSplitLambdaParts(expr any) any {
-	return xaoSplitLambdaPartsWith(expr, nil)
-}
-
 // Return true if a lambda form has valid (non-unique) typed/bare params and optional -> RetType under `epset`.
 func xaoValidLambdaFormWithP(expr any, epset any) bool {
 	ok, _, _, _ := xaoSplitLambdaPartsWith(expr, epset)
@@ -4003,11 +3851,6 @@ func xaoValidLetBindsWithP(binds any, tpset any, epset any) bool {
 	} else {
 		return nil
 	}
-}
-
-// Verify that a let/let* binding list consists solely of well-formed 2-element (var rhs) or ((var T) rhs) entries.
-func xaoValidLetBindsP(binds any) bool {
-	return xaoValidLetBindsWithP(binds, nil, nil)
 }
 
 // Verify that every cond clause is a non-empty proper list.
@@ -4235,11 +4078,6 @@ func xaoPureExprLoopCtx(stk any, impureFns any, tctx any) any {
 	}
 }
 
-// Iterative shadow- and impurity-aware classifier certifying expressions are non-effectful without extra effect/alias context.
-func xaoPureExprLoop(stk any, impureFns any) any {
-	return xaoPureExprLoopCtx(stk, impureFns, nil)
-}
-
 // Check expression purity under a given lexical shadow map, impure-function set, and effect/alias context `tctx`.
 func xaoPureExprShCtxP(expr any, sh any, impureFns any, tctx any) any {
 	return xaoPureExprLoopCtx([]any{alCons(expr, sh)}, impureFns, tctx)
@@ -4248,11 +4086,6 @@ func xaoPureExprShCtxP(expr any, sh any, impureFns any, tctx any) any {
 // Check expression purity under a given lexical shadow map and interprocedural impure-function set.
 func xaoPureExprShP(expr any, sh any, impureFns any) any {
 	return xaoPureExprLoopCtx([]any{alCons(expr, sh)}, impureFns, nil)
-}
-
-// Check expression purity with an empty shadow map and a given interprocedural impure-function set.
-func xaoPureExprWithP(expr any, impureFns any) any {
-	return xaoPureExprLoopCtx([]any{alCons(expr, map[any]any{})}, impureFns, nil)
 }
 
 // Check expression purity using only built-in pure operators and empty shadowing.
@@ -4497,19 +4330,9 @@ func xaoScanDefunsImpurePassModA(forms []any, modPfx any, imp XaoSymSet, chg boo
 	}
 }
 
-// Inter-procedural impurity fixpoint across top-level def/defun forms without pre-collected aliases.
-func xaoScanDefunsImpurePassMod(forms []any, modPfx any, imp XaoSymSet, chg bool) struct{ Head bool; Tail XaoSymSet } {
-	return xaoScanDefunsImpurePassModA(forms, modPfx, imp, chg, nil)
-}
-
 // Run one top-level pass marking functions with impure bodies in the interprocedural impurity map.
 func xaoScanDefunsImpurePassA(forms []any, imp XaoSymSet, chg bool, aliases any) struct{ Head bool; Tail XaoSymSet } {
 	return xaoScanDefunsImpurePassModA(forms, nil, imp, chg, aliases)
-}
-
-// Run one top-level pass marking functions with impure bodies without alias context.
-func xaoScanDefunsImpurePass(forms []any, imp XaoSymSet, chg bool) struct{ Head bool; Tail XaoSymSet } {
-	return xaoScanDefunsImpurePassModA(forms, nil, imp, chg, nil)
 }
 
 // Iterate the interprocedural impurity scan until fixed point or pass cap with alias context `aliases`.

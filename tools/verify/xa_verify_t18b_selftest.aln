@@ -166,13 +166,6 @@
       (cons (cat st " (def __xt18_forged () -> i64 1)")
             "uses the reserved __xt18_ namespace"))))
 
-;; Run every positive case, returning `(cons ok count-or-detail)`.
-(def- xan-st-t18b-all-good (srcs (n i64)) (!try)
-  (if (null srcs)
-    (cons t n)
-    (let ((r (xan-verify-source (car srcs))))
-      (if (car r) (xan-st-t18b-all-good (cdr srcs) (fx+ n 1)) (cons nil (cat (cdr r) " in: " (car srcs)))))))
-
 ;; Run every negative case and confirm its diagnostic contains the expected substring.
 (def- xan-st-t18b-all-bad (cases (n i64)) (!try)
   (if (null cases)
@@ -186,7 +179,7 @@
 
 ;; Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false.
 (def xan-st-t18b-eff-traits-dyn () (!io !try)
-  (let* ((gr (xan-st-t18b-all-good (xan-st-t18b-good) 0))
+  (let* ((gr (xan-st-t15-all-good (xan-st-t18b-good) 0))
          (br (xan-st-t18b-all-bad (xan-st-t18b-bad) 0))
          (cnt (xan-verify-source (cat (xan-st-t18b-store) " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))")))
          (ok (and (car gr) (car br) (car cnt) (fx> (at (cdr cnt) 3) 0) (fx> (at (cdr cnt) 4) 0))))

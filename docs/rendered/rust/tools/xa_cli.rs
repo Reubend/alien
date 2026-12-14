@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 38 fns, 0 structs | 14 effectful]
+// [Alien pure view (rust) | 36 fns, 0 structs | 12 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -503,12 +503,6 @@ fn xac_dispatch_st(opts: XacOpts, self_dir: String, t0: i64, file_st: Val) -> i6
     }
 }
 
-/// Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes.
-// !caps: (!io !fs !net !exec !try)
-pub fn xac_dispatch(opts: XacOpts, self_dir: String, t0: i64) -> i64 {
-    xac_dispatch_st(opts, self_dir, t0, None)
-}
-
 /// Dispatch parsed CLI options with optional cached sys-stat tuple for --file.
 // local
 // !caps: (!io !fs !net !exec !try)
@@ -558,12 +552,6 @@ fn xac_dispatch_build_st(opts: XacOpts, self_dir: String, t0: i64, file_st: Val)
     } else {
         xac_do_compile_st(opts, self_dir, t0, file_st)
     }
-}
-
-/// Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler.
-// !caps: (!io !fs !net !exec !try)
-pub fn xac_dispatch_build(opts: XacOpts, self_dir: String, t0: i64) -> i64 {
-    xac_dispatch_build_st(opts, self_dir, t0, None)
 }
 
 /// Return embedded reader edge-case snippets (|...| escapes, quasiquote, BOM/NBSP/CR comments, shebang, malformed forms) for --reader-self-test.

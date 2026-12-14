@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 77 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 75 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -797,23 +797,6 @@ func xafBaseSymName(hn any) any {
 			return hn
 		} else {
 			return alSub(hn, alWrap((sl + 1)), alLen(hn))
-		}
-	}
-}
-
-// Try rendering call arguments onto one line; return nil if any argument has comments or newlines.
-func xafEmitInlineArgs(src any, items any, col any, acc any) any {
-	if (items == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		it := alHead(items)
-		tr := xafItemTriv(it)
-		eol := xafItemEol(it)
-		s := xafEmitNode(src, xafItemNode(it), col)
-		if ((!(tr == nil)) || (alLen(eol) > 0) || alTruthy(xafHasNl(s))) {
-			return nil
-		} else {
-			return xafEmitInlineArgs(src, alTail(items), (col + 1 + alLen(s)), alCons(alCat(" ", s), acc))
 		}
 	}
 }
@@ -1818,16 +1801,6 @@ func xafFormatParsed(src string, flags []any, items any, trail any) (any, any, a
 		} else {
 			return xafEmitChecked(src, sbPfx, items2, trail)
 		}
-	}
-}
-
-// Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string.
-func xafFormatChecked(src string, flags []any) (any, any, any) {
-	ok, items, trail := xafParseCst(src)
-	if (ok == nil) {
-		return nil, alCat("internal reader disagreement (parse-lisp accepts this source): ", items), nil
-	} else {
-		return xafFormatParsed(src, flags, items, trail)
 	}
 }
 

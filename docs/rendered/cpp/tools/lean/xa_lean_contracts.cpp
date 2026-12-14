@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 124 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -477,9 +477,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xal_or_alt_vars_list(auto pats, auto vmap, auto acc);
 [[nodiscard]] AlVal xal_check_or_alts_sym_loop(auto arms, auto vmap, auto ref);
 [[nodiscard]] AlVal xal_check_dup_pvars_pat(auto pat, auto seen, auto vmap, auto smap);
-[[nodiscard]] AlVal xal_pat_seq_kind_p(auto p, auto kind);
-[[nodiscard]] AlVal xal_pats_disjoint_list_p(auto ps1, auto ps2, auto vmap);
-[[nodiscard]] AlVal xal_pat_ctor_name(auto pat, auto vmap);
 [[nodiscard]] AlVal xal_scope_pattern_list(auto pats, auto vars, auto vmap);
 [[nodiscard]] AlVal xal_collect_pat_vars(auto pat, auto vmap, auto acc);
 
@@ -1809,7 +1806,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto hd = al_head(expr);
     const auto args = al_tail(expr);
     const auto len = xal_proper_list_len(args);
-    const auto aop = xal_contract_arith_op(hd);
+    const auto aop = xal_typed_arith_op(hd);
     const auto fxop = xal_fx_bin_int_fn(hd);
     const auto cop = xal_contract_cmp_prop_op(hd);
     const auto vmap = xal_tenv_vmap(tenv);
@@ -2914,20 +2911,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-[[nodiscard]] AlVal xal_try_emit_typed_defun(auto d, auto tsigs, auto tenv, auto cg, auto nf, auto is_rec, auto in_mutual) {
-  return xal_try_emit_typed_defun_c(
-    d,
-    tsigs,
-    xal_tsigs_make_cache(tsigs),
-    tenv,
-    cg,
-    nf,
-    is_rec,
-    in_mutual
-  );
-}
-
 /// Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 [[nodiscard]] AlVal xal_tenv_with_tparams(auto tenv, auto tps) {
   if (al_is_null(tenv)) {
@@ -2979,11 +2962,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-[[nodiscard]] AlVal xal_emit_nonfuel_defun(auto d, auto nf, auto tsigs, auto tenv, auto cg) {
-  return xal_emit_nonfuel_defun_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg);
-}
-
 /// Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 [[nodiscard]] AlVal xal_emit_mutual_defun(auto d, auto nf, auto tenv) {
   const auto nm = al_at_c<0>(d);
@@ -3029,11 +3007,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto sig = al_if(((!(al_eq(ts2, tsigs))) && al_has(ts2, nm)), [&]() { return al_cons(nm, al_get(ts2, nm)); }, [&]() { return nullptr; });
     return std::vector<AlVal>{true, al_at_c<1>(res), sig};
   }
-}
-
-/// Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-[[nodiscard]] AlVal xal_emit_nonfuel_defun_arena(auto d, auto nf, auto tsigs, auto tenv, auto cg) {
-  return xal_emit_nonfuel_defun_arena_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg);
 }
 
 /// Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
@@ -3113,11 +3086,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto sig = al_if(((!(al_eq(ts2, tsigs))) && al_has(ts2, nm)), [&]() { return al_cons(nm, al_get(ts2, nm)); }, [&]() { return nullptr; });
     return std::vector<AlVal>{true, al_at_c<1>(res), sig};
   }
-}
-
-/// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-[[nodiscard]] AlVal xal_emit_rec_typed_arena(auto d, auto cyc, auto cg, auto nf, auto tsigs, auto tenv) {
-  return xal_emit_rec_typed_arena_c(d, cyc, cg, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv);
 }
 
 /// Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
@@ -3733,151 +3701,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Proves two patterns can never match the same value (different constructors, literals or vector arities at some
-/// common position); nil means they may overlap.
-[[nodiscard]] AlVal xal_pats_disjoint_p(auto p1, auto p2, auto vmap) {
-  const auto c1 = xal_pat_ctor_name(p1, vmap);
-  const auto c2 = xal_pat_ctor_name(p2, vmap);
-  if ((!al_is_null(c1)) && (!al_is_null(c2))) {
-    if (al_eq(c1, c2)) {
-      return al_and(
-        al_is_pair(p1),
-        [&]() -> AlVal {
-          return al_and(
-            al_is_pair(p2),
-            [&]() -> AlVal {
-              return xal_pats_disjoint_list_p(al_tail(p1), al_tail(p2), vmap);
-            }
-          );
-        }
-      );
-    } else {
-      return true;
-    }
-  } else if (al_is_int(p1) && al_is_int(p2)) {
-    return (!(al_equal(p1, p2)));
-  } else if (al_is_str(p1) && al_is_str(p2)) {
-    return (!(al_equal(p1, p2)));
-  } else if ((al_is_null(p1) && al_eq(p2, true)) || (al_eq(p1, true) && al_is_null(p2))) {
-    return true;
-  } else if (al_is_pair(p1) &&
-    al_is_pair(p2) &&
-    al_eq(al_head(p1), al_sym("cons")) &&
-    al_eq(al_head(p2), al_sym("cons")) &&
-    (xal_proper_list_len(p1) == int64_t{3}) &&
-    (xal_proper_list_len(p2) == int64_t{3})) {
-    return xal_pats_disjoint_list_p(al_tail(p1), al_tail(p2), vmap);
-  } else if (al_is_pair(p1) &&
-    al_is_pair(p2) &&
-    al_eq(al_head(p1), al_sym("vec")) &&
-    al_eq(al_head(p2), al_sym("vec")) &&
-    al_truthy(xal_proper_list_p(p1)) &&
-    al_truthy(xal_proper_list_p(p2))) {
-    if (xal_proper_list_len(p1) == xal_proper_list_len(p2)) {
-      return xal_pats_disjoint_list_p(al_tail(p1), al_tail(p2), vmap);
-    } else {
-      return true;
-    }
-  } else if (al_is_pair(p1) &&
-    al_is_pair(p2) &&
-    al_eq(al_head(p1), al_sym("list")) &&
-    al_eq(al_head(p2), al_sym("list")) &&
-    al_truthy(xal_proper_list_p(p1)) &&
-    al_truthy(xal_proper_list_p(p2))) {
-    if (xal_proper_list_len(p1) == xal_proper_list_len(p2)) {
-      return xal_pats_disjoint_list_p(al_tail(p1), al_tail(p2), vmap);
-    } else {
-      return true;
-    }
-  } else if ((al_truthy(xal_pat_seq_kind_p(p1, al_sym("list"))) &&
-      al_truthy(xal_pat_seq_kind_p(p2, al_sym("vec")))) ||
-    (al_truthy(xal_pat_seq_kind_p(p1, al_sym("vec"))) &&
-      al_truthy(xal_pat_seq_kind_p(p2, al_sym("list"))))) {
-    return true;
-  } else {
-    return nullptr;
-  }
-}
-
-/// Classifies a pattern as matching only lists (`cons`/`list`) or only vectors (`vec`), so the two never overlap.
-[[nodiscard]] AlVal xal_pat_seq_kind_p(auto p, auto kind) {
-  return al_and(
-    al_is_pair(p),
-    [&]() -> AlVal {
-      return al_and(
-        al_is_sym(al_head(p)),
-        [&]() -> AlVal {
-          return (al_eq(kind, al_sym("vec")) ? al_eq(al_head(p), al_sym("vec")) : (al_eq(al_head(p), al_sym("cons")) || al_eq(al_head(p), al_sym("list"))));
-        }
-      );
-    }
-  );
-}
-
-/// Tests whether some pair of corresponding sub-patterns is disjoint.
-[[nodiscard]] AlVal xal_pats_disjoint_list_p(auto ps1, auto ps2, auto vmap) {
-  if ((!al_is_pair(ps1)) || (!al_is_pair(ps2))) {
-    return nullptr;
-  } else if (al_truthy(xal_pats_disjoint_p(al_head(ps1), al_head(ps2), vmap))) {
-    return true;
-  } else {
-    return xal_pats_disjoint_list_p(al_tail(ps1), al_tail(ps2), vmap);
-  }
-}
-
-/// Returns the ADT constructor a pattern requires (nullary symbol or constructor head), or nil.
-[[nodiscard]] AlVal xal_pat_ctor_name(auto pat, auto vmap) {
-  if (al_is_null(vmap)) {
-    return nullptr;
-  } else if (al_is_sym(pat) &&
-    (!al_is_null(pat)) &&
-    al_has(vmap, pat) &&
-    al_is_null(al_at_c<2>(al_get(vmap, pat)))) {
-    return pat;
-  } else if (al_is_pair(pat) && al_is_sym(al_head(pat)) && al_has(vmap, al_head(pat))) {
-    return al_head(pat);
-  } else {
-    return nullptr;
-  }
-}
-
-/// Tests whether an alternative is disjoint from every alternative in a list.
-[[nodiscard]] AlVal xal_pat_disjoint_all_p(auto p, auto ps, auto vmap) {
-  if (al_is_null(ps)) {
-    return true;
-  } else if (al_truthy(xal_pats_disjoint_p(p, al_head(ps), vmap))) {
-    return xal_pat_disjoint_all_p(p, al_tail(ps), vmap);
-  } else {
-    return nullptr;
-  }
-}
-
-/// Tests whether the alternatives of an `or` pattern are pairwise disjoint.
-[[nodiscard]] AlVal xal_or_alts_disjoint_p(auto alts, auto vmap) {
-  if (al_is_null(alts)) {
-    return true;
-  } else if (al_truthy(xal_pat_disjoint_all_p(al_head(alts), al_tail(alts), vmap))) {
-    return xal_or_alts_disjoint_p(al_tail(alts), vmap);
-  } else {
-    return nullptr;
-  }
-}
-
-/// A guarded `or` arm tests its guard only with the first matching alternative (the per-alternative expansion would
-/// retry later ones), so a variable-binding guarded `or` must have pairwise disjoint alternatives or fail closed.
-[[nodiscard]] AlVal xal_check_guarded_or(auto pat, auto hasg, auto vmap) {
-  if (al_truthy(hasg) &&
-    al_is_pair(pat) &&
-    al_truthy(xal_proper_list_p(pat)) &&
-    al_truthy(xaln_tag_p(pat, al_sym("or"))) &&
-    (al_len(xal_or_alt_vars(pat, vmap, AlMap{})) > int64_t{0}) &&
-    (!(al_truthy(xal_or_alts_disjoint_p(al_tail(pat), vmap))))) {
-    return al_cons(nullptr, "Lean verify error: guarded or-pattern alternatives that bind variables must be disjoint");
-  } else {
-    return al_cons(true, nullptr);
-  }
-}
-
 /// Checks every arm of a `match` for duplicate pattern variables and queues guards and bodies for nested match checks.
 [[nodiscard]] AlVal xal_check_match_dups_clauses(auto clauses, auto vmap, auto smap, auto stk, auto tenv) {
   if (al_is_null(clauses)) {
@@ -3998,56 +3821,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       }
     }
   }
-}
-
-/// Collects all pure function bodies, contracts, law sides, and top-level expressions into a uniform audit worklist.
-[[nodiscard]] AlVal xal_collect_match_stk_loop(auto forms, auto tmap, auto acc) {
-  if (al_is_null(forms)) {
-    return acc;
-  } else {
-    const auto f = al_head(forms);
-    const auto drec = xal_parse_defun_form_with(f, tmap);
-    if (!al_is_null(drec)) {
-      if (al_eq(al_at_c<9>(drec), al_sym("effect"))) {
-        return xal_collect_match_stk_loop(al_tail(forms), tmap, acc);
-      } else {
-        const auto acc1 = xal_rev_append(
-          al_at_c<6>(drec),
-          xal_rev_append(
-            al_at_c<7>(drec),
-            xal_rev_append(al_at_c<8>(drec), xal_rev_append(al_at_c<2>(drec), acc))
-          )
-        );
-        return xal_collect_match_stk_loop(al_tail(forms), tmap, acc1);
-      }
-    } else if ((!(al_is_null(xal_parse_defstruct_form_with(f, tmap)))) ||
-      (!al_is_null(xal_parse_data_form(f))) ||
-      (al_is_pair(f) &&
-        (al_truthy(xaln_tag_p(f, al_sym("export"))) ||
-          al_truthy(xaln_tag_p(f, al_sym("type"))) ||
-          al_truthy(xaln_tag_p(f, al_sym("extern-c"))) ||
-          al_truthy(xaln_tag_p(f, al_sym("export-c")))))) {
-      return xal_collect_match_stk_loop(al_tail(forms), tmap, acc);
-    } else if (al_is_pair(f) &&
-      (al_truthy(xaln_tag_p(f, al_sym("law"))) ||
-        al_truthy(xaln_tag_p(f, al_sym("bidi-law"))) ||
-        al_truthy(xaln_tag_p(f, al_sym("verify-theorem")))) &&
-      (xal_proper_list_len(f) >= int64_t{5}) &&
-      al_is_sym(al_head(al_tail(f)))) {
-      return xal_collect_match_stk_loop(
-        al_tail(forms),
-        tmap,
-        al_cons(al_nth(int64_t{3}, f), al_cons(al_nth(int64_t{4}, f), acc))
-      );
-    } else {
-      return xal_collect_match_stk_loop(al_tail(forms), tmap, al_cons(f, acc));
-    }
-  }
-}
-
-/// Top-level entry running pattern-variable uniqueness and match-exhaustiveness audits across a whole program.
-[[nodiscard]] AlVal xal_check_match_dups_forms(auto forms, auto tmap, auto tenv) {
-  return xal_check_match_dups_loop(xal_collect_match_stk_loop(forms, tmap, nullptr), tenv);
 }
 
 /// Ensures a list of parameter, field, or law variable symbols remains pairwise distinct after Lean identifier sanitization.
@@ -4689,11 +4462,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       }
     }
   }
-}
-
-/// Top-level entry running literal div-by-zero and immediate-`eq` checks across all pure forms and contracts.
-[[nodiscard]] AlVal xal_check_div0_forms(auto forms, auto tmap) {
-  return xal_check_div0_loop(xal_collect_match_stk_loop(forms, tmap, nullptr));
 }
 
 /// Soundness audit for i64-vec-make / i64-vec-ref / i64-vec-set across BOTH typed & untyped defs

@@ -1,4 +1,3 @@
-
 ;;; ---- Section 9 (continued): per-instruction AIR MIR step (CFG, stack balance, R1-R4) and its stages ----
 
 ;; Inline fast-path macro for `xav-amir-step-fpm-fast`: uses precomputed `bare` (`xav-fpm-bare-p fpm`) to avoid
@@ -1797,17 +1796,6 @@
          ((not (fx= (fxand (xav-gpr-write-superset ins) (xav-bit dst-reg)) 0)) nil)
          (t (xav-amir-jtbl-find-mov imap start-idx (fx- cur-idx 1) dst-reg (fx- rem 1))))))))
 
-;; Collect block IDs for all jump-table arm (`xjta_*`) and default (`xjtd_*`) labels in a function as conservative indirect-jump successors.
-(def xav-amir-collect-xjta-loop ((llist list) (l2b xai-str-int-map) (acc xai-int-list)) -> xai-int-list
-  (if (null llist)
-    acc
-    (let ((lbl (car llist)))
-      (if (and (stringp lbl)
-               (or (xav-str-starts-with-p lbl "xjta_")
-                   (xav-str-starts-with-p lbl "xjtd_")))
-        (xav-amir-collect-xjta-loop (cdr llist) l2b (cons (get l2b (xav-lbl-key lbl)) acc))
-        (xav-amir-collect-xjta-loop (cdr llist) l2b acc)))))
-
 ;; Resolve one jump table's emitted .data target label strings into deduplicated local block IDs, failing closed
 ;; if any target is not a defined local label in `l2b`, and recording all claimed target label keys.
 (def xav-amir-resolve-jtbl-tgts (tgts (tlbl str) (l2b xai-str-int-map) (fn-name str) (bseen xai-int-set) (bids xai-int-list) (claimed xai-str-set))
@@ -2607,10 +2595,6 @@
           (if (not (and (vecp pr) (eq (at pr 0) 'ok)))
             (values nil (cat "AIR parse error in " air-path ": " (str (at pr 1))) 0 0 0)
             (xav-verify-air-forms-rt (at pr 1) rt-tbls air-path)))))))
-
-;; Read, parse, and verify an `.airdump` S-expression file containing AIR-H, AIR-L, and lowered x86-64 MIR.
-(def xav-verify-air-file ((air-path str)) -> (values bool str i64 i64 i64) (!fs-ro !try)
-  (xav-verify-air-file-rt air-path (xav-make-rt-tables)))
 
 ;; Dump `-O2` AIR-H/AIR-L/MIR (running GC slot counts, xa-be-x64-gcd) for one source and verify it with pre-built
 ;; runtime tables, like xav-verify-lisp-air-rt.

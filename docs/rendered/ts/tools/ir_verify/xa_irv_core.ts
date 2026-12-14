@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 116 fns, 0 structs | 13 effectful]
+// [Alien pure view (ts) | 115 fns, 0 structs | 13 effectful]
 // effects: sys-exec=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1071,20 +1071,6 @@ function xavRslotsOvEqP(a: XaiRslotsOv, b: XaiRslotsOv): boolean {
     return true;
   } else {
     return xavRslotsOvEqLoop(mapKeys(a), a, b);
-  }
-}
-
-/** Merge two overflow HAMT rslots maps keeping `a` pointer-identical when unchanged. */
-// local
-function xavRslotsOvMerge(a: XaiRslotsOv, b: XaiRslotsOv): XaiRslotsOv {
-  if (al_eq(a, b)) {
-    return a;
-  } else if ((al_len(a) === 0n)) {
-    return xavRslotsMergeRight(mapKeys(b), a, a, b);
-  } else if ((al_len(b) === 0n)) {
-    return xavRslotsMergeLeft(mapKeys(a), a, b);
-  } else {
-    return xavRslotsMergeRight(mapKeys(b), a, xavRslotsMergeLeft(mapKeys(a), a, b), b);
   }
 }
 

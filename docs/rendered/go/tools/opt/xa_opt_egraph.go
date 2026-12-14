@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 113 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1348,11 +1348,6 @@ func xaoCheckCenvPureCtx(pvars XaoSymList, cenv XaoSymIntMap, rawtbl XaoRawTable
 	}
 }
 
-// Verify cached purity of all concretized pattern variables required pure by a rewrite rule.
-func xaoCheckCenvPure(pvars XaoSymList, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow XaoShadowSet, impureFns any) bool {
-	return xaoCheckCenvPureCtx(pvars, cenv, rawtbl, shadow, impureFns, nil)
-}
-
 // Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`.
 func xaoCheckCenvReqsCtx(reqs XaoReqList, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow XaoShadowSet, intVars XaoSymAnyMap, tctx any) bool {
 	if (reqs == nil) {
@@ -1375,11 +1370,6 @@ func xaoCheckCenvReqsCtx(reqs XaoReqList, cenv XaoSymIntMap, rawtbl XaoRawTable,
 			}
 		}
 	}
-}
-
-// Verify type and totality guards on the concrete expressions chosen for a matched rewrite.
-func xaoCheckCenvReqs(reqs XaoReqList, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow XaoShadowSet, intVars XaoSymAnyMap) bool {
-	return xaoCheckCenvReqsCtx(reqs, cenv, rawtbl, shadow, intVars, nil)
 }
 
 // Concrete expression of every bound law variable of a concretized e-match.
@@ -1411,11 +1401,6 @@ func xaoCenvHasNonIntCtxP(ks any, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow 
 	}
 }
 
-// Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-func xaoCenvHasNonIntP(ks any, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow XaoShadowSet, intVars XaoSymAnyMap) bool {
-	return xaoCenvHasNonIntCtxP(ks, cenv, rawtbl, shadow, intVars, nil)
-}
-
 // Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`.
 func xaoCenvHasNonfixTypedCtxP(ks any, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow XaoShadowSet, intVars XaoSymAnyMap, tctx any) bool {
 	if (ks == nil) {
@@ -1428,11 +1413,6 @@ func xaoCenvHasNonfixTypedCtxP(ks any, cenv XaoSymIntMap, rawtbl XaoRawTable, sh
 			return xaoCenvHasNonfixTypedCtxP(alTail(ks), cenv, rawtbl, shadow, intVars, tctx)
 		}
 	}
-}
-
-// Return true if any concretized e-match variable mentions an `int`- or `num`-typed value.
-func xaoCenvHasNonfixTypedP(ks any, cenv XaoSymIntMap, rawtbl XaoRawTable, intVars XaoSymAnyMap) bool {
-	return xaoCenvHasNonfixTypedCtxP(ks, cenv, rawtbl, map[any]any{}, intVars, nil)
 }
 
 // E-graph form of xao-law-type-ok-k-ctx-p on the match's concrete expressions under `tctx`, with the same
@@ -1456,11 +1436,6 @@ func xaoMatchTypeOkCtxP(rname any, repl any, cenv XaoSymIntMap, rawtbl XaoRawTab
 	} else {
 		return true
 	}
-}
-
-// E-graph form of xao-law-type-ok-k-p without extra effect/alias context.
-func xaoMatchTypeOkP(rname any, repl any, cenv XaoSymIntMap, rawtbl XaoRawTable, shadow XaoShadowSet, intVars XaoSymAnyMap, k any) bool {
-	return xaoMatchTypeOkCtxP(rname, repl, cenv, rawtbl, shadow, intVars, k, nil)
 }
 
 // Recursively intern substituted argument patterns into the e-graph.
@@ -1557,11 +1532,6 @@ func xaoApplyOneMatchCtx(m any, nodeCap any, eg any, impureFns any, shadow any, 
 	}
 }
 
-// Guard-check, concretize, intern, and union one e-match without extra effect/alias context.
-func xaoApplyOneMatch(m any, nodeCap any, eg any, impureFns any, shadow any, intVars any, rctx any) any {
-	return xaoApplyOneMatchCtx(m, nodeCap, eg, impureFns, shadow, intVars, rctx, nil)
-}
-
 // Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred.
 func xaoApplyMatchesLoopCtx(matches any, nodeCap any, eg any, impureFns any, shadow any, intVars any, rctx any, tctx any, chg any) (any, any) {
 	if (matches == nil) {
@@ -1580,11 +1550,6 @@ func xaoApplyMatchesLoopCtx(matches any, nodeCap any, eg any, impureFns any, sha
 			alOr(chg, func() any { return schg }),
 		)
 	}
-}
-
-// Apply a batch of tiered e-matches to the e-graph and report whether any union occurred.
-func xaoApplyMatchesLoop(matches any, nodeCap any, eg any, impureFns any, shadow any, intVars any, rctx any, chg any) any {
-	return xaoApplyMatchesLoopCtx(matches, nodeCap, eg, impureFns, shadow, intVars, rctx, nil, chg)
 }
 
 // Safe constant folding pass inside e-graph saturation
@@ -1824,23 +1789,6 @@ func xaoSatLoopCtx(eg any, rootNid any, lawIdx any, iter any, maxIters any, node
 	}
 }
 
-// Drive equality saturation without extra effect/alias context.
-func xaoSatLoop(eg any, rootNid any, lawIdx any, iter any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, rctx any) any {
-	return xaoSatLoopCtx(
-		eg,
-		rootNid,
-		lawIdx,
-		iter,
-		maxIters,
-		nodeCap,
-		impureFns,
-		shadow,
-		intVars,
-		rctx,
-		nil,
-	)
-}
-
 // Cost model (scaled x10 so directional reduced tie-break +1 never alters real costs):
 //   leaf/constants: 10 (1)
 //   fxshl/fxshr:    10 (1)
@@ -2011,12 +1959,6 @@ func xaoFlipDir(dir AlSym) AlSym {
 	} else {
 		return alSym("fwd")
 	}
-}
-
-// Add a directed edge entry to the proof-graph adjacency map.
-func xaoAddAdj(u int64, v int64, fwdP bool, edge []any, adj XaoAdjMap) XaoAdjMap {
-	old := alMapGetOr(adj, u, nil)
-	return alNarrow[XaoAdjMap](alPut(adj, u, alCons([]any{v, fwdP, edge}, old)))
 }
 
 // Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table.

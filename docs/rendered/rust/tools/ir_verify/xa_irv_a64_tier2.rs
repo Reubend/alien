@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 196 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4130,30 +4130,6 @@ fn xav_tier2_verify_bound(arch: String, fent: Vec<Val>, imap: Val, afn: Val, v2_
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/// Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
-/// argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
-pub fn xav_a64_tier2_check(fent: Vec<Val>, imap: Val, cfg: Val, lmod: Val) -> (bool, String) {
-    let afns = xav_t2_lmod_funcs(lmod);
-    let has_lmod = pairp(afns);
-    if (!al_truthy(&(has_lmod))) {
-        xav_tier2_verify_bound("a64", fent, imap, None, None, None, HashMap::new())
-    } else {
-        let (ok_a, msg_a) = xav_t2_check_air_abi_mod(lmod);
-        if (!al_truthy(&(ok_a))) {
-            (None, msg_a)
-        } else {
-            let fn_name = (if (pairp(fent) && stringp(nth(0, fent))) { nth(0, fent) } else { "?" });
-            let fmap = xav_t2_air_fn_map(afns, HashMap::new());
-            let (ok_b, msg_b, afn) = xav_t2_bind_one_air_fn(fent, fn_name, fmap, None, true);
-            if (!al_truthy(&(ok_b))) {
-                (None, msg_b)
-            } else {
-                xav_tier2_verify_bound("a64", fent, imap, afn, None, true, HashMap::new())
             }
         }
     }

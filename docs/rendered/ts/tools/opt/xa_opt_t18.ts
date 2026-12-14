@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 37 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 36 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -536,14 +536,6 @@ export function xaoT18OptPatD(pat: unknown, laws: unknown, maxIters: bigint, nod
     const [osubs, ok, chg, certs] = xaoT18OptPatList(tail(pat), laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, al_wrap((depth + 1n)), null, null, true, null);
     return [(al_truthy(chg) ? cons(head(pat), osubs) : pat), ok, chg, certs];
   }
-}
-
-/**
- * Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
- * `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
- */
-export function xaoT18OptPat(pat: unknown, laws: unknown, maxIters: bigint, nodeCap: bigint, impureFns: unknown, shadow: unknown, intVars: unknown, hasSetq: boolean, epset: unknown): unknown {
-  return xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0n);
 }
 
 /** Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns. */

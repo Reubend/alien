@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 179 fns, 0 structs | 12 effectful]
+// [Alien pure view (rust) | 178 fns, 0 structs | 12 effectful]
 // effects: spawn=1
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -740,16 +740,6 @@ pub fn xae_equal(a: Val, b: Val) -> bool {
 pub fn xae_b_equal(args: Val, genv: Val) -> Val {
     xae_arity2(args, "equal");
     xae_equal_mode(head(args), head(tail(args)), xae_genv_plain_maps_p(genv))
-}
-
-/// Validates that all non-final arguments to append are proper lists.
-pub fn xae_append_check_prefix(xs: Val) -> Val {
-    if tail(xs).is_none() {
-        true
-    } else {
-        xae_check_proper_list(head(xs), "append");
-        xae_append_check_prefix(tail(xs))
-    }
 }
 
 /// Checks prefix arguments for >1030-arg append calls with compiled-runtime type error parity.
@@ -1980,7 +1970,7 @@ pub fn xae_mod_prescan_mod_exptyps(forms: Val, acc: Val) -> Val {
             (string_downcase(head(f).to_string()) == "module") &&
             pairp(tail(f)) &&
             symbolp(head(tail(f))) &&
-            al_truthy(&(xae_proper_list_p(f)))) {
+            al_truthy(&(xae_case_proper_p(f)))) {
             let mname = string_downcase(head(tail(f)).to_string());
             if (al_truthy(&(xae_mod_valid_name_p(mname))) && (!acc.contains_key(mname))) {
                 let body = tail(tail(f));
@@ -2014,7 +2004,7 @@ pub fn xae_mod_scan_imp_opts(opts: Val, hasas: Val, hasonly: Val, onlyset: Val) 
                     vec![true, None, HashMap::new()]
                 }
             } else if (ks == ":only") {
-                if (pairp(tail(opts)) && al_truthy(&(xae_proper_list_p(head(tail(opts)))))) {
+                if (pairp(tail(opts)) && al_truthy(&(xae_case_proper_p(head(tail(opts)))))) {
                     xae_mod_scan_imp_opts(tail(tail(opts)), hasas, true, xae_mod_prescan_exp_syms(head(tail(opts)), onlyset))
                 } else {
                     vec![true, None, HashMap::new()]
@@ -2042,7 +2032,7 @@ pub fn xae_mod_put_imp_types(ks: Val, exptyps: Val, hasonly: Val, onlyset: Val, 
 
 /// Updates a module body's field-type map when an unqualified `(import mod ...)` brings exported types in scope.
 pub fn xae_mod_scan_imp_types(impform: Val, mod_exptyps: Val, field_types: Val) -> Val {
-    if (al_truthy(&(xae_proper_list_p(impform))) &&
+    if (al_truthy(&(xae_case_proper_p(impform))) &&
         pairp(tail(impform)) &&
         symbolp(head(tail(impform)))) {
         let tname = string_downcase(head(tail(impform)).to_string());
@@ -2154,7 +2144,7 @@ pub fn xae_mod_scan_body(field_types: Val, mod_exptyps: Val, body: Val, mname: V
                     } else {
                         true
                     };
-                    let _pchk = if al_truthy(&(xae_proper_list_p(f))) {
+                    let _pchk = if al_truthy(&(xae_case_proper_p(f))) {
                         true
                     } else {
                         xae_raise("Struct error: malformed struct form")
@@ -2368,7 +2358,7 @@ pub fn xae_mod_collect_loop(outer_types: Val, mod_exptyps: Val, forms: Val, modm
                     } else {
                         true
                     };
-                    let _pchk = if al_truthy(&(xae_proper_list_p(f))) {
+                    let _pchk = if al_truthy(&(xae_case_proper_p(f))) {
                         true
                     } else {
                         xae_raise("Struct error: malformed struct form")
@@ -2745,7 +2735,7 @@ pub fn xae_mod_subpat_eval(pat: Val, headp: Val, env: Val, pvars: Val, base_lex:
             let hn = string_downcase(hd.to_string());
             if ((hn == "quote") || (hn == "__xa_vec_lit")) {
                 cons(pat, pvars)
-            } else if (!al_truthy(&(xae_proper_list_p(tail(pat))))) {
+            } else if (!al_truthy(&(xae_case_proper_p(tail(pat))))) {
                 xae_raise((if (hn == "or") { "match: invalid or pattern" } else { "match: invalid pattern list" }))
             } else if ((hn == ":") && pairp(tail(pat)) && pairp(tail(tail(pat)))) {
                 let r1 = xae_mod_subpat_eval(head(tail(pat)), None, env, pvars, base_lex);
@@ -2893,7 +2883,7 @@ pub fn xae_mod_rw_match_cls(cls: Val, isrecv: Val, lex: Val, env: Val, acc: Val)
 /// Extends lexical scope with function parameter names and rewrites parameter type/refinement expressions (a bare-symbol
 /// or dotted parameter list adds no names and keeps its tail, so the post-expansion validation rejects it like the compiler).
 pub fn xae_mod_rw_params(ps: Val, lex: Val, env: Val) -> Val {
-    let nlex = if al_truthy(&(xae_proper_list_p(ps))) {
+    let nlex = if al_truthy(&(xae_case_proper_p(ps))) {
         xae_mod_add_syms_lex(xae_mod_params_binders(ps, None), lex)
     } else {
         lex

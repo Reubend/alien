@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 13 fns, 0 structs | 10 effectful]
+// [Alien pure view (rust) | 11 fns, 0 structs | 9 effectful]
 // effects: sys-exec=8
 fn _al_vec_append_max<T: Clone>(a: &[T], b: &[T], max_len: usize) -> Vec<T> { if a.len().checked_add(b.len()).map_or(true, |n| n > max_len) { panic!("vector size limit exceeded"); } [a, b].concat() }
 fn al_vec_append<T: Clone>(a: &[T], b: &[T]) -> Vec<T> { _al_vec_append_max(a, b, 33554432) }
@@ -27,48 +27,10 @@ alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
-/// Render Alien source inside `xa-try`, returning `(values ok out-or-err)`.
-// local
-// !caps: !try
-fn xar_t21_st_try_render(src: String, lang: String) -> Val {
-    let pres = xar_parse_lisp(src);
-    if head(pres).is_none() {
-        (None, tail(pres))
-    } else {
-        let forms = tail(pres);
-        let tr = xa_try(
-            (|| {
-                if (lang == "compact") {
-                    xar_st_m_rcmp_src(src, forms, HashMap::new())
-                } else {
-                    xar_st_m_rs(src, forms, lang, None)
-                }
-            })
-        );
-        if (vecp(tr) && al_eq(al_at(tr, 0), sym("ok"))) {
-            (true, (al_at(tr, 1)).to_string())
-        } else {
-            (None, (if vecp(tr) { al_at(tr, 1) } else { tr }).to_string())
-        }
-    }
-}
-
 /// Check that no internal `__xar_t21_vecop` marker leaked into rendered output.
 // local
 fn xar_t21_st_clean_p(out: String) -> bool {
     ((out.len() > 0) && (!(al_truthy(&(xar_str_contains_p(out, "__xar_t21_vecop"))))))
-}
-
-/// Check every substring in `needles` appears in `hay`.
-// local
-fn xar_t21_st_has_all(hay: String, needles: Val) -> bool {
-    if needles.is_none() {
-        true
-    } else if al_truthy(&(xar_str_contains_p(hay, head(needles)))) {
-        xar_t21_st_has_all(hay, tail(needles))
-    } else {
-        None
-    }
 }
 
 /// Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets.
@@ -82,159 +44,189 @@ fn xar_t21_st_fixture_src() -> String {
 // !caps: !try
 fn xar_t21_st_all_targets() -> bool {
     let src = xar_t21_st_fixture_src();
-    let (ok_py, py) = xar_t21_st_try_render(src, "py");
-    let (ok_js, js) = xar_t21_st_try_render(src, "js");
-    let (ok_ts, ts) = xar_t21_st_try_render(src, "ts");
-    let (ok_rs, rs) = xar_t21_st_try_render(src, "rust");
-    let (ok_go, go) = xar_t21_st_try_render(src, "go");
-    let (ok_cpp, cpp) = xar_t21_st_try_render(src, "cpp");
-    let (ok_erl, erl) = xar_t21_st_try_render(src, "erl");
-    let (ok_sw, sw) = xar_t21_st_try_render(src, "swift");
-    let (ok_kt, kt) = xar_t21_st_try_render(src, "kotlin");
-    let (ok_cmp, cmp) = xar_t21_st_try_render(src, "compact");
+    let (ok_py, py) = xar_t15_test_try_render(src, "py");
+    let (ok_js, js) = xar_t15_test_try_render(src, "js");
+    let (ok_ts, ts) = xar_t15_test_try_render(src, "ts");
+    let (ok_rs, rs) = xar_t15_test_try_render(src, "rust");
+    let (ok_go, go) = xar_t15_test_try_render(src, "go");
+    let (ok_cpp, cpp) = xar_t15_test_try_render(src, "cpp");
+    let (ok_erl, erl) = xar_t15_test_try_render(src, "erl");
+    let (ok_sw, sw) = xar_t15_test_try_render(src, "swift");
+    let (ok_kt, kt) = xar_t15_test_try_render(src, "kotlin");
+    let (ok_cmp, cmp) = xar_t15_test_try_render(src, "compact");
     if al_truthy(&(ok_py)) {
         if al_truthy(&(xar_t21_st_clean_p(py))) {
-            if al_truthy(&(xar_t21_st_has_all(py, vec![
-                    "from typing import",
-                    "Annotated",
-                    "Sequence[float]",
-                    "Annotated[Sequence[float], \"M\"]",
-                    "\"(+ M N)\"",
-                    "\"(- (* 2 N) 1)\"",
-                    "al_vec_append(",
-                    "al_i64_vec_push(",
-                    "al_f64_vec_push(",
-                    "al_f32_vec_push(",
-                    "al_i32_vec_push(",
-                    "al_u8_vec_push(",
-                    "al_vec_sub(",
-                    "al_vec_take(",
-                    "al_vec_drop(",
-                    "al_vec_tail("
-                ]))) {
+            if al_truthy(&(xar_t15_test_has_list(
+                    py,
+                    vec![
+                        "from typing import",
+                        "Annotated",
+                        "Sequence[float]",
+                        "Annotated[Sequence[float], \"M\"]",
+                        "\"(+ M N)\"",
+                        "\"(- (* 2 N) 1)\"",
+                        "al_vec_append(",
+                        "al_i64_vec_push(",
+                        "al_f64_vec_push(",
+                        "al_f32_vec_push(",
+                        "al_i32_vec_push(",
+                        "al_u8_vec_push(",
+                        "al_vec_sub(",
+                        "al_vec_take(",
+                        "al_vec_drop(",
+                        "al_vec_tail("
+                    ]
+                ))) {
                 if al_truthy(&(ok_js)) {
                     if al_truthy(&(xar_t21_st_clean_p(js))) {
-                        if al_truthy(&(xar_t21_st_has_all(js, vec![
-                                "alVecAppend(",
-                                "alVecPushI64(",
-                                "alVecPush(",
-                                "alVecSub(",
-                                "alVecTake(",
-                                "alVecDrop(",
-                                "alVecTail("
-                            ]))) {
+                        if al_truthy(&(xar_t15_test_has_list(
+                                js,
+                                vec![
+                                    "alVecAppend(",
+                                    "alVecPushI64(",
+                                    "alVecPush(",
+                                    "alVecSub(",
+                                    "alVecTake(",
+                                    "alVecDrop(",
+                                    "alVecTail("
+                                ]
+                            ))) {
                             if al_truthy(&(ok_ts)) {
                                 if al_truthy(&(xar_t21_st_clean_p(ts))) {
-                                    if al_truthy(&(xar_t21_st_has_all(ts, vec![
-                                            "/* len=(+ M N) */",
-                                            "/* len=(* 2 N) */",
-                                            "/* len=(- (* 2 N) 1) */",
-                                            "Readonly<Float64Array> /* len=M */",
-                                            "alVecAppend(",
-                                            "alVecPushI64(",
-                                            "alVecPush(",
-                                            "alVecSub("
-                                        ]))) {
+                                    if al_truthy(&(xar_t15_test_has_list(
+                                            ts,
+                                            vec![
+                                                "/* len=(+ M N) */",
+                                                "/* len=(* 2 N) */",
+                                                "/* len=(- (* 2 N) 1) */",
+                                                "Readonly<Float64Array> /* len=M */",
+                                                "alVecAppend(",
+                                                "alVecPushI64(",
+                                                "alVecPush(",
+                                                "alVecSub("
+                                            ]
+                                        ))) {
                                         if (!(al_truthy(&(xar_str_contains_p(ts, "function joinVec<"))))) {
                                             if al_truthy(&(ok_rs)) {
                                                 if al_truthy(&(xar_t21_st_clean_p(rs))) {
-                                                    if al_truthy(&(xar_t21_st_has_all(rs, vec![
-                                                            "/* len=(+ M N) */",
-                                                            "/* len=(* 2 N) */",
-                                                            "al_vec_append(a, b)",
-                                                            "al_vec_append(",
-                                                            "al_vec_append_u8(",
-                                                            "al_vec_push(",
-                                                            "al_vec_push_i32(",
-                                                            "al_vec_push_u8(",
-                                                            "al_vec_push_f32(",
-                                                            "al_vec_sub(",
-                                                            "al_vec_take(",
-                                                            "al_vec_drop(",
-                                                            "al_vec_tail("
-                                                        ]))) {
+                                                    if al_truthy(&(xar_t15_test_has_list(
+                                                            rs,
+                                                            vec![
+                                                                "/* len=(+ M N) */",
+                                                                "/* len=(* 2 N) */",
+                                                                "al_vec_append(a, b)",
+                                                                "al_vec_append(",
+                                                                "al_vec_append_u8(",
+                                                                "al_vec_push(",
+                                                                "al_vec_push_i32(",
+                                                                "al_vec_push_u8(",
+                                                                "al_vec_push_f32(",
+                                                                "al_vec_sub(",
+                                                                "al_vec_take(",
+                                                                "al_vec_drop(",
+                                                                "al_vec_tail("
+                                                            ]
+                                                        ))) {
                                                         if (!(al_truthy(&(xar_str_contains_p(rs, "fn join_vec<"))))) {
                                                             if al_truthy(&(ok_go)) {
                                                                 if al_truthy(&(xar_t21_st_clean_p(go))) {
-                                                                    if al_truthy(&(xar_t21_st_has_all(go, vec![
-                                                                            "/* len=(+ M N) */",
-                                                                            "/* len=(* 2 N) */",
-                                                                            "alVecAppend(",
-                                                                            "alVecPush(",
-                                                                            "alVecPushI32(",
-                                                                            "alVecPushU8(",
-                                                                            "alVecPushF32(",
-                                                                            "alVecSub(",
-                                                                            "alVecTake(",
-                                                                            "alVecDrop(",
-                                                                            "alVecTail("
-                                                                        ]))) {
+                                                                    if al_truthy(&(xar_t15_test_has_list(
+                                                                            go,
+                                                                            vec![
+                                                                                "/* len=(+ M N) */",
+                                                                                "/* len=(* 2 N) */",
+                                                                                "alVecAppend(",
+                                                                                "alVecPush(",
+                                                                                "alVecPushI32(",
+                                                                                "alVecPushU8(",
+                                                                                "alVecPushF32(",
+                                                                                "alVecSub(",
+                                                                                "alVecTake(",
+                                                                                "alVecDrop(",
+                                                                                "alVecTail("
+                                                                            ]
+                                                                        ))) {
                                                                         if (!(al_truthy(&(xar_str_contains_p(go, "func joinVec["))))) {
                                                                             if al_truthy(&(ok_cpp)) {
                                                                                 if al_truthy(&(xar_t21_st_clean_p(cpp))) {
-                                                                                    if al_truthy(&(xar_t21_st_has_all(cpp, vec![
-                                                                                            "/* len=(+ M N) */",
-                                                                                            "/* len=(* 2 N) */",
-                                                                                            "al_vec_append(",
-                                                                                            "al_vec_push(",
-                                                                                            "al_vec_sub(",
-                                                                                            "al_vec_take(",
-                                                                                            "al_vec_drop(",
-                                                                                            "al_vec_tail("
-                                                                                        ]))) {
+                                                                                    if al_truthy(&(xar_t15_test_has_list(
+                                                                                            cpp,
+                                                                                            vec![
+                                                                                                "/* len=(+ M N) */",
+                                                                                                "/* len=(* 2 N) */",
+                                                                                                "al_vec_append(",
+                                                                                                "al_vec_push(",
+                                                                                                "al_vec_sub(",
+                                                                                                "al_vec_take(",
+                                                                                                "al_vec_drop(",
+                                                                                                "al_vec_tail("
+                                                                                            ]
+                                                                                        ))) {
                                                                                         if al_truthy(&(ok_erl)) {
                                                                                             if al_truthy(&(xar_t21_st_clean_p(erl))) {
-                                                                                                if al_truthy(&(xar_t21_st_has_all(erl, vec![
-                                                                                                        "al_vec_append(",
-                                                                                                        "al_vec_append_u8(",
-                                                                                                        "al_i64_vec_push(",
-                                                                                                        "al_f64_vec_push(",
-                                                                                                        "al_f32_vec_push(",
-                                                                                                        "al_i32_vec_push(",
-                                                                                                        "al_u8_vec_push(",
-                                                                                                        "al_vec_sub(",
-                                                                                                        "al_vec_take(",
-                                                                                                        "al_vec_drop(",
-                                                                                                        "al_vec_tail("
-                                                                                                    ]))) {
+                                                                                                if al_truthy(&(xar_t15_test_has_list(
+                                                                                                        erl,
+                                                                                                        vec![
+                                                                                                            "al_vec_append(",
+                                                                                                            "al_vec_append_u8(",
+                                                                                                            "al_i64_vec_push(",
+                                                                                                            "al_f64_vec_push(",
+                                                                                                            "al_f32_vec_push(",
+                                                                                                            "al_i32_vec_push(",
+                                                                                                            "al_u8_vec_push(",
+                                                                                                            "al_vec_sub(",
+                                                                                                            "al_vec_take(",
+                                                                                                            "al_vec_drop(",
+                                                                                                            "al_vec_tail("
+                                                                                                        ]
+                                                                                                    ))) {
                                                                                                     if al_truthy(&(ok_sw)) {
                                                                                                         if al_truthy(&(xar_t21_st_clean_p(sw))) {
-                                                                                                            if al_truthy(&(xar_t21_st_has_all(sw, vec![
-                                                                                                                    "/* len=(+ M N) */",
-                                                                                                                    "alVecAppend(",
-                                                                                                                    "alVecPush(",
-                                                                                                                    "alVecPushI32(",
-                                                                                                                    "alVecPushU8(",
-                                                                                                                    "alVecPushF32(",
-                                                                                                                    "alVecSub(",
-                                                                                                                    "alVecTake(",
-                                                                                                                    "alVecDrop(",
-                                                                                                                    "alVecTail("
-                                                                                                                ]))) {
+                                                                                                            if al_truthy(&(xar_t15_test_has_list(
+                                                                                                                    sw,
+                                                                                                                    vec![
+                                                                                                                        "/* len=(+ M N) */",
+                                                                                                                        "alVecAppend(",
+                                                                                                                        "alVecPush(",
+                                                                                                                        "alVecPushI32(",
+                                                                                                                        "alVecPushU8(",
+                                                                                                                        "alVecPushF32(",
+                                                                                                                        "alVecSub(",
+                                                                                                                        "alVecTake(",
+                                                                                                                        "alVecDrop(",
+                                                                                                                        "alVecTail("
+                                                                                                                    ]
+                                                                                                                ))) {
                                                                                                                 if (!(al_truthy(&(xar_str_contains_p(sw, "func joinVec<"))))) {
                                                                                                                     if al_truthy(&(ok_kt)) {
                                                                                                                         if al_truthy(&(xar_t21_st_clean_p(kt))) {
-                                                                                                                            if al_truthy(&(xar_t21_st_has_all(kt, vec![
-                                                                                                                                    "/* len=(+ M N) */",
-                                                                                                                                    "alVecAppend(",
-                                                                                                                                    "alVecPush(",
-                                                                                                                                    "alVecSub(",
-                                                                                                                                    "alVecTake(",
-                                                                                                                                    "alVecDrop(",
-                                                                                                                                    "alVecTail("
-                                                                                                                                ]))) {
+                                                                                                                            if al_truthy(&(xar_t15_test_has_list(
+                                                                                                                                    kt,
+                                                                                                                                    vec![
+                                                                                                                                        "/* len=(+ M N) */",
+                                                                                                                                        "alVecAppend(",
+                                                                                                                                        "alVecPush(",
+                                                                                                                                        "alVecSub(",
+                                                                                                                                        "alVecTake(",
+                                                                                                                                        "alVecDrop(",
+                                                                                                                                        "alVecTail("
+                                                                                                                                    ]
+                                                                                                                                ))) {
                                                                                                                                 if (!(al_truthy(&(xar_str_contains_p(kt, "fun <M"))))) {
                                                                                                                                     if al_truthy(&(ok_cmp)) {
-                                                                                                                                        xar_t21_st_has_all(cmp, vec![
-                                                                                                                                            "(vec i64 (+ M N))",
-                                                                                                                                            "(f64-vec (- (* 2 N) 1))",
-                                                                                                                                            "(vec-append a b)",
-                                                                                                                                            "(vec-push v x)",
-                                                                                                                                            "(vec-sub v lo hi)",
-                                                                                                                                            "(vec-take v k)",
-                                                                                                                                            "(vec-drop v k)",
-                                                                                                                                            "(vec-tail v)"
-                                                                                                                                        ])
+                                                                                                                                        xar_t15_test_has_list(
+                                                                                                                                            cmp,
+                                                                                                                                            vec![
+                                                                                                                                                "(vec i64 (+ M N))",
+                                                                                                                                                "(f64-vec (- (* 2 N) 1))",
+                                                                                                                                                "(vec-append a b)",
+                                                                                                                                                "(vec-push v x)",
+                                                                                                                                                "(vec-sub v lo hi)",
+                                                                                                                                                "(vec-take v k)",
+                                                                                                                                                "(vec-drop v k)",
+                                                                                                                                                "(vec-tail v)"
+                                                                                                                                            ]
+                                                                                                                                        )
                                                                                                                                     } else {
                                                                                                                                         None
                                                                                                                                     }
@@ -340,7 +332,7 @@ fn xar_t21_st_all_targets() -> bool {
 // local
 // !caps: (!io !fs !exec !try)
 fn xar_t21_st_run_py(td: Val) -> bool {
-    let (ok, py) = xar_t21_st_try_render(xar_t21_st_fixture_src(), "py");
+    let (ok, py) = xar_t15_test_try_render(xar_t21_st_fixture_src(), "py");
     if (!al_truthy(&(ok))) {
         None
     } else {
@@ -364,7 +356,7 @@ fn xar_t21_st_run_js(td: Val) -> bool {
         xar_skip("node", "t21c js run", concat(td, "/x"));
         true
     } else {
-        let (ok, js) = xar_t21_st_try_render(xar_t21_st_fixture_src(), "js");
+        let (ok, js) = xar_t15_test_try_render(xar_t21_st_fixture_src(), "js");
         if (!al_truthy(&(ok))) {
             None
         } else {
@@ -393,7 +385,7 @@ fn xar_t21_st_run_go(td: Val) -> bool {
         xar_skip("go", "t21c go build+run", concat(td, "/x"));
         true
     } else {
-        let (ok, go) = xar_t21_st_try_render(xar_t21_st_fixture_src(), "go");
+        let (ok, go) = xar_t15_test_try_render(xar_t21_st_fixture_src(), "go");
         if (!al_truthy(&(ok))) {
             None
         } else {
@@ -432,7 +424,7 @@ fn xar_t21_st_run_cpp(td: Val) -> bool {
         xar_skip("g++", "t21c cpp build+run", concat(td, "/x"));
         true
     } else {
-        let (ok, cpp) = xar_t21_st_try_render(xar_t21_st_fixture_src(), "cpp");
+        let (ok, cpp) = xar_t15_test_try_render(xar_t21_st_fixture_src(), "cpp");
         if (!al_truthy(&(ok))) {
             None
         } else {
@@ -468,7 +460,7 @@ fn xar_t21_st_fail_closed_one(src: String, expect_pfx: String, langs: Val) -> bo
         true
     } else {
         let lang = head(langs);
-        let (ok, msg) = xar_t21_st_try_render(src, lang);
+        let (ok, msg) = xar_t15_test_try_render(src, lang);
         let want = concat(expect_pfx, " is not supported in ", lang);
         if ((!al_truthy(&(ok))) && al_truthy(&(xar_str_contains_p(msg, want)))) {
             xar_t21_st_fail_closed_one(src, expect_pfx, tail(langs))
@@ -490,9 +482,9 @@ fn xar_t21_st_fail_closed_and_shadow() -> bool {
     let ok_mis = xar_t21_st_fail_closed_one("(def f ((a (vec i64)) (b i64-vec)) (vec-append a b))\n", "render: vec-append on vec and i64-vec", langs);
     let ok_nonv = xar_t21_st_fail_closed_one("(def f ((n i64)) (vec-tail n))\n", "render: vec-tail on i64", langs);
     let shadow_src = concat("(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n", "(def use-top ((a i64)) -> i64 (vec-push a 1))\n", "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n");
-    let (ok_sh_py, sh_py) = xar_t21_st_try_render(shadow_src, "py");
-    let (ok_sh_go, sh_go) = xar_t21_st_try_render(shadow_src, "go");
-    let (ok_cmp_unk, cmp_unk) = xar_t21_st_try_render("(def f (v) (vec-push v 1))\n", "compact");
+    let (ok_sh_py, sh_py) = xar_t15_test_try_render(shadow_src, "py");
+    let (ok_sh_go, sh_go) = xar_t15_test_try_render(shadow_src, "go");
+    let (ok_cmp_unk, cmp_unk) = xar_t15_test_try_render("(def f (v) (vec-push v 1))\n", "compact");
     if al_truthy(&(ok_unk_p)) {
         if al_truthy(&(ok_unk_a)) {
             if al_truthy(&(ok_unk_s)) {
@@ -545,8 +537,8 @@ fn xar_t21_st_fail_closed_and_shadow() -> bool {
 // !caps: (!io !fs !exec !try)
 fn xar_t21_st_run_opt_tools(td: Val) -> bool {
     let src = xar_t21_st_fixture_src();
-    let (ok_ts, ts) = xar_t21_st_try_render(src, "ts");
-    let (ok_rs, rs) = xar_t21_st_try_render(src, "rust");
+    let (ok_ts, ts) = xar_t15_test_try_render(src, "ts");
+    let (ok_rs, rs) = xar_t15_test_try_render(src, "rust");
     let tsc = xar_which_cached("tsc", td);
     let ok_tsc = (if (tsc == "") { {
         xar_skip("tsc", "t21c ts tsc --noEmit --strict", concat(td, "/x"));

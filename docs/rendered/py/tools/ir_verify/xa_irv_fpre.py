@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 133 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 131 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -41,11 +41,6 @@ def al_map_get_or(m, k, d):  # preserves nil values when key is present
     if not isinstance(m, dict): raise TypeError("map-get-or: expected map")
     return m[k] if k in m else d
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Read unsigned byte at offset `p` in `s`.
-# local
-def xav_fp_u8(s: str, p: int) -> int:
-    return al_at(s, p)
 
 # Read signed 8-bit integer at offset `p` in `s`.
 # local
@@ -2467,23 +2462,12 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
         else:
             return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, edges, tail(ir), entries)
 
-# Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id).
-# local
-def xav_fp_meet_map(a: dict[Any, Any], b: dict[Any, Any], ks: list[Any], acc: dict[Any, Any]) -> dict[Any, Any]:
-    if (ks is None):
-        return acc
-    else:
-        k = head(ks)
-        va = a.get(k)
-        vb = b.get(k)
-        return xav_fp_meet_map(a, b, tail(ks), (map_put(acc, k, va) if ((not (va is None)) and al_equal(va, vb)) else acc))
-
 # Meet two abstract states `#(gmask regs slots cc-flag)` at a CFG merge point.
 # local
 def xav_fp_meet_state(a: list[Any], b: list[Any]) -> list[Any]:
     gm = (al_at(a, 0) & al_at(b, 0))
-    rm = xav_fp_meet_map(al_at(a, 1), al_at(b, 1), map_keys(al_at(a, 1)), {})
-    sm = xav_fp_meet_map(al_at(a, 2), al_at(b, 2), map_keys(al_at(a, 2)), {})
+    rm = xav_fpx_sm_meet(al_at(a, 1), al_at(b, 1), map_keys(al_at(a, 1)), {})
+    sm = xav_fpx_sm_meet(al_at(a, 2), al_at(b, 2), map_keys(al_at(a, 2)), {})
     cc = (al_at(a, 3) if al_equal(al_at(a, 3), al_at(b, 3)) else 0)
     return [gm, rm, sm, cc]
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 169 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -113,18 +113,6 @@ def xav_a64_csp_path(p: Any) -> str:
         return s
     else:
         return ""
-
-# True for a fixnum list of length `k`.
-# local
-def xav_a64_csp_fx_list_p(xs: Any, k: int) -> bool:
-    if al_num_eq(k, 0):
-        return al_bool((xs is None))
-    elif (not pairp(xs)):
-        return None
-    elif (not al_truthy(fixnump(head(xs)))):
-        return None
-    else:
-        return xav_a64_csp_fx_list_p(tail(xs), al_wrap((k - 1)))
 
 # Diagnostic for a malformed `(BLK IDX PATH START END)` imap entry list, or nil.
 # local
@@ -2213,11 +2201,6 @@ def xav_a64_csp_tok_add(x, nm) -> Any:
         return xav_a64_csp_tmk(head(x), cons(nm, xav_a64_csp_tnames(x)))
     else:
         return cons(sym("w"), nm)
-
-# True when tokens `a` and `b` share a value name.
-# local
-def xav_a64_csp_same_val_p(a, b) -> bool:
-    return pairp(xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b)))
 
 # `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged.
 # local

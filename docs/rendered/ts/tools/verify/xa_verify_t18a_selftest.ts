@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 6 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 4 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -24,7 +24,6 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
   if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
   return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
-const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 /** Shared prelude: a helper whose precondition makes an eagerly evaluated default unprovable. */
 // local
@@ -246,45 +245,11 @@ function xanStT18aBad(): unknown {
   ];
 }
 
-/** Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`. */
-// local
-/** @caps (!try) */
-function xanStT18aAllBad(cases: unknown, n: bigint): unknown {
-  if ((cases === null)) {
-    return cons(true, n);
-  } else {
-    const r = xanVerifySource(head(head(cases)));
-    if (al_truthy(head(r))) {
-      return cons(null, ("accepted: " + head(head(cases))));
-    } else if ((!(al_truthy(xanStrContainsP(tail(r), tail(head(cases))))))) {
-      return cons(null, ("wrong reason (" + tail(r) + ") for: " + head(head(cases))));
-    } else {
-      return xanStT18aAllBad(tail(cases), al_wrap((n + 1n)));
-    }
-  }
-}
-
-/** Every positive verifies; returns `(cons ok count-or-detail)`. */
-// local
-/** @caps (!try) */
-function xanStT18aAllGood(srcs: unknown, n: bigint): unknown {
-  if ((srcs === null)) {
-    return cons(true, n);
-  } else {
-    const r = xanVerifySource(head(srcs));
-    if (al_truthy(head(r))) {
-      return xanStT18aAllGood(tail(srcs), al_wrap((n + 1n)));
-    } else {
-      return cons(null, (tail(r) + " in: " + head(srcs)));
-    }
-  }
-}
-
 /** Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran. */
 /** @caps (!io !try) */
 export function xanStT18aPatterns(): unknown {
-  const gr = xanStT18aAllGood(xanStT18aGood(), 0n);
-  const br = xanStT18aAllBad(xanStT18aBad(), 0n);
+  const gr = xanStT15AllGood(xanStT18aGood(), 0n);
+  const br = xanStT15AllBad(xanStT18aBad(), 0n);
   const cnt = xanVerifySource("(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))");
   const ok = (al_truthy(head(gr)) ? (al_truthy(head(br)) ? head(cnt) : null) : null);
   return xanStReport(

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 136 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 135 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -6757,23 +6757,6 @@ function xavA64DupEntryErr(fents: unknown, seen: XaiStrSet, sModeP: boolean): st
       return xavA64DupEntryErr(tail(fents), mapPut(seen, head(fe), true), sModeP);
     }
   }
-}
-
-/** Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`. */
-export function xavA64VerifyFn(fent: readonly unknown[], fnEntries: XaiStrSet, strictP: boolean): [boolean, string, bigint] {
-  return xavA64VerifyFnCfg(fent, fnEntries, strictP, null, null, [
-    null,
-    new Map(),
-    null,
-    null,
-    [new Map(), new Map(), new Map()],
-    new Map(),
-    1n,
-    null,
-    true,
-    [new Map(), 0n, new Map(), new Map(), 0n, new Map(), new Map(), new Map(), null],
-    new Map()
-  ]);
 }
 
 /**

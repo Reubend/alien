@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 53 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 52 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xal_sym_set_loop/2, xal_vec_onto/3, xal_form_head/1, xal_head2_p/3, xal_list_tail/2, xal_list_nth/2, xal_bind_names/2, xal_bind_name/1, xal_bind_one/2, xal_prepend_elems/2, xal_uses_push/3, xal_uses_clauses/4, xal_pat_vars/1, xal_uses_loop/2, xal_uses_let/4, xal_uses_let_inits/4, xal_uses_qq_elems/3, xal_uses_unquotes/3, xal_uses_steps/3, xal_uses_cond_clauses/3, xal_def_body/1, xal_eff_form_p/1, xal_bang_name_p/1, xal_param_names/2, xal_form_uses/2, xal_uses_specs/3, xal_uses_variant_specs/2, xal_trait_uses/2, xal_impl_uses/2, xal_mod_body_uses/2, xal_mod_own_methods/2, xal_spec_heads/3, xal_trait_elem_name/1, xal_kw_name_p/1, xal_mod_local_names/2, xal_decl_name/1, xal_decl_sym/1, xal_named_def/2, xal_struct_names/3, xal_field_names/3, xal_data_names/3, xal_variant_names/2, xal_variant_fields/3, xal_scope_owner_map/4, xal_unit_scope_owners/4, xal_put_scope_owners/6, xal_import_names_loop/3, xal_src_unqual_import_names/2, xal_import_owner_map/4, xal_put_owner/3, xal_xme_source_p/1, xal_xme_call_fn/2, xal_merge_owner_keys/3]).
+-export([xal_sym_set_loop/2, xal_vec_onto/3, xal_form_head/1, xal_head2_p/3, xal_list_tail/2, xal_list_nth/2, xal_bind_names/2, xal_bind_name/1, xal_bind_one/2, xal_uses_push/3, xal_uses_clauses/4, xal_pat_vars/1, xal_uses_loop/2, xal_uses_let/4, xal_uses_let_inits/4, xal_uses_qq_elems/3, xal_uses_unquotes/3, xal_uses_steps/3, xal_uses_cond_clauses/3, xal_def_body/1, xal_eff_form_p/1, xal_bang_name_p/1, xal_param_names/2, xal_form_uses/2, xal_uses_specs/3, xal_uses_variant_specs/2, xal_trait_uses/2, xal_impl_uses/2, xal_mod_body_uses/2, xal_mod_own_methods/2, xal_spec_heads/3, xal_trait_elem_name/1, xal_kw_name_p/1, xal_mod_local_names/2, xal_decl_name/1, xal_decl_sym/1, xal_named_def/2, xal_struct_names/3, xal_field_names/3, xal_data_names/3, xal_variant_names/2, xal_variant_fields/3, xal_scope_owner_map/4, xal_unit_scope_owners/4, xal_put_scope_owners/6, xal_import_names_loop/3, xal_src_unqual_import_names/2, xal_import_owner_map/4, xal_put_owner/3, xal_xme_source_p/1, xal_xme_call_fn/2, xal_merge_owner_keys/3]).
 
 %% Lowercase symbols of a work list of forms (vectors included) added to `acc`.
 % -spec xal_sym_set_loop(list(any()), xal_strset()) -> xal_strset().
@@ -99,14 +99,6 @@ xal_bind_one(Nm, Bnd) ->
     case (Nm =:= nil orelse Nm =:= []) of
         true -> Bnd;
         false -> al_put(Bnd, string:lowercase(al_str(Nm)), true)
-    end.
-
-%% Prepends every element of a possibly improper list onto `acc`.
-% -spec xal_prepend_elems(any(), list(any())) -> list(any()).
-xal_prepend_elems(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> Acc;
-        false -> xal_prepend_elems(al_cdr(Xs), al_cons(al_car(Xs), Acc))
     end.
 
 %% Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.

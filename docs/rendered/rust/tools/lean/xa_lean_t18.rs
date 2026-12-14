@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 72 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1040,41 +1040,6 @@ fn xal_t18_map_key_kind(kty: Val) -> Val {
         } else {
             None
         }
-    }
-}
-
-/// Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification.
-pub fn xal_t18_chase_plain_alias(ty: Val, forms: Val, amap: Val, depth: i64) -> Val {
-    if (depth <= 0) {
-        ty
-    } else if (!(symbolp(ty) && (!ty.is_none()))) {
-        ty
-    } else if amap.contains_key(ty) {
-        ty
-    } else {
-        let tgt = xal_t18_find_plain_alias(ty, forms);
-        if tgt.is_none() {
-            ty
-        } else {
-            xal_t18_chase_plain_alias(tgt, forms, amap, al_wrap((depth - 1)))
-        }
-    }
-}
-
-/// Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil.
-// local
-fn xal_t18_find_plain_alias(nm: Val, forms: Val) -> Val {
-    if (!pairp(forms)) {
-        None
-    } else if (pairp(head(forms)) &&
-        al_truthy(&(xal_proper_list_p(head(forms)))) &&
-        (xal_proper_list_len(head(forms)) == 3) &&
-        symbolp(head(head(forms))) &&
-        (string_downcase(head(head(forms)).to_string()) == "type") &&
-        al_eq(head(tail(head(forms))), nm)) {
-        nth(2, head(forms))
-    } else {
-        xal_t18_find_plain_alias(nm, tail(forms))
     }
 }
 

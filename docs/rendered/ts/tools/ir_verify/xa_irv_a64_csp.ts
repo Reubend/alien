@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 169 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -133,20 +133,6 @@ function xavA64CspPath(p: unknown): string {
     return s;
   } else {
     return "";
-  }
-}
-
-/** True for a fixnum list of length `k`. */
-// local
-function xavA64CspFxListP(xs: unknown, k: bigint): boolean {
-  if ((k === 0n)) {
-    return al_bool((xs === null));
-  } else if ((!pairp(xs))) {
-    return null;
-  } else if ((!al_truthy(fixnump(head(xs))))) {
-    return null;
-  } else {
-    return xavA64CspFxListP(tail(xs), al_wrap((k - 1n)));
   }
 }
 
@@ -2923,12 +2909,6 @@ function xavA64CspTokAdd(x: unknown, nm: unknown): unknown {
   } else {
     return cons(sym("w"), nm);
   }
-}
-
-/** True when tokens `a` and `b` share a value name. */
-// local
-function xavA64CspSameValP(a: unknown, b: unknown): boolean {
-  return pairp(xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b)));
 }
 
 /** `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged. */

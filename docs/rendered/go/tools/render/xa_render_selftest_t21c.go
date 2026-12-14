@@ -1,16 +1,13 @@
-// [Alien pure view (go) | 13 fns, 0 structs | 10 effectful]
+// [Alien pure view (go) | 11 fns, 0 structs | 9 effectful]
 // effects: sys-exec=8
 package alien
 
 // Alien semantics helpers used below
-type AlSym string
-
 type AlPair struct {
 	Head any
 	Tail any
 }
 
-func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
 func alEq(a, b any) (eq bool) {
@@ -58,33 +55,6 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
-func alAt(v any, i int64) any {
-	switch x := v.(type) {
-	case string:
-		if i < 0 { i += int64(len(x)) }
-		return int64(x[i])
-	case []any:
-		if i < 0 { i += int64(len(x)) }
-		return x[i]
-	case []float64:
-		if i < 0 { i += int64(len(x)) }
-		return x[i]
-	case []int64:
-		if i < 0 { i += int64(len(x)) }
-		return x[i]
-	case []float32:
-		if i < 0 { i += int64(len(x)) }
-		return float64(x[i])
-	case []int32:
-		if i < 0 { i += int64(len(x)) }
-		return int64(x[i])
-	case []uint8:
-		if i < 0 { i += int64(len(x)) }
-		return int64(x[i])
-	default:
-		return nil
-	}
-}
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -229,48 +199,10 @@ func alVecTake[T any](v []T, k int64) []T { return alVecSub(v, 0, k) }
 func alVecDrop[T any](v []T, k int64) []T { return alVecSub(v, k, int64(len(v))) }
 func alVecTail[T any](v []T) []T { return alVecSub(v, 1, int64(len(v))) }
 
-// Render Alien source inside `xa-try`, returning `(values ok out-or-err)`.
-// local
-// !caps: !try
-func xarT21StTryRender(src string, lang string) (any, any) {
-	pres := xarParseLisp(src)
-	if (alHead(pres) == nil) {
-		return nil, alTail(pres)
-	} else {
-		forms := alTail(pres)
-		tr := xaTry(
-			func() any {
-				if alEqual(lang, "compact") {
-					return xarStMRcmpSrc(src, forms, map[any]any{})
-				} else {
-					return xarStMRs(src, forms, lang, nil)
-				}
-			},
-		)
-		if (vecp(tr) && alEq(alAt(tr, 0), alSym("ok"))) {
-			return true, alStr(alAt(tr, 1))
-		} else {
-			return nil, alStr(func() any { if vecp(tr) { return alAt(tr, 1) }; return tr }())
-		}
-	}
-}
-
 // Check that no internal `__xar_t21_vecop` marker leaked into rendered output.
 // local
 func xarT21StCleanP(out string) bool {
 	return ((alLen(out) > 0) && (!(alTruthy(xarStrContainsP(out, "__xar_t21_vecop")))))
-}
-
-// Check every substring in `needles` appears in `hay`.
-// local
-func xarT21StHasAll(hay string, needles any) bool {
-	if (needles == nil) {
-		return true
-	} else if alTruthy(xarStrContainsP(hay, alHead(needles))) {
-		return xarT21StHasAll(hay, alTail(needles))
-	} else {
-		return nil
-	}
 }
 
 // Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets.
@@ -284,19 +216,19 @@ func xarT21StFixtureSrc() string {
 // !caps: !try
 func xarT21StAllTargets() bool {
 	src := xarT21StFixtureSrc()
-	okPy, py := xarT21StTryRender(src, "py")
-	okJs, js := xarT21StTryRender(src, "js")
-	okTs, ts := xarT21StTryRender(src, "ts")
-	okRs, rs := xarT21StTryRender(src, "rust")
-	okGo, go_ := xarT21StTryRender(src, "go")
-	okCpp, cpp := xarT21StTryRender(src, "cpp")
-	okErl, erl := xarT21StTryRender(src, "erl")
-	okSw, sw := xarT21StTryRender(src, "swift")
-	okKt, kt := xarT21StTryRender(src, "kotlin")
-	okCmp, cmp := xarT21StTryRender(src, "compact")
+	okPy, py := xarT15TestTryRender(src, "py")
+	okJs, js := xarT15TestTryRender(src, "js")
+	okTs, ts := xarT15TestTryRender(src, "ts")
+	okRs, rs := xarT15TestTryRender(src, "rust")
+	okGo, go_ := xarT15TestTryRender(src, "go")
+	okCpp, cpp := xarT15TestTryRender(src, "cpp")
+	okErl, erl := xarT15TestTryRender(src, "erl")
+	okSw, sw := xarT15TestTryRender(src, "swift")
+	okKt, kt := xarT15TestTryRender(src, "kotlin")
+	okCmp, cmp := xarT15TestTryRender(src, "compact")
 	return (alTruthy(okPy) &&
 		alTruthy(xarT21StCleanP(py)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			py,
 			[]any{
 				"from typing import",
@@ -319,7 +251,7 @@ func xarT21StAllTargets() bool {
 		)) &&
 		alTruthy(okJs) &&
 		alTruthy(xarT21StCleanP(js)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			js,
 			[]any{
 				"alVecAppend(",
@@ -333,7 +265,7 @@ func xarT21StAllTargets() bool {
 		)) &&
 		alTruthy(okTs) &&
 		alTruthy(xarT21StCleanP(ts)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			ts,
 			[]any{
 				"/* len=(+ M N) */",
@@ -349,7 +281,7 @@ func xarT21StAllTargets() bool {
 		(!(alTruthy(xarStrContainsP(ts, "function joinVec<")))) &&
 		alTruthy(okRs) &&
 		alTruthy(xarT21StCleanP(rs)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			rs,
 			[]any{
 				"/* len=(+ M N) */",
@@ -370,7 +302,7 @@ func xarT21StAllTargets() bool {
 		(!(alTruthy(xarStrContainsP(rs, "fn join_vec<")))) &&
 		alTruthy(okGo) &&
 		alTruthy(xarT21StCleanP(go_)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			go_,
 			[]any{
 				"/* len=(+ M N) */",
@@ -389,7 +321,7 @@ func xarT21StAllTargets() bool {
 		(!(alTruthy(xarStrContainsP(go_, "func joinVec[")))) &&
 		alTruthy(okCpp) &&
 		alTruthy(xarT21StCleanP(cpp)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			cpp,
 			[]any{
 				"/* len=(+ M N) */",
@@ -404,7 +336,7 @@ func xarT21StAllTargets() bool {
 		)) &&
 		alTruthy(okErl) &&
 		alTruthy(xarT21StCleanP(erl)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			erl,
 			[]any{
 				"al_vec_append(",
@@ -422,7 +354,7 @@ func xarT21StAllTargets() bool {
 		)) &&
 		alTruthy(okSw) &&
 		alTruthy(xarT21StCleanP(sw)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			sw,
 			[]any{
 				"/* len=(+ M N) */",
@@ -440,7 +372,7 @@ func xarT21StAllTargets() bool {
 		(!(alTruthy(xarStrContainsP(sw, "func joinVec<")))) &&
 		alTruthy(okKt) &&
 		alTruthy(xarT21StCleanP(kt)) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			kt,
 			[]any{
 				"/* len=(+ M N) */",
@@ -454,7 +386,7 @@ func xarT21StAllTargets() bool {
 		)) &&
 		(!(alTruthy(xarStrContainsP(kt, "fun <M")))) &&
 		alTruthy(okCmp) &&
-		alTruthy(xarT21StHasAll(
+		alTruthy(xarT15TestHasList(
 			cmp,
 			[]any{
 				"(vec i64 (+ M N))",
@@ -473,7 +405,7 @@ func xarT21StAllTargets() bool {
 // local
 // !caps: (!io !fs !exec !try)
 func xarT21StRunPy(td any) bool {
-	ok, py := xarT21StTryRender(xarT21StFixtureSrc(), "py")
+	ok, py := xarT15TestTryRender(xarT21StFixtureSrc(), "py")
 	if (!alTruthy(ok)) {
 		return nil
 	} else {
@@ -497,7 +429,7 @@ func xarT21StRunJs(td any) bool {
 		xarSkip("node", "t21c js run", alCat(td, "/x"))
 		return true
 	} else {
-		ok, js := xarT21StTryRender(xarT21StFixtureSrc(), "js")
+		ok, js := xarT15TestTryRender(xarT21StFixtureSrc(), "js")
 		if (!alTruthy(ok)) {
 			return nil
 		} else {
@@ -526,7 +458,7 @@ func xarT21StRunGo(td any) bool {
 		xarSkip("go", "t21c go build+run", alCat(td, "/x"))
 		return true
 	} else {
-		ok, go_ := xarT21StTryRender(xarT21StFixtureSrc(), "go")
+		ok, go_ := xarT15TestTryRender(xarT21StFixtureSrc(), "go")
 		if (!alTruthy(ok)) {
 			return nil
 		} else {
@@ -561,7 +493,7 @@ func xarT21StRunCpp(td any) bool {
 		xarSkip("g++", "t21c cpp build+run", alCat(td, "/x"))
 		return true
 	} else {
-		ok, cpp := xarT21StTryRender(xarT21StFixtureSrc(), "cpp")
+		ok, cpp := xarT15TestTryRender(xarT21StFixtureSrc(), "cpp")
 		if (!alTruthy(ok)) {
 			return nil
 		} else {
@@ -597,7 +529,7 @@ func xarT21StFailClosedOne(src string, expectPfx string, langs any) bool {
 		return true
 	} else {
 		lang := alHead(langs)
-		ok, msg := xarT21StTryRender(src, lang)
+		ok, msg := xarT15TestTryRender(src, lang)
 		want := alCat(expectPfx, " is not supported in ", lang)
 		if ((!alTruthy(ok)) && alTruthy(xarStrContainsP(msg, want))) {
 			return xarT21StFailClosedOne(src, expectPfx, alTail(langs))
@@ -627,9 +559,9 @@ func xarT21StFailClosedAndShadow() bool {
 	)
 	okNonv := xarT21StFailClosedOne("(def f ((n i64)) (vec-tail n))\n", "render: vec-tail on i64", langs)
 	shadowSrc := alCat("(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n", "(def use-top ((a i64)) -> i64 (vec-push a 1))\n", "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n")
-	okShPy, shPy := xarT21StTryRender(shadowSrc, "py")
-	okShGo, shGo := xarT21StTryRender(shadowSrc, "go")
-	okCmpUnk, cmpUnk := xarT21StTryRender("(def f (v) (vec-push v 1))\n", "compact")
+	okShPy, shPy := xarT15TestTryRender(shadowSrc, "py")
+	okShGo, shGo := xarT15TestTryRender(shadowSrc, "go")
+	okCmpUnk, cmpUnk := xarT15TestTryRender("(def f (v) (vec-push v 1))\n", "compact")
 	return (alTruthy(okUnkP) &&
 		alTruthy(okUnkA) &&
 		alTruthy(okUnkS) &&
@@ -650,8 +582,8 @@ func xarT21StFailClosedAndShadow() bool {
 // !caps: (!io !fs !exec !try)
 func xarT21StRunOptTools(td any) bool {
 	src := xarT21StFixtureSrc()
-	okTs, ts := xarT21StTryRender(src, "ts")
-	okRs, rs := xarT21StTryRender(src, "rust")
+	okTs, ts := xarT15TestTryRender(src, "ts")
+	okRs, rs := xarT15TestTryRender(src, "rust")
 	tsc := xarWhichCached("tsc", td)
 	okTsc := func() any {
 		if alEqual(tsc, "") {

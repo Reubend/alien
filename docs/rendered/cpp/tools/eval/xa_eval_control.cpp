@@ -2176,7 +2176,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     if (!al_is_sym(hd)) {
       return xae_raise("match: invalid pattern");
     } else if (al_eq(hd, al_sym("quote")) || al_eq(hd, al_sym("__xa_vec_lit"))) {
-      if (al_truthy(xae_proper_list_p(pargs))) {
+      if (al_truthy(xae_case_proper_p(pargs))) {
         return seen;
       } else {
         return xae_raise("match: invalid pattern list");

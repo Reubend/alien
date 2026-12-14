@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 332 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 331 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5713,18 +5713,6 @@ func xanT15ChkDefaultUsed(tns any, gt any) any {
 		), " of trait ", alHead(tns), " has zero checked instances (every instance overrides it)"))
 	} else {
 		return xanT15ChkDefaultUsed(alTail(tns), gt)
-	}
-}
-
-// True when some method carries a default body.
-// local
-func xanT15HasDefault(ms any) bool {
-	if (ms == nil) {
-		return nil
-	} else if (!(alAt(alHead(ms), 4) == nil)) {
-		return true
-	} else {
-		return xanT15HasDefault(alTail(ms))
 	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 69 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -767,15 +767,6 @@ export function xarGoRenderDefunEnv(form: unknown, kindTag: unknown, env0: unkno
   }
 }
 
-/** Convert generic type parameter names to PascalCase Go type parameter identifiers. */
-export function xarGoPascalTparams(tparams: unknown, kw: unknown, acc: unknown): unknown {
-  if ((tparams === null)) {
-    return reverse(acc);
-  } else {
-    return xarGoPascalTparams(tail(tparams), kw, cons(xarGoPascalIdent(head(tparams), kw), acc));
-  }
-}
-
 /** Format Go generic type parameter declarations as `[T any, U any]` when non-empty. */
 export function xarGoFmtTparamsDecl(tvars: unknown, acc: unknown): unknown {
   if ((tvars === null)) {
@@ -803,11 +794,6 @@ export function xarGoTraitNameIn(traw: string, env: unknown, stbl: unknown, kw: 
   } else {
     return pbase;
   }
-}
-
-/** Exported Go name of a trait without module scope. */
-export function xarGoTraitName(traw: string, stbl: unknown, kw: unknown): string {
-  return xarGoTraitNameIn(traw, null, stbl, kw);
 }
 
 /** Format the `name Type` parameters of a Go trait method or generated forwarder. */
@@ -1349,11 +1335,6 @@ export function xarGoImplRecvIn(impl: unknown, env: unknown, stbl: unknown, kw: 
   );
 }
 
-/** Collision-free Go name of an impl's dictionary struct without module scope. */
-export function xarGoImplRecv(impl: unknown, stbl: unknown, kw: unknown): string {
-  return xarGoImplRecvIn(impl, null, stbl, kw);
-}
-
 /** Render the per-impl member functions of an impl with the ordinary Go function renderer. */
 export function xarGoRenderImplBodies(ds: unknown, env: unknown, stbl: unknown, acc: XarStrlist): string {
   if ((ds === null)) {
@@ -1423,15 +1404,6 @@ xarCgeMTwin(
   )
 );
 
-/** Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors. */
-export function xarGoCtorInits(fnames: unknown, pnames: unknown, acc: unknown): unknown {
-  if ((fnames === null)) {
-    return stringJoin(reverse(acc), ", ");
-  } else {
-    return xarGoCtorInits(tail(fnames), tail(pnames), cons((head(fnames) + ": " + head(pnames)), acc));
-  }
-}
-
 /** Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined. */
 export function xarGoRenderDefstructEnv(form: unknown, env: unknown, stbl: unknown): unknown {
   const [_ssym, snameRaw, tparams] = xarSplitTypeHdr(head(tail(form)));
@@ -1461,7 +1433,7 @@ export function xarGoRenderDefstructEnv(form: unknown, env: unknown, stbl: unkno
   const ctor = (
     al_truthy(userHasMake)
       ? ""
-      : ("func " + makeFn + tdecl + "(" + xarGoCtorParams(pnames, ftypes, null) + ") " + cname + tuse + " {\n" + "\treturn " + cname + tuse + "{" + xarGoCtorInits(fnames, pnames, null) + "}\n" + "}\n\n")
+      : ("func " + makeFn + tdecl + "(" + xarGoCtorParams(pnames, ftypes, null) + ") " + cname + tuse + " {\n" + "\treturn " + cname + tuse + "{" + xarFmtRustClosureParams(fnames, pnames, null) + "}\n" + "}\n\n")
   );
   return (tdef + ctor);
 }
@@ -2277,11 +2249,6 @@ export function xarRenderGoProgramFull(forms0: unknown, annotate: unknown, cases
     return [out, al_at(stats, 0n), al_at(stats, 1n), al_at(stats, 2n), xarCountLines(out)];
   })();
   return [al_at(r, 0n), al_at(r, 1n), al_at(r, 2n), al_at(r, 3n), al_at(r, 4n)];
-}
-
-/** Render parsed Alien forms to Go without raw-source docblocks. */
-export function xarRenderGoProgram(forms: unknown, annotate: unknown, cases: unknown): unknown {
-  return xarRenderGoProgramFull(forms, annotate, cases, new Map());
 }
 
 /** Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks. */

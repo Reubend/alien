@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 203 fns, 0 structs | 7 effectful]
+% [Alien pure view (erlang) | 189 fns, 0 structs | 7 effectful]
 -module(alien_mod).
--export([xal_fail_cons/1, xal_fail_vec3/1, xal_write_stdout/1, xal_write_stderr/1, xal_err_code/2, xal_err/1, xal_min2/2, xal_rev_append/2, xal_append_fast/2, xal_list_all_p/2, xal_list_map_rev/3, xal_list_map/2, xal_proper_list_len_loop/2, xal_proper_list_len/1, xal_proper_list_p/1, xal_all_symbols_p/1, xal_law_form_valid_p/1, xal_malformed_law/1, xal_ms_since/1, xal_format_ms/1, xal_regular_file_p/1, xal_executable_p/1, xal_trim_ws_right/2, xal_trim_right/1, xal_count_lines_loop/4, xal_count_lines/1, xal_str_contains_p/2, xal_str_starts_with_p/2, xal_join/2, xal_vec_to_list_loop/3, xal_vec_to_list/1, xal_all_digits/3, xal_is_int_str/1, xal_has_f64_p/1, xal_utf8_cont_p/1, xal_utf8_valid_p/3, xal_has_non_utf8_p/1, xal_non_utf8_msg/0, xal_parse_lisp/1, xal_parse_lisp_guarded/1, xal_push_bind_vals/2, xal_push_cond_clauses/2, xal_when_kw_p/1, xal_split_match_clause/1, xal_push_case_clauses/2, xal_push_match_clauses/2, xal_impure_op_p/1, xal_pure_special_p/1, xal_builtin_arity_range/1, xal_arity_error_text/3, xal_builtin_arity_problem/2, xal_pure_builtin_p/1, xal_rest_sym_p/1, xal_let_lhs_parts/1, xal_let_lhs_sym/1, xal_let_binds_no_dup_p/2, xal_aval_guard_supported_p/1, xal_opt_types_aval_guard_supported_p/1, xal_valid_let_binds_eff_p/3, xal_valid_let_binds_p/2, xal_mv_binder_syms/2, xal_valid_mv_binders_p/4, xal_parse_lambda_params_loop/4, xal_parse_lambda_form/1, xal_valid_clauses_p/1, xal_pure_add_sym/2, xal_pure_add_syms/2, xal_pure_add_pat_vars_list/3, xal_pure_add_pat_vars/3, xal_pure_push/3, xal_key_parts_size/3, xal_key_size/3, xal_map_literal_keys_ok/2, xal_verified_keys_p/2, xal_key_refine_then/2, xal_pure_push_let_loop/5, xal_pure_push_let/5, xal_pure_push_cond_clauses_rev/3, xal_pure_push_case_clauses_rev/3, xal_pure_push_match_clauses_rev/4, xal_check_expr_pure_loop/7, xal_bang_base_p/1, xal_unbang_type_str/1, xal_known_type_sym_p/1, xal_i64_type_p/1, xal_int_exact_type_p/1, xal_num_type_p/1, xal_f64_type_p/1, xal_all_i64_types_p/1, xal_struct_raw_i64_p/1, xal_struct_raw_f64_p/1, xal_struct_guard_pred/2, xal_unwrap_opt_type/2, xal_unwrap_struct_type/2, xal_fn_i64_guard/3, xal_field_conds/5, xal_data_ctor_wrap/4, xal_data_ctor_names/3, xal_data_ctor_lets/2, xal_parse_param_list_loop/6, xal_parse_param_list_with/2, xal_parse_param_list/1, xal_arrow_sym_p/1, xal_sym_bang_p/1, xal_cap_name_valid_p/1, xal_eff_var_sym_p/1, xal_eff_has_concrete_cap_p/1, xal_type_has_future_p/1, xal_type_has_impure_fn_p/1, xal_type_pure_ok_p/1, xal_opt_types_pure_ok_p/1, xal_variants_types_pure_ok_p/1, xal_fn_eff_list_valid_p/3, xal_fn_eff_spec_valid_with_p/3, xal_fn_eff_spec_valid_p/2, xal_fn_eff_spec_shape_p/1, xal_cap_form_p/1, xal_parse_one_cap_with/2, xal_parse_one_cap/1, xal_parse_cap_list_loop_with/5, xal_parse_fn_cap_spec_with/2, xal_parse_fn_cap_spec/1, xal_type_expr_list_eff_p/4, xal_type_expr_list_p/3, xal_or_member_list_eff_p/5, xal_type_expr_p_with_eff/5, xal_rest_list_type_p/3, xal_type_expr_p_with/4, xal_type_expr_p/2, xal_type_expr_head_p/2, xal_ret_mentions_result_loop/1, xal_ret_mentions_result_p/1, xal_ret_pred_head_p/1, xal_tparams_has_name_p/2, xal_split_ret_refinement_in/4, xal_split_ret_refinement_with/2, xal_split_contracts_loop/4, xal_reserved_type_name_p/1, xal_decl_reserved_type_name_p/1, xal_tparam_sym_valid_p/1, xal_parse_tparams_checked/4, xal_parse_defun_tparams_checked/6, xal_parse_defun_header_checked/1, xal_parse_type_alias_header_checked/1, xal_parse_defun_form_with/2, xal_parse_defun_form/1, xal_check_tparams_loop/2, xal_type_decl_name_valid_p/1, xal_parse_type_header/1, xal_collect_type_names_loop/2, xal_defstruct_raw_fields_with/3, xal_parse_defstruct_form_with/2, xal_parse_defstruct_form/1, xal_parse_data_variant/1, xal_parse_data_variants_loop/2, xal_parse_data_form/1, xal_last_slash_loop/3, xal_mod_split_prefix/1, xal_sym_perm/1, xal_struct_op_sym_make/1, xal_struct_op_sym_pred/1, xal_struct_op_sym_get/2, xal_struct_op_sym_set/2, xal_allow_struct_fields/3, xal_allow_data_variants/2, xal_collect_allowed_ops_loop/5, xal_collect_vmap_from_parsed/2, xal_tmap_with_tparams/2, xal_check_opt_types_valid_eff_p/5, xal_check_opt_types_valid_with_p/3, xal_check_opt_types_valid_p/2, xal_check_variants_types_valid_eff_p/3, xal_check_variants_types_valid_p/2, xal_collect_all_tparams_tmap/2, xal_ta_id_subst/2, xal_ta_bind_subst/3, xal_ta_charge_size/2, xal_ta_expand_type_list_budget/7, xal_ta_make_opt/1, xal_canon_prim_sym/1, xal_canon_prim_type_list/2, xal_canon_prim_type_expr/1, xal_type_member_p/2, xal_type_is_unique_p/1, xal_ta_flatten_or/3]).
+-export([xal_fail_cons/1, xal_fail_vec3/1, xal_write_stdout/1, xal_write_stderr/1, xal_err_code/2, xal_err/1, xal_min2/2, xal_rev_append/2, xal_append_fast/2, xal_list_all_p/2, xal_list_map_rev/3, xal_list_map/2, xal_proper_list_len_loop/2, xal_proper_list_len/1, xal_proper_list_p/1, xal_all_symbols_p/1, xal_law_form_valid_p/1, xal_malformed_law/1, xal_ms_since/1, xal_format_ms/1, xal_regular_file_p/1, xal_executable_p/1, xal_trim_ws_right/2, xal_trim_right/1, xal_count_lines_loop/4, xal_count_lines/1, xal_str_contains_p/2, xal_str_starts_with_p/2, xal_join/2, xal_vec_to_list_loop/3, xal_vec_to_list/1, xal_all_digits/3, xal_is_int_str/1, xal_has_f64_p/1, xal_utf8_cont_p/1, xal_utf8_valid_p/3, xal_has_non_utf8_p/1, xal_non_utf8_msg/0, xal_parse_lisp/1, xal_parse_lisp_guarded/1, xal_push_bind_vals/2, xal_push_cond_clauses/2, xal_when_kw_p/1, xal_split_match_clause/1, xal_push_case_clauses/2, xal_push_match_clauses/2, xal_impure_op_p/1, xal_pure_special_p/1, xal_builtin_arity_range/1, xal_arity_error_text/3, xal_builtin_arity_problem/2, xal_pure_builtin_p/1, xal_rest_sym_p/1, xal_let_lhs_parts/1, xal_let_lhs_sym/1, xal_let_binds_no_dup_p/2, xal_aval_guard_supported_p/1, xal_opt_types_aval_guard_supported_p/1, xal_valid_let_binds_eff_p/3, xal_mv_binder_syms/2, xal_valid_mv_binders_p/4, xal_parse_lambda_params_loop/4, xal_parse_lambda_form/1, xal_valid_clauses_p/1, xal_pure_add_sym/2, xal_pure_add_syms/2, xal_pure_add_pat_vars_list/3, xal_pure_add_pat_vars/3, xal_pure_push/3, xal_key_parts_size/3, xal_key_size/3, xal_map_literal_keys_ok/2, xal_verified_keys_p/2, xal_key_refine_then/2, xal_pure_push_let_loop/5, xal_pure_push_let/5, xal_pure_push_cond_clauses_rev/3, xal_pure_push_case_clauses_rev/3, xal_pure_push_match_clauses_rev/4, xal_check_expr_pure_loop/7, xal_bang_base_p/1, xal_unbang_type_str/1, xal_known_type_sym_p/1, xal_i64_type_p/1, xal_int_exact_type_p/1, xal_num_type_p/1, xal_f64_type_p/1, xal_all_i64_types_p/1, xal_struct_raw_i64_p/1, xal_struct_raw_f64_p/1, xal_struct_guard_pred/2, xal_unwrap_opt_type/2, xal_unwrap_struct_type/2, xal_fn_i64_guard/3, xal_field_conds/5, xal_data_ctor_wrap/4, xal_data_ctor_names/3, xal_data_ctor_lets/2, xal_parse_param_list_loop/6, xal_parse_param_list_with/2, xal_parse_param_list/1, xal_arrow_sym_p/1, xal_sym_bang_p/1, xal_cap_name_valid_p/1, xal_eff_var_sym_p/1, xal_eff_has_concrete_cap_p/1, xal_type_has_future_p/1, xal_type_has_impure_fn_p/1, xal_type_pure_ok_p/1, xal_opt_types_pure_ok_p/1, xal_variants_types_pure_ok_p/1, xal_fn_eff_list_valid_p/3, xal_fn_eff_spec_valid_with_p/3, xal_fn_eff_spec_valid_p/2, xal_fn_eff_spec_shape_p/1, xal_cap_form_p/1, xal_parse_one_cap_with/2, xal_parse_cap_list_loop_with/5, xal_parse_fn_cap_spec_with/2, xal_parse_fn_cap_spec/1, xal_type_expr_list_eff_p/4, xal_or_member_list_eff_p/5, xal_type_expr_p_with_eff/5, xal_rest_list_type_p/3, xal_ret_mentions_result_loop/1, xal_ret_mentions_result_p/1, xal_ret_pred_head_p/1, xal_tparams_has_name_p/2, xal_split_ret_refinement_in/4, xal_split_contracts_loop/4, xal_reserved_type_name_p/1, xal_decl_reserved_type_name_p/1, xal_tparam_sym_valid_p/1, xal_parse_defun_tparams_checked/6, xal_parse_defun_header_checked/1, xal_parse_type_alias_header_checked/1, xal_parse_defun_form_with/2, xal_type_decl_name_valid_p/1, xal_parse_type_header/1, xal_collect_type_names_loop/2, xal_defstruct_raw_fields_with/3, xal_parse_defstruct_form_with/2, xal_parse_data_variant/1, xal_parse_data_variants_loop/2, xal_parse_data_form/1, xal_last_slash_loop/3, xal_mod_split_prefix/1, xal_sym_perm/1, xal_struct_op_sym_make/1, xal_struct_op_sym_pred/1, xal_struct_op_sym_get/2, xal_struct_op_sym_set/2, xal_allow_struct_fields/3, xal_allow_data_variants/2, xal_collect_allowed_ops_loop/5, xal_collect_vmap_from_parsed/2, xal_tmap_with_tparams/2, xal_check_opt_types_valid_eff_p/5, xal_check_variants_types_valid_eff_p/3, xal_collect_all_tparams_tmap/2, xal_ta_id_subst/2, xal_ta_bind_subst/3, xal_ta_charge_size/2, xal_ta_expand_type_list_budget/7, xal_ta_make_opt/1, xal_canon_prim_sym/1, xal_canon_prim_type_list/2, xal_canon_prim_type_expr/1, xal_type_member_p/2, xal_type_is_unique_p/1, xal_ta_flatten_or/3]).
 -export_type([xal_strlist/0, xal_symlist/0, xal_strmap/0, xal_strset/0, xal_symset/0, xal_symuset/0, xal_symintumap/0, xal_symanyumap/0, xal_symlistumap/0, xal_strpair/0, xal_respair/0, xal_res/1, xal_pred/1]).
 
 %% Type aliases for common Alien-to-Lean extractor container, result, and predicate shapes.
@@ -1108,10 +1108,6 @@ xal_valid_let_binds_eff_p(Binds, Tmap, Epset) ->
             end
         end
     end.
-
-%% Validates the shape and optional type annotations of all bindings in a let/let*/par-let form.
-xal_valid_let_binds_p(Binds, Tmap) ->
-    xal_valid_let_binds_eff_p(Binds, Tmap, nil).
 
 %% Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T).
 xal_mv_binder_syms(Bnds, Acc) ->
@@ -2554,10 +2550,6 @@ xal_parse_one_cap_with(Sym, Epset) ->
             end
     end.
 
-%% Parses and validates one `!cap` annotation without declared effect variables.
-xal_parse_one_cap(Sym) ->
-    xal_parse_one_cap_with(Sym, nil).
-
 %% Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears.
 xal_parse_cap_list_loop_with(Xs, Epset, Hasother, HasConcrete, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -2634,10 +2626,6 @@ xal_type_expr_list_eff_p(Xs, Tmap, Epset, AllowBang) ->
             false -> nil
         end
     end.
-
-%% Validates that every element of a type-argument list is a well-formed Alien type expression.
-xal_type_expr_list_p(Xs, Tmap, AllowBang) ->
-    xal_type_expr_list_eff_p(Xs, Tmap, nil, AllowBang).
 
 %% Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types.
 xal_or_member_list_eff_p(Xs, Tmap, Epset, HasNonNil, InArg) ->
@@ -2956,18 +2944,6 @@ xal_rest_list_type_p(Ty, Tmap, Epset) ->
         end
     end.
 
-%% Recognizes valid Alien type expressions without declared effect variables in scope.
-xal_type_expr_p_with(Expr, Tmap, AllowBang, InArg) ->
-    xal_type_expr_p_with_eff(Expr, Tmap, nil, AllowBang, InArg).
-
-%% Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations).
-xal_type_expr_p(Expr, Tmap) ->
-    xal_type_expr_p_with(Expr, Tmap, true, nil).
-
-%% Alias delegating type-expression recognition during signature parsing.
-xal_type_expr_head_p(Expr, Tmap) ->
-    xal_type_expr_p(Expr, Tmap).
-
 %% Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
 %% anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
 xal_ret_mentions_result_loop(Stk) ->
@@ -3121,10 +3097,6 @@ xal_split_ret_refinement_in(Rawret, Tmap, Epset, ResIsTp) ->
         false -> [Rawret]
     end.
 
-%% Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter.
-xal_split_ret_refinement_with(Rawret, Tmap) ->
-    xal_split_ret_refinement_in(Rawret, Tmap, nil, nil).
-
 %% Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body.
 xal_split_contracts_loop(Forms, ReqsRev, EnsRev, DecsRev) ->
     case ((is_list(Forms) andalso Forms =/= []) andalso
@@ -3209,25 +3181,6 @@ xal_tparam_sym_valid_p(Tp) ->
                 false -> nil
             end;
         false -> nil
-    end.
-
-%% Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`.
-xal_parse_tparams_checked(Tps, Nstr, Seen, Acc) ->
-    case (Tps =:= nil orelse Tps =:= []) of
-        true -> al_cons(true, lists:reverse(Acc));
-        false -> case (not (is_list(Tps) andalso Tps =/= [])) of
-            true -> al_cons(nil, ("Type error: malformed type parameter list in " ++ Nstr));
-            false -> Tp = al_car(Tps),
-            case (not al_truthy(xal_tparam_sym_valid_p(Tp))) of
-                true -> al_cons(nil, ("Type error: invalid type parameter " ++ al_str(Tp) ++ " in " ++ Nstr));
-                false ->
-                    Low = string:lowercase(al_str(Tp)),
-                    case maps:is_key(Low, Seen) of
-                        true -> al_cons(nil, ("Type error: duplicate type parameter " ++ Low ++ " in " ++ Nstr));
-                        false -> xal_parse_tparams_checked(al_cdr(Tps), Nstr, al_put(Seen, Low, true), al_cons(Tp, Acc))
-                    end
-            end
-        end
     end.
 
 %% Validates a generic function header parameter list, partitioning value type params from `!e` effect params.
@@ -3483,27 +3436,6 @@ xal_parse_defun_form_with(F, Tmap) ->
         false -> nil
     end.
 
-%% Parses a def/defun form without a user-defined type map (builtin types only).
-xal_parse_defun_form(F) ->
-    xal_parse_defun_form_with(F, nil).
-
-%% Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct.
-xal_check_tparams_loop(Tps, Seen) ->
-    case (Tps =:= nil orelse Tps =:= []) of
-        true -> true;
-        false ->
-            Tp = al_car(Tps),
-            case al_truthy(xal_tparam_sym_valid_p(Tp)) of
-                true ->
-                    Low = string:lowercase(al_str(Tp)),
-                    case (not maps:is_key(Low, Seen)) of
-                        true -> xal_check_tparams_loop(al_cdr(Tps), al_put(Seen, Low, true));
-                        false -> nil
-                    end;
-                false -> nil
-            end
-    end.
-
 %% Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names.
 xal_type_decl_name_valid_p(Nm) ->
     case is_atom(Nm) of
@@ -3636,10 +3568,6 @@ xal_parse_defstruct_form_with(F, Tmap) ->
             end;
         false -> nil
     end.
-
-%% Parses a defstruct/struct declaration without an external user-type map.
-xal_parse_defstruct_form(F) ->
-    xal_parse_defstruct_form_with(F, nil).
 
 %% Returns nil or (vec vname fields ftypes)
 xal_parse_data_variant(V) ->
@@ -3873,14 +3801,6 @@ xal_check_opt_types_valid_eff_p(Tys, Tmap, Epset, AllowBang, InArg) ->
         end
     end.
 
-%% Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations.
-xal_check_opt_types_valid_with_p(Tys, Tmap, AllowBang) ->
-    xal_check_opt_types_valid_eff_p(Tys, Tmap, nil, AllowBang, nil).
-
-%% Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed).
-xal_check_opt_types_valid_p(Tys, Tmap) ->
-    xal_check_opt_types_valid_with_p(Tys, Tmap, true).
-
 %% Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields).
 xal_check_variants_types_valid_eff_p(Vs, Tmap, Epset) ->
     case (Vs =:= nil orelse Vs =:= []) of
@@ -3890,10 +3810,6 @@ xal_check_variants_types_valid_eff_p(Vs, Tmap, Epset) ->
             false -> nil
         end
     end.
-
-%% Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields).
-xal_check_variants_types_valid_p(Vs, Tmap) ->
-    xal_check_variants_types_valid_eff_p(Vs, Tmap, nil).
 
 %% Collects all type parameters declared by generic structs and data types into tmap for defun signature validation.
 xal_collect_all_tparams_tmap(Parsed, Tmap) ->

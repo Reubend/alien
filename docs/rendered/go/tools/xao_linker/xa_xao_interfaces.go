@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 130 fns, 0 structs | 41 effectful]
+// [Alien pure view (go) | 128 fns, 0 structs | 41 effectful]
 // effects: sys-exec=5, spawn=3
 package alien
 
@@ -1574,16 +1574,6 @@ func xalManifestKey(compKey string, fstats XalVeclist) string {
 }
 
 // Binary Plan Cache (_plan_v2.bin, magic "XPL2")
-// Pack a list of strings as u32-length-prefixed binary records for the XPL2 plan file.
-func xalPackStrList(xs XalStrlist, acc XalStrlist) string {
-	if (xs == nil) {
-		return bytesConcat(reverse(acc))
-	} else {
-		s := alHead(xs)
-		return xalPackStrList(alTail(xs), alCons(s, alCons(bytesU32(alLen(s)), acc)))
-	}
-}
-
 // Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin).
 // !caps: (!io !fs)
 func xalSavePlan(key string, planPath string, mkey string, includeStdlib bool, allX2Paths XalStrlist) bool {
@@ -1593,7 +1583,7 @@ func xalSavePlan(key string, planPath string, mkey string, includeStdlib bool, a
 		mkey,
 		"XPL2",
 	}
-	blob := xalPackStrList(allX2Paths, hdr)
+	blob := xalPackSymsLoop(allX2Paths, hdr)
 	return xalAtomicWriteAuth(key, blob, planPath, 420, "plan")
 }
 
@@ -2693,32 +2683,6 @@ func xalXifHdrTparamListP(xs any) bool {
 	}
 }
 
-// True when the worklist holds no symbol in the reserved `__xa_` namespace, no improper tail, and at most 4096
-// nodes: a serialized refinement predicate may only name user code and builtins (float and vector literals are data).
-// local
-func xalXifMarkCleanP(stk []any, n int64) bool {
-	if (stk == nil) {
-		return true
-	} else if (n > 4096) {
-		return nil
-	} else if pairp(alHead(stk)) {
-		if alTruthy(xalXifProperListP(alHead(stk))) {
-			return xalXifMarkCleanP(append(alHead(stk), alTail(stk)), alWrap((n + 1)))
-		} else {
-			panic("non-exhaustive")
-		}
-	} else if (symbolp(alHead(stk)) &&
-		(!(alHead(stk) == nil)) &&
-		alTruthy(func() any {
-			s := stringDowncase(alStr(alHead(stk)))
-			return ((alLen(s) >= 5) && alEqual(alSub(s, 0, 5), "__xa_"))
-		}())) {
-		return nil
-	} else {
-		return xalXifMarkCleanP(alTail(stk), alWrap((n + 1)))
-	}
-}
-
 // True for a refinement binder symbol, exactly as the compiler's `xa-ref-binder-sym-p`: not nil, `t`, `_`, a keyword,
 // a `!` effect token or a module-qualified `a/b` name (the reserved `__xa_` space is rejected by the clean check).
 // local
@@ -2862,7 +2826,7 @@ func xalXifRefMarkP(m any) bool {
 		alTruthy(xalXifProperListP(m)) &&
 		symbolp(alHead(m)) &&
 		pairp(alTail(m)) &&
-		alTruthy(xalXifMarkCleanP([]any{m}, 0)) &&
+		alTruthy(xalT21aCleanP([]any{m}, 0)) &&
 		alTruthy(func() any {
 			h := stringDowncase(alStr(alHead(m)))
 			if alEqual(h, "refine") {

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 177 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1359,18 +1359,6 @@ function xarFmtUntypedParams(ps, hasRest, lang, acc) {
   }
 }
 
-/** Return true if a list contains at least one non-nil rendered type string. */
-/** @returns {boolean} */
-function xarAnyNonnullP(xs) {
-  if ((xs === null)) {
-    return null;
-  } else if ((!(head(xs) === null))) {
-    return true;
-  } else {
-    return xarAnyNonnullP(tail(xs));
-  }
-}
-
 /** Format TypeScript typed lambda parameters, defaulting untyped parameters to `any` and handling trailing `&rest`. */
 function xarFmtTsLambdaParams(pnames, ptypes, hasRest, acc) {
   if ((pnames === null)) {
@@ -1431,7 +1419,7 @@ function xarRenderLambdaExpr(params, rest, env, stbl, lang) {
     const bstr = xarRenderStmts(b1, "ret", 1n, env2, stbl, lang, null);
     return ("((" + pstr + ") => {\n" + bstr + "})");
   } else if (al_equal(lang, "ts")) {
-    const typed = (al_truthy(hasRet) ? hasRet : xarAnyNonnullP(ptys));
+    const typed = (al_truthy(hasRet) ? hasRet : xarAnyBoundsP(ptys));
     const pstr = (
       al_truthy(typed)
         ? xarFmtTsLambdaParams(ps, ptys, hasRest, null)
@@ -1442,7 +1430,7 @@ function xarRenderLambdaExpr(params, rest, env, stbl, lang) {
     const bstr = xarRenderStmts(b1, "ret", 1n, env2, xarT15PjtrLambdaTys(stbl, params, "ts"), lang, null);
     return ("((" + pstr + ")" + rstr + " => {\n" + bstr + "})");
   } else {
-    const typed = (al_truthy(hasRet) ? hasRet : xarAnyNonnullP(ptys));
+    const typed = (al_truthy(hasRet) ? hasRet : xarAnyBoundsP(ptys));
     const pstr = (
       al_truthy(typed)
         ? xarFmtRustLambdaParams(ps, ptys, hasRest, null)
@@ -3339,38 +3327,6 @@ function xarPyPatIsVarInP(pat, env, stbl) {
       })()
       : null
   );
-}
-
-/**
- * Check whether a pattern binds any variables (used to disallow binding inside Python `or`
- * sub-patterns).
- */
-function xarPyPatHasBindsInP(pat, env, stbl) {
-  if (((pat === null) || al_eq(pat, true) || numberp(pat) || f64p(pat) || stringp(pat))) {
-    return null;
-  } else if (symbolp(pat)) {
-    return xarPyPatIsVarInP(pat, env, stbl);
-  } else if ((!pairp(pat))) {
-    return null;
-  } else if ((symbolp(head(pat)) &&
-    (al_eq(head(pat), sym("quote")) || al_eq(head(pat), sym("__xa_vec_lit"))))) {
-    return null;
-  } else if (symbolp(head(pat))) {
-    return xarPyPatsAnyBindInP(tail(pat), env, stbl);
-  } else {
-    return null;
-  }
-}
-
-/** Return true if any pattern in a list binds a variable. */
-function xarPyPatsAnyBindInP(ps, env, stbl) {
-  if ((ps === null)) {
-    return null;
-  } else if (al_truthy(xarPyPatHasBindsInP(head(ps), env, stbl))) {
-    return true;
-  } else {
-    return xarPyPatsAnyBindInP(tail(ps), env, stbl);
-  }
 }
 
 /**

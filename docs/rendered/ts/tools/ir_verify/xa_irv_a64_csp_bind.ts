@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 189 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -2756,21 +2756,6 @@ function xavA64CspStaleTokP(x: unknown, vt: ReadonlyMap<unknown, unknown>, raw: 
 }
 
 /**
- * Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
- * internal forward and backward branches.
- */
-// local
-function xavA64CspColdLbls(v: readonly unknown[], k: bigint, ce: bigint, m: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
-  if ((k >= ce)) {
-    return m;
-  } else if (al_eq(head(al_at(v, k)), sym("lbl"))) {
-    return xavA64CspColdLbls(v, al_wrap((k + 1n)), ce, mapPut(m, xavI1(al_at(v, k)), k));
-  } else {
-    return xavA64CspColdLbls(v, al_wrap((k + 1n)), ce, m);
-  }
-}
-
-/**
  * Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
  * at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
  * fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -2839,7 +2824,7 @@ function xavA64CspColdWatch(v: readonly unknown[], cmCold: ReadonlyMap<unknown, 
     if ((resLive === null)) {
       return w;
     } else {
-      return xavA64CspColdExits(v, ce, xavA64CspColdLbls(v, al_wrap((j + 1n)), ce, new Map()), [al_wrap((j + 1n))], new Map(), resLive, w);
+      return xavA64CspColdExits(v, ce, xavA64CspLblMap(v, al_wrap((j + 1n)), ce, new Map()), [al_wrap((j + 1n))], new Map(), resLive, w);
     }
   }
 }
@@ -2987,77 +2972,6 @@ function xavA64CspBadSelClob(o1: readonly unknown[], r0: readonly unknown[], v: 
     return xavA64CspBadSelClobIns(o1, r0, al_at(v, k), ch, gcs);
   } else {
     return r0;
-  }
-}
-
-/**
- * Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
- * exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
- */
-// local
-function xavA64CspConstPhis(af: readonly unknown[], cm: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
-  const pm = xavA64CspInEdgesMap(al_at(af, 7n), 0n, al_at(af, 6n), new Map());
-  return xavA64CspConstPhisSweep(af, pm, xavA64CspConstPhisSweep(af, pm, cm, 0n, al_at(af, 6n)), 0n, al_at(af, 6n));
-}
-
-/** One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`. */
-// local
-function xavA64CspConstPhisSweep(af: readonly unknown[], pm: ReadonlyMap<unknown, unknown>, cm: ReadonlyMap<unknown, unknown>, bi: bigint, nb: bigint): ReadonlyMap<unknown, unknown> {
-  if ((bi >= nb)) {
-    return cm;
-  } else {
-    const ps = al_at(al_at(al_at(af, 10n), bi), 2n);
-    const ies = al_map_get_or(pm, bi, null);
-    return xavA64CspConstPhisSweep(af, pm, (((ps === null) || (ies === null)) ? cm : xavA64CspConstBlkPhis(ies, cm, ps, 0n)), al_wrap((bi + 1n)), nb);
-  }
-}
-
-/**
- * Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
- * map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
- */
-// local
-function xavA64CspConstBlkPhis(ies: readonly unknown[], cm: ReadonlyMap<unknown, unknown>, ps: readonly unknown[], pi: bigint): ReadonlyMap<unknown, unknown> {
-  if ((ps === null)) {
-    return cm;
-  } else {
-    const pnm = head(head(ps));
-    const cm1 = (
-      cm.has(pnm)
-        ? cm
-        : (() => {
-          const kw = xavListFold(
-            ((acc: any, as: any): unknown => {
-              if (al_eq(acc, sym("bad"))) {
-                return sym("bad");
-              } else {
-                const a = ((pairp(as) && (pi < xavListLen(as))) ? nth(pi, as) : null);
-                const an = (symbolp(a) ? al_str(a) : "");
-                const v = (symbolp(a) ? al_map_get_or(cm, an, null) : null);
-                if (al_equal(an, pnm)) {
-                  return acc;
-                } else if ((!al_truthy(fixnump(v)))) {
-                  return sym("bad");
-                } else if (al_eq(acc, sym("none"))) {
-                  return v;
-                } else if ((acc === v)) {
-                  return acc;
-                } else {
-                  return sym("bad");
-                }
-              }
-            }),
-            sym("none"),
-            ies
-          );
-          if (al_truthy(fixnump(kw))) {
-            return mapPut(cm, pnm, kw);
-          } else {
-            return cm;
-          }
-        })()
-    );
-    return xavA64CspConstBlkPhis(ies, cm1, tail(ps), al_wrap((pi + 1n)));
   }
 }
 

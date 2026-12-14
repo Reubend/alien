@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 55 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 52 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -682,20 +682,6 @@ def xa_xao_ae_provider_diag_cached(sym_2: str, owner: int, ctx: list[Any], lcach
     else:
         return (None, lcache)
 
-# Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
-# `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
-# the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
-def xa_xao_ae_rel_diag(sym_2: str, oi: int, obj: list[Any], ctx: list[Any]) -> Any:
-    err, _lc = xa_xao_ae_rel_diag_cached(sym_2, oi, obj, ctx, {})
-    return err
-
-# Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
-# its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
-# it must carry the emitter descriptor of the alias.
-def xa_xao_ae_provider_diag(sym_2: str, owner: int, ctx: list[Any]) -> Any:
-    err, _lc = xa_xao_ae_provider_diag_cached(sym_2, owner, ctx, {})
-    return err
-
 # Linked object with index `oi` among `iobjs`, else nil.
 def xa_xao_ae_obj_at(iobjs: list[XalIdxobjpair], oi: int) -> Any:
     if (iobjs is None):
@@ -1038,12 +1024,6 @@ def xa_xao_abi_entry_form_ok_p(f) -> bool:
 # Vet the `abi-entry` records of one XIF1 interface text before it is parsed.
 def xa_xao_abi_entry_check(text: str) -> bool:
     return xa_xao_abi_entry_check_at(text, 0)
-
-# True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
-# or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
-# alias owners `owners` (alias -> defining object index).
-def xa_xao_abi_entry_rel_ok_p(sym_2: str, oi: int, obj: list[Any], iobjs: list[XalIdxobjpair], is_a64: bool, owners: XalIntmap) -> bool:
-    return al_bool((xa_xao_ae_rel_diag(sym_2, oi, obj, [iobjs, is_a64, owners]) is None))
 
 # `(vec owners err)` after recording every `__air_w_*` definition of the packed `[u32 off, u32 slen, sym]*` table
 # `bin` of object `oi` in `owners`; `err` names any duplicate definition (same or foreign object), else nil.

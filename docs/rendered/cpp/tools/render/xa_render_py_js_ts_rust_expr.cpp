@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -602,7 +602,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_py_recv_match_expr(auto args, auto env, auto stbl);
 [[nodiscard]] AlVal xar_py_wrap_pat_binds(auto bnds, auto body, auto env, auto stbl);
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_py_pat_binds_prep(auto bnds, auto env, auto acc_ps, auto acc_as);
-[[nodiscard]] AlVal xar_py_pats_any_bind_in_p(auto ps, auto env, auto stbl);
 [[nodiscard]] AlVal xar_py_pats_can_match_in_p(auto ps, auto env, auto stbl, auto is_last);
 [[nodiscard]] AlVal xar_py_pats_can_match_or_in_p(auto ps, auto env, auto stbl, auto is_last);
 [[nodiscard]] AlVal xar_py_pats_no_quote_p(auto ps);
@@ -2032,17 +2031,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Return true if a list contains at least one non-nil rendered type string.
-[[nodiscard]] bool xar_any_nonnull_p(auto xs) {
-  if (al_is_null(xs)) {
-    return false;
-  } else if (!al_is_null(al_head(xs))) {
-    return true;
-  } else {
-    return xar_any_nonnull_p(al_tail(xs));
-  }
-}
-
 /// Format TypeScript typed lambda parameters, defaulting untyped parameters to `any` and handling trailing `&rest`.
 [[nodiscard]] AlVal xar_fmt_ts_lambda_params(auto pnames, auto ptypes, auto has_rest, auto acc) {
   if (al_is_null(pnames)) {
@@ -2130,7 +2118,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto bstr = xar_render_stmts(b1, "ret", int64_t{1}, env2, stbl, lang, nullptr);
     return al_cat("((", pstr, ") => {\n", bstr, "})");
   } else if (al_equal(lang, "ts")) {
-    const auto typed = al_or(has_ret, [&]() -> AlVal { return xar_any_nonnull_p(ptys); });
+    const auto typed = al_or(has_ret, [&]() -> AlVal { return xar_any_bounds_p(ptys); });
     const auto pstr = al_if(al_truthy(typed), [&]() { return xar_fmt_ts_lambda_params(ps, ptys, has_rest, nullptr); }, [&]() { return xar_fmt_untyped_params(ps, has_rest, lang, nullptr); });
     const auto rstr = al_if(al_truthy(has_ret), [&]() { return al_cat(": ", xar_render_type_in(ret_ty_expr, "ts", xar_env_kw(env), env2, stbl)); }, [&]() { return ""; });
     const auto b1 = al_if(al_is_null(body), [&]() { return al_list(nullptr); }, [&]() { return body; });
@@ -2145,7 +2133,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     );
     return al_cat("((", pstr, ")", rstr, " => {\n", bstr, "})");
   } else {
-    const auto typed = al_or(has_ret, [&]() -> AlVal { return xar_any_nonnull_p(ptys); });
+    const auto typed = al_or(has_ret, [&]() -> AlVal { return xar_any_bounds_p(ptys); });
     const auto pstr = al_if(al_truthy(typed), [&]() { return xar_fmt_rust_lambda_params(ps, ptys, has_rest, nullptr); }, [&]() { return xar_fmt_untyped_params(ps, has_rest, lang, nullptr); });
     const auto rstr = al_if(al_truthy(has_ret), [&]() { return al_cat(" -> ", xar_render_type_in(ret_ty_expr, "rust", xar_env_kw(env), env2, stbl_p)); }, [&]() { return ""; });
     const auto stbl_b = xar_stbl_lambda_tys(stbl, params, "rust");
@@ -4340,36 +4328,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       }();
     }
   );
-}
-
-/// Check whether a pattern binds any variables (used to disallow binding inside Python `or`
-/// sub-patterns).
-[[nodiscard]] AlVal xar_py_pat_has_binds_in_p(auto pat, auto env, auto stbl) {
-  if (al_is_null(pat) || al_eq(pat, true) || al_is_int(pat) || al_is_f64(pat) || al_is_str(pat)) {
-    return nullptr;
-  } else if (al_is_sym(pat)) {
-    return xar_py_pat_is_var_in_p(pat, env, stbl);
-  } else if (!al_is_pair(pat)) {
-    return nullptr;
-  } else if (al_is_sym(al_head(pat)) &&
-    (al_eq(al_head(pat), al_sym("quote")) || al_eq(al_head(pat), al_sym("__xa_vec_lit")))) {
-    return nullptr;
-  } else if (al_is_sym(al_head(pat))) {
-    return xar_py_pats_any_bind_in_p(al_tail(pat), env, stbl);
-  } else {
-    return nullptr;
-  }
-}
-
-/// Return true if any pattern in a list binds a variable.
-[[nodiscard]] AlVal xar_py_pats_any_bind_in_p(auto ps, auto env, auto stbl) {
-  if (al_is_null(ps)) {
-    return nullptr;
-  } else if (al_truthy(xar_py_pat_has_binds_in_p(al_head(ps), env, stbl))) {
-    return true;
-  } else {
-    return xar_py_pats_any_bind_in_p(al_tail(ps), env, stbl);
-  }
 }
 
 /// Flatten nested (cons p1 (cons p2 ... tail)) for Python PEP 634 sequence patterns.

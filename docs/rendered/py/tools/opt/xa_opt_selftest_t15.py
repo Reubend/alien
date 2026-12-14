@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 22 fns, 0 structs | 15 effectful]
+# [Alien pure view (python) | 20 fns, 0 structs | 15 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -65,10 +65,10 @@ def xao_st_t15_check(name: str, src: str, present: list[str], absent: list[str],
         (
             (
                 (al_bool(al_num_eq(al_at(r, 2), rc)) and al_bool(al_num_eq(al_at(r, 3), vc)))
-                if al_truthy(xao_st_t15_none_in_p(out, absent))
+                if al_truthy(xao_st_t12_none_in_p(out, absent))
                 else None
             )
-            if al_truthy(xao_st_t15_all_in_p(out, present))
+            if al_truthy(xao_st_t12_all_in_p(out, present))
             else None
         )
         if al_truthy(al_at(r, 0))
@@ -85,26 +85,6 @@ def xao_st_t15_check(name: str, src: str, present: list[str], absent: list[str],
 # !caps: (!io !fs-ro !try)
 def xao_st_t15_chk(name: str, src: str, present: list[str], absent: list[str], rc: int, laws) -> bool:
     return xao_st_t15_check(name, src, present, absent, rc, rc, laws, None, True)
-
-# Every needle appears in the text.
-# local
-def xao_st_t15_all_in_p(txt: str, needles: list[str]) -> bool:
-    if (needles is None):
-        return True
-    elif al_truthy(xao_str_contains_p(txt, head(needles))):
-        return xao_st_t15_all_in_p(txt, tail(needles))
-    else:
-        return None
-
-# No needle appears in the text.
-# local
-def xao_st_t15_none_in_p(txt: str, needles: list[str]) -> bool:
-    if (needles is None):
-        return True
-    elif al_truthy(xao_str_contains_p(txt, head(needles))):
-        return None
-    else:
-        return xao_st_t15_none_in_p(txt, tail(needles))
 
 # The builtin laws plus one trusted custom law, `(- (+ x 1) 1) -> x`, which is wrong for floats: it fires on
 # untyped values and must never fire on an `int`/`num`-tainted operand.

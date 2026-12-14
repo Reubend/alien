@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 203 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 189 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1427,10 +1427,6 @@ def xal_valid_let_binds_eff_p(binds, tmap, epset):
         else:
             return None
 
-# Validates the shape and optional type annotations of all bindings in a let/let*/par-let form.
-def xal_valid_let_binds_p(binds, tmap):
-    return xal_valid_let_binds_eff_p(binds, tmap, None)
-
 # Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T).
 def xal_mv_binder_syms(bnds, acc):
     if (bnds is None):
@@ -2651,10 +2647,6 @@ def xal_parse_one_cap_with(sym_2, epset):
             else:
                 return cons(None, ("Unknown capability annotation: " + raw))
 
-# Parses and validates one `!cap` annotation without declared effect variables.
-def xal_parse_one_cap(sym_2):
-    return xal_parse_one_cap_with(sym_2, None)
-
 # Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears.
 def xal_parse_cap_list_loop_with(xs, epset, hasother, has_concrete, acc):
     if (xs is None):
@@ -2712,10 +2704,6 @@ def xal_type_expr_list_eff_p(xs, tmap, epset, allow_bang):
         return xal_type_expr_list_eff_p(tail(xs), tmap, epset, allow_bang)
     else:
         return None
-
-# Validates that every element of a type-argument list is a well-formed Alien type expression.
-def xal_type_expr_list_p(xs, tmap, allow_bang):
-    return xal_type_expr_list_eff_p(xs, tmap, None, allow_bang)
 
 # Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types.
 def xal_or_member_list_eff_p(xs, tmap, epset, has_non_nil, in_arg):
@@ -2954,18 +2942,6 @@ def xal_rest_list_type_p(ty, tmap, epset):
     else:
         return None
 
-# Recognizes valid Alien type expressions without declared effect variables in scope.
-def xal_type_expr_p_with(expr, tmap, allow_bang, in_arg):
-    return xal_type_expr_p_with_eff(expr, tmap, None, allow_bang, in_arg)
-
-# Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations).
-def xal_type_expr_p(expr, tmap):
-    return xal_type_expr_p_with(expr, tmap, True, None)
-
-# Alias delegating type-expression recognition during signature parsing.
-def xal_type_expr_head_p(expr, tmap):
-    return xal_type_expr_p(expr, tmap)
-
 # Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
 # anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
 def xal_ret_mentions_result_loop(stk):
@@ -3157,10 +3133,6 @@ def xal_split_ret_refinement_in(rawret, tmap, epset, res_is_tp):
     else:
         return cons(rawret, None)
 
-# Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter.
-def xal_split_ret_refinement_with(rawret, tmap):
-    return xal_split_ret_refinement_in(rawret, tmap, None, None)
-
 # Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body.
 def xal_split_contracts_loop(forms, reqs_rev, ens_rev, decs_rev):
     if (pairp(forms) and pairp(tail(forms)) and pairp(head(forms)) and symbolp(head(head(forms)))):
@@ -3258,23 +3230,6 @@ def xal_tparam_sym_valid_p(tp):
         if symbolp(tp)
         else None
     )
-
-# Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`.
-def xal_parse_tparams_checked(tps, nstr, seen, acc):
-    if (tps is None):
-        return cons(True, reverse(acc))
-    elif (not pairp(tps)):
-        return cons(None, ("Type error: malformed type parameter list in " + nstr))
-    else:
-        tp = head(tps)
-        if (not al_truthy(xal_tparam_sym_valid_p(tp))):
-            return cons(None, ("Type error: invalid type parameter " + str(tp) + " in " + nstr))
-        else:
-            low = string_downcase(str(tp))
-            if (low in seen):
-                return cons(None, ("Type error: duplicate type parameter " + low + " in " + nstr))
-            else:
-                return xal_parse_tparams_checked(tail(tps), nstr, map_put(seen, low, True), cons(tp, acc))
 
 # Validates a generic function header parameter list, partitioning value type params from `!e` effect params.
 def xal_parse_defun_tparams_checked(tps, nstr, seen_tp, seen_ep, tacc, eacc):
@@ -3512,25 +3467,6 @@ def xal_parse_defun_form_with(f, tmap):
     else:
         return None
 
-# Parses a def/defun form without a user-defined type map (builtin types only).
-def xal_parse_defun_form(f):
-    return xal_parse_defun_form_with(f, None)
-
-# Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct.
-def xal_check_tparams_loop(tps, seen):
-    if (tps is None):
-        return True
-    else:
-        tp = head(tps)
-        if al_truthy(xal_tparam_sym_valid_p(tp)):
-            low = string_downcase(str(tp))
-            if (not (low in seen)):
-                return xal_check_tparams_loop(tail(tps), map_put(seen, low, True))
-            else:
-                return None
-        else:
-            return None
-
 # Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names.
 def xal_type_decl_name_valid_p(nm):
     return (
@@ -3647,10 +3583,6 @@ def xal_parse_defstruct_form_with(f, tmap):
                     return [sn, al_at(info, 0), al_at(info, 1), has_t, tparams, eparams, all_params]
     else:
         return None
-
-# Parses a defstruct/struct declaration without an external user-type map.
-def xal_parse_defstruct_form(f):
-    return xal_parse_defstruct_form_with(f, None)
 
 # Returns nil or (vec vname fields ftypes)
 def xal_parse_data_variant(v):
@@ -3805,14 +3737,6 @@ def xal_check_opt_types_valid_eff_p(tys, tmap, epset, allow_bang, in_arg):
     else:
         return None
 
-# Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations.
-def xal_check_opt_types_valid_with_p(tys, tmap, allow_bang):
-    return xal_check_opt_types_valid_eff_p(tys, tmap, None, allow_bang, None)
-
-# Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed).
-def xal_check_opt_types_valid_p(tys, tmap):
-    return xal_check_opt_types_valid_with_p(tys, tmap, True)
-
 # Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields).
 def xal_check_variants_types_valid_eff_p(vs, tmap, epset):
     if (vs is None):
@@ -3821,10 +3745,6 @@ def xal_check_variants_types_valid_eff_p(vs, tmap, epset):
         return xal_check_variants_types_valid_eff_p(tail(vs), tmap, epset)
     else:
         return None
-
-# Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields).
-def xal_check_variants_types_valid_p(vs, tmap):
-    return xal_check_variants_types_valid_eff_p(vs, tmap, None)
 
 # Collects all type parameters declared by generic structs and data types into tmap for defun signature validation.
 def xal_collect_all_tparams_tmap(parsed, tmap):

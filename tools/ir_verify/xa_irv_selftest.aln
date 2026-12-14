@@ -2176,13 +2176,6 @@
         (xav-run-air-extra-negs (cdr rs) (fx+ cnt 1) verbose
           (if verbose (cons (cat "  [REJECT OK] " (nth 0 r) ": " (nth 2 r)) logs-rev) logs-rev))))))
 
-;; Run all AIR-H/AIR-L and lowered x86-64 MIR negative fault-injection tests, failing if any faulty case passes.
-(def xav-run-air-neg-loop ((tests xai-neg-case-list) (cnt i64) verbose) !io
-  (bind (ok ncnt logs err) (xav-run-air-neg-rt-loop tests (xav-make-rt-tables) cnt verbose nil)
-    (progn
-      (xav-print-lines logs)
-      (values ok ncnt err))))
-
 ;; Source fixture shared by the runtime regression corpus and the AIR verifier suites.
 (def xav-air-funcall-mv-path () -> str
   "tests/regress/sol1_r5_funcall_mv.aln")

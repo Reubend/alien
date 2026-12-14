@@ -1,5 +1,5 @@
-// [Alien pure view (go) | 57 fns, 0 structs | 28 effectful]
-// effects: sys-exec=15
+// [Alien pure view (go) | 54 fns, 0 structs | 27 effectful]
+// effects: sys-exec=14
 package alien
 
 // Alien semantics helpers used below
@@ -158,24 +158,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 
-// Render Alien source to one target, returning empty string if parsing fails.
-// local
-func xarT18StRender(src string, lang string) string {
-	pres := xarParseLisp(src)
-	if (alHead(pres) == nil) {
-		return ""
-	} else {
-		forms := alTail(pres)
-		if alEqual(lang, "compact-src") {
-			return xarStMRcmpSrc(src, forms, map[any]any{})
-		} else if alEqual(lang, "compact-ast") {
-			return xarStMRcmp(forms, "", map[any]any{})
-		} else {
-			return xarStMRs(src, forms, lang, nil)
-		}
-	}
-}
-
 // Render Alien source inside `xa-try`, returning `(values ok output-or-error)`.
 // local
 // !caps: !try
@@ -227,18 +209,6 @@ func xarT18StNoMarkersP(out string) bool {
 			"__xar_t15_call",
 			"__xar_t15_generic",
 		)))
-}
-
-// Check that every substring in `needles` occurs in `hay`.
-// local
-func xarT18StHasList(hay string, needles any) bool {
-	if (needles == nil) {
-		return true
-	} else if alTruthy(xarStrContainsP(hay, alHead(needles))) {
-		return xarT18StHasList(hay, alTail(needles))
-	} else {
-		return nil
-	}
 }
 
 // Verify a fail-closed diagnostic uses the exact Section 10.2 unsupported-construct format for `lang`.
@@ -312,29 +282,6 @@ func xarT18StRunPy(td any, label string, py string, tail string, want string, is
 		} else {
 			print(alCat("  ", label, " py: rc=", alStr(alHead(r)), " got=", got, " want=", want, " err=", xarTrim(nth(2, r))))
 			return nil
-		}
-	}
-}
-
-// Type-check rendered TypeScript with `tsc --noEmit --strict` when installed, else emit `[SKIP]`.
-// local
-// !caps: (!io !fs !exec)
-func xarT18StCheckTsc(td any, stem string, ts string) (any, any) {
-	tsc := xarWhichCached("tsc", td)
-	if alEqual(tsc, "") {
-		xarSkip("tsc", alCat(stem, " tsc --noEmit --strict"), alCat(td, "/x"))
-		return true, "SKIPPED"
-	} else {
-		tp := xarPathJoin(td, alCat(stem, "_strict.ts"))
-		_w := writeFile(tp, ts)
-		r := sysExec([]any{tsc, "--noEmit", "--strict", "--target", "ES2022", "--module", "ES2022", tp}, "")
-		err := xarTrim(alCat(nth(1, r), " ", nth(2, r)))
-		xarSafeUnlink(tp)
-		if (alHead(r) == 0) {
-			return true, ""
-		} else {
-			print(alCat("  ", stem, " tsc: ", err))
-			return nil, err
 		}
 	}
 }
@@ -486,10 +433,10 @@ func xarT18StSec7ErlExpr() string {
 func xarT18StSec7Dyn(td any, is312 bool) bool {
 	src := xarT18StSec7Src()
 	esrc := xarT18StSec7ErlSrc()
-	py := xarT18StRender(src, "py")
-	js := xarT18StRender(src, "js")
-	ts := xarT18StRender(src, "ts")
-	erl := xarT18StRender(esrc, "erl")
+	py := xarT15TestRender(src, "py")
+	js := xarT15TestRender(src, "js")
+	ts := xarT15TestRender(src, "ts")
+	erl := xarT15TestRender(esrc, "erl")
 	pyWant := "5003|10|4|0|7|3|2|mf|mf|1|True|True|True|8|-1|[1, 3]|True"
 	jsWant := "5003|10|4|0|7|3|2|mf|mf|1|true|true|true|8|-1|1,3|true"
 	erlWant := "{5003,10,4,0,7,2,mf,mf,1,no,nil,no,8,-1,[1,3],none}"
@@ -509,7 +456,7 @@ func xarT18StSec7Dyn(td any, is312 bool) bool {
 	okTs := xarStRunTs(td, "t18_sec7_ts", ts, xarT18StSec7JsDrv(true), jsWant)
 	okErl := xarStRunErl(td, "t18-sec7-erl", erl, xarT18StSec7ErlExpr(), erlWant)
 	efOk, efMsg := xarT18StTryRender(src, "erl")
-	tscOk, tscErr := xarT18StCheckTsc(td, "t18_sec7", ts)
+	tscOk, tscErr := xarT15TestCheckTsc(td, "t18_sec7", ts)
 	erlFc := alAnd(
 		(!alTruthy(efOk)),
 		func() any {
@@ -596,10 +543,10 @@ func xarT18StSemErlExpr() string {
 // !caps: (!io !fs !exec)
 func xarT18StAdtMixDyn(td any) bool {
 	src := xarT18StAdtMixSrc()
-	py := xarT18StRender(src, "py")
-	js := xarT18StRender(src, "js")
-	ts := xarT18StRender(src, "ts")
-	erl := xarT18StRender(src, "erl")
+	py := xarT15TestRender(src, "py")
+	js := xarT15TestRender(src, "js")
+	ts := xarT15TestRender(src, "ts")
+	erl := xarT15TestRender(src, "erl")
 	pyDrv := alCat("def _mf(fn):\n", "    try: fn(); return 'noerr'\n", "    except Exception as e: return 'mf' if 'Match failure' in str(e) else str(e)\n", "print(f'{adt_mix(None)}|{adt_mix(mk_aa(5))}|{adt_mix(mk_bb(7))}|{_mf(lambda: adt_mix(99))}|'", "f'{adt_mix_p(None)}|{adt_mix_p(mk_pp(5))}|{_mf(lambda: adt_mix_p(99))}')\n")
 	jsDrv := alCat("function _mf(fn) { try { fn(); return 'noerr'; } catch (e) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n", "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n)),", " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n")
 	tsDrv := alCat("function _mf(fn: () => unknown): string { try { fn(); return 'noerr'; } catch (e: any) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n", "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n)),", " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n")
@@ -619,10 +566,10 @@ func xarT18StAdtMixDyn(td any) bool {
 // !caps: (!io !fs !exec)
 func xarT18StSemDyn(td any, is312 bool) bool {
 	src := xarT18StSemSrc()
-	py := xarT18StRender(src, "py")
-	js := xarT18StRender(src, "js")
-	ts := xarT18StRender(src, "ts")
-	erl := xarT18StRender(src, "erl")
+	py := xarT15TestRender(src, "py")
+	js := xarT15TestRender(src, "js")
+	ts := xarT15TestRender(src, "ts")
+	erl := xarT15TestRender(src, "erl")
 	nom := alAnd(
 		xarT18StNoMarkersP(py),
 		func() any {
@@ -814,8 +761,8 @@ func xarT18StNativeReviewSrc() string {
 // !caps: (!io !fs !exec)
 func xarT18StNativeReview(td any) bool {
 	src := xarT18StNativeReviewSrc()
-	goOut := xarT18StRender(src, "go")
-	rsOut := xarT18StRender(src, "rust")
+	goOut := xarT15TestRender(src, "go")
+	rsOut := xarT15TestRender(src, "rust")
 	header := "use std::collections::HashMap;\npub type Symbol = &'static str;\nfn sym(s: &'static str) -> Symbol { s }\n"
 	tail := alCat("fn main() { println!(\"{}|{}|{}|{}|{}|{}|{}|{}\", ", "test_map(HashMap::new()), test_map(HashMap::from([(\":a\", 7)])), ", "test_opt_map(HashMap::from([(\":a\", None)])), test_opt_map(HashMap::from([(\":a\", Some(7))])), ", "test_multi(Some(1), 2), test_multi(None, 2), test_literal(Some(1)), test_literal(None)); }")
 	driver := alCat("one, seven := int64(1), int64(7)\n", "fmt.Printf(\"%d|%d|%d|%d|%d|%d|%d|%d\\n\", ", "testMap(map[AlSym]int64{}), testMap(map[AlSym]int64{alSym(\":a\"): 7}), ", "testOptMap(map[AlSym]*int64{alSym(\":a\"): nil}), testOptMap(map[AlSym]*int64{alSym(\":a\"): &seven}), ", "testMulti(&one, 2), testMulti(nil, 2), testLiteral(&one), testLiteral(nil))")
@@ -919,11 +866,11 @@ func xarT18StDiagAll(src string, langs any, needle string) bool {
 func xarT18StCheckCompact() bool {
 	s7 := xarT18StSec7Src()
 	ss := xarT18StSemSrc()
-	c7s := xarT18StRender(s7, "compact-src")
-	c7a := xarT18StRender(s7, "compact-ast")
-	c7s2 := xarT18StRender(c7s, "compact-src")
-	css := xarT18StRender(ss, "compact-src")
-	csa := xarT18StRender(ss, "compact-ast")
+	c7s := xarT15TestRender(s7, "compact-src")
+	c7a := xarT15TestRender(s7, "compact-ast")
+	c7s2 := xarT15TestRender(c7s, "compact-src")
+	css := xarT15TestRender(ss, "compact-src")
+	csa := xarT15TestRender(ss, "compact-ast")
 	p7s := xarParseLisp(c7s)
 	p7a := xarParseLisp(c7a)
 	p7std := xaStdParseLisp(c7s)
@@ -940,7 +887,7 @@ func xarT18StCheckCompact() bool {
 		(xarProperListLen(alTail(p7s)) == 6) &&
 		(!(alHead(pss) == nil)) &&
 		(!(alHead(psa) == nil)) &&
-		alTruthy(xarT18StHasList(
+		alTruthy(xarT15TestHasList(
 			c7s,
 			[]any{
 				"(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))",
@@ -951,7 +898,7 @@ func xarT18StCheckCompact() bool {
 				"(if-some ((x a) (y (+ x b))) (list x y) 'none)",
 			},
 		)) &&
-		alTruthy(xarT18StHasList(
+		alTruthy(xarT15TestHasList(
 			css,
 			[]any{
 				"(record (:host) (:port p) &open)",
@@ -959,8 +906,8 @@ func xarT18StCheckCompact() bool {
 				"(when-match (record (:k (: n i64)) &open) v (+ n 1))",
 			},
 		)) &&
-		alTruthy(xarT18StHasList(c7a, []any{"(record", "(: n i64)", "(: s str)", "(if-match", "(if-some"})) &&
-		alTruthy(xarT18StHasList(csa, []any{"(when-some", "(when-match"})))
+		alTruthy(xarT15TestHasList(c7a, []any{"(record", "(: n i64)", "(: s str)", "(if-match", "(if-some"})) &&
+		alTruthy(xarT15TestHasList(csa, []any{"(when-some", "(when-match"})))
 }
 
 // Verify Contract Section 6 pattern/binding diagnostics and Section 10.2 unsupported-construct diagnostics.
@@ -1157,9 +1104,9 @@ func xarT18StReviewSrc() string {
 // !caps: (!io !fs !exec)
 func xarT18StReviewRun(td any, is312 bool) bool {
 	src := xarT18StReviewSrc()
-	py := xarT18StRender(src, "py")
-	js := xarT18StRender(src, "js")
-	erl := xarT18StRender(src, "erl")
+	py := xarT15TestRender(src, "py")
+	js := xarT15TestRender(src, "js")
+	erl := xarT15TestRender(src, "erl")
 	p := xarT18StRunPy(
 		td,
 		"t18-review-py",

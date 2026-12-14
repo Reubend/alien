@@ -60,10 +60,6 @@
 (def xal-bind-one (nm (bnd xal-StrSet)) -> xal-StrSet
   (if (null nm) bnd (put bnd (string-downcase (str nm)) t)))
 
-;; Prepends every element of a possibly improper list onto `acc`.
-(def xal-prepend-elems (xs (acc (list any))) -> (list any)
-  (if (not (pairp xs)) acc (xal-prepend-elems (cdr xs) (cons (car xs) acc))))
-
 ;; Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 (def xal-uses-push (xs (bnd xal-StrSet) (stk (list any))) -> (list any)
   (if (not (pairp xs))

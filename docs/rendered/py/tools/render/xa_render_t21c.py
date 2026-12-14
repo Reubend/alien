@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 60 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 59 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 def _al_vec_append_max(a, b, max_len):
     if not isinstance(a, list) or not isinstance(b, list): raise TypeError("vec-append: expected vector")
@@ -490,17 +490,6 @@ def xar_t21_builtin_ret_ty(hn: str):
     else:
         return None
 
-# Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins).
-# local
-def xar_t21_bind_params(ps, vmap):
-    if (not pairp(ps)):
-        return vmap
-    elif (symbolp(head(ps)) and al_equal(string_downcase(str(head(ps))), "&rest")):
-        return xar_t21_bind_params(tail(ps), vmap)
-    else:
-        psym, ht, ty = xar_split_typed_item(head(ps))
-        return xar_t21_bind_params(tail(ps), map_put(vmap, string_downcase(str(psym)), (ty if al_truthy(ht) else None)))
-
 # Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`.
 # local
 def xar_t21_bind_vars(vs, vmap):
@@ -653,7 +642,7 @@ def xar_t21_walk_expr(x, vmap, idx, scope: str, lang: str):
             es, ts = xar_t21_walk_exprs(tail(tail(tail(x))), vm2, idx, scope, lang, None, None)
             return (cons(hd, cons(head(tail(x)), cons(rhs, es))), (None if (ts is None) else head(reverse(ts))))
         elif (al_equal(hn, "lambda") and pairp(tail(x))):
-            vm2 = xar_t21_bind_params(head(tail(x)), vmap)
+            vm2 = xar_t18b_bind_params(head(tail(x)), vmap)
             es, _ts = xar_t21_walk_exprs(tail(tail(x)), vm2, idx, scope, lang, None, None)
             return (cons(hd, cons(head(tail(x)), es)), None)
         elif (al_equal(hn, "if") and (xar_proper_list_len(x) >= 3)):
@@ -739,7 +728,7 @@ def xar_t21_split_def_prefix(rest, acc):
 # local
 def xar_t21_walk_def(f, idx, scope: str, lang: str):
     params = nth(2, f)
-    vmap = xar_t21_bind_params(params, {})
+    vmap = xar_t18b_bind_params(params, {})
     rest = tail(tail(tail(f)))
     pre, body = xar_t21_split_def_prefix(rest, None)
     b2, _ts = xar_t21_walk_exprs(body, vmap, idx, scope, lang, None, None)

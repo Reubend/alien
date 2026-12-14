@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 13 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 12 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xal_st_prep_t18a/3, xal_st_finish_t18a/5]).
 
@@ -137,17 +137,6 @@ xal_st_t18a_rejects(Cases, N) ->
             end
     end.
 
-%% Insert theorem text before the namespace's closing `end <mod>` line.
-% local
-% -spec xal_st_t18a_insert(string(), string(), string()) -> string().
-xal_st_t18a_insert(Code, Mod, Thms) ->
-    Tail = ("end " ++ Mod ++ "\n"),
-    case ((al_len(Code) >= al_len(Tail)) andalso
-        (al_sub(Code, al_wrap((al_len(Code) - al_len(Tail))), al_len(Code)) =:= Tail)) of
-        true -> (al_sub(Code, 0, al_wrap((al_len(Code) - al_len(Tail)))) ++ Thms ++ "\n" ++ Tail);
-        false -> (Code ++ "\n" ++ Thms ++ "\n")
-    end.
-
 %% Write each kernel negative as its own Lean file; returns `(cons jobs keys)`.
 % local
 % !caps: !fs
@@ -158,7 +147,7 @@ xal_st_t18a_write_negs(Negs, Code, TmpDir, I, Jobs, Keys) ->
         false ->
             Key = ("t18a_neg_" ++ al_str(I)),
             P = (TmpDir ++ "/" ++ Key ++ ".lean"),
-            write_file(P, xal_st_t18a_insert(Code, "T18aTest", al_car(Negs))),
+            write_file(P, xal_st_t15_insert(Code, "T18aTest", al_car(Negs))),
             xal_st_t18a_write_negs(
                 al_cdr(Negs),
                 Code,
@@ -185,7 +174,7 @@ xal_st_prep_t18a(LeanBin, TmpDir, UsePre) ->
                     true -> al_vec([done, nil, ("T18A positive suite failed to extract: " ++ Code)]);
                     false ->
                         P = (TmpDir ++ "/t18a_patterns.lean"),
-                        Full = xal_st_t18a_insert(Code, "T18aTest", xal_st_t18a_pos_thms()),
+                        Full = xal_st_t15_insert(Code, "T18aTest", xal_st_t18a_pos_thms()),
                         HasModel = case al_truthy(xal_str_contains_p(Code, "aIsFix61 __xal_m")) of
                             true ->
                                 case al_truthy(xal_str_contains_p(Code, "aMapHasB __xal_m (AVal.sym \":timeout\")")) of
@@ -318,15 +307,6 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
-
-al_len(nil) -> 0;
-al_len({al_vec, L}) -> length(L);
-al_len(M) when is_map(M) -> map_size(M);
-al_len(L) when is_list(L) -> length(L);
-al_len(B) when is_binary(B) -> byte_size(B).
-
-al_sub({al_vec, L}, I, J) -> {al_vec, lists:sublist(L, I + 1, J - I)};
-al_sub(L, I, J) when is_list(L) -> lists:sublist(L, I + 1, J - I).
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of

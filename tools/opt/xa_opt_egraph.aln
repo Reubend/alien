@@ -733,10 +733,6 @@
              (xao-check-cenv-pure-ctx (cdr pvars) cenv rawtbl shadow impure-fns tctx))
             (t nil)))))))
 
-;; Verify cached purity of all concretized pattern variables required pure by a rewrite rule.
-(def xao-check-cenv-pure ((pvars xao-sym-list) (cenv xao-sym-int-map) (rawtbl xao-raw-table) (shadow xao-shadow-set) impure-fns) -> bool
-  (xao-check-cenv-pure-ctx pvars cenv rawtbl shadow impure-fns nil))
-
 ;; Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`.
 (def xao-check-cenv-reqs-ctx ((reqs xao-req-list) (cenv xao-sym-int-map) (rawtbl xao-raw-table) (shadow xao-shadow-set) (int-vars xao-sym-any-map) tctx) -> bool
   (if (null reqs)
@@ -754,10 +750,6 @@
              (xao-check-cenv-reqs-ctx (cdr reqs) cenv rawtbl shadow int-vars tctx))
             (t nil)))))))
 
-;; Verify type and totality guards on the concrete expressions chosen for a matched rewrite.
-(def xao-check-cenv-reqs ((reqs xao-req-list) (cenv xao-sym-int-map) (rawtbl xao-raw-table) (shadow xao-shadow-set) (int-vars xao-sym-any-map)) -> bool
-  (xao-check-cenv-reqs-ctx reqs cenv rawtbl shadow int-vars nil))
-
 ;; Concrete expression of every bound law variable of a concretized e-match.
 (def xao-cenv-exprs (ks (cenv xao-sym-int-map) (rawtbl xao-raw-table) acc)
   (if (null ks)
@@ -774,10 +766,6 @@
         t
         (xao-cenv-has-non-int-ctx-p (cdr ks) cenv rawtbl shadow int-vars tctx)))))
 
-;; Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-(def xao-cenv-has-non-int-p (ks (cenv xao-sym-int-map) (rawtbl xao-raw-table) (shadow xao-shadow-set) (int-vars xao-sym-any-map)) -> bool
-  (xao-cenv-has-non-int-ctx-p ks cenv rawtbl shadow int-vars nil))
-
 ;; Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`.
 (def xao-cenv-has-nonfix-typed-ctx-p (ks (cenv xao-sym-int-map) (rawtbl xao-raw-table) (shadow xao-shadow-set) (int-vars xao-sym-any-map) tctx) -> bool
   (if (null ks)
@@ -786,10 +774,6 @@
       (if (and (not (null nd)) (xao-expr-has-nonfix-typed-ctx-p (xao-nd-expr nd) shadow int-vars tctx))
         t
         (xao-cenv-has-nonfix-typed-ctx-p (cdr ks) cenv rawtbl shadow int-vars tctx)))))
-
-;; Return true if any concretized e-match variable mentions an `int`- or `num`-typed value.
-(def xao-cenv-has-nonfix-typed-p (ks (cenv xao-sym-int-map) (rawtbl xao-raw-table) (int-vars xao-sym-any-map)) -> bool
-  (xao-cenv-has-nonfix-typed-ctx-p ks cenv rawtbl (map) int-vars nil))
 
 ;; E-graph form of xao-law-type-ok-k-ctx-p on the match's concrete expressions under `tctx`, with the same
 ;; fail-closed T11 exact-int gate in front of the i64 guard.
@@ -805,10 +789,6 @@
             (res (xao-subst-sexp repl xenv)))
        (and (car res) (xao-law-type-ok-k-ctx-p rname xenv (cdr res) shadow int-vars k tctx))))
     (t t)))
-
-;; E-graph form of xao-law-type-ok-k-p without extra effect/alias context.
-(def xao-match-type-ok-p (rname repl (cenv xao-sym-int-map) (rawtbl xao-raw-table) (shadow xao-shadow-set) (int-vars xao-sym-any-map) k) -> bool
-  (xao-match-type-ok-ctx-p rname repl cenv rawtbl shadow int-vars k nil))
 
 ;; Recursively intern substituted argument patterns into the e-graph.
 (def xao-intern-subst-list ((pats (list any)) (cenv xao-sym-int-map) (eg vec) impure-fns (shadow xao-shadow-set) (acc xao-int-list)) -> (values xao-int-list vec)
@@ -875,20 +855,12 @@
                        (let ((edge (vec nidl nidr 'rule rname dir)))
                          (values t (xao-union-roots rl rr edge eg3)))))))))))))))
 
-;; Guard-check, concretize, intern, and union one e-match without extra effect/alias context.
-(def xao-apply-one-match (m node-cap eg impure-fns shadow int-vars rctx)
-  (xao-apply-one-match-ctx m node-cap eg impure-fns shadow int-vars rctx nil))
-
 ;; Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred.
 (def xao-apply-matches-loop-ctx (matches node-cap eg impure-fns shadow int-vars rctx tctx chg)
   (if (null matches)
     (values chg eg)
     (bind (schg eg1) (xao-apply-one-match-ctx (car matches) node-cap eg impure-fns shadow int-vars rctx tctx)
       (xao-apply-matches-loop-ctx (cdr matches) node-cap eg1 impure-fns shadow int-vars rctx tctx (or chg schg)))))
-
-;; Apply a batch of tiered e-matches to the e-graph and report whether any union occurred.
-(def xao-apply-matches-loop (matches node-cap eg impure-fns shadow int-vars rctx chg)
-  (xao-apply-matches-loop-ctx matches node-cap eg impure-fns shadow int-vars rctx nil chg))
 
 ;; Safe constant folding pass inside e-graph saturation
 ;; Find an exact integer literal leaf node inside an e-class for constant folding.
@@ -1025,10 +997,6 @@
                (let ((eg3 (xao-rebuild eg2)))
                  (xao-sat-loop-ctx eg3 root-nid law-idx (fx+ iter 1) max-iters node-cap impure-fns shadow int-vars rctx tctx))))))))))
 
-;; Drive equality saturation without extra effect/alias context.
-(def xao-sat-loop (eg root-nid law-idx iter max-iters node-cap impure-fns shadow int-vars rctx)
-  (xao-sat-loop-ctx eg root-nid law-idx iter max-iters node-cap impure-fns shadow int-vars rctx nil))
-
 ;;; ============================================================================
 ;;; Section 7: Bellman-Ford Extraction & Spanning-Forest Proof Explanation
 ;;; ============================================================================
@@ -1149,11 +1117,6 @@
 ;; Invert a rule direction ('fwd <-> 'bwd) when traversing a proof edge in reverse.
 (def xao-flip-dir ((dir sym)) -> sym
   (if (eq dir 'fwd) 'bwd 'fwd))
-
-;; Add a directed edge entry to the proof-graph adjacency map.
-(def xao-add-adj ((u i64) (v i64) (fwd-p bool) (edge vec) (adj xao-adj-map)) -> xao-adj-map
-  (let ((old (get-or adj u nil)))
-    (put adj u (cons (vec v fwd-p edge) old))))
 
 ;; Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table.
 (def xao-add-adj-lin ((u i64) (v i64) (fwd-p bool) (edge vec) (adj xao-uniq-adj-map)) -> xao-uniq-adj-map

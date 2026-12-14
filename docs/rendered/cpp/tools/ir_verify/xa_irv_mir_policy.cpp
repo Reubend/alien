@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 136 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1624,11 +1624,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return false;
   }
-}
-
-/// Variadic `(rdi=argc, rsi=argv)` runtime helpers matching `xa-be-x64-rt-variadic-p`.
-[[nodiscard]] bool xav_amir_rt_variadic_p(std::string lbl) {
-  return al_truthy(xav_rt_variadic_name_p(lbl));
 }
 
 /// True when any 8-byte aligned frame slot in `[lo, hi)` is tagged raw, uninitialized, or a dead call-clobbered spill.
@@ -5631,30 +5626,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
     return int64_t{0};
   }
-}
-
-/// GPRs holding a closure that runtime routine `tgt` calls (audited against its AIR routine signature in
-/// src/xa_air_rt_w1_data_hamt_b.aln, xa_air_rt_w2_par*.aln, xa_acr_par.aln, xa_acr_runtime.aln and the M4b
-/// rt_b_xa_try trampoline): the thunk or function in rdi of rt_b_xa_try, rt_b_map_fold, rt_b_spawn, rt_acr_spawn,
-/// rt_b_pmap, rt_b_pmap_vec, rt_acr_pmap, rt_acr_pmap_vec, rt_b_future and rt_acr_future, and both closures (rdi, rsi)
-/// of rt_b_pfold and rt_acr_pfold; 0 for every other routine (closures inside heap lists are trusted heap words).
-// local
-[[nodiscard]] int64_t xav_amir_rt_clo_arg_mask(auto tgt) {
-  const auto xar_case_k = xav_amir_cfi_rt_kind(tgt);
-  if (al_is_int(xar_case_k)) {
-    switch (al_int(xar_case_k)) {
-      case int64_t{5}:
-      {
-        return int64_t{128};
-      }
-      case int64_t{6}:
-      {
-        return int64_t{192};
-      }
-      default: break;
-    }
-  }
-  return int64_t{0};
 }
 
 /// CFI and fuel sink check of `ins` in state `st` (before it; `jtbl-last` marks a verified jump-table dispatch): every

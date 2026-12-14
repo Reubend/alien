@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 206 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1443,16 +1443,6 @@ function xarIsTypeExprCtxP(ty, stbl, tpset, modCtx) {
   }
 }
 
-/** Convenience wrapper validating a type expression with local type parameters and no module context. */
-function xarIsTypeExprInP(ty, stbl, tpset) {
-  return xarIsTypeExprCtxP(ty, stbl, tpset, null);
-}
-
-/** Convenience wrapper validating a type expression against the top-level symbol table. */
-function xarIsTypeExprP(ty, stbl) {
-  return xarIsTypeExprCtxP(ty, stbl, null, null);
-}
-
 /**
  * Destructure a parameter or field item into `(values sym has-ty ty has-pred pred)` supporting `(x
  * T)` and `(x T pred)` refinements.
@@ -1781,11 +1771,6 @@ function xarRenderTypeListIn(tys, lang, kw, env, stbl, acc) {
   }
 }
 
-/** Render a list of Alien type expressions without a lexical/module scope environment. */
-function xarRenderTypeList(tys, lang, kw, stbl, acc) {
-  return xarRenderTypeListIn(tys, lang, kw, null, stbl, acc);
-}
-
 /** Synthesize positional TypeScript function-type parameter lists (`a0: T0, a1: T1`). */
 function xarTsFnArgsLoop(tys, idx, acc) {
   if ((tys === null)) {
@@ -2079,11 +2064,6 @@ function xarRenderTypeIn(ty0, lang, kw, env, stbl) {
   }
 }
 
-/** Translate an Alien type expression into target syntax without an active module scope. */
-function xarRenderType(ty, lang, kw, stbl) {
-  return xarRenderTypeIn(ty, lang, kw, null, stbl);
-}
-
 /** Insert a list of generic type-parameter names into a lookup set. */
 /** @param {XarStrlist} tps @param {XarStrset} m @returns {XarStrset} */
 function xarTparamStrsToSet(tps, m) {
@@ -2322,12 +2302,6 @@ function xarCapSymValidEvP(x, evset) {
   );
 }
 
-/** Validate that every element of a capability list `(!io !fs ...)` is a valid static capability symbol. */
-/** @returns {boolean} */
-function xarCapListValidP(xs) {
-  return (al_truthy(xarProperListP(xs)) ? xarAllP(xs, xarCapSymValidP) : null);
-}
-
 /** Validate that every element of a capability/effect list is a static capability or declared effect variable. */
 /** @returns {boolean} */
 function xarCapListValidEvP(xs, evset) {
@@ -2340,14 +2314,6 @@ function xarCapListValidEvP(xs, evset) {
         })
       )
       : null
-  );
-}
-
-/** Check whether a form is a valid static capability spec (`!cap` or non-empty proper list `(!cap ...)`). */
-function xarCapSpecValidP(c0) {
-  return al_or(
-    xarCapSymValidP(c0),
-    () => (pairp(c0) ? (al_truthy(xarProperListP(c0)) ? xarCapListValidP(c0) : null) : null)
   );
 }
 
@@ -2413,14 +2379,6 @@ function xarSplitDefunCapEv(rest, evset) {
   }
 }
 
-/**
- * Peel an optional static capability annotation (`!io` or `(!io !fs)`) from a function's header when
- * followed by a body.
- */
-function xarSplitDefunCap(rest) {
-  return xarSplitDefunCapEv(rest, null);
-}
-
 /** Format a multi-capability spec list back into `(!a !b)` text for rendered doc comments. */
 function xarFmtCapSpecList(xs, acc) {
   if ((xs === null)) {
@@ -2461,19 +2419,6 @@ function xarSplitRetRefinementTp(rawret, stbl, tpset, modCtx) {
   }
 }
 
-/**
- * Split a refined return type `(T pred)` from a compound type expression (such as `(list i64)`) in
- * function signatures.
- */
-function xarSplitRetRefinementCtx(rawret, stbl, modCtx) {
-  return xarSplitRetRefinementTp(rawret, stbl, null, modCtx);
-}
-
-/** Top-level wrapper splitting a refined return type `(T pred)` without a module context. */
-function xarSplitRetRefinement(rawret, stbl) {
-  return xarSplitRetRefinementCtx(rawret, stbl, null);
-}
-
 /** Peel an optional `-> RetType` annotation off the start of a function's body forms. */
 function xarSplitDefunBody(rest) {
   if ((pairp(rest) &&
@@ -2493,20 +2438,6 @@ function xarSplitDefunPartsEv(rest, evset) {
   const [hasCap, capSpec, rem] = xarSplitDefunCapEv(afterRet, evset);
   const [reqs, ens, decs, body] = xarSplitContractsLoop(rem, null, null, null);
   return [hasRet, retTy, hasCap, capSpec, reqs, ens, decs, body];
-}
-
-/**
- * Parse a function header's optional return type, static capability spec, contract clauses
- * (`requires`/`ensures`/`decreases`), and body.
- */
-function xarSplitDefunPartsEx(rest) {
-  return xarSplitDefunPartsEv(rest, null);
-}
-
-/** Parse a function's return type, contracts, and body while ignoring its capability annotation. */
-function xarSplitDefunParts(rest) {
-  const [hasRet, retTy, _hc, _cs, reqs, ens, decs, body] = xarSplitDefunPartsEx(rest);
-  return [hasRet, retTy, reqs, ens, decs, body];
 }
 
 /**
@@ -3661,14 +3592,6 @@ function xarTraitPascalIn(traw, env, stbl, kw, lang) {
   } else {
     return pbase;
   }
-}
-
-/** Rendered trait name without module scope (falls back to raw spelling for external traits). */
-/** @returns {string} */
-function xarTraitPascal(traw, stbl, kw) {
-  const tlow = stringDowncase(traw);
-  const hit = ((stbl === null) ? null : (stbl.get(("__trait_pascal_" + tlow)) ?? null));
-  return xarFixIdentHead(((hit === null) ? xarPascalLoop(traw, 0n, al_len(traw), true, null) : hit), kw);
 }
 
 /**

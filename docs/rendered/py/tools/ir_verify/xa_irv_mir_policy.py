@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 138 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 136 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1108,10 +1108,6 @@ def xav_amir_strict_cross_unit_lbl_p(lbl, fn_entries: XaiStrSet) -> bool:
         return al_bool((not (("xfn:" + al_sub(lbl, 5, al_len(lbl))) in fn_entries)))
     else:
         return None
-
-# Variadic `(rdi=argc, rsi=argv)` runtime helpers matching `xa-be-x64-rt-variadic-p`.
-def xav_amir_rt_variadic_p(lbl: str) -> bool:
-    return xav_rt_variadic_name_p(lbl)
 
 # True when any 8-byte aligned frame slot in `[lo, hi)` is tagged raw, uninitialized, or a dead call-clobbered spill.
 # local
@@ -3971,21 +3967,6 @@ def xav_amir_cfi_rt_kind(tgt) -> int:
                 return 0
         else:
             return 0
-
-# GPRs holding a closure that runtime routine `tgt` calls (audited against its AIR routine signature in
-# src/xa_air_rt_w1_data_hamt_b.aln, xa_air_rt_w2_par*.aln, xa_acr_par.aln, xa_acr_runtime.aln and the M4b
-# rt_b_xa_try trampoline): the thunk or function in rdi of rt_b_xa_try, rt_b_map_fold, rt_b_spawn, rt_acr_spawn,
-# rt_b_pmap, rt_b_pmap_vec, rt_acr_pmap, rt_acr_pmap_vec, rt_b_future and rt_acr_future, and both closures (rdi, rsi)
-# of rt_b_pfold and rt_acr_pfold; 0 for every other routine (closures inside heap lists are trusted heap words).
-# local
-def xav_amir_rt_clo_arg_mask(tgt) -> int:
-    __xar_case_k = xav_amir_cfi_rt_kind(tgt)
-    if al_equal(__xar_case_k, 5):
-        return 128
-    elif al_equal(__xar_case_k, 6):
-        return 192
-    else:
-        return 0
 
 # CFI and fuel sink check of `ins` in state `st` (before it; `jtbl-last` marks a verified jump-table dispatch): every
 # indirect call or jump (call-r, jmp-r, rt_tail_guard's r11) goes to a guarded closure's code word or a function

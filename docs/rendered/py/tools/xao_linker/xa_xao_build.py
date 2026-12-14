@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 146 fns, 0 structs | 51 effectful]
+# [Alien pure view (python) | 144 fns, 0 structs | 49 effectful]
 # effects: sys-exec=7
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -253,11 +253,6 @@ def xal_any_has_defmacro_loop_with(fstats, src_map):
             return (True, None)
         else:
             return xal_any_has_defmacro_loop_with(tail(fstats), src_map)
-
-# Check all TOCTOU-verified manifest sources to see if any unit contains a defmacro.
-# !caps: (!fs-ro !try)
-def xal_any_has_defmacro_loop(fstats):
-    return xal_any_has_defmacro_loop_with(fstats, None)
 
 # Read every manifest unit source (reusing in-memory src-map when present, verified against scan-time SHA-256), returning digests and sources in order.
 # !caps: (!fs-ro !try)
@@ -1034,13 +1029,6 @@ def xal_upre_load_merge_ex(entries, secret, tmap, mseen, mods_rev, macseen, item
                     pub2 = xal_upre_put_mod_pubs(nth(2, f), xal_upre_put_strs(nth(6, f), pub_set))
                     ext2 = xal_upre_put_strs(nth(7, f), ext_set)
                     return xal_upre_load_merge_ex(tail(entries), secret, tmap2, mseen2, mods2, macseen2, items2, pub2, ext2, (has_exp if al_truthy(has_exp) else al_bool((not (nth(3, f) is None)))), (need_full if al_truthy(need_full) else (True if (not (nth(5, f) is None)) else dup_p)), cons(f, upres_rev))
-
-# Load and merge all cached `.xpu` slices; returns `(values status pre-txt err)` where status is `'priv-only`, `'empty`, `'ok`, or `'full`.
-# Falls back to `'full` whenever any unit's exported macro references a symbol publicly defined by any manifest unit.
-# !caps: (!fs-ro !try)
-def xal_upre_load_merge(entries, secret, tmap, mseen, mods_rev, macseen, items_rev, pub_set, ext_set, has_exp, need_full):
-    st, pt, err, _info = xal_upre_load_merge_ex(entries, secret, tmap, mseen, mods_rev, macseen, items_rev, pub_set, ext_set, has_exp, need_full, None)
-    return (st, pt, err)
 
 # Insert a lowercased token (plus `@t:` and slash-split components for `mod/sym`) into `tok-set`.
 # local

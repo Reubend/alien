@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 6 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 4 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -9,7 +9,6 @@ type AlPair struct {
 
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
-func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -179,45 +178,11 @@ func xanStT18aBad() any {
 	}
 }
 
-// Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-func xanStT18aAllBad(cases any, n int64) any {
-	if (cases == nil) {
-		return alCons(true, n)
-	} else {
-		r := xanVerifySource(alHead(alHead(cases)))
-		if alTruthy(alHead(r)) {
-			return alCons(nil, alCat("accepted: ", alHead(alHead(cases))))
-		} else if (!(alTruthy(xanStrContainsP(alTail(r), alTail(alHead(cases)))))) {
-			return alCons(nil, alCat("wrong reason (", alTail(r), ") for: ", alHead(alHead(cases))))
-		} else {
-			return xanStT18aAllBad(alTail(cases), alWrap((n + 1)))
-		}
-	}
-}
-
-// Every positive verifies; returns `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-func xanStT18aAllGood(srcs any, n int64) any {
-	if (srcs == nil) {
-		return alCons(true, n)
-	} else {
-		r := xanVerifySource(alHead(srcs))
-		if alTruthy(alHead(r)) {
-			return xanStT18aAllGood(alTail(srcs), alWrap((n + 1)))
-		} else {
-			return alCons(nil, alCat(alTail(r), " in: ", alHead(srcs)))
-		}
-	}
-}
-
 // Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran.
 // !caps: (!io !try)
 func xanStT18aPatterns() any {
-	gr := xanStT18aAllGood(xanStT18aGood(), 0)
-	br := xanStT18aAllBad(xanStT18aBad(), 0)
+	gr := xanStT15AllGood(xanStT18aGood(), 0)
+	br := xanStT15AllBad(xanStT18aBad(), 0)
 	cnt := xanVerifySource("(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))")
 	ok := alAnd(alHead(gr), func() any { return alAnd(alHead(br), func() any { return alHead(cnt) }) })
 	return xanStReport(

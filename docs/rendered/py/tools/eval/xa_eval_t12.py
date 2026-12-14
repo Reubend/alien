@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 271 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 267 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1000,7 +1000,7 @@ def xae_t12_case_keys(cls, acc, dflt):
                 (not (chd is None)) and
                 al_truthy((lambda s: (al_equal(s, "else") or al_equal(s, "t")))(string_downcase(str(chd))))):
                 return xae_t12_case_keys(tail(cls), acc, True)
-            elif (pairp(chd) and al_truthy(xae_proper_list_p(chd))):
+            elif (pairp(chd) and al_truthy(xae_case_proper_p(chd))):
                 return xae_t12_case_keys(tail(cls), xae_rev_append(chd, acc), dflt)
             elif (chd is None):
                 return xae_t12_case_keys(tail(cls), acc, dflt)
@@ -1247,7 +1247,7 @@ def xae_t12_collect_fsigs(forms, acc):
             return xae_t12_collect_fsigs(tail(forms), acc)
         else:
             hn = string_downcase(str(head(f)))
-            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
                 return xae_t12_collect_fsigs(tail(forms), xae_t12_collect_fsigs(tail(f), acc))
             elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
                 return xae_t12_collect_fsigs(tail(forms), xae_t12_collect_fsigs([nth(2, f)], acc))
@@ -1510,28 +1510,6 @@ def xae_t12_walk(e, env, noms, smap, fsigs):
         else:
             return xae_t12_walk_list(args, env, noms, smap, fsigs)
 
-# True when one field spec declares a refinement invariant, descending through grouped field lists and `data`
-# variant specs.
-def xae_t12_field_refined_p(sp, smap):
-    if (not pairp(sp)):
-        return None
-    elif (symbolp(head(sp)) and
-        (not (head(sp) is None)) and
-        pairp(tail(sp)) and
-        (tail(tail(sp)) is None)):
-        return al_bool((not (xae_t12_refine_of(head(tail(sp)), smap, {}) is None)))
-    else:
-        return xae_t12_any_refined_field_p(sp, smap)
-
-# True when any element of a field or variant list declares a refinement invariant.
-def xae_t12_any_refined_field_p(xs, smap) -> bool:
-    if (not pairp(xs)):
-        return None
-    elif al_truthy(xae_t12_field_refined_p(head(xs), smap)):
-        return True
-    else:
-        return xae_t12_any_refined_field_p(tail(xs), smap)
-
 # Collects the lowercase names of every declared struct and ADT: the Wave-T12 struct-write seal is
 # unconditional, so a `vec-set` into any value whose static type is a declared `struct` or `data` type is
 # rejected here exactly as the compiler, `alien-verify` and `alien-lean` reject it, whether or not the
@@ -1545,7 +1523,7 @@ def xae_t12_collect_noms(forms, acc, smap):
             return xae_t12_collect_noms(tail(forms), acc, smap)
         else:
             hn = string_downcase(str(head(f)))
-            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
                 return xae_t12_collect_noms(tail(forms), xae_t12_collect_noms(tail(f), acc, smap), smap)
             elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
                 return xae_t12_collect_noms(tail(forms), xae_t12_collect_noms([nth(2, f)], acc, smap), smap)
@@ -1904,7 +1882,7 @@ def xae_t12_collect_vars(forms, smap):
                 lambda hn:
                     (xae_t12_collect_vars(tail(f), smap) if (al_equal(hn, "progn") or al_equal(hn, "module")) else (xae_t12_collect_vars([nth(2, f)], smap) if (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)) else (xae_t12_put_vars(tail(tail(f)), smap) if (al_equal(hn, "data") and pairp(tail(f))) else smap)))
             )(string_downcase(str(head(f))))
-            if (pairp(f) and symbolp(head(f)) and (not (head(f) is None)) and al_truthy(xae_proper_list_p(f)))
+            if (pairp(f) and symbolp(head(f)) and (not (head(f) is None)) and al_truthy(xae_case_proper_p(f)))
             else smap
         ))
 
@@ -1932,7 +1910,7 @@ def xae_t12_fv_pat_names(stk, smap, sc):
         elif al_equal(hs, "record"):
             return xae_t12_fv_pat_names(xae_t12e_pat_rec_items(tail(p), tail(stk)), smap, sc)
         elif (al_equal(hs, ":") and
-            al_truthy(xae_proper_list_p(p)) and
+            al_truthy(xae_case_proper_p(p)) and
             al_num_eq(xae_proper_list_len_loop(p, 0), 3)):
             return xae_t12_fv_pat_names(cons(nth(1, p), tail(stk)), smap, sc)
         else:
@@ -2011,7 +1989,7 @@ def xae_t12_fv_push_spec(texpr, sc, smap, stk):
 # `(vec E)`, `(vec E N)`, `(pvec E)`, `(map K V)` and the unique `(!vec E)`, `(!vec E N)`, `(!map K V)`, unless the
 # unit declares a type of that head; nil for any other type. Mirrors the compiler's `xa-ref-ctr-elems`.
 def xae_t12_ctr_elems(u, smap):
-    if (not (pairp(u) and al_truthy(xae_proper_list_p(u)) and symbolp(head(u)) and (not (head(u) is None)))):
+    if (not (pairp(u) and al_truthy(xae_case_proper_p(u)) and symbolp(head(u)) and (not (head(u) is None)))):
         return None
     else:
         h = string_downcase(str(head(u)))
@@ -2062,7 +2040,7 @@ def xae_t12_len_idx_p(x) -> bool:
                             (al_equal(str(head(x)), "+") or (al_equal(str(head(x)), "-") or al_equal(str(head(x)), "*")))
                         )
                     )
-                    if al_truthy(xae_proper_list_p(x))
+                    if al_truthy(xae_case_proper_p(x))
                     else None
                 )
                 if pairp(x)
@@ -2096,7 +2074,7 @@ def xae_t12_rec_types(items, stk):
     if (not pairp(items)):
         return stk
     elif (pairp(head(items)) and
-        al_truthy(xae_proper_list_p(head(items))) and
+        al_truthy(xae_case_proper_p(head(items))) and
         (xae_proper_list_len_loop(head(items), 0) >= 2)):
         return xae_t12_rec_types(tail(items), cons(head(reverse(head(items))), stk))
     else:
@@ -2188,7 +2166,7 @@ def xae_t12_fv_push_lam_refs(ps, rest, sc, smap, stk):
         else None
     )
     s1 = (stk if (rr is None) else (xae_t12_fv_push_spec(head(rr), sc, smap, cons(cons(head(tail(rr)), map_put(sc, "result", True)), stk)) if (pairp(rr) and
-        al_truthy(xae_proper_list_p(rr)) and
+        al_truthy(xae_case_proper_p(rr)) and
         al_num_eq(xae_proper_list_len_loop(rr, 0), 2) and
         (pairp(head(rr)) or
             (symbolp(head(rr)) and
@@ -2307,7 +2285,7 @@ def xae_t12_fv_scan(stk, bsym, ctx, hs, smap, n: int):
             return xae_raise(("Type error: refinement predicate in " + (ctx + (" references free variable " + (str(e) + ("; only the binder " + (str(bsym) + " and function names may appear")))))))
         elif (not pairp(e)):
             return xae_t12_fv_scan(rem, bsym, ctx, hs, smap, al_wrap((n + 1)))
-        elif (not al_truthy(xae_proper_list_p(e))):
+        elif (not al_truthy(xae_case_proper_p(e))):
             return xae_t12_fv_scan(rem, bsym, ctx, hs, smap, al_wrap((n + 1)))
         elif (not symbolp(head(e))):
             return xae_t12_fv_scan(xae_t12_fv_push_body(e, sc, rem), bsym, ctx, hs, smap, al_wrap((n + 1)))
@@ -2349,7 +2327,7 @@ def xae_t12_chk_alias_fv(f, smap, bans, mode: int):
         tgt = nth(2, f)
         hdr = nth(1, f)
         nm = (string_downcase(str(hdr)) if (symbolp(hdr) and (not (hdr is None))) else (string_downcase(str(head(hdr))) if (pairp(hdr) and symbolp(head(hdr)) and (not (head(hdr) is None))) else ""))
-        tpset = (xae_tparam_set(tail(hdr), {}) if (pairp(hdr) and al_truthy(xae_proper_list_p(hdr))) else {})
+        tpset = (xae_tparam_set(tail(hdr), {}) if (pairp(hdr) and al_truthy(xae_case_proper_p(hdr))) else {})
         rec = xae_t15_record_form_p(tgt)
         ctr = (xae_t12_ctr_form_p(tgt, smap) if (not al_truthy(rec)) else None)
         hit = (None if al_num_eq(mode, 0) else (xae_t12_rec_self_hit(xae_t12_spec_leaves([tgt], smap, None), al_at(bans, 1), smap, tpset) if al_truthy(rec) else (xae_t12_rec_self_hit(xae_t12_spec_leaves([tgt], smap, None), al_at(bans, 2), smap, tpset) if (al_truthy(ctr) and symbolp(hdr)) else (None if al_truthy(ctr) else (xae_t12_names_alias(tail(tail(tgt)), al_at(bans, 0), string_downcase(str(head(tail(tgt))))) if al_truthy(xae_t12_refine_base_p(head(tgt), smap, tpset)) else None)))))
@@ -2391,7 +2369,7 @@ def xae_t12_type_forms(forms, acc):
         return acc
     else:
         f = head(forms)
-        if (not (pairp(f) and symbolp(head(f)) and (not (head(f) is None)) and al_truthy(xae_proper_list_p(f)))):
+        if (not (pairp(f) and symbolp(head(f)) and (not (head(f) is None)) and al_truthy(xae_case_proper_p(f)))):
             return xae_t12_type_forms(tail(forms), acc)
         else:
             hn = string_downcase(str(head(f)))
@@ -2548,7 +2526,7 @@ def xae_t12_collect_ref_aliases(forms, smap, acc):
             return xae_t12_collect_ref_aliases(tail(forms), smap, acc)
         else:
             hn = string_downcase(str(head(f)))
-            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
                 return xae_t12_collect_ref_aliases(tail(forms), smap, xae_t12_collect_ref_aliases(tail(f), smap, acc))
             elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
                 return xae_t12_collect_ref_aliases(tail(forms), smap, xae_t12_collect_ref_aliases([nth(2, f)], smap, acc))
@@ -2568,7 +2546,7 @@ def xae_t12_chk_aliases(forms, smap, bans, mode: int):
         f = head(forms)
         if (pairp(f) and symbolp(head(f)) and (not (head(f) is None))):
             hn = string_downcase(str(head(f)))
-            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_proper_list_p(f))):
+            if ((al_equal(hn, "progn") or al_equal(hn, "module")) and al_truthy(xae_case_proper_p(f))):
                 xae_t12_chk_aliases(tail(f), smap, bans, mode)
             elif (al_equal(hn, "__xa_mod_top") and (xae_proper_list_len_loop(f, 0) >= 3)):
                 xae_t12_chk_aliases([nth(2, f)], smap, bans, mode)
@@ -2973,7 +2951,7 @@ def xae_t12_hy_program(forms, smap, ctps):
         return True
     else:
         f = head(forms)
-        if (pairp(f) and symbolp(head(f)) and (not (head(f) is None)) and al_truthy(xae_proper_list_p(f))):
+        if (pairp(f) and symbolp(head(f)) and (not (head(f) is None)) and al_truthy(xae_case_proper_p(f))):
             hn = string_downcase(str(head(f)))
             if (al_equal(hn, "progn") or al_equal(hn, "module")):
                 xae_t12_hy_program(tail(f), smap, ctps)
@@ -3031,14 +3009,14 @@ def xae_t12_tp_chk_loop(stk, smap, tps):
         elif ((m >= 1) and al_truthy(xae_t15_record_form_p(x))):
             return xae_t12_tp_chk_loop(xae_t12_rec_push(tail(x), rem), smap, tps)
         elif (al_num_eq(m, 2) and al_truthy(xae_t12_values_type_p(x))):
-            return xae_t12_tp_chk_loop(xae_t12_tp_push(tail(x), 1, rem), smap, tps)
+            return xae_t12_tp_chk_loop(xae_t12_qq_push_elems(tail(x), 1, rem), smap, tps)
         elif ((al_num_eq(m, 2) or al_num_eq(m, 3)) and
             al_num_eq(xae_proper_list_len_loop(x, 0), 2) and
-            al_truthy(xae_proper_list_p(x)) and
+            al_truthy(xae_case_proper_p(x)) and
             (not (tail(xae_split_ret_refinement_tp(x, smap, tps)) is None))):
             return xae_t12_tp_chk_loop(cons(cons(head(x), 1), rem), smap, tps)
         elif al_truthy(xae_t12_fn_type_p(x)):
-            return xae_t12_tp_chk_loop(xae_t12_tp_push(head(tail(x)), 0, xae_t12_tp_push(tail(tail(x)), 0, rem)), smap, tps)
+            return xae_t12_tp_chk_loop(xae_t12_qq_push_elems(head(tail(x)), 0, xae_t12_qq_push_elems(tail(tail(x)), 0, rem)), smap, tps)
         elif ((m >= 1) and pairp(xae_t12_ctr_ref_elems(x, smap))):
             return xae_t12_tp_chk_loop(xae_t12_tp_push_elems(xae_t12_ctr_ref_elems(x, smap), rem), smap, tps)
         elif (al_num_eq(m, 0) and al_truthy(xae_t12_refine_p(x, smap, tps))):
@@ -3051,7 +3029,7 @@ def xae_t12_tp_chk_loop(stk, smap, tps):
                 al_equal(string_downcase(str(head(x))), "quote"))):
             return xae_t12_tp_chk_loop(rem, smap, tps)
         else:
-            return xae_t12_tp_chk_loop(xae_t12_tp_push(x, 0, rem), smap, tps)
+            return xae_t12_tp_chk_loop(xae_t12_qq_push_elems(x, 0, rem), smap, tps)
 
 # True for a `(fn (P ...) R [eff])` / `(function ...)` type with a parameter list.
 def xae_t12_fn_type_p(x) -> bool:
@@ -3088,26 +3066,17 @@ def xae_t12_tp_push_elems(es, stk):
     else:
         return xae_t12_tp_push_elems(tail(es), cons(cons(head(es), 1), stk))
 
-# Pushes every element of a (possibly dotted) list onto the `(node . mode)` worklist under `mode`.
-def xae_t12_tp_push(xs, mode: int, stk):
-    if pairp(xs):
-        return xae_t12_tp_push(tail(xs), mode, cons(cons(head(xs), mode), stk))
-    elif (xs is None):
-        return stk
-    else:
-        return cons(cons(xs, mode), stk)
-
 # Pushes the type of every `(:k T)` / `(:k :opt T)` field of a record's items onto the `(node . mode)` worklist as a
 # mode-1 position; an `&open` row and any malformed item push nothing (the record validator reports those).
 def xae_t12_rec_push(items, stk):
     if (not pairp(items)):
         return stk
     elif (pairp(head(items)) and
-        al_truthy(xae_proper_list_p(head(items))) and
+        al_truthy(xae_case_proper_p(head(items))) and
         al_num_eq(xae_proper_list_len_loop(head(items), 0), 2)):
         return xae_t12_rec_push(tail(items), cons(cons(head(tail(head(items))), 1), stk))
     elif (pairp(head(items)) and
-        al_truthy(xae_proper_list_p(head(items))) and
+        al_truthy(xae_case_proper_p(head(items))) and
         al_num_eq(xae_proper_list_len_loop(head(items), 0), 3)):
         return xae_t12_rec_push(tail(items), cons(cons(nth(2, head(items)), 1), stk))
     else:
@@ -3360,7 +3329,7 @@ def xae_t12_sc_push(x, hs: str, env, stk, smap):
     elif al_equal(hs, "recv-match"):
         return xae_t12_sc_push_cls(tail(x), env, stk, smap)
     elif al_equal(hs, "case"):
-        return cons(cons(xae_t12_nth_or(1, x), env), xae_t12_sc_push_case(xae_t12_tail(2, x), env, stk))
+        return cons(cons(xae_t12_nth_or(1, x), env), xae_t12_sc_push_inits(xae_t12_tail(2, x), env, stk))
     else:
         return xae_t12_sc_push_list(x, env, stk)
 
@@ -3593,15 +3562,6 @@ def xae_t12_sc_push_cls(cls, env, stk, smap):
             smap,
             xae_t12_sc_push_list(tail(head(cls)), cons(xae_t12_clause_binds(head(head(cls)), smap, head(env)), tail(env)), stk)
         ), smap)
-
-# Pushes the bodies of `case` clauses under the outer scope, skipping their datum keys.
-def xae_t12_sc_push_case(cls, env, stk):
-    if (not pairp(cls)):
-        return stk
-    elif pairp(head(cls)):
-        return xae_t12_sc_push_case(tail(cls), env, xae_t12_sc_push_list(tail(head(cls)), env, stk))
-    else:
-        return xae_t12_sc_push_case(tail(cls), env, stk)
 
 # Pushes a trait's members: a default `(def m ...)` as a declaration of its own and a required method's code
 # (`xae-t12-sc-push-sig`), skipping a `:super <spec>` clause.
@@ -3845,7 +3805,7 @@ def xae_t12_rec_reach(todo, seen, smap, tpset, acc, n: int):
 # parameter of `tpset` names no alias. Mirrors the compiler's `xa-ref-recal-name`.
 def xae_t12_recal_name(u, smap, tpset) -> str:
     h = (u if (symbolp(u) and (not (u is None))) else (head(u) if (pairp(u) and
-        al_truthy(xae_proper_list_p(u)) and
+        al_truthy(xae_case_proper_p(u)) and
         symbolp(head(u)) and
         (not (head(u) is None)) and
         (not al_truthy(xae_t15_record_form_p(u)))) else None))
@@ -3985,7 +3945,7 @@ def xae_t12_mod_ctr_p(texpr, tpset, env) -> bool:
                 if symbolp(head(texpr))
                 else None
             )
-            if al_truthy(xae_proper_list_p(texpr))
+            if al_truthy(xae_case_proper_p(texpr))
             else None
         )
         if pairp(texpr)
@@ -4045,7 +4005,7 @@ def xae_t12_wrap_type_p(texpr) -> bool:
                 if pairp(tail(texpr))
                 else None
             )
-            if al_truthy(xae_proper_list_p(texpr))
+            if al_truthy(xae_case_proper_p(texpr))
             else None
         )
         if pairp(texpr)
@@ -4087,14 +4047,14 @@ def xae_t12_mod_rw_field_tail(sp, env):
 # compiler's `xa-mtp-rtype`.
 def xae_mtp_rw_rtype(texpr, mlex, env, sc):
     if (pairp(texpr) and
-        al_truthy(xae_proper_list_p(texpr)) and
+        al_truthy(xae_case_proper_p(texpr)) and
         al_truthy(xae_mtp_hole_p(head(texpr))) and
         al_truthy(xae_t12_mtp_no_hole_tail_p(tail(texpr)))):
         return cons(xae_mtp_hole(head(texpr), mlex, env), xae_mtp_rw_hole_items(tail(texpr), mlex, env, sc, None))
     elif (al_truthy(xae_t12_wrap_type_p(texpr)) and al_truthy(xae_t12_mtp_no_hole_tail_p(tail(texpr)))):
         return cons(head(texpr), xae_mtp_rw_wrap_types(tail(texpr), mlex, env, sc, None))
     elif (al_truthy(xae_t15_record_form_p(texpr)) and
-        al_truthy(xae_proper_list_p(texpr)) and
+        al_truthy(xae_case_proper_p(texpr)) and
         al_truthy(xae_t12_mtp_no_hole_tail_p(tail(texpr)))):
         return cons(head(texpr), xae_mtp_rw_rec_items(tail(texpr), mlex, env, sc, None))
     elif (al_truthy(xae_t12_mod_ctr_p(texpr, xae_mod_env_tpset(env), env)) and
@@ -4127,7 +4087,7 @@ def xae_mtp_rw_hole_items(items, mlex, env, sc, acc):
             (
                 head(xae_mtp_rw_rec_items([a], mlex, env, sc, None))
                 if (pairp(a) and
-                    al_truthy(xae_proper_list_p(a)) and
+                    al_truthy(xae_case_proper_p(a)) and
                     symbolp(head(a)) and
                     (not (head(a) is None)) and
                     al_truthy(xae_t15_kw_sym_p(str(head(a)))))
@@ -4146,7 +4106,7 @@ def xae_mtp_rw_rec_items(items, mlex, env, sc, acc):
         a = head(items)
         n = (
             xae_proper_list_len_loop(a, 0)
-            if (pairp(a) and (not al_truthy(xae_mtp_hole_p(a))) and al_truthy(xae_proper_list_p(a)))
+            if (pairp(a) and (not al_truthy(xae_mtp_hole_p(a))) and al_truthy(xae_case_proper_p(a)))
             else 0
         )
         return xae_mtp_rw_rec_items(tail(items), mlex, env, sc, cons(

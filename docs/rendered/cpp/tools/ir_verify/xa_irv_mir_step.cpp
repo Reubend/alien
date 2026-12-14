@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 113 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 111 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4579,26 +4579,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Collect block IDs for all jump-table arm (`xjta_*`) and default (`xjtd_*`) labels in a function as conservative indirect-jump successors.
-[[nodiscard]] XaiIntList xav_amir_collect_xjta_loop(std::vector<AlVal> llist, XaiStrIntMap l2b, XaiIntList acc) {
-  if (al_list_empty(llist)) {
-    return acc;
-  } else {
-    const auto lbl = al_head(llist);
-    if (al_is_str(lbl) &&
-      (al_truthy(xav_str_starts_with_p(lbl, "xjta_")) ||
-        al_truthy(xav_str_starts_with_p(lbl, "xjtd_")))) {
-      return xav_amir_collect_xjta_loop(
-        al_tail(llist),
-        l2b,
-        al_cons(al_get(l2b, xav_lbl_key(lbl)), acc)
-      );
-    } else {
-      return xav_amir_collect_xjta_loop(al_tail(llist), l2b, acc);
-    }
-  }
-}
-
 /// Resolve one jump table's emitted .data target label strings into deduplicated local block IDs, failing closed
 /// if any target is not a defined local label in `l2b`, and recording all claimed target label keys.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xav_amir_resolve_jtbl_tgts(auto tgts, std::string tlbl, XaiStrIntMap l2b, std::string fn_name, XaiIntSet bseen, XaiIntList bids, XaiStrSet claimed) {
@@ -6268,12 +6248,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
       }
     }
   }
-}
-
-/// Read, parse, and verify an `.airdump` S-expression file containing AIR-H, AIR-L, and lowered x86-64 MIR.
-// effects: (!fs-ro !try)
-[[nodiscard]] std::tuple<bool, std::string, int64_t, int64_t, int64_t> xav_verify_air_file(std::string air_path) {
-  return xav_verify_air_file_rt(air_path, xav_make_rt_tables());
 }
 
 /// Dump `-O2` AIR-H/AIR-L/MIR (running GC slot counts, xa-be-x64-gcd) for one source and verify it with pre-built

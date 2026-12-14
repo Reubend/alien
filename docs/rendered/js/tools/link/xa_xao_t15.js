@@ -529,7 +529,7 @@ function xalXifValidMeta2P(h, m, f) {
 function xalT15Trait2Members(f, acc) {
   const n = (pairp(f) ? xalListLen(f) : 0n);
   if ((((n === 8n) || (n === 9n)) && stringp(nth(1n, f)))) {
-    return xalT15AssocNames(nth(6n, f), nth(1n, f), xalXifTraitMethNames(nth(4n, f), nth(1n, f), acc));
+    return xalT15AssocNames(nth(6n, f), nth(1n, f), xalT15AssocNames(nth(4n, f), nth(1n, f), acc));
   } else {
     return acc;
   }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1120,15 +1120,6 @@ def xar_fmt_untyped_params(ps, has_rest, lang, acc):
         entry = (("*" + nm) if (al_truthy(has_rest) and al_truthy(is_last) and al_equal(lang, "py")) else (("..." + nm) if (al_truthy(has_rest) and al_truthy(is_last) and al_truthy(xar_str_eq2(lang, "js", "ts"))) else nm))
         return xar_fmt_untyped_params(tail(ps), has_rest, lang, cons(entry, acc))
 
-# Return true if a list contains at least one non-nil rendered type string.
-def xar_any_nonnull_p(xs) -> bool:
-    if (xs is None):
-        return None
-    elif (not (head(xs) is None)):
-        return True
-    else:
-        return xar_any_nonnull_p(tail(xs))
-
 # Format TypeScript typed lambda parameters, defaulting untyped parameters to `any` and handling trailing `&rest`.
 def xar_fmt_ts_lambda_params(pnames, ptypes, has_rest, acc):
     if (pnames is None):
@@ -1185,7 +1176,7 @@ def xar_render_lambda_expr(params, rest, env, stbl, lang):
         bstr = xar_render_stmts(b1, "ret", 1, env2, stbl, lang, None)
         return ("((" + pstr + ") => {\n" + bstr + "})")
     elif al_equal(lang, "ts"):
-        typed = (has_ret if al_truthy(has_ret) else xar_any_nonnull_p(ptys))
+        typed = (has_ret if al_truthy(has_ret) else xar_any_bounds_p(ptys))
         pstr = (
             xar_fmt_ts_lambda_params(ps, ptys, has_rest, None)
             if al_truthy(typed)
@@ -1200,7 +1191,7 @@ def xar_render_lambda_expr(params, rest, env, stbl, lang):
         bstr = xar_render_stmts(b1, "ret", 1, env2, xar_t15_pjtr_lambda_tys(stbl, params, "ts"), lang, None)
         return ("((" + pstr + ")" + rstr + " => {\n" + bstr + "})")
     else:
-        typed = (has_ret if al_truthy(has_ret) else xar_any_nonnull_p(ptys))
+        typed = (has_ret if al_truthy(has_ret) else xar_any_bounds_p(ptys))
         pstr = (
             xar_fmt_rust_lambda_params(ps, ptys, has_rest, None)
             if al_truthy(typed)
@@ -2894,32 +2885,6 @@ def xar_py_pat_is_var_in_p(pat, env, stbl):
         if symbolp(pat)
         else None
     )
-
-# Check whether a pattern binds any variables (used to disallow binding inside Python `or`
-# sub-patterns).
-def xar_py_pat_has_binds_in_p(pat, env, stbl):
-    if ((pat is None) or al_eq(pat, True) or numberp(pat) or f64p(pat) or stringp(pat)):
-        return None
-    elif symbolp(pat):
-        return xar_py_pat_is_var_in_p(pat, env, stbl)
-    elif (not pairp(pat)):
-        return None
-    elif (symbolp(head(pat)) and
-        (al_eq(head(pat), sym("quote")) or al_eq(head(pat), sym("__xa_vec_lit")))):
-        return None
-    elif symbolp(head(pat)):
-        return xar_py_pats_any_bind_in_p(tail(pat), env, stbl)
-    else:
-        return None
-
-# Return true if any pattern in a list binds a variable.
-def xar_py_pats_any_bind_in_p(ps, env, stbl):
-    if (ps is None):
-        return None
-    elif al_truthy(xar_py_pat_has_binds_in_p(head(ps), env, stbl)):
-        return True
-    else:
-        return xar_py_pats_any_bind_in_p(tail(ps), env, stbl)
 
 # Flatten nested (cons p1 (cons p2 ... tail)) for Python PEP 634 sequence patterns.
 # Returns (values heads-list tail-pat ok-p). Valid PEP 634 tails: nil, 'nil, (list ...), _, else, or bare var.

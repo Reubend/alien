@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 22 fns, 0 structs | 15 effectful]
+// [Alien pure view (rust) | 20 fns, 0 structs | 15 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -46,8 +46,8 @@ fn xao_st_t15_check(name: String, src: String, present: Vec<String>, absent: Vec
     let r = xao_st_t15_run(src, laws, rlc, litget);
     let out = al_at(r, 1);
     let pass = if al_truthy(&(al_at(r, 0))) {
-        if al_truthy(&(xao_st_t15_all_in_p(out, present))) {
-            if al_truthy(&(xao_st_t15_none_in_p(out, absent))) {
+        if al_truthy(&(xao_st_t12_all_in_p(out, present))) {
+            if al_truthy(&(xao_st_t12_none_in_p(out, absent))) {
                 ((al_at(r, 2) == rc) && (al_at(r, 3) == vc))
             } else {
                 None
@@ -70,30 +70,6 @@ fn xao_st_t15_check(name: String, src: String, present: Vec<String>, absent: Vec
 // !caps: (!io !fs-ro !try)
 fn xao_st_t15_chk(name: String, src: String, present: Vec<String>, absent: Vec<String>, rc: i64, laws: Val) -> bool {
     xao_st_t15_check(name, src, present, absent, rc, rc, laws, None, true)
-}
-
-/// Every needle appears in the text.
-// local
-fn xao_st_t15_all_in_p(txt: String, needles: Vec<String>) -> bool {
-    if needles.is_none() {
-        true
-    } else if al_truthy(&(xao_str_contains_p(txt, head(needles)))) {
-        xao_st_t15_all_in_p(txt, tail(needles))
-    } else {
-        None
-    }
-}
-
-/// No needle appears in the text.
-// local
-fn xao_st_t15_none_in_p(txt: String, needles: Vec<String>) -> bool {
-    if needles.is_none() {
-        true
-    } else if al_truthy(&(xao_str_contains_p(txt, head(needles)))) {
-        None
-    } else {
-        xao_st_t15_none_in_p(txt, tail(needles))
-    }
 }
 
 /// The builtin laws plus one trusted custom law, `(- (+ x 1) 1) -> x`, which is wrong for floats: it fires on

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 271 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 267 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xae_t12_quote_type_p/1, xae_t12_singleton_name/1, xae_t12_chk_singleton/1, xae_t12_singleton_pt/1, xae_t12_singleton_ok_p/2, xae_t12_lenvar_pt_p/1, xae_t12_lenvar_head/1, xae_t12_lenvar_var/1, xae_t12_lenvar_name/1, xae_t12_len_pfx/1, xae_t12_lenvar_pt/2, xae_t12_len_sym_p/1, xae_t12_chk_lenvar_scope/3, xae_t12_val_len/1, xae_t12_any_lenvar_p/1, xae_t12_lookup_lenvar/3, xae_t12_lenvar_loop/4, xae_t12_check_lenvars/3, xae_t12_rt_lenvar/3, xae_t12_refine_bad_head_p/1, xae_t12_all_pairs_p/1, xae_t12_binder_p/1, xae_t12_refine_shape_p/1, xae_t12_refine_base_p/3, xae_t12_refine_p/3, xae_t12_binder_tp_p/3, xae_t12_chk_binder_tp/3, xae_t12_raise_tapp/2, xae_t12_chk_binder_tp_own/3, xae_t12_subst_sym/3, xae_t12_structured_p/1, xae_t12_push_elems/2, xae_t12_mentions_p/2, xae_t12_rebind_pred/3, xae_t12_subst_preds/4, xae_t12_lvl_p/1, xae_t12_refine_merge/5, xae_t12_base_lvls/4, xae_t12_validate_refine/4, xae_t12_mod_refine_base_arity_p/5, xae_t12_mod_refine_base_p/3, xae_t12_maybe_refined_p/3, xae_t12_refine_of/3, xae_t12_preds_for/4, xae_t12_lvl_preds/4, xae_t12_lvl_lets/5, xae_t12_conj/1, xae_t12_values_ret_preds/5, xae_t12_ret_refine/3, xae_t12_check_typed_binder/4, xae_t12_check_bind_list/4, xae_t12_bind_ens_results/2, xae_t12_bind_ens_slots/3, xae_t12_ret_alias2/3, xae_t12_unrefine/2, xae_t12_unrefine_list/3, xae_t12_field_reqs/4, xae_t12_field_upd_reqs/3, xae_t12_tscope/1, xae_t12_base_type/3, xae_t12_trait_sig/5, xae_t12_trait_params/5, xae_t12_reqs_onto/2, xae_t12_trait_ret/3, xae_t12_ret_pred_form_p/3, xae_t12_mem_p/2, xae_t12_missing/3, xae_t12_mems_name/2, xae_t12_singleton_members/2, xae_t12_static_ty/4, xae_t12_union_nom/2, xae_t12_case_keys/3, xae_t12_reject_quoted_key/1, xae_t12_chk_case_keys/4, xae_t12_key_names/2, xae_t12_chk_case_arms/3, xae_t12_env_ty/2, xae_t12_drop_mem/3, xae_t12_eq_pair/1, xae_t12_narrow_sym_ty/3, xae_t12_narrow_env/3, xae_t12_narrow_list/3, xae_t12_find_tparam_idx/3, xae_t12_expr_ty/5, xae_t12_collect_fsigs/2, xae_t12_raw_param_tys/2, xae_t12_walk_list/5, xae_t12_bind_one/5, xae_t12_bind_params/5, xae_t12_walk_def/5, xae_t12_walk_lambda/5, xae_t12_walk_let/6, xae_t12_walk_letstar_bnds/6, xae_t12_walk_bnd_inits/5, xae_t12_bind_bnds/4, xae_t12_walk_bind/5, xae_t12_walk_cl_bodies/6, xae_t12_walk_if/5, xae_t12_walk_cond/5, xae_t12_walk_case/5, xae_t12_walk_store/6, xae_t12_walk_sc/6, xae_t12_walk/5, xae_t12_field_refined_p/2, xae_t12_any_refined_field_p/2, xae_t12_collect_noms/3, xae_t12_add_nom/2, xae_t12_fv_lim/0, xae_t12_fv_binder_head_p/1, xae_t12_fv_opaque_head_p/1, xae_t12_qq_form_p/1, xae_t12_qq_code/1, xae_t12_qq_holes/2, xae_t12_qq_push_vec/4, xae_t12_qq_push_elems/3, xae_t12_special_p/1, xae_t12_fv_literal_sym_p/1, xae_t12_fv_bnd_name/1, xae_t12_fv_add_names/2, xae_t12_fv_push_inits/3, xae_t12_fv_push_body/3, xae_t12_fv_push_inits_seq/3, xae_t12_fv_pat_var_p/2, xae_t12_collect_vars/2, xae_t12_put_vars/2, xae_t12_fv_pat_names/3, xae_t12_fv_def_head_p/1, xae_t12_recv_after_p/1, xae_t12_clause_binds/3, xae_t12_fv_push_clauses/5, xae_t12_fv_push_spec/4, xae_t12_ctr_elems/2, xae_t12_ctr_ref_elems/2, xae_t12_len_idx_p/1, xae_t12_fv_push_leaves/4, xae_t12_rec_leaves/2, xae_t12_rec_types/2, xae_t12_unwrap_opt/1, xae_t12_type_kids/2, xae_t12_spec_leaves/3, xae_t12_ctr_form_p/2, xae_t12_typed_bnd_p/1, xae_t12_fv_push_bnd_specs/5, xae_t12_fv_push_var_specs/4, xae_t12_fv_push_lam_refs/5, xae_t12_fv_push_param_refs/4, xae_t12_fv_push_binder/4, xae_t12_fv_lam_body/1, xae_t12_fv_add_head/4, xae_t12_fv_scan/6, xae_t12_fv_chk_preds/4, xae_t12_chk_alias_fv/4, xae_t12_rec_self_hit/4, xae_t12_rec_alias_set/1, xae_t12_type_forms/2, xae_t12_rec_alias_seed/2, xae_t12_rec_alias_fix/3, xae_t12_rec_alias_step/2, xae_t12_ctr_alias_set/3, xae_t12_ctr_rec_set/3, xae_t12_ctr_reaches_p/4, xae_t12_fv_chk_rec/4, xae_t12_names_alias/3, xae_t12_names_alias_loop/3, xae_t12_collect_ref_aliases/3, xae_t12_chk_aliases/4, xae_t12_hy_heads/3, xae_t12_free_refs/3, xae_t12_alias_part/5, xae_t12_rec_alias_part/4, xae_t12_ctr_alias_part/4, xae_t12_ctr_alias_rhs/3, xae_t12_ctr_full_parts/7, xae_t12_alias_parts/5, xae_t12_opt_type_p/1, xae_t12_values_type_p/1, xae_t12_hy_chk_ret/5, xae_t12_slot_specs/3, xae_t12_hy_first_hit/2, xae_t12_hy_chk/4, xae_t12_hy_chk_binders/5, xae_t12_hy_chk_def/3, xae_t12_hdr_tps/2, xae_t12_ctr_tps/2, xae_t12_hy_chk_fields/4, xae_t12_hy_chk_struct/2, xae_t12_hy_chk_vars/4, xae_t12_hy_chk_data/2, xae_t12_req_method_p/1, xae_t12_hy_trait/3, xae_t12_hy_program/3, xae_t12_tp_chk_type/4, xae_t12_tp_chk_loop/3, xae_t12_fn_type_p/1, xae_t12_tp_push_elems/2, xae_t12_tp_push/3, xae_t12_rec_push/2, xae_t12_tail/2, xae_t12_nth_or/2, xae_t12_def_hs_p/1, xae_t12_arrow_p/1, xae_t12_sc_tps/3, xae_t12_sc_env_add/2, xae_t12_sc_env_put/2, xae_t12_sc_push_list/3, xae_t12_sc_push_decls/3, xae_t12_sc_walk/2, xae_t12_decl_hs_p/1, xae_t12_sc_decl/4, xae_t12_sc_chk_decl/4, xae_t12_sc_push_decl/5, xae_t12_sc_push_raw_leaves/4, xae_t12_sc_push/5, xae_t12_sc_push_inits/3, xae_t12_sc_push_seq/4, xae_t12_sc_push_bnd_specs/5, xae_t12_sc_push_var_specs/4, xae_t12_sc_push_def/5, xae_t12_sc_push_lam/5, xae_t12_skip_cap/2, xae_t12_sc_push_ret/5, xae_t12_sc_push_slots/4, xae_t12_sc_push_spec/4, xae_t12_sc_push_recal/6, xae_t12_sc_push_leaves/4, xae_t12_sc_push_specs/4, xae_t12_sc_push_fields/4, xae_t12_sc_push_vars/4, xae_t12_sc_push_body/3, xae_t12_sc_push_cls/4, xae_t12_sc_push_case/3, xae_t12_sc_push_trait/4, xae_t12_sc_push_sig/4, xae_t12_sc_chk_node/4, xae_t12_sc_chk_sig/5, xae_t12_sc_chk_fields/3, xae_t12_sc_chk_variants/3, xae_t12_sc_chk_trait/3, xae_t12_typed_var_p/1, xae_t12_sc_chk_bnd/5, xae_t12_sc_chk_let/5, xae_t12_sc_chk_seq/4, xae_t12_sc_chk_vars/5, xae_t12_priv_hit/2, xae_t12_vec_onto/3, xae_t12_chk_exported/3, xae_t12_rec_reach/6, xae_t12_recal_name/3, xae_t12_recal_rhs/3, xae_t12_ctral_name/3, xae_t12_ctral_rhs/3, xae_t12_mod_rw_rtype/4, xae_mod_rw_type_lex/4, xae_t12_mod_ctr_p/3, xae_t12_mod_ctr_spec_p/3, xae_t12_mod_spec_leaf_p/4, xae_t12_ctr_spec_p/3, xae_t12_any_refine_p/3, xae_t12_wrap_type_p/1, xae_mod_rw_wrap_types/5, xae_t12_field_lex/1, xae_t12_mod_rw_field_tail/2, xae_mtp_rw_rtype/4, xae_mtp_rw_hole_items/5, xae_mtp_rw_rec_items/5, xae_mtp_rw_wrap_types/5, xae_t12_mtp_no_hole_tail_p/1, xae_t12_static_program/3]).
+-export([xae_t12_quote_type_p/1, xae_t12_singleton_name/1, xae_t12_chk_singleton/1, xae_t12_singleton_pt/1, xae_t12_singleton_ok_p/2, xae_t12_lenvar_pt_p/1, xae_t12_lenvar_head/1, xae_t12_lenvar_var/1, xae_t12_lenvar_name/1, xae_t12_len_pfx/1, xae_t12_lenvar_pt/2, xae_t12_len_sym_p/1, xae_t12_chk_lenvar_scope/3, xae_t12_val_len/1, xae_t12_any_lenvar_p/1, xae_t12_lookup_lenvar/3, xae_t12_lenvar_loop/4, xae_t12_check_lenvars/3, xae_t12_rt_lenvar/3, xae_t12_refine_bad_head_p/1, xae_t12_all_pairs_p/1, xae_t12_binder_p/1, xae_t12_refine_shape_p/1, xae_t12_refine_base_p/3, xae_t12_refine_p/3, xae_t12_binder_tp_p/3, xae_t12_chk_binder_tp/3, xae_t12_raise_tapp/2, xae_t12_chk_binder_tp_own/3, xae_t12_subst_sym/3, xae_t12_structured_p/1, xae_t12_push_elems/2, xae_t12_mentions_p/2, xae_t12_rebind_pred/3, xae_t12_subst_preds/4, xae_t12_lvl_p/1, xae_t12_refine_merge/5, xae_t12_base_lvls/4, xae_t12_validate_refine/4, xae_t12_mod_refine_base_arity_p/5, xae_t12_mod_refine_base_p/3, xae_t12_maybe_refined_p/3, xae_t12_refine_of/3, xae_t12_preds_for/4, xae_t12_lvl_preds/4, xae_t12_lvl_lets/5, xae_t12_conj/1, xae_t12_values_ret_preds/5, xae_t12_ret_refine/3, xae_t12_check_typed_binder/4, xae_t12_check_bind_list/4, xae_t12_bind_ens_results/2, xae_t12_bind_ens_slots/3, xae_t12_ret_alias2/3, xae_t12_unrefine/2, xae_t12_unrefine_list/3, xae_t12_field_reqs/4, xae_t12_field_upd_reqs/3, xae_t12_tscope/1, xae_t12_base_type/3, xae_t12_trait_sig/5, xae_t12_trait_params/5, xae_t12_reqs_onto/2, xae_t12_trait_ret/3, xae_t12_ret_pred_form_p/3, xae_t12_mem_p/2, xae_t12_missing/3, xae_t12_mems_name/2, xae_t12_singleton_members/2, xae_t12_static_ty/4, xae_t12_union_nom/2, xae_t12_case_keys/3, xae_t12_reject_quoted_key/1, xae_t12_chk_case_keys/4, xae_t12_key_names/2, xae_t12_chk_case_arms/3, xae_t12_env_ty/2, xae_t12_drop_mem/3, xae_t12_eq_pair/1, xae_t12_narrow_sym_ty/3, xae_t12_narrow_env/3, xae_t12_narrow_list/3, xae_t12_find_tparam_idx/3, xae_t12_expr_ty/5, xae_t12_collect_fsigs/2, xae_t12_raw_param_tys/2, xae_t12_walk_list/5, xae_t12_bind_one/5, xae_t12_bind_params/5, xae_t12_walk_def/5, xae_t12_walk_lambda/5, xae_t12_walk_let/6, xae_t12_walk_letstar_bnds/6, xae_t12_walk_bnd_inits/5, xae_t12_bind_bnds/4, xae_t12_walk_bind/5, xae_t12_walk_cl_bodies/6, xae_t12_walk_if/5, xae_t12_walk_cond/5, xae_t12_walk_case/5, xae_t12_walk_store/6, xae_t12_walk_sc/6, xae_t12_walk/5, xae_t12_collect_noms/3, xae_t12_add_nom/2, xae_t12_fv_lim/0, xae_t12_fv_binder_head_p/1, xae_t12_fv_opaque_head_p/1, xae_t12_qq_form_p/1, xae_t12_qq_code/1, xae_t12_qq_holes/2, xae_t12_qq_push_vec/4, xae_t12_qq_push_elems/3, xae_t12_special_p/1, xae_t12_fv_literal_sym_p/1, xae_t12_fv_bnd_name/1, xae_t12_fv_add_names/2, xae_t12_fv_push_inits/3, xae_t12_fv_push_body/3, xae_t12_fv_push_inits_seq/3, xae_t12_fv_pat_var_p/2, xae_t12_collect_vars/2, xae_t12_put_vars/2, xae_t12_fv_pat_names/3, xae_t12_fv_def_head_p/1, xae_t12_recv_after_p/1, xae_t12_clause_binds/3, xae_t12_fv_push_clauses/5, xae_t12_fv_push_spec/4, xae_t12_ctr_elems/2, xae_t12_ctr_ref_elems/2, xae_t12_len_idx_p/1, xae_t12_fv_push_leaves/4, xae_t12_rec_leaves/2, xae_t12_rec_types/2, xae_t12_unwrap_opt/1, xae_t12_type_kids/2, xae_t12_spec_leaves/3, xae_t12_ctr_form_p/2, xae_t12_typed_bnd_p/1, xae_t12_fv_push_bnd_specs/5, xae_t12_fv_push_var_specs/4, xae_t12_fv_push_lam_refs/5, xae_t12_fv_push_param_refs/4, xae_t12_fv_push_binder/4, xae_t12_fv_lam_body/1, xae_t12_fv_add_head/4, xae_t12_fv_scan/6, xae_t12_fv_chk_preds/4, xae_t12_chk_alias_fv/4, xae_t12_rec_self_hit/4, xae_t12_rec_alias_set/1, xae_t12_type_forms/2, xae_t12_rec_alias_seed/2, xae_t12_rec_alias_fix/3, xae_t12_rec_alias_step/2, xae_t12_ctr_alias_set/3, xae_t12_ctr_rec_set/3, xae_t12_ctr_reaches_p/4, xae_t12_fv_chk_rec/4, xae_t12_names_alias/3, xae_t12_names_alias_loop/3, xae_t12_collect_ref_aliases/3, xae_t12_chk_aliases/4, xae_t12_hy_heads/3, xae_t12_free_refs/3, xae_t12_alias_part/5, xae_t12_rec_alias_part/4, xae_t12_ctr_alias_part/4, xae_t12_ctr_alias_rhs/3, xae_t12_ctr_full_parts/7, xae_t12_alias_parts/5, xae_t12_opt_type_p/1, xae_t12_values_type_p/1, xae_t12_hy_chk_ret/5, xae_t12_slot_specs/3, xae_t12_hy_first_hit/2, xae_t12_hy_chk/4, xae_t12_hy_chk_binders/5, xae_t12_hy_chk_def/3, xae_t12_hdr_tps/2, xae_t12_ctr_tps/2, xae_t12_hy_chk_fields/4, xae_t12_hy_chk_struct/2, xae_t12_hy_chk_vars/4, xae_t12_hy_chk_data/2, xae_t12_req_method_p/1, xae_t12_hy_trait/3, xae_t12_hy_program/3, xae_t12_tp_chk_type/4, xae_t12_tp_chk_loop/3, xae_t12_fn_type_p/1, xae_t12_tp_push_elems/2, xae_t12_rec_push/2, xae_t12_tail/2, xae_t12_nth_or/2, xae_t12_def_hs_p/1, xae_t12_arrow_p/1, xae_t12_sc_tps/3, xae_t12_sc_env_add/2, xae_t12_sc_env_put/2, xae_t12_sc_push_list/3, xae_t12_sc_push_decls/3, xae_t12_sc_walk/2, xae_t12_decl_hs_p/1, xae_t12_sc_decl/4, xae_t12_sc_chk_decl/4, xae_t12_sc_push_decl/5, xae_t12_sc_push_raw_leaves/4, xae_t12_sc_push/5, xae_t12_sc_push_inits/3, xae_t12_sc_push_seq/4, xae_t12_sc_push_bnd_specs/5, xae_t12_sc_push_var_specs/4, xae_t12_sc_push_def/5, xae_t12_sc_push_lam/5, xae_t12_skip_cap/2, xae_t12_sc_push_ret/5, xae_t12_sc_push_slots/4, xae_t12_sc_push_spec/4, xae_t12_sc_push_recal/6, xae_t12_sc_push_leaves/4, xae_t12_sc_push_specs/4, xae_t12_sc_push_fields/4, xae_t12_sc_push_vars/4, xae_t12_sc_push_body/3, xae_t12_sc_push_cls/4, xae_t12_sc_push_trait/4, xae_t12_sc_push_sig/4, xae_t12_sc_chk_node/4, xae_t12_sc_chk_sig/5, xae_t12_sc_chk_fields/3, xae_t12_sc_chk_variants/3, xae_t12_sc_chk_trait/3, xae_t12_typed_var_p/1, xae_t12_sc_chk_bnd/5, xae_t12_sc_chk_let/5, xae_t12_sc_chk_seq/4, xae_t12_sc_chk_vars/5, xae_t12_priv_hit/2, xae_t12_vec_onto/3, xae_t12_chk_exported/3, xae_t12_rec_reach/6, xae_t12_recal_name/3, xae_t12_recal_rhs/3, xae_t12_ctral_name/3, xae_t12_ctral_rhs/3, xae_t12_mod_rw_rtype/4, xae_mod_rw_type_lex/4, xae_t12_mod_ctr_p/3, xae_t12_mod_ctr_spec_p/3, xae_t12_mod_spec_leaf_p/4, xae_t12_ctr_spec_p/3, xae_t12_any_refine_p/3, xae_t12_wrap_type_p/1, xae_mod_rw_wrap_types/5, xae_t12_field_lex/1, xae_t12_mod_rw_field_tail/2, xae_mtp_rw_rtype/4, xae_mtp_rw_hole_items/5, xae_mtp_rw_rec_items/5, xae_mtp_rw_wrap_types/5, xae_t12_mtp_no_hole_tail_p/1, xae_t12_static_program/3]).
 
 %% Recognizes the reader's spelling of a singleton symbol literal type: `'ok` arrives as `(quote ok)`.
 % -spec xae_t12_quote_type_p(any()) -> boolean().
@@ -1087,7 +1087,7 @@ xae_t12_case_keys(Cls, Acc, Dflt) ->
                             ((S =:= "else") orelse (S =:= "t"))
                         end)) of
                         true -> xae_t12_case_keys(al_cdr(Cls), Acc, true);
-                        false -> case ((is_list(Chd) andalso Chd =/= []) andalso al_truthy(xae_proper_list_p(Chd))) of
+                        false -> case ((is_list(Chd) andalso Chd =/= []) andalso al_truthy(xae_case_proper_p(Chd))) of
                             true -> xae_t12_case_keys(al_cdr(Cls), xae_rev_append(Chd, Acc), Dflt);
                             false -> case (Chd =:= nil orelse Chd =:= []) of
                                 true -> xae_t12_case_keys(al_cdr(Cls), Acc, Dflt);
@@ -1414,7 +1414,7 @@ xae_t12_collect_fsigs(Forms, Acc) ->
                 true -> xae_t12_collect_fsigs(al_cdr(Forms), Acc);
                 false ->
                     Hn = string:lowercase(al_str(al_car(F))),
-                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                         true -> xae_t12_collect_fsigs(al_cdr(Forms), xae_t12_collect_fsigs(al_cdr(F), Acc));
                         false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                             true -> xae_t12_collect_fsigs(al_cdr(Forms), xae_t12_collect_fsigs([al_nth(2, F)], Acc));
@@ -1773,31 +1773,6 @@ xae_t12_walk(E, Env, Noms, Smap, Fsigs) ->
         end
     end.
 
-%% True when one field spec declares a refinement invariant, descending through grouped field lists and `data`
-%% variant specs.
-xae_t12_field_refined_p(Sp, Smap) ->
-    case (not (is_list(Sp) andalso Sp =/= [])) of
-        true -> nil;
-        false -> case (is_atom(al_car(Sp)) andalso
-            (not al_null(al_car(Sp))) andalso
-            al_pairp(al_cdr(Sp)) andalso
-            al_null(al_cdr(al_cdr(Sp)))) of
-            true -> (not al_null(xae_t12_refine_of(al_car(al_cdr(Sp)), Smap, #{})));
-            false -> xae_t12_any_refined_field_p(Sp, Smap)
-        end
-    end.
-
-%% True when any element of a field or variant list declares a refinement invariant.
-% -spec xae_t12_any_refined_field_p(any(), any()) -> boolean().
-xae_t12_any_refined_field_p(Xs, Smap) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> nil;
-        false -> case al_truthy(xae_t12_field_refined_p(al_car(Xs), Smap)) of
-            true -> true;
-            false -> xae_t12_any_refined_field_p(al_cdr(Xs), Smap)
-        end
-    end.
-
 %% Collects the lowercase names of every declared struct and ADT: the Wave-T12 struct-write seal is
 %% unconditional, so a `vec-set` into any value whose static type is a declared `struct` or `data` type is
 %% rejected here exactly as the compiler, `alien-verify` and `alien-lean` reject it, whether or not the
@@ -1811,7 +1786,7 @@ xae_t12_collect_noms(Forms, Acc, Smap) ->
                 true -> xae_t12_collect_noms(al_cdr(Forms), Acc, Smap);
                 false ->
                     Hn = string:lowercase(al_str(al_car(F))),
-                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                         true -> xae_t12_collect_noms(al_cdr(Forms), xae_t12_collect_noms(al_cdr(F), Acc, Smap), Smap);
                         false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                             true -> xae_t12_collect_noms(al_cdr(Forms), xae_t12_collect_noms([al_nth(2, F)], Acc, Smap), Smap);
@@ -2117,7 +2092,7 @@ xae_t12_collect_vars(Forms, Smap) ->
                 case ((is_list(F) andalso F =/= []) andalso
                     is_atom(al_car(F)) andalso
                     (not al_null(al_car(F))) andalso
-                    al_truthy(xae_proper_list_p(F))) of
+                    al_truthy(xae_case_proper_p(F))) of
                     true ->
                         Hn = string:lowercase(al_str(al_car(F))),
                         case ((Hn =:= "progn") orelse (Hn =:= "module")) of
@@ -2172,7 +2147,7 @@ xae_t12_fv_pat_names(Stk, Smap, Sc) ->
                 false -> case (Hs =:= "record") of
                     true -> xae_t12_fv_pat_names(xae_t12e_pat_rec_items(al_cdr(P), al_cdr(Stk)), Smap, Sc);
                     false -> case ((Hs =:= ":") andalso
-                        al_truthy(xae_proper_list_p(P)) andalso
+                        al_truthy(xae_case_proper_p(P)) andalso
                         (xae_proper_list_len_loop(P, 0) =:= 3)) of
                         true -> xae_t12_fv_pat_names(al_cons(al_nth(1, P), al_cdr(Stk)), Smap, Sc);
                         false -> xae_t12_fv_pat_names(xae_t12_push_elems(al_cdr(P), al_cdr(Stk)), Smap, Sc)
@@ -2306,7 +2281,7 @@ xae_t12_fv_push_spec(Texpr, Sc, Smap, Stk) ->
 %% unit declares a type of that head; nil for any other type. Mirrors the compiler's `xa-ref-ctr-elems`.
 xae_t12_ctr_elems(U, Smap) ->
     case (not ((is_list(U) andalso U =/= []) andalso
-        al_truthy(xae_proper_list_p(U)) andalso
+        al_truthy(xae_case_proper_p(U)) andalso
         is_atom(al_car(U)) andalso
         (not al_null(al_car(U))))) of
         true -> nil;
@@ -2358,7 +2333,7 @@ xae_t12_len_idx_p(X) ->
                 _ ->
                     case (is_list(X) andalso X =/= []) of
                         true ->
-                            case al_truthy(xae_proper_list_p(X)) of
+                            case al_truthy(xae_case_proper_p(X)) of
                                 true ->
                                     (is_atom(al_car(X)) andalso
                                         (not al_null(al_car(X))) andalso
@@ -2398,7 +2373,7 @@ xae_t12_rec_types(Items, Stk) ->
     case (not (is_list(Items) andalso Items =/= [])) of
         true -> Stk;
         false -> case (al_pairp(al_car(Items)) andalso
-            al_truthy(xae_proper_list_p(al_car(Items))) andalso
+            al_truthy(xae_case_proper_p(al_car(Items))) andalso
             (xae_proper_list_len_loop(al_car(Items), 0) >= 2)) of
             true -> xae_t12_rec_types(al_cdr(Items), al_cons(al_car(lists:reverse(al_car(Items))), Stk));
             false -> xae_t12_rec_types(al_cdr(Items), Stk)
@@ -2515,7 +2490,7 @@ xae_t12_fv_push_lam_refs(Ps, Rest, Sc, Smap, Stk) ->
     S1 = case (Rr =:= nil orelse Rr =:= []) of
         true -> Stk;
         false -> case ((is_list(Rr) andalso Rr =/= []) andalso
-            al_truthy(xae_proper_list_p(Rr)) andalso
+            al_truthy(xae_case_proper_p(Rr)) andalso
             (xae_proper_list_len_loop(Rr, 0) =:= 2) andalso
             (al_pairp(al_car(Rr)) orelse
                 (is_atom(al_car(Rr)) andalso
@@ -2735,7 +2710,7 @@ xae_t12_fv_scan(Stk, Bsym, Ctx, Hs, Smap, N) ->
                             true -> xae_raise(("Type error: refinement predicate in " ++ (Ctx ++ (" references free variable " ++ (al_str(E) ++ ("; only the binder " ++ (al_str(Bsym) ++ " and function names may appear")))))));
                             false -> case (not (is_list(E) andalso E =/= [])) of
                                 true -> xae_t12_fv_scan(Rem, Bsym, Ctx, Hs, Smap, al_wrap((N + 1)));
-                                false -> case (not al_truthy(xae_proper_list_p(E))) of
+                                false -> case (not al_truthy(xae_case_proper_p(E))) of
                                     true -> xae_t12_fv_scan(Rem, Bsym, Ctx, Hs, Smap, al_wrap((N + 1)));
                                     false -> case (not is_atom(al_car(E))) of
                                         true -> xae_t12_fv_scan(xae_t12_fv_push_body(E, Sc, Rem), Bsym, Ctx, Hs, Smap, al_wrap((N + 1)));
@@ -2813,7 +2788,7 @@ xae_t12_chk_alias_fv(F, Smap, Bans, Mode) ->
                     false -> ""
                 end
             end,
-            Tpset = case ((is_list(Hdr) andalso Hdr =/= []) andalso al_truthy(xae_proper_list_p(Hdr))) of
+            Tpset = case ((is_list(Hdr) andalso Hdr =/= []) andalso al_truthy(xae_case_proper_p(Hdr))) of
                 true -> xae_tparam_set(al_cdr(Hdr), #{});
                 false -> #{}
             end,
@@ -2889,7 +2864,7 @@ xae_t12_type_forms(Forms, Acc) ->
             case (not ((is_list(F) andalso F =/= []) andalso
                 is_atom(al_car(F)) andalso
                 (not al_null(al_car(F))) andalso
-                al_truthy(xae_proper_list_p(F)))) of
+                al_truthy(xae_case_proper_p(F)))) of
                 true -> xae_t12_type_forms(al_cdr(Forms), Acc);
                 false ->
                     Hn = string:lowercase(al_str(al_car(F))),
@@ -3088,7 +3063,7 @@ xae_t12_collect_ref_aliases(Forms, Smap, Acc) ->
                 true -> xae_t12_collect_ref_aliases(al_cdr(Forms), Smap, Acc);
                 false ->
                     Hn = string:lowercase(al_str(al_car(F))),
-                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                         true -> xae_t12_collect_ref_aliases(al_cdr(Forms), Smap, xae_t12_collect_ref_aliases(al_cdr(F), Smap, Acc));
                         false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                             true -> xae_t12_collect_ref_aliases(
@@ -3118,7 +3093,7 @@ xae_t12_chk_aliases(Forms, Smap, Bans, Mode) ->
             case ((is_list(F) andalso F =/= []) andalso is_atom(al_car(F)) andalso (not al_null(al_car(F)))) of
                 true ->
                     Hn = string:lowercase(al_str(al_car(F))),
-                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+                    case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                         true -> xae_t12_chk_aliases(al_cdr(F), Smap, Bans, Mode);
                         false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                             true -> xae_t12_chk_aliases([al_nth(2, F)], Smap, Bans, Mode);
@@ -3674,7 +3649,7 @@ xae_t12_hy_program(Forms, Smap, Ctps) ->
             case ((is_list(F) andalso F =/= []) andalso
                 is_atom(al_car(F)) andalso
                 (not al_null(al_car(F))) andalso
-                al_truthy(xae_proper_list_p(F))) of
+                al_truthy(xae_case_proper_p(F))) of
                 true ->
                     Hn = string:lowercase(al_str(al_car(F))),
                     case ((Hn =:= "progn") orelse (Hn =:= "module")) of
@@ -3738,15 +3713,15 @@ xae_t12_tp_chk_loop(Stk, Smap, Tps) ->
                     false -> case ((M >= 1) andalso al_truthy(xae_t15_record_form_p(X))) of
                         true -> xae_t12_tp_chk_loop(xae_t12_rec_push(al_cdr(X), Rem), Smap, Tps);
                         false -> case ((M =:= 2) andalso al_truthy(xae_t12_values_type_p(X))) of
-                            true -> xae_t12_tp_chk_loop(xae_t12_tp_push(al_cdr(X), 1, Rem), Smap, Tps);
+                            true -> xae_t12_tp_chk_loop(xae_t12_qq_push_elems(al_cdr(X), 1, Rem), Smap, Tps);
                             false -> case (((M =:= 2) orelse (M =:= 3)) andalso
                                 (xae_proper_list_len_loop(X, 0) =:= 2) andalso
-                                al_truthy(xae_proper_list_p(X)) andalso
+                                al_truthy(xae_case_proper_p(X)) andalso
                                 (not al_null(al_cdr(xae_split_ret_refinement_tp(X, Smap, Tps))))) of
                                 true -> xae_t12_tp_chk_loop(al_cons(al_cons(al_car(X), 1), Rem), Smap, Tps);
                                 false -> case al_truthy(xae_t12_fn_type_p(X)) of
                                     true -> xae_t12_tp_chk_loop(
-                                        xae_t12_tp_push(al_car(al_cdr(X)), 0, xae_t12_tp_push(al_cdr(al_cdr(X)), 0, Rem)),
+                                        xae_t12_qq_push_elems(al_car(al_cdr(X)), 0, xae_t12_qq_push_elems(al_cdr(al_cdr(X)), 0, Rem)),
                                         Smap,
                                         Tps
                                     );
@@ -3761,7 +3736,7 @@ xae_t12_tp_chk_loop(Stk, Smap, Tps) ->
                                                         (not al_null(al_car(X))) andalso
                                                         (string:lowercase(al_str(al_car(X))) =:= "quote"))) of
                                                     true -> xae_t12_tp_chk_loop(Rem, Smap, Tps);
-                                                    false -> xae_t12_tp_chk_loop(xae_t12_tp_push(X, 0, Rem), Smap, Tps)
+                                                    false -> xae_t12_tp_chk_loop(xae_t12_qq_push_elems(X, 0, Rem), Smap, Tps)
                                                 end
                                             end
                                         end
@@ -3814,28 +3789,17 @@ xae_t12_tp_push_elems(Es, Stk) ->
         end
     end.
 
-%% Pushes every element of a (possibly dotted) list onto the `(node . mode)` worklist under `mode`.
-% -spec xae_t12_tp_push(any(), integer(), any()) -> any().
-xae_t12_tp_push(Xs, Mode, Stk) ->
-    case (is_list(Xs) andalso Xs =/= []) of
-        true -> xae_t12_tp_push(al_cdr(Xs), Mode, al_cons(al_cons(al_car(Xs), Mode), Stk));
-        false -> case (Xs =:= nil orelse Xs =:= []) of
-            true -> Stk;
-            false -> al_cons(al_cons(Xs, Mode), Stk)
-        end
-    end.
-
 %% Pushes the type of every `(:k T)` / `(:k :opt T)` field of a record's items onto the `(node . mode)` worklist as a
 %% mode-1 position; an `&open` row and any malformed item push nothing (the record validator reports those).
 xae_t12_rec_push(Items, Stk) ->
     case (not (is_list(Items) andalso Items =/= [])) of
         true -> Stk;
         false -> case (al_pairp(al_car(Items)) andalso
-            al_truthy(xae_proper_list_p(al_car(Items))) andalso
+            al_truthy(xae_case_proper_p(al_car(Items))) andalso
             (xae_proper_list_len_loop(al_car(Items), 0) =:= 2)) of
             true -> xae_t12_rec_push(al_cdr(Items), al_cons(al_cons(al_car(al_cdr(al_car(Items))), 1), Stk));
             false -> case (al_pairp(al_car(Items)) andalso
-                al_truthy(xae_proper_list_p(al_car(Items))) andalso
+                al_truthy(xae_case_proper_p(al_car(Items))) andalso
                 (xae_proper_list_len_loop(al_car(Items), 0) =:= 3)) of
                 true -> xae_t12_rec_push(al_cdr(Items), al_cons(al_cons(al_nth(2, al_car(Items)), 1), Stk));
                 false -> xae_t12_rec_push(al_cdr(Items), Stk)
@@ -4176,7 +4140,7 @@ xae_t12_sc_push(X, Hs, Env, Stk, Smap) ->
                                 false -> case (Hs =:= "recv-match") of
                                     true -> xae_t12_sc_push_cls(al_cdr(X), Env, Stk, Smap);
                                     false -> case (Hs =:= "case") of
-                                        true -> al_cons(al_cons(xae_t12_nth_or(1, X), Env), xae_t12_sc_push_case(xae_t12_tail(2, X), Env, Stk));
+                                        true -> al_cons(al_cons(xae_t12_nth_or(1, X), Env), xae_t12_sc_push_inits(xae_t12_tail(2, X), Env, Stk));
                                         false -> xae_t12_sc_push_list(X, Env, Stk)
                                     end
                                 end
@@ -4556,16 +4520,6 @@ xae_t12_sc_push_cls(Cls, Env, Stk, Smap) ->
         end
     end.
 
-%% Pushes the bodies of `case` clauses under the outer scope, skipping their datum keys.
-xae_t12_sc_push_case(Cls, Env, Stk) ->
-    case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> Stk;
-        false -> case al_pairp(al_car(Cls)) of
-            true -> xae_t12_sc_push_case(al_cdr(Cls), Env, xae_t12_sc_push_list(al_cdr(al_car(Cls)), Env, Stk));
-            false -> xae_t12_sc_push_case(al_cdr(Cls), Env, Stk)
-        end
-    end.
-
 %% Pushes a trait's members: a default `(def m ...)` as a declaration of its own and a required method's code
 %% (`xae-t12-sc-push-sig`), skipping a `:super <spec>` clause.
 xae_t12_sc_push_trait(Ms, Env, Stk, Smap) ->
@@ -4925,7 +4879,7 @@ xae_t12_recal_name(U, Smap, Tpset) ->
     H = case (is_atom(U) andalso (not (U =:= nil orelse U =:= []))) of
         true -> U;
         false -> case ((is_list(U) andalso U =/= []) andalso
-            al_truthy(xae_proper_list_p(U)) andalso
+            al_truthy(xae_case_proper_p(U)) andalso
             is_atom(al_car(U)) andalso
             (not al_null(al_car(U))) andalso
             (not al_truthy(xae_t15_record_form_p(U)))) of
@@ -5043,7 +4997,7 @@ xae_mod_rw_type_lex(Texpr, Tpset, Env, Lex) ->
 xae_t12_mod_ctr_p(Texpr, Tpset, Env) ->
     case (is_list(Texpr) andalso Texpr =/= []) of
         true ->
-            case al_truthy(xae_proper_list_p(Texpr)) of
+            case al_truthy(xae_case_proper_p(Texpr)) of
                 true ->
                     case is_atom(al_car(Texpr)) of
                         true ->
@@ -5143,7 +5097,7 @@ xae_t12_any_refine_p(Us, Smap, Tpset) ->
 xae_t12_wrap_type_p(Texpr) ->
     case (is_list(Texpr) andalso Texpr =/= []) of
         true ->
-            case al_truthy(xae_proper_list_p(Texpr)) of
+            case al_truthy(xae_case_proper_p(Texpr)) of
                 true ->
                     case al_pairp(al_cdr(Texpr)) of
                         true ->
@@ -5201,7 +5155,7 @@ xae_t12_mod_rw_field_tail(Sp, Env) ->
 %% compiler's `xa-mtp-rtype`.
 xae_mtp_rw_rtype(Texpr, Mlex, Env, Sc) ->
     case ((is_list(Texpr) andalso Texpr =/= []) andalso
-        al_truthy(xae_proper_list_p(Texpr)) andalso
+        al_truthy(xae_case_proper_p(Texpr)) andalso
         al_truthy(xae_mtp_hole_p(al_car(Texpr))) andalso
         al_truthy(xae_t12_mtp_no_hole_tail_p(al_cdr(Texpr)))) of
         true -> al_cons(xae_mtp_hole(al_car(Texpr), Mlex, Env), xae_mtp_rw_hole_items(al_cdr(Texpr), Mlex, Env, Sc, nil));
@@ -5209,7 +5163,7 @@ xae_mtp_rw_rtype(Texpr, Mlex, Env, Sc) ->
             al_truthy(xae_t12_mtp_no_hole_tail_p(al_cdr(Texpr)))) of
             true -> al_cons(al_car(Texpr), xae_mtp_rw_wrap_types(al_cdr(Texpr), Mlex, Env, Sc, nil));
             false -> case (al_truthy(xae_t15_record_form_p(Texpr)) andalso
-                al_truthy(xae_proper_list_p(Texpr)) andalso
+                al_truthy(xae_case_proper_p(Texpr)) andalso
                 al_truthy(xae_t12_mtp_no_hole_tail_p(al_cdr(Texpr)))) of
                 true -> al_cons(al_car(Texpr), xae_mtp_rw_rec_items(al_cdr(Texpr), Mlex, Env, Sc, nil));
                 false -> case (al_truthy(xae_t12_mod_ctr_p(Texpr, xae_mod_env_tpset(Env), Env)) andalso
@@ -5239,7 +5193,7 @@ xae_mtp_rw_hole_items(Items, Mlex, Env, Sc, Acc) ->
                 Env,
                 Sc,
                 al_cons(case ((is_list(A) andalso A =/= []) andalso
-                    al_truthy(xae_proper_list_p(A)) andalso
+                    al_truthy(xae_case_proper_p(A)) andalso
                     is_atom(al_car(A)) andalso
                     (not al_null(al_car(A))) andalso
                     al_truthy(xae_t15_kw_sym_p(al_str(al_car(A))))) of
@@ -5259,7 +5213,7 @@ xae_mtp_rw_rec_items(Items, Mlex, Env, Sc, Acc) ->
             A = al_car(Items),
             N = case ((is_list(A) andalso A =/= []) andalso
                 (not al_truthy(xae_mtp_hole_p(A))) andalso
-                al_truthy(xae_proper_list_p(A))) of
+                al_truthy(xae_case_proper_p(A))) of
                 true -> xae_proper_list_len_loop(A, 0);
                 false -> 0
             end,

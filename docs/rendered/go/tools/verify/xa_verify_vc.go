@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 194 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -534,34 +534,6 @@ func xanVcPruneStates(sts any, acc any) any {
 	}
 }
 
-// Filter out provably dead (value, kind, state) evaluation branches using the kernel-gated refuter.
-func xanVcPruneBranches(brs any, acc any) any {
-	if (brs == nil) {
-		return alCons(true, reverse(acc))
-	} else {
-		br := alHead(brs)
-		dr := xanStCheckDead(alAt(br, 2))
-		if alEq(alHead(dr), alSym("kernel-err")) {
-			return alCons(nil, alTail(dr))
-		} else if alEq(alHead(dr), alSym("dead")) {
-			return xanVcPruneBranches(alTail(brs), acc)
-		} else {
-			return xanVcPruneBranches(alTail(brs), alCons([]any{alAt(br, 0), alAt(br, 1), alTail(dr)}, acc))
-		}
-	}
-}
-
-// Does kind k occur in the kind list ks (exact `equal`, kinds may carry pattern or type text)?
-func xanEvKindInP(k any, ks any) any {
-	if (ks == nil) {
-		return nil
-	} else if alEqual(k, alHead(ks)) {
-		return true
-	} else {
-		return xanEvKindInP(k, alTail(ks))
-	}
-}
-
 // Are terms a and b provably equal on this path (identical ids, or a kernel-certified refutation of a != b)?
 func xanEvTermEqP(st any, a any, b any) any {
 	if (a == b) {
@@ -590,7 +562,7 @@ func xanEvTermsEqP(st any, as any, bs any) any {
 func xanEvLoggedP(st any, ks any, tids any, evs any) any {
 	if (evs == nil) {
 		return nil
-	} else if (alTruthy(xanEvKindInP(alAt(alHead(evs), 0), ks)) &&
+	} else if (alTruthy(xanTypeMemberP(alAt(alHead(evs), 0), ks)) &&
 		alTruthy(xanEvTermsEqP(st, alAt(alHead(evs), 1), tids))) {
 		return true
 	} else {
@@ -635,7 +607,7 @@ func xanEvIdInP(x any, xs any) any {
 func xanEvIntSeed(evs any, acc any) any {
 	if (evs == nil) {
 		return acc
-	} else if alTruthy(xanEvKindInP(alAt(alHead(evs), 0), []any{alSym("int"), alSym("fix"), alSym("raw")})) {
+	} else if alTruthy(xanTypeMemberP(alAt(alHead(evs), 0), []any{alSym("int"), alSym("fix"), alSym("raw")})) {
 		return xanEvIntSeed(alTail(evs), alCons(alHead(alAt(alHead(evs), 1)), acc))
 	} else {
 		return xanEvIntSeed(alTail(evs), acc)
@@ -967,19 +939,9 @@ func xanGeTsigs(g any) any {
 	return alAt(g, 4)
 }
 
-// Return the pure function call graph from the global VC environment.
-func xanGeCg(g any) any {
-	return alAt(g, 5)
-}
-
 // Return the currently verified function name (or nil in contract/equiv contexts to disable self-IH).
 func xanGeCurFn(g any) any {
 	return alAt(g, 6)
-}
-
-// Return the symbolic parameter term IDs of the currently verified function.
-func xanGeCurPids(g any) any {
-	return alAt(g, 7)
 }
 
 // Return the evaluated entry decreases-measure term IDs for the currently verified recursive function.
@@ -1253,45 +1215,6 @@ func xanResolveTpArgs(tps any, bind any, acc any) any {
 	}
 }
 
-// Lookup struct op kind: returns nil or (vec 'make sname) | (vec 'get sname fidx fty) | (vec 'with sname fidx fty)
-func xanLookupStructOp(sym any, smap any, snames any) any {
-	if (snames == nil) {
-		return nil
-	} else {
-		sn := alHead(snames)
-		sstr := stringDowncase(alStr(sn))
-		srec := alGet(smap, sn)
-		fields := alAt(srec, 1)
-		if alEq(sym, sym(alCat("make-", sstr))) {
-			return []any{alSym("make"), sn, srec}
-		} else {
-			fr := xanLookupStructFieldOp(sym, sstr, sn, srec, fields, 0)
-			if (!(fr == nil)) {
-				return fr
-			} else {
-				return xanLookupStructOp(sym, smap, alTail(snames))
-			}
-		}
-	}
-}
-
-// Match a symbol against a struct's generated field accessor (S-f) or updater (S-with-f) names.
-func xanLookupStructFieldOp(sym any, sstr any, sn any, srec any, fields any, idx any) any {
-	if (fields == nil) {
-		return nil
-	} else {
-		f := alHead(fields)
-		fstr := stringDowncase(alStr(alHead(f)))
-		if alEq(sym, sym(alCat(sstr, "-", fstr))) {
-			return []any{alSym("get"), sn, srec, idx, alTail(f)}
-		} else if alEq(sym, sym(alCat(sstr, "-with-", fstr))) {
-			return []any{alSym("with"), sn, srec, idx, alTail(f)}
-		} else {
-			return xanLookupStructFieldOp(sym, sstr, sn, srec, alTail(fields), alWrap((idx + 1)))
-		}
-	}
-}
-
 // Evaluate a list of argument expressions sequentially across branches
 // Returns (cons t (list (vec arg-ids arg-kinds st))) | (cons nil err)
 // Evaluate argument expressions with optional per-argument expected kinds (bidirectional inference)
@@ -1372,18 +1295,6 @@ func xanVcEvalArgs(args any, env any, st any, genv any) any {
 	return xanVcEvalArgsTyped(args, nil, env, st, genv)
 }
 
-// Untyped-expectation sequential argument evaluator enforcing the 128-branch cap.
-func xanVcEvalArgsLoop(args any, env any, accBrs any, genv any) any {
-	if (args == nil) {
-		return alCons(true, xanVcRevArgBrs(accBrs, nil))
-	} else {
-		return xanLetOk(
-			(r(xanVcEvalArgsStep(alHead(args), env, accBrs, genv, nil)))(),
-			func() any { if (xanProperListLen(r) > 128) { return alCons(nil, "Verification failed: branch explosion limit (128) exceeded") }; return xanVcEvalArgsLoop(alTail(args), env, r, genv) }(),
-		)
-	}
-}
-
 // Reverse accumulated per-branch argument ID and kind lists back into left-to-right argument order.
 func xanVcRevArgBrs(brs any, acc any) any {
 	if (brs == nil) {
@@ -1393,19 +1304,6 @@ func xanVcRevArgBrs(brs any, acc any) any {
 		return xanVcRevArgBrs(
 			alTail(brs),
 			alCons([]any{reverse(alAt(b, 0)), reverse(alAt(b, 1)), alAt(b, 2)}, acc),
-		)
-	}
-}
-
-// Evaluate one argument expression without an expected kind across all current branches.
-func xanVcEvalArgsStep(arg any, env any, brs any, genv any, acc any) any {
-	if (brs == nil) {
-		return alCons(true, reverse(acc))
-	} else {
-		b := alHead(brs)
-		return xanLetOk(
-			(er(xanVcEval(arg, env, alAt(b, 2), genv, nil)))(nacc(xanVcAppendArgResults(er, alAt(b, 0), alAt(b, 1), acc))),
-			xanVcEvalArgsStep(arg, env, alTail(brs), genv, nacc),
 		)
 	}
 }
@@ -1653,25 +1551,6 @@ func xanVcCondOrEsts(args any, tsts any, fests any, genv any) any {
 // Symbolically split states across short-circuiting (or ...), collecting surviving true and false path sets.
 func xanVcCondOr(args any, env any, tsts any, fsts any, genv any) any {
 	return xanVcCondOrEsts(args, tsts, xanVcTagEnv(env, fsts, nil), genv)
-}
-
-// Evaluate a boolean predicate across a list of states and partition into true- and false-state lists.
-func xanVcCondMapList(pred any, env any, sts any, genv any, tacc any, facc any) any {
-	if (sts == nil) {
-		return alCons(true, alCons(reverse(tacc), reverse(facc)))
-	} else {
-		return xanLetOk(
-			(r(xanVcEvalCond(pred, env, alHead(sts), genv)))(),
-			xanVcCondMapList(
-				pred,
-				env,
-				alTail(sts),
-				genv,
-				xanRevAppend(alHead(r), tacc),
-				xanRevAppend(alTail(r), facc),
-			),
-		)
-	}
 }
 
 // Evaluate a let/let* body as a boolean condition across each bound (env . state) branch.
@@ -2962,24 +2841,6 @@ func xanPow2Loop(k any, acc any) any {
 		return acc
 	} else {
 		return xanPow2Loop(alWrap((k - 1)), (acc * 2))
-	}
-}
-
-// Prove every integer-typed argument in a call or constructor fits within its required runtime domain [lo, hi].
-func xanVcProveIntArgsRange(aids any, ks any, lo any, hi any, st any, desc any) any {
-	if (aids == nil) {
-		return alCons(true, st)
-	} else {
-		aid := alHead(aids)
-		k := alHead(ks)
-		if alEq(k, alSym("int")) {
-			return xanLetOk(
-				(r(xanVcProveRange(st, aid, lo, hi, desc)))(),
-				xanVcProveIntArgsRange(alTail(aids), alTail(ks), lo, hi, r, desc),
-			)
-		} else {
-			return xanVcProveIntArgsRange(alTail(aids), alTail(ks), lo, hi, st, desc)
-		}
 	}
 }
 

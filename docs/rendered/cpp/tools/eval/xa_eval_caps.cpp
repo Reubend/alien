@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 53 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -494,7 +494,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] int64_t xae_caps_val_ub_flat(auto g);
 [[nodiscard]] int64_t xae_caps_callee_ub(auto f, auto locals, auto clenv, auto genv);
 [[nodiscard]] AlVal xae_caps_push_clauses(auto cls, auto locals, auto rem);
-[[nodiscard]] AlVal xae_caps_push_inits(auto bnds, auto locals, auto rem);
 [[nodiscard]] AlVal xae_caps_push_letstar_inits(auto bnds, auto locals, auto rem);
 [[nodiscard]] AlVal xae_bi_cap_name(std::string nm);
 [[nodiscard]] AlVal xae_bi_cap_name_2(std::string nm);
@@ -1009,7 +1008,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(s, "let") && al_is_pair(al_tail(e))) {
     const auto l2 = xae_caps_param_names(al_head(al_tail(e)), locals);
     return xae_caps_scan(
-      xae_caps_push_inits(
+      xae_t12e_push_inits(
         al_head(al_tail(e)),
         locals,
         xae_caps_push_forms(al_tail(al_tail(e)), l2, rem)
@@ -1092,19 +1091,6 @@ inline std::string al_string_downcase(std::string s) {
       al_tail(cls),
       locals,
       al_if(al_is_pair(al_head(cls)), [&]() { return xae_caps_push_forms(al_head(cls), locals, rem); }, [&]() { return rem; })
-    );
-  }
-}
-
-/// Pushes every binding initializer of a `let` binding list.
-[[nodiscard]] AlVal xae_caps_push_inits(auto bnds, auto locals, auto rem) {
-  if (!al_is_pair(bnds)) {
-    return rem;
-  } else {
-    return xae_caps_push_inits(
-      al_tail(bnds),
-      locals,
-      al_if((al_is_pair(al_head(bnds)) && al_is_pair(al_tail(al_head(bnds)))), [&]() { return al_cons(al_cons(al_head(al_tail(al_head(bnds))), locals), rem); }, [&]() { return rem; })
     );
   }
 }

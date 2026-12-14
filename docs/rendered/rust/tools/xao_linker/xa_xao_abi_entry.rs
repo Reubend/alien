@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 55 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 52 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -684,22 +684,6 @@ pub fn xa_xao_ae_provider_diag_cached(sym_2: String, owner: i64, ctx: Vec<Val>, 
     }
 }
 
-/// Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
-/// `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
-/// the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
-pub fn xa_xao_ae_rel_diag(sym_2: String, oi: i64, obj: Vec<Val>, ctx: Vec<Val>) -> Val {
-    let (err, _lc) = xa_xao_ae_rel_diag_cached(sym_2, oi, obj, ctx, HashMap::new());
-    err
-}
-
-/// Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
-/// its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
-/// it must carry the emitter descriptor of the alias.
-pub fn xa_xao_ae_provider_diag(sym_2: String, owner: i64, ctx: Vec<Val>) -> Val {
-    let (err, _lc) = xa_xao_ae_provider_diag_cached(sym_2, owner, ctx, HashMap::new());
-    err
-}
-
 /// Linked object with index `oi` among `iobjs`, else nil.
 pub fn xa_xao_ae_obj_at(iobjs: Vec<XalIdxobjpair>, oi: i64) -> Val {
     if iobjs.is_none() {
@@ -1053,13 +1037,6 @@ pub fn xa_xao_abi_entry_form_ok_p(f: Val) -> bool {
 /// Vet the `abi-entry` records of one XIF1 interface text before it is parsed.
 pub fn xa_xao_abi_entry_check(text: String) -> bool {
     xa_xao_abi_entry_check_at(text, 0)
-}
-
-/// True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
-/// or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
-/// alias owners `owners` (alias -> defining object index).
-pub fn xa_xao_abi_entry_rel_ok_p(sym_2: String, oi: i64, obj: Vec<Val>, iobjs: Vec<XalIdxobjpair>, is_a64: bool, owners: XalIntmap) -> bool {
-    (xa_xao_ae_rel_diag(sym_2, oi, obj, vec![iobjs, is_a64, owners])).is_none()
 }
 
 /// `(vec owners err)` after recording every `__air_w_*` definition of the packed `[u32 off, u32 slen, sym]*` table

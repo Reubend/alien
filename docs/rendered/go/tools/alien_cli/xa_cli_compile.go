@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 148 fns, 0 structs | 60 effectful]
+// [Alien pure view (go) | 147 fns, 0 structs | 59 effectful]
 // effects: sys-exec=13
 package alien
 
@@ -207,12 +207,6 @@ func xacBuildSummarySized(opts XacOpts, binPath string, backend string, t0 int64
 	ms := xacFormatMs((t1 - t0))
 	desc := func() any { if alTruthy(xacNonX64TargetP(opts)) { return alCat("target=", alGet(opts, "target")) }; return alCat("backend=", backend) }()
 	return print(alCat("Built ", binPath, " (", alStr(sz), " B, ", desc, ") in ", ms, " ms"))
-}
-
-// Print the human-readable build summary line with output size, backend/target, and elapsed ms.
-// !caps: (!io !fs-ro !try)
-func xacBuildSummary(opts XacOpts, binPath string, backend string, t0 int64) any {
-	return xacBuildSummarySized(opts, binPath, backend, t0, -1)
 }
 
 // Emit compile-stage success output as single-line JSON or stderr diagnostics plus build summary, reusing known-sz when >= 0.

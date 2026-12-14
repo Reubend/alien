@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3254,21 +3254,6 @@ pub fn xav_a64_cg_order_callers(cfgs: Vec<Val>, cfgm: HashMap<Val, Val>) -> (Vec
     (xav_a64_cg_append_rem(cfgs, done, ord_rev), callers)
 }
 
-/// Enqueue callers `cs` that exist in `smap` and are not yet in `inq` onto FIFO tail `qb`.
-// local
-fn xav_a64_wl_push_names(cs: Vec<Val>, smap: HashMap<Val, Val>, qb: Vec<Val>, inq: XaiStrSet) -> (Vec<Val>, XaiStrSet) {
-    if cs.is_none() {
-        (qb, inq)
-    } else {
-        let c = head(cs);
-        if (inq.contains_key(c) || (!smap.contains_key(c))) {
-            xav_a64_wl_push_names(tail(cs), smap, qb, inq)
-        } else {
-            xav_a64_wl_push_names(tail(cs), smap, cons(c, qb), map_put(inq, c, true))
-        }
-    }
-}
-
 /// Amortized-O(1) FIFO worklist computing entry argument masks (x0..x7) in callee-first order; fails closed to 255 on
 /// fuel exhaustion.
 // local
@@ -3295,7 +3280,7 @@ fn xav_a64_arg_wl(qf: Vec<Val>, qb: Vec<Val>, inq: XaiStrSet, smap: HashMap<Val,
         if (nv == ov) {
             xav_a64_arg_wl(qf1, qb, inq1, smap, callers, masks, order, al_wrap((fuel - 1)))
         } else {
-            let (qb1, inq2) = xav_a64_wl_push_names(al_map_get_or(callers, nm, None), smap, qb, inq1);
+            let (qb1, inq2) = xav_a64_sa_wl_enq(al_map_get_or(callers, nm, None), smap, qb, inq1);
             xav_a64_arg_wl(qf1, qb1, inq2, smap, callers, map_put(masks, nm, nv), order, al_wrap((fuel - 1)))
         }
     }
@@ -3426,43 +3411,6 @@ fn xav_a64_alloc_roots_loop(cfgs: Vec<Val>, env: XaiStrSet, ext: XaiStrIntMap, a
         };
         xav_a64_alloc_roots_loop(tail(cfgs), env, ext, am, strict_p, (if e.is_none() { roots } else { map_put(roots, nm, e) }))
     }
-}
-
-/// Environment roots `roots` (xav-a64-env-roots) plus every function of `cfgs` whose rt_alloc_clo under-declares the
-/// arity or the captured slots of its closure body (xav-a64-alloc-first-err), mapped to the diagnostic suffix; reported
-/// like a root once the function's own body verifies (xav-a64-verify-fns-loop). Reuses precomputed argument masks `am`
-/// when non-nil, else computes them only for a dump with an rt_alloc_clo site.
-pub fn xav_a64_alloc_roots_with_am(cfgs: Vec<Val>, env: XaiStrSet, ext: XaiStrIntMap, am: Val, strict_p: bool, roots: Val) -> HashMap<Val, Val> {
-    if (!(al_truthy(&(xav_list_fold(
-        (|acc: bool, c| -> bool {
-            if al_truthy(&(acc)) {
-                acc
-            } else {
-                if pairp(tail(c)) {
-                    xav_list_fold(
-                        (|a: bool, x| -> bool {
-                            (if al_truthy(&(a)) { a } else { fixnump(x) })
-                        }),
-                        None,
-                        nth(8, tail(c))
-                    )
-                } else {
-                    None
-                }
-            }
-        }),
-        None,
-        cfgs
-    ))))) {
-        roots
-    } else {
-        xav_a64_alloc_roots_loop(cfgs, env, ext, (if am.is_none() { xav_a64_arg_masks(cfgs) } else { am }), strict_p, roots)
-    }
-}
-
-/// Compatibility wrapper for `xav-a64-alloc-roots-with-am` computing argument masks lazily only when `rt_alloc_clo` is present.
-pub fn xav_a64_alloc_roots(cfgs: Vec<Val>, env: XaiStrSet, ext: XaiStrIntMap, strict_p: bool, roots: Val) -> HashMap<Val, Val> {
-    xav_a64_alloc_roots_with_am(cfgs, env, ext, None, strict_p, roots)
 }
 
 /// Compute `(values roots am)` where `am` is the dump's entry argument-mask map when `rt_alloc_clo` is present, else nil.

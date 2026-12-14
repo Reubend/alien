@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 81 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1288,13 +1288,6 @@ func xaoT15LgExprD(e any, shadow any, intVars any, impureFns any, depth int64) a
 			return alCons(alHead(r), alWrap((alTail(r) + 1)))
 		}
 	}
-}
-
-// Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-// `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-// Returns `(new-expr . count)`.
-func xaoT15LgExpr(e any, shadow any, intVars any, impureFns any) any {
-	return xaoT15LgExprD(e, shadow, intVars, impureFns, 0)
 }
 
 // Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a

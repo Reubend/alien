@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 124 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1374,7 +1374,7 @@ func xalContractTermCore(expr any, vt any, tsigs any, tenv any, expectedK any) a
 		hd := alHead(expr)
 		args := alTail(expr)
 		len_2 := xalProperListLen(args)
-		aop := xalContractArithOp(hd)
+		aop := xalTypedArithOp(hd)
 		fxop := xalFxBinIntFn(hd)
 		cop := xalContractCmpPropOp(hd)
 		vmap := xalTenvVmap(tenv)
@@ -2424,11 +2424,6 @@ func xalTryEmitTypedDefunC(d any, tsigs any, tcache any, tenv any, cg any, nf an
 	}
 }
 
-// Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-func xalTryEmitTypedDefun(d any, tsigs any, tenv any, cg any, nf any, isRec any, inMutual any) any {
-	return xalTryEmitTypedDefunC(d, tsigs, xalTsigsMakeCache(tsigs), tenv, cg, nf, isRec, inMutual)
-}
-
 // Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 func xalTenvWithTparams(tenv any, tps any) any {
 	if (tenv == nil) {
@@ -2471,11 +2466,6 @@ func xalEmitNonfuelDefunC(d any, nf any, tsigs any, tcache any, tenv any, cg any
 		}()
 		return []any{true, alCat(head, ihead, alAt(tres, 1)), alAt(tres, 2)}
 	}
-}
-
-// Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-func xalEmitNonfuelDefun(d any, nf any, tsigs any, tenv any, cg any) any {
-	return xalEmitNonfuelDefunC(d, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg)
 }
 
 // Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
@@ -2523,11 +2513,6 @@ func xalEmitNonfuelDefunArenaC(d any, nf any, tsigs any, tcache any, tenv any, c
 		sig := func() any { if ((!(alEq(ts2, tsigs))) && alHas(ts2, nm)) { return alCons(nm, alGet(ts2, nm)) }; return nil }()
 		return []any{true, alAt(res, 1), sig}
 	}
-}
-
-// Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-func xalEmitNonfuelDefunArena(d any, nf any, tsigs any, tenv any, cg any) any {
-	return xalEmitNonfuelDefunArenaC(d, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg)
 }
 
 // Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
@@ -2595,11 +2580,6 @@ func xalEmitRecTypedArenaC(d any, cyc any, cg any, nf any, tsigs any, tcache any
 		sig := func() any { if ((!(alEq(ts2, tsigs))) && alHas(ts2, nm)) { return alCons(nm, alGet(ts2, nm)) }; return nil }()
 		return []any{true, alAt(res, 1), sig}
 	}
-}
-
-// Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-func xalEmitRecTypedArena(d any, cyc any, cg any, nf any, tsigs any, tenv any) any {
-	return xalEmitRecTypedArenaC(d, cyc, cg, nf, tsigs, xalTsigsMakeCache(tsigs), tenv)
 }
 
 // Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
@@ -3172,141 +3152,6 @@ func xalMatchExhaustStep(cls any, hasAdt any, covWild any, ungBt any, ungBf any,
 	}
 }
 
-// Proves two patterns can never match the same value (different constructors, literals or vector arities at some
-// common position); nil means they may overlap.
-func xalPatsDisjointP(p1 any, p2 any, vmap any) any {
-	c1 := xalPatCtorName(p1, vmap)
-	c2 := xalPatCtorName(p2, vmap)
-	if ((!(c1 == nil)) && (!(c2 == nil))) {
-		if alEq(c1, c2) {
-			return alAnd(
-				pairp(p1),
-				func() any {
-					return alAnd(pairp(p2), func() any { return xalPatsDisjointListP(alTail(p1), alTail(p2), vmap) })
-				},
-			)
-		} else {
-			return true
-		}
-	} else if (numberp(p1) && numberp(p2)) {
-		return (!(alEqual(p1, p2)))
-	} else if (stringp(p1) && stringp(p2)) {
-		return (!(alEqual(p1, p2)))
-	} else if (((p1 == nil) && alEq(p2, true)) || (alEq(p1, true) && (p2 == nil))) {
-		return true
-	} else if (pairp(p1) &&
-		pairp(p2) &&
-		alEq(alHead(p1), alSym("cons")) &&
-		alEq(alHead(p2), alSym("cons")) &&
-		(xalProperListLen(p1) == 3) &&
-		(xalProperListLen(p2) == 3)) {
-		return xalPatsDisjointListP(alTail(p1), alTail(p2), vmap)
-	} else if (pairp(p1) &&
-		pairp(p2) &&
-		alEq(alHead(p1), alSym("vec")) &&
-		alEq(alHead(p2), alSym("vec")) &&
-		alTruthy(xalProperListP(p1)) &&
-		alTruthy(xalProperListP(p2))) {
-		if (xalProperListLen(p1) == xalProperListLen(p2)) {
-			return xalPatsDisjointListP(alTail(p1), alTail(p2), vmap)
-		} else {
-			return true
-		}
-	} else if (pairp(p1) &&
-		pairp(p2) &&
-		alEq(alHead(p1), alSym("list")) &&
-		alEq(alHead(p2), alSym("list")) &&
-		alTruthy(xalProperListP(p1)) &&
-		alTruthy(xalProperListP(p2))) {
-		if (xalProperListLen(p1) == xalProperListLen(p2)) {
-			return xalPatsDisjointListP(alTail(p1), alTail(p2), vmap)
-		} else {
-			return true
-		}
-	} else if ((alTruthy(xalPatSeqKindP(p1, alSym("list"))) && alTruthy(xalPatSeqKindP(p2, alSym("vec")))) ||
-		(alTruthy(xalPatSeqKindP(p1, alSym("vec"))) && alTruthy(xalPatSeqKindP(p2, alSym("list"))))) {
-		return true
-	} else {
-		return nil
-	}
-}
-
-// Classifies a pattern as matching only lists (`cons`/`list`) or only vectors (`vec`), so the two never overlap.
-func xalPatSeqKindP(p any, kind any) any {
-	return alAnd(
-		pairp(p),
-		func() any {
-			return alAnd(
-				symbolp(alHead(p)),
-				func() any {
-					return func() any { if alEq(kind, alSym("vec")) { return alEq(alHead(p), alSym("vec")) }; return (alEq(alHead(p), alSym("cons")) || alEq(alHead(p), alSym("list"))) }()
-				},
-			)
-		},
-	)
-}
-
-// Tests whether some pair of corresponding sub-patterns is disjoint.
-func xalPatsDisjointListP(ps1 any, ps2 any, vmap any) any {
-	if ((!pairp(ps1)) || (!pairp(ps2))) {
-		return nil
-	} else if alTruthy(xalPatsDisjointP(alHead(ps1), alHead(ps2), vmap)) {
-		return true
-	} else {
-		return xalPatsDisjointListP(alTail(ps1), alTail(ps2), vmap)
-	}
-}
-
-// Returns the ADT constructor a pattern requires (nullary symbol or constructor head), or nil.
-func xalPatCtorName(pat any, vmap any) any {
-	if (vmap == nil) {
-		return nil
-	} else if (symbolp(pat) && (!(pat == nil)) && alHas(vmap, pat) && (alAt(alGet(vmap, pat), 2) == nil)) {
-		return pat
-	} else if (pairp(pat) && symbolp(alHead(pat)) && alHas(vmap, alHead(pat))) {
-		return alHead(pat)
-	} else {
-		return nil
-	}
-}
-
-// Tests whether an alternative is disjoint from every alternative in a list.
-func xalPatDisjointAllP(p any, ps any, vmap any) any {
-	if (ps == nil) {
-		return true
-	} else if alTruthy(xalPatsDisjointP(p, alHead(ps), vmap)) {
-		return xalPatDisjointAllP(p, alTail(ps), vmap)
-	} else {
-		return nil
-	}
-}
-
-// Tests whether the alternatives of an `or` pattern are pairwise disjoint.
-func xalOrAltsDisjointP(alts any, vmap any) any {
-	if (alts == nil) {
-		return true
-	} else if alTruthy(xalPatDisjointAllP(alHead(alts), alTail(alts), vmap)) {
-		return xalOrAltsDisjointP(alTail(alts), vmap)
-	} else {
-		return nil
-	}
-}
-
-// A guarded `or` arm tests its guard only with the first matching alternative (the per-alternative expansion would
-// retry later ones), so a variable-binding guarded `or` must have pairwise disjoint alternatives or fail closed.
-func xalCheckGuardedOr(pat any, hasg any, vmap any) any {
-	if (alTruthy(hasg) &&
-		pairp(pat) &&
-		alTruthy(xalProperListP(pat)) &&
-		alTruthy(xalnTagP(pat, alSym("or"))) &&
-		(alLen(xalOrAltVars(pat, vmap, map[any]any{})) > 0) &&
-		(!(alTruthy(xalOrAltsDisjointP(alTail(pat), vmap))))) {
-		return alCons(nil, "Lean verify error: guarded or-pattern alternatives that bind variables must be disjoint")
-	} else {
-		return alCons(true, nil)
-	}
-}
-
 // Checks every arm of a `match` for duplicate pattern variables and queues guards and bodies for nested match checks.
 func xalCheckMatchDupsClauses(clauses any, vmap any, smap any, stk any, tenv any) any {
 	if (clauses == nil) {
@@ -3425,49 +3270,6 @@ func xalCheckMatchDupsLoop(stk any, tenv any) any {
 			}
 		}
 	}
-}
-
-// Collects all pure function bodies, contracts, law sides, and top-level expressions into a uniform audit worklist.
-func xalCollectMatchStkLoop(forms any, tmap any, acc any) any {
-	if (forms == nil) {
-		return acc
-	} else {
-		f := alHead(forms)
-		drec := xalParseDefunFormWith(f, tmap)
-		if (!(drec == nil)) {
-			if alEq(alAt(drec, 9), alSym("effect")) {
-				return xalCollectMatchStkLoop(alTail(forms), tmap, acc)
-			} else {
-				acc1 := xalRevAppend(
-					alAt(drec, 6),
-					xalRevAppend(alAt(drec, 7), xalRevAppend(alAt(drec, 8), xalRevAppend(alAt(drec, 2), acc))),
-				)
-				return xalCollectMatchStkLoop(alTail(forms), tmap, acc1)
-			}
-		} else if ((!(xalParseDefstructFormWith(f, tmap) == nil)) ||
-			(!(xalParseDataForm(f) == nil)) ||
-			(pairp(f) &&
-				(alTruthy(xalnTagP(f, alSym("export"))) ||
-					alTruthy(xalnTagP(f, alSym("type"))) ||
-					alTruthy(xalnTagP(f, alSym("extern-c"))) ||
-					alTruthy(xalnTagP(f, alSym("export-c")))))) {
-			return xalCollectMatchStkLoop(alTail(forms), tmap, acc)
-		} else if (pairp(f) &&
-			(alTruthy(xalnTagP(f, alSym("law"))) ||
-				alTruthy(xalnTagP(f, alSym("bidi-law"))) ||
-				alTruthy(xalnTagP(f, alSym("verify-theorem")))) &&
-			(xalProperListLen(f) >= 5) &&
-			symbolp(alHead(alTail(f)))) {
-			return xalCollectMatchStkLoop(alTail(forms), tmap, alCons(nth(3, f), alCons(nth(4, f), acc)))
-		} else {
-			return xalCollectMatchStkLoop(alTail(forms), tmap, alCons(f, acc))
-		}
-	}
-}
-
-// Top-level entry running pattern-variable uniqueness and match-exhaustiveness audits across a whole program.
-func xalCheckMatchDupsForms(forms any, tmap any, tenv any) any {
-	return xalCheckMatchDupsLoop(xalCollectMatchStkLoop(forms, tmap, nil), tenv)
 }
 
 // Ensures a list of parameter, field, or law variable symbols remains pairwise distinct after Lean identifier sanitization.
@@ -3996,11 +3798,6 @@ func xalCheckDiv0Loop(stk any) any {
 			}
 		}
 	}
-}
-
-// Top-level entry running literal div-by-zero and immediate-`eq` checks across all pure forms and contracts.
-func xalCheckDiv0Forms(forms any, tmap any) any {
-	return xalCheckDiv0Loop(xalCollectMatchStkLoop(forms, tmap, nil))
 }
 
 // Soundness audit for i64-vec-make / i64-vec-ref / i64-vec-set across BOTH typed & untyped defs

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 149 fns, 0 structs | 18 effectful]
+# [Alien pure view (python) | 147 fns, 0 structs | 17 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -658,7 +658,7 @@ def xae_pv_def_form(args):
 
 # Rejects a dotted entry in a proper def parameter list (the head of the forms after the def name) with the compiler's message.
 def xae_pv_chk_dotted_params(rest):
-    if (pairp(rest) and al_truthy(xae_proper_list_p(head(rest)))):
+    if (pairp(rest) and al_truthy(xae_case_proper_p(head(rest)))):
         return xae_pv_chk_dotted_entries(head(rest))
     else:
         return True
@@ -667,7 +667,7 @@ def xae_pv_chk_dotted_params(rest):
 def xae_pv_chk_dotted_entries(ps):
     if (not pairp(ps)):
         return True
-    elif (pairp(head(ps)) and (not al_truthy(xae_proper_list_p(head(ps))))):
+    elif (pairp(head(ps)) and (not al_truthy(xae_case_proper_p(head(ps))))):
         return xae_raise("Malformed expression: improper argument list")
     else:
         return xae_pv_chk_dotted_entries(tail(ps))
@@ -1204,15 +1204,6 @@ def xae_pvi_top_list(xs):
 def xae_pvi_forms(forms):
     return xae_pvi_top_list(forms)
 
-# Evaluates a sequence of top-level forms in order, threading genv and returning the final form's value.
-# !caps: (!io !fs !net !exec !actors !jit !try)
-def xae_eval_forms_loop(forms, genv, last):
-    if (forms is None):
-        return (last, genv)
-    else:
-        v, ng = xae_eval(head(forms), genv)
-        return xae_eval_forms_loop(tail(forms), ng, v)
-
 # Adds one non-&rest parameter or binding symbol into a macro-shadowing lexical map.
 def xae_mac_bind_one(p, lex):
     s = (head(p) if pairp(p) else p)
@@ -1598,7 +1589,7 @@ def xae_mac_tag_forms(xs, in_pg, stk):
 def xae_mac_flat_progns(xs, acc):
     if (not pairp(xs)):
         return reverse(acc)
-    elif (al_equal(xae_top_head(head(xs)), "progn") and al_truthy(xae_proper_list_p(head(xs)))):
+    elif (al_equal(xae_top_head(head(xs)), "progn") and al_truthy(xae_case_proper_p(head(xs)))):
         return xae_mac_flat_progns(append(tail(head(xs)), tail(xs)), acc)
     else:
         return xae_mac_flat_progns(tail(xs), cons(head(xs), acc))
@@ -1656,7 +1647,7 @@ def xae_chk_top_progn_decls(forms, defs: XaeStrSet) -> bool:
         return True
     else:
         f = xae_unwrap_mod_top(head(forms))
-        if (al_equal(xae_top_head(f), "progn") and al_truthy(xae_proper_list_p(f))):
+        if (al_equal(xae_top_head(f), "progn") and al_truthy(xae_case_proper_p(f))):
             xae_chk_progn_body(tail(f), defs)
         else:
             True
@@ -1669,7 +1660,7 @@ def xae_chk_progn_body(xs, defs: XaeStrSet) -> bool:
     else:
         x = head(xs)
         hn = xae_top_head(x)
-        if (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(x))):
+        if (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(x))):
             return xae_chk_progn_body(append(tail(x), tail(xs)), defs)
         elif al_truthy(xae_progn_decl_head_p(hn, defs)):
             return xae_raise(("Unbound variable: " + hn))
@@ -2058,7 +2049,7 @@ def xae_mac_collect_set(forms: list[Any], acc: XaeStrSet) -> XaeStrSet:
     else:
         f = head(forms)
         if (pairp(f) and symbolp(head(f)) and al_equal(string_downcase(str(head(f))), "defmacro")):
-            if ((not al_truthy(xae_proper_list_p(f))) or
+            if ((not al_truthy(xae_case_proper_p(f))) or
                 (xae_proper_list_len_loop(f, 0) < 4) or
                 (not symbolp(head(tail(f))))):
                 return xae_raise("Malformed defmacro")
@@ -2203,15 +2194,6 @@ def xae_mac_exp_case(cls, mmap, lex, mid, tot, menv, acc):
         else:
             return xae_mac_exp_case(tail(cls), mmap, lex, mid, tot, menv, cons(cl, acc))
 
-# Pushes all elements (and dotted tail) of a pattern list onto the pattern-binder extraction stack.
-def xae_mac_push_any(xs, stk):
-    if (xs is None):
-        return stk
-    elif pairp(xs):
-        return xae_mac_push_any(tail(xs), cons(head(xs), stk))
-    else:
-        return cons(xs, stk)
-
 # Extracts pattern-bound variable names into the lexical map so macro calls shadowed by match vars are skipped; a
 # nested `else` binds like any name (a bare top-level `else` head is handled by `xae-mac-clause-pat-lex`).
 def xae_mac_pat_lex(stk, lex):
@@ -2235,9 +2217,9 @@ def xae_mac_pat_lex(stk, lex):
                 return xae_mac_pat_lex((cons(head(tail(p)), rem) if pairp(tail(p)) else rem), lex)
             elif al_truthy(xae_t18_rec_pat_p(p)):
                 it = xae_t18_rec_extract_items(tail(p), None, None)
-                return xae_mac_pat_lex(xae_mac_push_any(tail(it), rem), xae_t18_add_binders_set(head(it), lex))
+                return xae_mac_pat_lex(xae_xat_pat_push(tail(it), rem), xae_t18_add_binders_set(head(it), lex))
             else:
-                return xae_mac_pat_lex(xae_mac_push_any(tail(p), rem), lex)
+                return xae_mac_pat_lex(xae_xat_pat_push(tail(p), rem), lex)
         else:
             return xae_mac_pat_lex(rem, lex)
 
@@ -2292,7 +2274,7 @@ def xae_mac_exp_tsteps(sts, mmap, lex, mid, tot, menv, acc):
         if (pairp(st) and symbolp(head(st))):
             na, m1, t1 = xae_mac_exp_list(tail(st), mmap, lex, mid, tot, menv, None)
             return xae_mac_exp_tsteps(tail(sts), mmap, lex, m1, t1, menv, cons(cons(head(st), na), acc))
-        elif (pairp(st) and pairp(head(st)) and al_truthy(xae_proper_list_p(st))):
+        elif (pairp(st) and pairp(head(st)) and al_truthy(xae_case_proper_p(st))):
             ns, m1, t1 = xae_mac_exp_list(st, mmap, lex, mid, tot, menv, None)
             return xae_mac_exp_tsteps(tail(sts), mmap, lex, m1, t1, menv, cons(ns, acc))
         else:
@@ -2305,7 +2287,7 @@ def xae_mac_exp_expr(expr, mmap, lex, step, mid, tot, menv):
         return (expr, mid, tot)
     elif (al_num_eq(step, 0) and (not al_truthy(xae_mac_uses_any([expr], mmap)))):
         return (expr, mid, tot)
-    elif (not al_truthy(xae_proper_list_p(expr))):
+    elif (not al_truthy(xae_case_proper_p(expr))):
         if (symbolp(head(expr)) and
             al_truthy((
                 lambda hn:
@@ -2393,7 +2375,7 @@ def xae_mac_exp_expr(expr, mmap, lex, step, mid, tot, menv):
 def xae_mac_exp_top_mac(f, mmap, step, mid, tot, menv, lex):
     if (pairp(f) and symbolp(head(f)) and (string_downcase(str(head(f))) in mmap)):
         hn = string_downcase(str(head(f)))
-        if (not al_truthy(xae_proper_list_p(f))):
+        if (not al_truthy(xae_case_proper_p(f))):
             return xae_raise(("Malformed macro call in " + hn))
         elif (step >= 256):
             return xae_raise(("Macro expansion depth limit exceeded in " + hn))
@@ -2502,16 +2484,16 @@ def xae_mac_exp_top_loop(todo, mmap, mid, tot, menv, acc, own, cmap):
                 if (pairp(ef) and
                     symbolp(head(ef)) and
                     al_equal(string_downcase(str(head(ef))), "progn") and
-                    al_truthy(xae_proper_list_p(ef))):
+                    al_truthy(xae_case_proper_p(ef))):
                     return xae_mac_exp_top_loop(append(xae_mac_flat_progns(tail(ef), None), rem), mmap, m1, t1, menv, acc, own, cmap)
                 else:
                     return xae_mac_exp_top_loop(cons(ef, rem), mmap, m1, t1, menv, acc, own, cmap)
             elif (al_equal(hn, "progn") and
-                al_truthy(xae_proper_list_p(f)) and
+                al_truthy(xae_case_proper_p(f)) and
                 al_truthy(xae_mac_uses_any([f], mmap))):
                 return xae_mac_exp_top_loop(append(xae_mac_flat_progns(tail(f), None), rem), mmap, mid, tot, menv, acc, own, cmap)
             elif ((al_equal(hn, "impl") or al_equal(hn, "trait")) and
-                al_truthy(xae_proper_list_p(f)) and
+                al_truthy(xae_case_proper_p(f)) and
                 pairp(tail(f)) and
                 al_truthy(xae_mac_uses_any([f], mmap))):
                 ms, m1, t1 = xae_mac_exp_impl_members(tail(tail(f)), mmap, mid, tot, menv, None, own, cmap)

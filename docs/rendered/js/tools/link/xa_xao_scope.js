@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 53 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 52 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -154,16 +154,6 @@ function xalBindOne(nm, bnd) {
     return bnd;
   } else {
     return mapPut(bnd, stringDowncase(al_str(nm)), true);
-  }
-}
-
-/** Prepends every element of a possibly improper list onto `acc`. */
-/** @param {readonly unknown[]} acc @returns {readonly unknown[]} */
-function xalPrependElems(xs, acc) {
-  if ((!pairp(xs))) {
-    return acc;
-  } else {
-    return xalPrependElems(tail(xs), cons(head(xs), acc));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 309 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 302 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -196,26 +196,6 @@ function xalT15Rctx(ralias, reg, canon, refs, aliases, defs) {
 // local
 function xalT15Rinfo(sname, closed, fields) {
   return [sname, closed, fields];
-}
-
-/** Value-field name of record field `idx`. */
-// local
-/** @param {bigint} idx @returns {string} */
-function xalT15Kfield(idx) {
-  return ("k" + al_str(idx));
-}
-
-/** Presence-flag field name of optional record field `idx`. */
-// local
-/** @param {bigint} idx @returns {string} */
-function xalT15Hfield(idx) {
-  return ("h" + al_str(idx));
-}
-
-/** Accessor or updater symbol of a synthesized record struct. */
-/** @param {string} sname @param {string} op */
-function xalT15RecOp(sname, op) {
-  return stringToSymbol((stringDowncase(sname) + "-" + op));
 }
 
 /** Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`. */
@@ -3836,19 +3816,6 @@ function xalT15ChkDefaultUsed(tns, gt) {
   }
 }
 
-/** True when some method carries a default body. */
-// local
-/** @returns {boolean} */
-function xalT15HasDefault(ms) {
-  if ((ms === null)) {
-    return null;
-  } else if ((!(al_at(head(ms), 4n) === null))) {
-    return true;
-  } else {
-    return xalT15HasDefault(tail(ms));
-  }
-}
-
 /** First default method that no instance inherits (each instance overrides it, or there is none), or nil. */
 // local
 function xalT15UnusedDefault(ms, is) {
@@ -4363,49 +4330,6 @@ function xalT15RecPredDef(ri) {
   }
 }
 
-/**
- * Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
- * literals combined by and/or/not; anything else is `'bad` (fail closed).
- */
-/** @param {string} rd */
-function xalT15RefLean(p, rd) {
-  if ((pairp(p) && al_truthy(member(head(p), [sym("and"), sym("or")])) && pairp(tail(p)))) {
-    return xalT15RefLeanJoin(tail(p), rd, (al_eq(head(p), sym("and")) ? " && " : " || "), null);
-  } else if ((pairp(p) && al_eq(head(p), sym("not")) && pairp(tail(p)) && (tail(tail(p)) === null))) {
-    const r = xalT15RefLean(head(tail(p)), rd);
-    if (al_eq(r, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return ("(!" + r + ")");
-    }
-  } else if ((pairp(p) &&
-    al_truthy(member(head(p), [sym("<"), sym("<="), sym(">"), sym(">="), sym("=")])) &&
-    (xalProperListLen(p) === 3n) &&
-    al_eq(head(tail(p)), sym("__xal_fld")) &&
-    numberp(nth(2n, p)) &&
-    (!(f64p(nth(2n, p)))))) {
-    return ("(match " + rd + " with | AVal.int x => decide (x " + (al_eq(head(p), sym("=")) ? "=" : al_str(head(p))) + " " + al_str(nth(2n, p)) + ") | _ => false)");
-  } else {
-    return sym("bad");
-  }
-}
-
-/** Join translated predicates with a Lean connective. */
-// local
-/** @param {string} rd @param {string} op */
-function xalT15RefLeanJoin(ps, rd, op, acc) {
-  if ((ps === null)) {
-    return ("(" + xalJoin(reverse(acc), op) + ")");
-  } else {
-    const r = xalT15RefLean(head(ps), rd);
-    if (al_eq(r, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return xalT15RefLeanJoin(tail(ps), rd, op, cons(r, acc));
-    }
-  }
-}
-
 /** Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head. */
 // local
 function xalT15RefConjs(fs, acc) {
@@ -4428,22 +4352,6 @@ function xalT15RefConjs(fs, acc) {
       return xalT15RefConjs(tail(fs), cons(r, acc));
     } else {
       return xalT15RefConjs(tail(fs), cons(("(!aMapHasB v " + k + " || " + r + ")"), acc));
-    }
-  }
-}
-
-/** Translate every predicate of one field. */
-// local
-/** @param {string} rd */
-function xalT15RefList(ps, rd, acc) {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    const r = xalT15RefLean(head(ps), rd);
-    if (al_eq(r, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return xalT15RefList(tail(ps), rd, cons(r, acc));
     }
   }
 }

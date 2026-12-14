@@ -448,7 +448,7 @@ def xal_xif_valid_meta2_p(h: str, m: str, f) -> bool:
 def xal_t15_trait2_members(f, acc: list[Any]) -> list[Any]:
     n = (xal_list_len(f) if pairp(f) else 0)
     if ((al_num_eq(n, 8) or al_num_eq(n, 9)) and stringp(nth(1, f))):
-        return xal_t15_assoc_names(nth(6, f), nth(1, f), xal_xif_trait_meth_names(nth(4, f), nth(1, f), acc))
+        return xal_t15_assoc_names(nth(6, f), nth(1, f), xal_t15_assoc_names(nth(4, f), nth(1, f), acc))
     else:
         return acc
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 216 fns, 0 structs | 6 effectful]
+% [Alien pure view (erlang) | 187 fns, 0 structs | 6 effectful]
 -module(alien_mod).
--export([xae_ok_sentinel/0, xae_ret_sentinel/0, xae_err_sentinel/0, xae_mv_sentinel/0, xae_lam_ret_tag/0, xae_future_sentinel/0, xae_raw_struct_tag/0, xae_nan_map_tag/0, xae_make_raw_struct/2, xae_raw_struct_p/1, xae_raw_struct_rkind/1, xae_raw_struct_inner/1, xae_make_nan_map/2, xae_nan_map_p/1, xae_nan_map_base/1, xae_nan_map_entries/1, xae_mapp/1, xae_vecp/1, xae_plain_vec_p/1, xae_map_len_val/1, xae_vec_unwrap/1, xae_raise/1, xae_raise_nonl/1, xae_err_text/1, xae_mvp/1, xae_single/1, xae_fix61p/1, xae_to_fix61/1, xae_clo_flags/6, xae_make_clo_trc/12, xae_make_clo_tr/11, xae_make_clo_t/10, xae_make_lam_clo/7, xae_make_clo_cd/8, xae_make_clo_c/7, xae_make_clo/5, xae_make_builtin/1, xae_make_raw_ctor/7, xae_make_future_id/2, xae_make_future/1, xae_futurep/1, xae_genv_node/1, xae_genv_peers/1, xae_genv_crashed/1, xae_genv_is_child/1, xae_genv_structs/1, xae_genv_stash/1, xae_genv_id/1, xae_genv_pure_p/1, xae_genv_ctr/1, xae_genv_chk/1, xae_genv_fcache/1, xae_genv_barrier/1, xae_genv_try_depth/1, xae_genv_nest_try/1, xae_genv_arena_depth/1, xae_genv_with_bindings/2, xae_genv_with_node/2, xae_genv_with_peers/2, xae_genv_with_crashed/2, xae_genv_with_structs/2, xae_genv_with_stash/2, xae_genv_with_depth/2, xae_genv_with_ctr/2, xae_genv_with_chk/2, xae_genv_with_fcache/2, xae_genv_with_barrier/2, xae_genv_with_try_depth/2, xae_genv_with_nest_try/2, xae_genv_with_arena_depth/2, xae_genv_caps/1, xae_genv_with_caps/2, xae_lenv_find/2, xae_unbound_sentinel/0, xae_hot_bi_p/1, xae_env_define_global/3, xae_list_all_p/2, xae_list_any_p/2, xae_list_map_acc/3, xae_proper_list_len_loop/2, xae_check_proper_list/2, xae_type_name/1, xae_arity_display_name/1, xae_raise_arity/3, xae_raise_arity_min/3, xae_len_gt_p/2, xae_arity0/2, xae_arity1/2, xae_arity2/2, xae_arity3/2, xae_arity4/2, xae_expect_int/2, xae_expect_idx/2, xae_expect_cidx/2, xae_expect_i64/2, xae_expect_str/2, xae_expect_vec/2, xae_expect_map/2, xae_expect_pid/2, xae_expect_slice/2, xae_expect_f64num/2, xae_check_str_list/2, xae_check_str_list_long/1, xae_check_sym_list/2, xae_esc_char/2, xae_esc_loop/4, xae_escape_str/1, xae_is_quote_form/1, xae_collect_list/2, xae_push_rev_elems/2, xae_push_vec_elems/3, xae_fmt_loop/2, xae_format_sexp/1, xae_spaces_loop/2, xae_spaces/1, xae_fmt_list_sep/3, xae_fmt_pretty_items/4, xae_format_pretty/2, xae_format_program_loop/2, xae_format_program/1, xae_unesc_char/2, xae_scan_str/6, xae_all_digits/3, xae_is_int_str/1, xae_fl_digits/3, xae_fl_exp_end/3, xae_fl_lit_p/1, xae_wrap_quotes/2, xae_dot_marker/0, xae_dot_p/1, xae_undot/1, xae_fix_dots/2, xae_build_dotted_rev/2, xae_has_dot_penult/1, xae_close_frame/2, xae_skip_shebang/2, xae_parse_lisp/1, xae_assq/2, xae_eqt_new/0, xae_eqt_has/2, xae_eqt_add/2, xae_eqt_get/2, xae_eqt_put/3, xae_push_vec_work/3, xae_push_map_work/3, xae_push_entries_work/2, xae_pure_loop/2, xae_is_pure_p/1, xae_check_pure/2, xae_wire_needs_pack_loop/2, xae_wire_needs_pack_p/1, xae_wp_take/3, xae_wp_split/3, xae_wp_pair_slots/2, xae_wp_push_vec/3, xae_wp_push_map/3, xae_wp_push_entries/2, xae_wp_build/2, xae_wire_pack_loop/5, xae_wire_pack_go/4, xae_wire_pack/1, xae_dag_resolve/2, xae_dag_resolve_list/3, xae_dag_resolve_map/3, xae_dag_resolve_entries/3, xae_wire_unpack_dag_loop/4, xae_wire_unpack/1, xae_pid_node_id/1, xae_pid_local_id/1, xae_snap_clo/2, xae_snap_lenv/3, xae_snap_fn/1, xae_snap_genv_loop/3, xae_snap_genv/1, xae_restore_lenv/3, xae_restore_val/2, xae_restore_genv_loop/3, xae_actor_entry/4, xae_recv_raw_blocking/1, xae_recv_raw_timeout/2, xae_recv_mbox_until/2, xae_recv_loop/1, xae_recv_timeout_loop/2]).
+-export([xae_ok_sentinel/0, xae_ret_sentinel/0, xae_err_sentinel/0, xae_mv_sentinel/0, xae_lam_ret_tag/0, xae_future_sentinel/0, xae_raw_struct_tag/0, xae_nan_map_tag/0, xae_make_raw_struct/2, xae_raw_struct_p/1, xae_raw_struct_rkind/1, xae_raw_struct_inner/1, xae_make_nan_map/2, xae_nan_map_p/1, xae_nan_map_base/1, xae_nan_map_entries/1, xae_mapp/1, xae_vecp/1, xae_plain_vec_p/1, xae_map_len_val/1, xae_vec_unwrap/1, xae_raise/1, xae_raise_nonl/1, xae_err_text/1, xae_mvp/1, xae_single/1, xae_fix61p/1, xae_clo_flags/6, xae_make_clo_trc/12, xae_make_clo_tr/11, xae_make_clo_t/10, xae_make_lam_clo/7, xae_make_clo_cd/8, xae_make_clo_c/7, xae_make_clo/5, xae_make_builtin/1, xae_make_raw_ctor/7, xae_make_future_id/2, xae_make_future/1, xae_futurep/1, xae_genv_node/1, xae_genv_peers/1, xae_genv_is_child/1, xae_genv_structs/1, xae_genv_id/1, xae_genv_pure_p/1, xae_genv_ctr/1, xae_genv_chk/1, xae_genv_fcache/1, xae_genv_barrier/1, xae_genv_try_depth/1, xae_genv_nest_try/1, xae_genv_arena_depth/1, xae_genv_with_bindings/2, xae_genv_with_node/2, xae_genv_with_peers/2, xae_genv_with_structs/2, xae_genv_with_depth/2, xae_genv_with_ctr/2, xae_genv_with_chk/2, xae_genv_with_fcache/2, xae_genv_with_barrier/2, xae_genv_with_try_depth/2, xae_genv_with_nest_try/2, xae_genv_with_arena_depth/2, xae_genv_caps/1, xae_genv_with_caps/2, xae_lenv_find/2, xae_unbound_sentinel/0, xae_hot_bi_p/1, xae_env_define_global/3, xae_list_all_p/2, xae_list_any_p/2, xae_list_map_acc/3, xae_proper_list_len_loop/2, xae_check_proper_list/2, xae_type_name/1, xae_arity_display_name/1, xae_raise_arity/3, xae_raise_arity_min/3, xae_len_gt_p/2, xae_arity0/2, xae_arity1/2, xae_arity2/2, xae_arity3/2, xae_arity4/2, xae_expect_int/2, xae_expect_idx/2, xae_expect_cidx/2, xae_expect_str/2, xae_expect_vec/2, xae_expect_map/2, xae_expect_pid/2, xae_expect_slice/2, xae_expect_f64num/2, xae_check_str_list/2, xae_check_str_list_long/1, xae_check_sym_list/2, xae_esc_char/2, xae_esc_loop/4, xae_escape_str/1, xae_is_quote_form/1, xae_collect_list/2, xae_push_rev_elems/2, xae_push_vec_elems/3, xae_fmt_loop/2, xae_format_sexp/1, xae_spaces_loop/2, xae_spaces/1, xae_fmt_list_sep/3, xae_fmt_pretty_items/4, xae_format_pretty/2, xae_format_program_loop/2, xae_format_program/1, xae_parse_lisp/1, xae_assq/2, xae_eqt_new/0, xae_eqt_has/2, xae_eqt_add/2, xae_eqt_get/2, xae_eqt_put/3, xae_push_vec_work/3, xae_push_map_work/3, xae_push_entries_work/2, xae_pure_loop/2, xae_is_pure_p/1, xae_check_pure/2, xae_wire_needs_pack_loop/2, xae_wire_needs_pack_p/1, xae_wp_take/3, xae_wp_split/3, xae_wp_pair_slots/2, xae_wp_push_vec/3, xae_wp_push_map/3, xae_wp_push_entries/2, xae_wp_build/2, xae_wire_pack_loop/5, xae_wire_pack_go/4, xae_wire_pack/1, xae_dag_resolve/2, xae_dag_resolve_list/3, xae_dag_resolve_map/3, xae_dag_resolve_entries/3, xae_wire_unpack_dag_loop/4, xae_wire_unpack/1, xae_pid_node_id/1, xae_pid_local_id/1, xae_snap_clo/2, xae_snap_lenv/3, xae_snap_fn/1, xae_snap_genv_loop/3, xae_snap_genv/1, xae_restore_lenv/3, xae_restore_val/2, xae_restore_genv_loop/3, xae_actor_entry/4, xae_recv_raw_blocking/1, xae_recv_raw_timeout/2, xae_recv_mbox_until/2, xae_recv_loop/1, xae_recv_timeout_loop/2]).
 -export_type([xae_str_list/0, xae_sym_list/0, xae_str_set/0, xae_str_map/0, xae_str_int_map/0, xae_sym_map/0, xae_str_pair/0, xae_lenv/0, xae_tagged_list/0, xae_callable/0, xae_try_res/0, xae_pred/1]).
 
 %% List of strings (escaped chunks, formatted lines, exports, CLI argv, suite names).
@@ -195,18 +195,6 @@ xae_single_m(V) ->
 % @macro
 xae_depth_limit_m(D, Genv) ->
     ['and', ['fx>=', D, 2500], ['or', ['fx>=', D, 12000], [at, Genv, 4]]].
-
-%% Wraps an arbitrary-precision integer modulo 2^61 into signed 61-bit fixnum range.
-xae_to_fix61(N) ->
-    case al_truthy(xae_fix61p(N)) of
-        true -> N;
-        false ->
-            M = al_mod(N, 2305843009213693952),
-            case (M >= 1152921504606846976) of
-                true -> (M - 2305843009213693952);
-                false -> M
-            end
-    end.
 
 %% Interpreted closures and builtins are represented as native 0-arg pure closures
 %% returning a descriptor vector, so native functionp/vecp/pairp/mapp/pidp/eq/equal
@@ -460,11 +448,6 @@ xae_genv_node(Genv) ->
 xae_genv_peers(Genv) ->
     al_at(Genv, 2).
 
-%% Reads the set of child actor pids that reported internal crash tags.
-% -spec xae_genv_crashed(list()) -> map().
-xae_genv_crashed(Genv) ->
-    al_at(Genv, 3).
-
 %% Returns whether this evaluator instance runs inside a spawned child actor thread.
 % -spec xae_genv_is_child(list()) -> boolean().
 xae_genv_is_child(Genv) ->
@@ -474,11 +457,6 @@ xae_genv_is_child(Genv) ->
 % -spec xae_genv_structs(list()) -> xae_sym_map().
 xae_genv_structs(Genv) ->
     al_at(Genv, 5).
-
-%% Reads the selective-receive mailbox stash of unmatched actor messages.
-% -spec xae_genv_stash(list()) -> list(any()).
-xae_genv_stash(Genv) ->
-    al_at(Genv, 6).
 
 %% Reads the unique environment identity used to detect cross-environment closure calls.
 % -spec xae_genv_id(list()) -> any().
@@ -559,20 +537,10 @@ xae_genv_with_node(Genv, Nn) ->
 xae_genv_with_peers(Genv, Np) ->
     al_put(Genv, 2, Np).
 
-%% Returns updated evaluator state with a replaced crashed-child pid set.
-% -spec xae_genv_with_crashed(list(), map()) -> list().
-xae_genv_with_crashed(Genv, Nc) ->
-    al_put(Genv, 3, Nc).
-
 %% Returns updated evaluator state with a replaced struct/ADT metadata registry.
 % -spec xae_genv_with_structs(list(), xae_sym_map()) -> list().
 xae_genv_with_structs(Genv, Ns) ->
     al_put(Genv, 5, Ns).
-
-%% Returns updated evaluator state with a replaced selective-receive message stash.
-% -spec xae_genv_with_stash(list(), list(any())) -> list().
-xae_genv_with_stash(Genv, Nst) ->
-    al_put(Genv, 6, Nst).
 
 %% Returns updated evaluator state with a replaced non-tail recursion depth counter.
 % -spec xae_genv_with_depth(list(), integer()) -> list().
@@ -942,16 +910,6 @@ xae_expect_cidx(V, Name) ->
     case (is_number(V) andalso al_truthy(xae_fix61p(V))) of
         true -> V;
         false -> xae_raise("Index out of bounds")
-    end.
-
-%% Validates that a value is an integer within signed 64-bit raw i64 range, raising overflow or type error.
-xae_expect_i64(V, Name) ->
-    case al_truthy(xae_fix64p(V)) of
-        true -> V;
-        false -> case is_number(V) of
-            true -> xae_raise("i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)");
-            false -> xae_raise(("Type error: expected i64, got " ++ xae_type_name(V)))
-        end
     end.
 
 %% Validates that a builtin argument is a string.
@@ -1345,415 +1303,6 @@ xae_format_program(Forms) ->
             true -> "";
             false -> xae_format_program_loop(Forms, nil)
         end
-    end.
-
-%% Finds the terminating newline of a comment without allocating a substring.
-% local
-% -spec xae_skip_comment(string(), integer(), integer()) -> integer().
-xae_skip_comment(S, Idx, N) ->
-    End = bytes_find_byte(S, Idx, 10),
-    case (End < 0) of
-        true -> N;
-        false -> End
-    end.
-
-%% Translates backslash escape characters inside string and |symbol| literals.
-% -spec xae_unesc_char(integer(), string()) -> string().
-xae_unesc_char(Cc, Ch) ->
-    case Cc of
-        110 -> "\n";
-        116 -> "\t";
-        114 -> "\r";
-        34 -> "\"";
-        92 -> "\\";
-        _ -> Ch
-    end.
-
-%% Scans a quoted string or |...| escaped symbol until its matching terminator, raising on EOF.
-% -spec xae_scan_str(string(), integer(), integer(), integer(), xae_str_list(), integer()) -> {integer(), string()}.
-xae_scan_str(S, Idx, N, SegStart, Acc, Term) ->
-    case (Idx >= N) of
-        true ->
-            xae_raise(
-                case (Term =:= 34) of
-                    true -> "Unterminated string literal";
-                    false -> "Unterminated |symbol|"
-                end
-            );
-        false ->
-            Cc = al_at(S, Idx),
-            case (Cc =:= Term) of
-                true -> Acc2 = case (Idx > SegStart) of
-                    true -> al_cons(al_sub(S, SegStart, Idx), Acc);
-                    false -> Acc
-                end,
-                al_cons(al_wrap((Idx + 1)), bytes_concat(lists:reverse(Acc2)));
-                false -> case ((Cc =:= 92) andalso (al_wrap((Idx + 1)) < N)) of
-                    true -> Acc2_1 = case (Idx > SegStart) of
-                        true -> al_cons(al_sub(S, SegStart, Idx), Acc);
-                        false -> Acc
-                    end,
-                    Ncc = al_at(S, al_wrap((Idx + 1))),
-                    Rep = case ((Ncc =:= 110) orelse
-                        (Ncc =:= 116) orelse
-                        (Ncc =:= 114) orelse
-                        (Ncc =:= 34) orelse
-                        (Ncc =:= 92)) of
-                        true -> xae_unesc_char(Ncc, "");
-                        false -> string_ref(S, al_wrap((Idx + 1)))
-                    end,
-                    xae_scan_str(S, al_wrap((Idx + 2)), N, al_wrap((Idx + 2)), al_cons(Rep, Acc2_1), Term);
-                    false -> xae_scan_str(S, al_wrap((Idx + 1)), N, SegStart, Acc, Term)
-                end
-            end
-    end.
-
-%% Token kinds: 1=LPAREN, 2=RPAREN, 3=QUOTE, 4=STR, 5=ATOM, 6=HASH_LPAREN, 7=QUASIQUOTE, 8=UNQUOTE, 9=UNQUOTE_SPLICING, 10=|SYMBOL|
-%% Lexes complete input in reverse order so lexical errors still take precedence over structural errors.
-% local
-% -spec xae_tok_loop(string(), integer(), integer(), xae_tagged_list()) -> xae_tagged_list().
-xae_tok_loop(S, Start, N, Acc) ->
-    Idx = bytes_skip_ws(S, Start),
-    case (Idx >= N) of
-        true -> Acc;
-        false ->
-            Cc = al_at(S, Idx),
-            Next = al_wrap((Idx + 1)),
-            case Cc of
-                59 -> xae_tok_loop(S, xae_skip_comment(S, Next, N), N, Acc);
-                35 -> case ((Next < N) andalso (al_at(S, Next) =:= 40)) of
-                    true -> xae_tok_loop(S, al_wrap((Next + 1)), N, al_cons([6], Acc));
-                    false -> xae_tok_atom(S, Idx, Next, N, Acc)
-                end;
-                40 -> xae_tok_loop(S, Next, N, al_cons([1], Acc));
-                41 -> xae_tok_loop(S, Next, N, al_cons([2], Acc));
-                39 -> xae_tok_loop(S, Next, N, al_cons([3], Acc));
-                96 -> xae_tok_loop(S, Next, N, al_cons([7], Acc));
-                44 -> case ((Next < N) andalso (al_at(S, Next) =:= 64)) of
-                    true -> xae_tok_loop(S, al_wrap((Next + 1)), N, al_cons([9], Acc));
-                    false -> xae_tok_loop(S, Next, N, al_cons([8], Acc))
-                end;
-                34 -> Res = xae_scan_str(S, Next, N, Next, nil, 34),
-                xae_tok_loop(S, al_car(Res), N, al_cons(al_cons(4, al_cdr(Res)), Acc));
-                124 -> Res_1 = xae_scan_str(S, Next, N, Next, nil, 124),
-                xae_tok_loop(S, al_car(Res_1), N, al_cons(al_cons(10, al_cdr(Res_1)), Acc));
-                _ -> xae_tok_atom(S, Idx, Next, N, Acc)
-            end
-    end.
-
-%% Scans the remaining bytes of a bare atom with the runtime reader's delimiter set.
-% local
-% -spec xae_tok_atom(string(), integer(), integer(), integer(), xae_tagged_list()) -> xae_tagged_list().
-xae_tok_atom(S, Idx, Next, N, Acc) ->
-    End = bytes_scan_atom(S, Next),
-    xae_tok_loop(S, End, N, al_cons(al_cons(5, al_sub(S, Idx, End)), Acc)).
-
-%% Checks whether every byte in a string slice is an ASCII decimal digit.
-% -spec xae_all_digits(string(), integer(), integer()) -> boolean().
-xae_all_digits(S, Idx, N) ->
-    case (Idx >= N) of
-        true -> true;
-        false ->
-            Cc = al_at(S, Idx),
-            case ((Cc < 48) orelse (Cc > 57)) of
-                true -> nil;
-                false -> xae_all_digits(S, al_wrap((Idx + 1)), N)
-            end
-    end.
-
-%% Recognizes optional-minus decimal integer literals for exact Fixnum/BigInt parsing.
-% -spec xae_is_int_str(string()) -> boolean().
-xae_is_int_str(S) ->
-    N = al_len(S),
-    case (N =:= 0) of
-        true -> nil;
-        false ->
-            C0 = al_at(S, 0),
-            case ((C0 =:= 45) andalso (N > 1)) of
-                true -> xae_all_digits(S, 1, N);
-                false -> xae_all_digits(S, 0, N)
-            end
-    end.
-
-%% f64 literal token: [+-]? D+ ( "." D+ )? ( [eE] [+-]? D+ )? with a fraction or an exponent (1.5 -0.5 1e5 1.0e+22);
-%% "1." ".5" "1e" "e5" "1.2.3" "0x1f" "a.b" stay symbols. Same grammar as the runtime reader / xa-std-fl-lit-p.
-%% Advances past a run of ASCII decimal digits while matching the f64 literal grammar.
-% -spec xae_fl_digits(string(), integer(), integer()) -> integer().
-xae_fl_digits(S, I, N) ->
-    case (I >= N) of
-        true -> I;
-        false ->
-            C = al_at(S, I),
-            case ((C >= 48) andalso (C =< 57)) of
-                true -> xae_fl_digits(S, (I + 1), N);
-                false -> I
-            end
-    end.
-
-%% Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits.
-% -spec xae_fl_exp_end(string(), integer(), integer()) -> integer().
-xae_fl_exp_end(S, I, N) ->
-    case ((I < N) andalso ((al_at(S, I) =:= 101) orelse (al_at(S, I) =:= 69))) of
-        true ->
-            J = case (((I + 1) < N) andalso ((al_at(S, (I + 1)) =:= 45) orelse (al_at(S, (I + 1)) =:= 43))) of
-                true -> (I + 2);
-                false -> (I + 1)
-            end,
-            K = xae_fl_digits(S, J, N),
-            case (K =:= J) of
-                true -> -1;
-                false -> K
-            end;
-        false -> I
-    end.
-
-%% Validates the runtime f64 literal grammar so invalid forms like 1. or .5 remain symbols.
-% -spec xae_fl_lit_p(string()) -> boolean().
-xae_fl_lit_p(S) ->
-    N = al_len(S),
-    C0 = case (N > 0) of
-        true -> al_at(S, 0);
-        false -> 0
-    end,
-    I1 = case ((C0 =:= 45) orelse (C0 =:= 43)) of
-        true -> 1;
-        false -> 0
-    end,
-    E1 = xae_fl_digits(S, I1, N),
-    case (E1 =:= I1) of
-        true -> nil;
-        false ->
-            Dot = ((E1 < N) andalso (al_at(S, E1) =:= 46)),
-            E2 = case al_truthy(Dot) of
-                true -> xae_fl_digits(S, (E1 + 1), N);
-                false -> E1
-            end,
-            case (al_truthy(Dot) andalso (E2 =:= (E1 + 1))) of
-                true -> nil;
-                false ->
-                    E3 = xae_fl_exp_end(S, E2, N),
-                    case (E3 =:= N) of
-                        true ->
-                            case Dot of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (E3 > E2) end;
-                        false -> nil
-                    end
-            end
-    end.
-
-%% Classifies numbers only when the first byte can start one, without lowercasing ordinary symbols.
-% local
-% -spec xae_parse_atom(string()) -> any().
-xae_parse_atom(S) ->
-    N = al_len(S),
-    Cc = case (N > 0) of
-        true -> al_at(S, 0);
-        false -> 0
-    end,
-    case ((N =:= 1) andalso ((Cc =:= 116) orelse (Cc =:= 84))) of
-        true -> true;
-        false -> case ((N =:= 3) andalso ((Cc =:= 110) orelse (Cc =:= 78)) andalso (string:lowercase(S) =:= "nil")) of
-            true -> nil;
-            false -> case ((Cc =:= 45) orelse (Cc =:= 43) orelse ((Cc >= 48) andalso (Cc =< 57))) of
-                true -> case al_truthy(xae_is_int_str(S)) of
-                    true -> al_int(S);
-                    false -> case al_truthy(xae_fl_lit_p(S)) of
-                        true -> al_f64(S);
-                        false -> al_sym(S)
-                    end
-                end;
-                false -> case ((N =:= 1) andalso (Cc =:= 46)) of
-                    true -> xae_dot_marker();
-                    false -> al_sym(S)
-                end
-            end
-        end
-    end.
-
-%% Applies stacked prefix reader macros (', `, ,, ,@) around a parsed datum from innermost outward.
-% -spec xae_wrap_quotes(any(), list(integer())) -> any().
-xae_wrap_quotes(Val, Qs) ->
-    case (Qs =:= nil orelse Qs =:= []) of
-        true -> Val;
-        false ->
-            Q = al_car(Qs),
-            case (Q =:= 7) of
-                true -> xae_wrap_quotes([quasiquote, Val], al_cdr(Qs));
-                false -> case (Q =:= 8) of
-                    true -> xae_wrap_quotes([unquote, Val], al_cdr(Qs));
-                    false -> case (Q =:= 9) of
-                        true -> xae_wrap_quotes(['unquote-splicing', Val], al_cdr(Qs));
-                        false -> xae_wrap_quotes([quote, Val], al_cdr(Qs))
-                    end
-                end
-            end
-    end.
-
-%% A bare unescaped "." token is the dotted-pair marker (an f64 NaN: no token can produce one); the quoted tokens |.| and
-%% (quote .) are ordinary symbols. A marker that is not the penultimate item of a list turns back into the symbol '.
-% -spec xae_dot_marker() -> float().
-xae_dot_marker() ->
-    (0.0 / 0.0).
-
-%% Detects the NaN dotted-pair sentinel produced exclusively by an unescaped bare "." token.
-% -spec xae_dot_p(any()) -> boolean().
-xae_dot_p(X) ->
-    (is_float(X) andalso (not (X == X))).
-
-%% Converts a non-structural dotted-pair sentinel back into the ordinary symbol '.
-xae_undot(X) ->
-    case al_truthy(xae_dot_p(X)) of
-        true -> '.';
-        false -> X
-    end.
-
-%% Reverses accumulated frame elements while restoring any non-structural dot sentinels to symbols.
-% -spec xae_fix_dots(list(any()), list(any())) -> list(any()).
-xae_fix_dots(Ritems, Acc) ->
-    case (Ritems =:= nil orelse Ritems =:= []) of
-        true -> Acc;
-        false -> xae_fix_dots(al_cdr(Ritems), al_cons(xae_undot(al_car(Ritems)), Acc))
-    end.
-
-%% Reverses elements before a penultimate dot onto the dotted tail cdr.
-% -spec xae_build_dotted_rev(list(any()), any()) -> any().
-xae_build_dotted_rev(Ritems, Acc) ->
-    case (Ritems =:= nil orelse Ritems =:= []) of
-        true -> Acc;
-        false -> xae_build_dotted_rev(al_cdr(Ritems), al_cons(xae_undot(al_car(Ritems)), Acc))
-    end.
-
-%% Checks whether a reversed frame ends with the valid dotted-pair pattern (a ... . b).
-% -spec xae_has_dot_penult(list(any())) -> boolean().
-xae_has_dot_penult(Ritems) ->
-    case (is_list(Ritems) andalso Ritems =/= []) of
-        true ->
-            case al_pairp(al_cdr(Ritems)) of
-                true ->
-                    case al_pairp(al_cdr(al_cdr(Ritems))) of
-                        true ->
-                            xae_dot_p(al_car(al_cdr(Ritems)));
-                        false -> nil
-                    end;
-                false -> nil
-            end;
-        false -> nil
-    end.
-
-%% Finalizes a closed list or #(...) vector frame, rejecting dotted pairs inside vector literals.
-% -spec xae_close_frame(integer(), list(any())) -> any().
-xae_close_frame(Fkind, Ritems) ->
-    case (Fkind =:= 2) of
-        true -> case al_truthy(xae_has_dot_penult(Ritems)) of
-            true -> xae_raise("Dotted pair syntax not allowed inside vector literal");
-            false -> al_apply(vec, xae_fix_dots(Ritems, nil))
-        end;
-        false -> case al_truthy(xae_has_dot_penult(Ritems)) of
-            true -> xae_build_dotted_rev(al_cdr(al_cdr(Ritems)), xae_undot(al_car(Ritems)));
-            false -> xae_fix_dots(Ritems, nil)
-        end
-    end.
-
-%% Wraps a completed datum in any pending prefix quotes and appends it to the active parser frame.
-% local
-% -spec xae_parse_attach(any(), list(list(any())), list(integer()), list(list(integer())), xae_tagged_list()) -> list(any()).
-xae_parse_attach(Val, Stk, Kstk, Qstk, Toks) ->
-    Qs = al_car(Qstk),
-    case (Qs =:= nil orelse Qs =:= []) of
-        true -> xae_parse_loop(Toks, al_cons(al_cons(Val, al_car(Stk)), al_cdr(Stk)), Kstk, Qstk);
-        false ->
-            W = xae_wrap_quotes(xae_undot(Val), Qs),
-            xae_parse_loop(
-                Toks,
-                al_cons(al_cons(W, al_car(Stk)), al_cdr(Stk)),
-                Kstk,
-                al_cons(nil, al_cdr(Qstk))
-            )
-    end.
-
-%% kstk kinds: 0=TOP, 1=LIST, 2=VEC
-%% Iterative shift-reduce S-expression parser enforcing balanced frames, quotes, and dotted-pair rules.
-% local
-% -spec xae_parse_loop(xae_tagged_list(), list(list(any())), list(integer()), list(list(integer()))) -> list(any()).
-xae_parse_loop(Toks, Stk, Kstk, Qstk) ->
-    case (Toks =:= nil orelse Toks =:= []) of
-        true ->
-            case (al_pairp(al_cdr(Stk)) orelse (not al_null(al_car(Qstk)))) of
-                true -> xae_raise("Unclosed '(' or '#(' or dangling quote");
-                false -> xae_fix_dots(al_car(Stk), nil)
-            end;
-        false ->
-            Tok = al_car(Toks),
-            Rem = al_cdr(Toks),
-            Kind = al_car(Tok),
-            Val = al_cdr(Tok),
-            case Kind of
-                3 -> xae_parse_loop(Rem, Stk, Kstk, al_cons(al_cons(3, al_car(Qstk)), al_cdr(Qstk)));
-                7 -> xae_parse_loop(Rem, Stk, Kstk, al_cons(al_cons(7, al_car(Qstk)), al_cdr(Qstk)));
-                8 -> xae_parse_loop(Rem, Stk, Kstk, al_cons(al_cons(8, al_car(Qstk)), al_cdr(Qstk)));
-                9 -> xae_parse_loop(Rem, Stk, Kstk, al_cons(al_cons(9, al_car(Qstk)), al_cdr(Qstk)));
-                1 -> xae_parse_loop(Rem, al_cons(nil, Stk), al_cons(1, Kstk), al_cons(nil, Qstk));
-                6 -> xae_parse_loop(Rem, al_cons(nil, Stk), al_cons(2, Kstk), al_cons(nil, Qstk));
-                2 -> case al_null(al_cdr(Stk)) of
-                    true -> xae_raise("Unexpected ')'");
-                    false -> case (not al_null(al_car(Qstk))) of
-                        true -> xae_raise("Dangling quote before ')'");
-                        false -> Closed = xae_close_frame(al_car(Kstk), al_car(Stk)),
-                        xae_parse_attach(Closed, al_cdr(Stk), al_cdr(Kstk), al_cdr(Qstk), Rem)
-                    end
-                end;
-                4 -> xae_parse_attach(Val, Stk, Kstk, Qstk, Rem);
-                10 -> xae_parse_attach(al_sym(Val), Stk, Kstk, Qstk, Rem);
-                _ -> xae_parse_attach(xae_parse_atom(Val), Stk, Kstk, Qstk, Rem)
-            end
-    end.
-
-%% Interns string and BigInt literals for eq parity while restoring the reversed tokens to source order.
-% local
-% -spec xae_intern_toks(xae_tagged_list(), map(), xae_tagged_list()) -> xae_tagged_list().
-xae_intern_toks(Toks, M, Acc) ->
-    case (Toks =:= nil orelse Toks =:= []) of
-        true -> Acc;
-        false ->
-            Tok = al_car(Toks),
-            Kind = al_car(Tok),
-            Val = al_cdr(Tok),
-            case (Kind =:= 4) of
-                true -> Hit = maps:get(Val, M, nil),
-                case (Hit =:= nil orelse Hit =:= []) of
-                    true -> xae_intern_toks(al_cdr(Toks), al_put(M, Val, Val), al_cons(Tok, Acc));
-                    false -> xae_intern_toks(al_cdr(Toks), M, al_cons(al_cons(4, Hit), Acc))
-                end;
-                false -> case ((Kind =:= 5) andalso (al_len(Val) >= 19) andalso al_truthy(xae_is_int_str(Val))) of
-                    true -> Key = [big, Val],
-                    Hit_1 = maps:get(Key, M, nil),
-                    N = case (Hit_1 =:= nil orelse Hit_1 =:= []) of
-                        true -> al_int(Val);
-                        false -> Hit_1
-                    end,
-                    xae_intern_toks(
-                        al_cdr(Toks),
-                        case (Hit_1 =:= nil orelse Hit_1 =:= []) of
-                            true -> al_put(M, Key, N);
-                            false -> M
-                        end,
-                        al_cons(al_cons(4, N), Acc)
-                    );
-                    false -> xae_intern_toks(al_cdr(Toks), M, al_cons(Tok, Acc))
-                end
-            end
-    end.
-
-%% Return the byte offset immediately after an optional Unix `#!` shebang line at offset 0 (0 if absent).
-% -spec xae_skip_shebang(string(), integer()) -> integer().
-xae_skip_shebang(S, N) ->
-    case ((N >= 2) andalso (al_at(S, 0) =:= 35) andalso (al_at(S, 1) =:= 33)) of
-        true ->
-            Nl = xae_skip_comment(S, 2, N),
-            case (Nl < N) of
-                true -> al_wrap((Nl + 1));
-                false -> N
-            end;
-        false -> 0
     end.
 
 %% Pushes vector elements onto a worklist stack for the O(1)-stack interning scan.
@@ -2865,13 +2414,6 @@ al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
 al_div(A, B) when is_float(A), is_float(B) ->
     A / B.
 
-al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    M = A rem B,
-    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
-        true -> M + B;
-        false -> M
-    end.
-
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
 
@@ -2956,22 +2498,6 @@ al_int(S) when is_list(S) ->
         {N, _} when is_integer(N) -> N;
         _ -> 0
     end.
-
-al_f64(X) when is_float(X) -> X;
-al_f64(X) when is_integer(X) ->
-    try float(X)
-    catch
-        error:badarg -> case X < 0 of true -> al_neg_inf; false -> al_inf end;
-        error:badarith -> case X < 0 of true -> al_neg_inf; false -> al_inf end
-    end;
-al_f64(S) when is_list(S) ->
-    case string:to_float(S) of
-        {F, _} when is_float(F) -> F;
-        _ -> al_f64(al_int(S))
-    end.
-
-al_sym(S) when is_list(S) -> list_to_atom(S);
-al_sym(A) when is_atom(A) -> A.
 
 al_apply(F, Args) when is_function(F) -> erlang:apply(F, Args).
 

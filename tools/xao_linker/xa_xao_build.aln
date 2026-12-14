@@ -119,10 +119,6 @@
         ((xal-may-have-defmacro-p src) (values t nil))
         (t (xal-any-has-defmacro-loop-with (cdr fstats) src-map))))))
 
-;; Check all TOCTOU-verified manifest sources to see if any unit contains a defmacro.
-(def xal-any-has-defmacro-loop (fstats) (!fs-ro !try)
-  (xal-any-has-defmacro-loop-with fstats nil))
-
 ;; Read every manifest unit source (reusing in-memory src-map when present, verified against scan-time SHA-256), returning digests and sources in order.
 (def xal-package-unit-srcs-loop-with ((fstats xal-VecList) src-map (shas-rev xal-StrList) (srcs-rev xal-StrList)) (!fs-ro !try)
   (if (null fstats)
@@ -696,13 +692,6 @@
                         (or has-exp (not (null (nth 3 f))))
                         (or need-full (not (null (nth 5 f))) dup-p)
                         (cons f upres-rev)))))))))))))
-
-;; Load and merge all cached `.xpu` slices; returns `(values status pre-txt err)` where status is `'priv-only`, `'empty`, `'ok`, or `'full`.
-;; Falls back to `'full` whenever any unit's exported macro references a symbol publicly defined by any manifest unit.
-(def xal-upre-load-merge (entries secret tmap mseen mods-rev macseen items-rev pub-set ext-set has-exp need-full) (!fs-ro !try)
-  (bind (st pt err _info)
-      (xal-upre-load-merge-ex entries secret tmap mseen mods-rev macseen items-rev pub-set ext-set has-exp need-full nil)
-    (values st pt err)))
 
 ;; Insert a lowercased token (plus `@t:` and slash-split components for `mod/sym`) into `tok-set`.
 (def- xal-pre-add-tok ((tok str) (tok-set xal-StrSet)) -> xal-StrSet

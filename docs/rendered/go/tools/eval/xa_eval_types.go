@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 196 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 195 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1313,7 +1313,7 @@ func xaeValidateTopTypes(forms any, smap any) any {
 			symbolp(alHead(f)) &&
 			(!(alHead(f) == nil)) &&
 			alEqual(stringDowncase(alStr(alHead(f))), "progn") &&
-			alTruthy(xaeProperListP(f))) {
+			alTruthy(xaeCaseProperP(f))) {
 			xaeValidateTopTypes(alTail(f), smap)
 		} else if (pairp(f) &&
 			symbolp(alHead(f)) &&
@@ -1834,7 +1834,7 @@ func xaeSplitContractsLoop(forms any, reqsRev any, ensRev any, decsRev any) any 
 		hd := stringDowncase(alStr(alHead(alHead(forms))))
 		tail := alTail(alHead(forms))
 		if (alEqual(hd, "requires") || alEqual(hd, "ensures") || alEqual(hd, "decreases")) {
-			if (!alTruthy(xaeProperListP(tail))) {
+			if (!alTruthy(xaeCaseProperP(tail))) {
 				return xaeRaise("Malformed expression: improper argument list")
 			} else if alEqual(hd, "requires") {
 				return xaeSplitContractsLoop(alTail(forms), xaeRevAppend(tail, reqsRev), ensRev, decsRev)
@@ -1995,7 +1995,7 @@ func xaeParseParamsWithReqsLoop(xs any, who any, smap any, tpset any, effset any
 				alCons(nth(2, p), xaeRevAppend(xaeT12PredsFor(alHead(alTail(p)), smap, tpset, alHead(p)), racc)),
 				alWrap((idx + 1)),
 			)
-		} else if (pairp(p) && (!alTruthy(xaeProperListP(p)))) {
+		} else if (pairp(p) && (!alTruthy(xaeCaseProperP(p)))) {
 			return xaeRaise("Malformed expression: improper argument list")
 		} else {
 			return xaeRaise("Invalid parameter specification")
@@ -2184,11 +2184,6 @@ func xaeOptPtP(pt any) bool {
 // Recognizes either union descriptor flavour so diagnostics can print a readable expected type.
 func xaeUnionPtP(pt any) bool {
 	return (alTruthy(xaeOrPtP(pt)) || alTruthy(xaeOptPtP(pt)))
-}
-
-// Tests membership of a normalized descriptor in a member list by value equality (union deduplication).
-func xaePtMemberP(pt any, xs any) bool {
-	return (pairp(xs) && (alEqual(pt, alHead(xs)) || alTruthy(xaePtMemberP(pt, alTail(xs)))))
 }
 
 // Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
@@ -3344,7 +3339,7 @@ func xaeEvalDefstruct(args any, genv any) any {
 		hinfo := xaeParseTypeHdr(alHead(args), "Struct error")
 		nstr := alAt(hinfo, 0)
 		_dchk := xaeChkStructRedecl(nstr, xaeGenvStructs(genv))
-		_pchk := func() any { if alTruthy(xaeProperListP(args)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
+		_pchk := func() any { if alTruthy(xaeCaseProperP(args)) { return true }; return xaeRaise("Struct error: malformed struct form") }()
 		ntparams := alAt(hinfo, 1)
 		tparams := alAt(hinfo, 2)
 		tpset := xaeTparamSet(tparams, map[any]any{})
@@ -3500,7 +3495,7 @@ func xaeGslotDesc(texpr any, tparams any) any {
 	if (symbolp(texpr) && (!(texpr == nil))) {
 		return xaeStrIndex(stringDowncase(alStr(texpr)), tparams, 0)
 	} else if (pairp(texpr) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		symbolp(alHead(texpr)) &&
 		(!(alHead(texpr) == nil))) {
 		h := xaeUnbangTypeStr(alHead(texpr))
@@ -3667,7 +3662,7 @@ func xaeDataPrecheckLoop(tstr string, variants any, k int64) bool {
 		return xaeRaise(alCat("Data error: too many variants (max 64) in ", tstr))
 	} else {
 		v := alHead(variants)
-		if (!(symbolp(v) || (pairp(v) && alTruthy(xaeProperListP(v)) && symbolp(alHead(v))))) {
+		if (!(symbolp(v) || (pairp(v) && alTruthy(xaeCaseProperP(v)) && symbolp(alHead(v))))) {
 			return xaeRaise(alCat("Data error: invalid variant spec in ", tstr))
 		} else {
 			vlow := stringDowncase(alStr(func() any { if symbolp(v) { return v }; return alHead(v) }()))
@@ -3949,7 +3944,7 @@ func xaeT15SubstAndProj(texpr any, submap any, ctx any, depth int64) any {
 			return texpr
 		}
 	} else if (pairp(texpr) &&
-		alTruthy(xaeProperListP(texpr)) &&
+		alTruthy(xaeCaseProperP(texpr)) &&
 		symbolp(alHead(texpr)) &&
 		(!(alHead(texpr) == nil))) {
 		h := stringDowncase(alStr(alHead(texpr)))
@@ -3998,7 +3993,7 @@ func xaeT15SubstProjRecArgs(args any, submap any, ctx any, depth int64, acc any)
 	} else {
 		a := alHead(args)
 		if (pairp(a) &&
-			alTruthy(xaeProperListP(a)) &&
+			alTruthy(xaeCaseProperP(a)) &&
 			symbolp(alHead(a)) &&
 			(!(alHead(a) == nil)) &&
 			alTruthy(xaeT15KwSymP(stringDowncase(alStr(alHead(a)))))) {
@@ -4225,7 +4220,7 @@ func xaeT15UnwrapOptTy(ty any, smap any, d int64) any {
 			return nil
 		}
 	} else if (pairp(ty) &&
-		alTruthy(xaeProperListP(ty)) &&
+		alTruthy(xaeCaseProperP(ty)) &&
 		symbolp(alHead(ty)) &&
 		alEqual(stringDowncase(alStr(alHead(ty))), "?") &&
 		pairp(alTail(ty)) &&
@@ -4290,7 +4285,7 @@ func xaeT15MatchVariantFtys(hn string, scrTy any, smap any) any {
 		return plain
 	} else {
 		gv := alGet(smap, alSym(alCat("__t15_gvftys:", hn)))
-		if ((gv == nil) || (!(pairp(scrTy) && alTruthy(xaeProperListP(scrTy)) && symbolp(alHead(scrTy))))) {
+		if ((gv == nil) || (!(pairp(scrTy) && alTruthy(xaeCaseProperP(scrTy)) && symbolp(alHead(scrTy))))) {
 			return nil
 		} else {
 			tps := alAt(gv, 1)
@@ -4364,7 +4359,7 @@ func xaeT15BindPatTy(pat any, scrTy any, env any, smap any) any {
 		} else {
 			return alPut(env, s, scrTy)
 		}
-	} else if (!(pairp(pat) && alTruthy(xaeProperListP(pat)) && symbolp(alHead(pat)) && (!(alHead(pat) == nil)))) {
+	} else if (!(pairp(pat) && alTruthy(xaeCaseProperP(pat)) && symbolp(alHead(pat)) && (!(alHead(pat) == nil)))) {
 		return env
 	} else {
 		hn := stringDowncase(alStr(alHead(pat)))
@@ -4378,7 +4373,7 @@ func xaeT15BindPatTy(pat any, scrTy any, env any, smap any) any {
 			pairp(alTail(ps)) &&
 			(alTail(alTail(ps)) == nil) &&
 			pairp(scrTy) &&
-			alTruthy(xaeProperListP(scrTy)) &&
+			alTruthy(xaeCaseProperP(scrTy)) &&
 			symbolp(alHead(scrTy))) {
 			sh := stringDowncase(alStr(alHead(scrTy)))
 			if (alEqual(sh, "pair") && pairp(alTail(scrTy)) && pairp(alTail(alTail(scrTy)))) {
@@ -4400,7 +4395,7 @@ func xaeT15BindPatTy(pat any, scrTy any, env any, smap any) any {
 			}
 		} else if ((alEqual(hn, "list") || alEqual(hn, "vec")) &&
 			pairp(scrTy) &&
-			alTruthy(xaeProperListP(scrTy)) &&
+			alTruthy(xaeCaseProperP(scrTy)) &&
 			symbolp(alHead(scrTy)) &&
 			pairp(alTail(scrTy))) {
 			sh := stringDowncase(alStr(alHead(scrTy)))
@@ -4439,7 +4434,7 @@ func xaeT15InferCondRawTy(cls any, env any, ctx any, first any) any {
 	} else {
 		cl := alHead(cls)
 		rem := alTail(cls)
-		if (!(pairp(cl) && alTruthy(xaeProperListP(cl)) && pairp(alTail(cl)))) {
+		if (!(pairp(cl) && alTruthy(xaeCaseProperP(cl)) && pairp(alTail(cl)))) {
 			return nil
 		} else {
 			ty := xaeT15InferSeqRawTy(alTail(cl), env, ctx)
@@ -4487,7 +4482,7 @@ func xaeT15InferMatchRawTy(scrTy any, cls any, env any, ctx any, first any) any 
 		return first
 	} else {
 		cl := alHead(cls)
-		if (!(pairp(cl) && alTruthy(xaeProperListP(cl)) && pairp(alTail(cl)))) {
+		if (!(pairp(cl) && alTruthy(xaeCaseProperP(cl)) && pairp(alTail(cl)))) {
 			return nil
 		} else {
 			env2 := xaeT15BindPatEnv(alHead(cl), scrTy, env, ctx)
@@ -4569,7 +4564,7 @@ func xaeT15InferCallRawTy(h string, args any, env any, ctx any) any {
 				if (pty == nil) {
 					return nil
 				} else if (pairp(pty) &&
-					alTruthy(xaeProperListP(pty)) &&
+					alTruthy(xaeCaseProperP(pty)) &&
 					symbolp(alHead(pty)) &&
 					alEqual(stringDowncase(alStr(alHead(pty))), "values")) {
 					return alTail(pty)
@@ -4651,7 +4646,7 @@ func xaeT15InferCallRawTy(h string, args any, env any, ctx any) any {
 				tpset := xaeTparamSet(tps, map[any]any{})
 				atys := xaeT15InferArgTys(args, env, ctx, nil)
 				ok, b1 := xaeT15MatchTyList(alAt(sig, 2), atys, tpset, smap, map[any]any{})
-				if (alTruthy(ok) && (!(alAt(sig, 3) == nil)) && alTruthy(xaeT15AllTpsBoundP(tps, b1))) {
+				if (alTruthy(ok) && (!(alAt(sig, 3) == nil)) && alTruthy(xaeT12sSubsetMapP(tps, b1))) {
 					return xaeT15SubstAndProj(alAt(sig, 3), b1, ctx, 0)
 				} else {
 					return nil
@@ -4663,7 +4658,7 @@ func xaeT15InferCallRawTy(h string, args any, env any, ctx any) any {
 			tpset := xaeTparamSet(tps, map[any]any{})
 			atys := xaeT15InferArgTys(args, env, ctx, nil)
 			ok, b1 := xaeT15MatchTyList(alAt(msig, 2), atys, tpset, smap, map[any]any{})
-			if (alTruthy(ok) && (!(alAt(msig, 3) == nil)) && alTruthy(xaeT15AllTpsBoundP(tps, b1))) {
+			if (alTruthy(ok) && (!(alAt(msig, 3) == nil)) && alTruthy(xaeT12sSubsetMapP(tps, b1))) {
 				return xaeT15SubstAndProj(alAt(msig, 3), b1, ctx, 0)
 			} else {
 				return nil
@@ -4786,7 +4781,7 @@ func xaeT15InferRawTy(e any, env any, ctx any) any {
 		}
 	} else if symbolp(e) {
 		return alMapGetOr(env, stringDowncase(alStr(e)), nil)
-	} else if (pairp(e) && alTruthy(xaeProperListP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) {
+	} else if (pairp(e) && alTruthy(xaeCaseProperP(e)) && symbolp(alHead(e)) && (!(alHead(e) == nil))) {
 		return xaeT15InferCallRawTy(stringDowncase(alStr(alHead(e))), alTail(e), env, ctx)
 	} else {
 		return nil
@@ -4891,8 +4886,8 @@ func xaeT15MatchTy(pat any, act any, tpset any, smap any, binds any) any {
 			)
 		} else if (pairp(p) &&
 			pairp(a) &&
-			alTruthy(xaeProperListP(p)) &&
-			alTruthy(xaeProperListP(a)) &&
+			alTruthy(xaeCaseProperP(p)) &&
+			alTruthy(xaeCaseProperP(a)) &&
 			(xaeProperListLenLoop(p, 0) == xaeProperListLenLoop(a, 0)) &&
 			symbolp(alHead(p)) &&
 			symbolp(alHead(a)) &&

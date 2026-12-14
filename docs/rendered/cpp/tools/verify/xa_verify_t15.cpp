@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 332 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 331 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6565,18 +6565,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     ), " of trait ", al_head(tns), " has zero checked instances (every instance overrides it)"));
   } else {
     return xan_t15_chk_default_used(al_tail(tns), gt);
-  }
-}
-
-/// True when some method carries a default body.
-// local
-[[nodiscard]] bool xan_t15_has_default(auto ms) {
-  if (al_is_null(ms)) {
-    return false;
-  } else if (!al_is_null(al_at_c<4>(al_head(ms)))) {
-    return true;
-  } else {
-    return xan_t15_has_default(al_tail(ms));
   }
 }
 

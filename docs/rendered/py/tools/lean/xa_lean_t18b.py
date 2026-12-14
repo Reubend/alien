@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 215 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 212 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1511,18 +1511,6 @@ def xal_t18b_find_inst_loop(is_, k: str):
 def xal_t18b_other_impl_p(tn: str, tup, st) -> bool:
     return al_bool((not (member(format_sexp(tup), al_map_get_or(al_at(st, 5), tn, None)) is None)))
 
-# Match a list of pattern types against concrete types over `vars`.
-# local
-def xal_t18b_match_list(ps, as_, vars, bm, assocs):
-    if (not pairp(ps)):
-        return cons(True, bm)
-    else:
-        r = xal_t15_match(head(ps), head(as_), vars, bm, assocs)
-        if (head(r) is None):
-            return r
-        else:
-            return xal_t18b_match_list(tail(ps), tail(as_), vars, tail(r), assocs)
-
 # True when every variable in `vars` is bound in `bm`.
 # local
 def xal_t18b_all_bound(vars, bm) -> bool:
@@ -1628,7 +1616,7 @@ def xal_t18b_has_all_other(trs, ty, st) -> bool:
 # local
 def xal_t18b_pimpl_try(pi, tup, st):
     vars = xal_t18b_map_car(al_at(pi, 1))
-    m = xal_t18b_match_list(al_at(pi, 4), tup, vars, {}, {})
+    m = xal_t15_match_list(al_at(pi, 4), tup, vars, {}, {})
     if ((head(m) is None) or
         (not al_truthy(xal_t18b_all_bound(vars, tail(m)))) or
         (not al_truthy(xal_t18b_pimpl_shorthand_ok(al_at(pi, 1), tail(m), st)))):
@@ -1852,18 +1840,8 @@ def xal_t18b_serve_loop(pis, tup, st):
 # local
 def xal_t18b_parse_gen_hdr(hdr):
     g = string_downcase(str(head(hdr)))
-    sw = xal_t18b_split_where(tail(hdr), None)
+    sw = xal_t15_split_where(tail(hdr), None)
     return xal_t18b_split_gen_pre(head(sw), g, None, None, (None if al_eq(tail(sw), sym("none")) else tail(sw)))
-
-# Split a list at `:where` into `(cons pre post)` (`'none` if absent).
-# local
-def xal_t18b_split_where(xs, acc):
-    if (not pairp(xs)):
-        return cons(reverse(acc), sym("none"))
-    elif al_eq(head(xs), sym(":where")):
-        return cons(reverse(acc), tail(xs))
-    else:
-        return xal_t18b_split_where(tail(xs), cons(head(xs), acc))
 
 # Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars.
 # local
@@ -1987,7 +1965,7 @@ def xal_t18b_ext_etrait(tr, targs, eargs, tvars, geps, tm, em, imp, is_, acc):
         return acc
     else:
         inst = head(is_)
-        m = xal_t18b_match_list(targs, al_at(inst, 1), tvars, tm, {})
+        m = xal_t15_match_list(targs, al_at(inst, 1), tvars, tm, {})
         if (head(m) is None):
             return xal_t18b_ext_etrait(tr, targs, eargs, tvars, geps, tm, em, imp, tail(is_), acc)
         else:
@@ -2459,7 +2437,7 @@ def xal_t18b_wbad(msg: str, need):
 def xal_t18b_res_method(tr, mrec, atys, want, st):
     tps = al_at(tr, 1)
     ptys = xal_t18b_param_tys(al_at(mrec, 1), None)
-    m1 = xal_t18b_match_list(ptys, atys, tps, {}, al_at(st, 6))
+    m1 = xal_t15_match_list(ptys, atys, tps, {}, al_at(st, 6))
     m2 = (
         xal_t15_match(al_at(mrec, 2), want, tps, tail(m1), al_at(st, 6))
         if (al_truthy(head(m1)) and (not (want is None)) and (not (al_at(mrec, 2) is None)))
@@ -2541,7 +2519,7 @@ def xal_t18b_res_gen(gr, atys, want, st):
         if (pairp(rest0) and al_truthy(xal_arrow_sym_p(head(rest0))) and pairp(tail(rest0)))
         else None
     )
-    m1 = xal_t18b_match_list(ptys, atys, al_at(gr, 1), {}, al_at(st, 6))
+    m1 = xal_t15_match_list(ptys, atys, al_at(gr, 1), {}, al_at(st, 6))
     m2 = (
         xal_t15_match(rt, want, al_at(gr, 1), tail(m1), al_at(st, 6))
         if (al_truthy(head(m1)) and (not (want is None)) and (not (rt is None)))
@@ -2651,7 +2629,7 @@ def xal_t18b_plain_ret(hd, atys, st):
         elif (tvs is None):
             return rt
         else:
-            m = xal_t18b_match_list(ptys, atys, tvs, {}, {})
+            m = xal_t15_match_list(ptys, atys, tvs, {}, {})
             if al_truthy(head(m)):
                 return xal_t15_tsubst(rt, tail(m))
             else:
@@ -2806,7 +2784,7 @@ def xal_t18b_tw_lambda(e, env, st):
             else [sym("lambda"), head(tail(e))]
         )
         body = (tail(tail(tail(tail(e)))) if al_truthy(has_ret) else tail(tail(e)))
-        r = xal_t18b_tw_tails(body, xal_t18b_param_env(head(tail(e)), env), (nth(3, e) if al_truthy(has_ret) else None), st, None, None)
+        r = xal_t18b_tw_tails(body, xal_t15_param_env(head(tail(e)), env), (nth(3, e) if al_truthy(has_ret) else None), st, None, None)
         if (al_at(r, 0) is None):
             return r
         else:
@@ -2875,18 +2853,6 @@ def xal_t18b_tw_cls(cls, env, want, st, acc):
                 return r
             else:
                 return xal_t18b_tw_cls(tail(cls), env, want, st, cons(al_at(r, 1), acc))
-
-# Bind declared parameter types into `env`.
-# local
-def xal_t18b_param_env(ps, env):
-    if (not pairp(ps)):
-        return env
-    elif (symbolp(head(ps)) and (not (head(ps) is None))):
-        return xal_t18b_param_env(tail(ps), map_put(env, head(ps), sym("none")))
-    elif (pairp(head(ps)) and symbolp(head(head(ps))) and pairp(tail(head(ps)))):
-        return xal_t18b_param_env(tail(ps), map_put(env, head(head(ps)), head(tail(head(ps)))))
-    else:
-        return xal_t18b_param_env(tail(ps), env)
 
 # Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
 # contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
@@ -2961,7 +2927,7 @@ def xal_t18b_tw_def(d, st):
             else None
         )
         body = (tail(rest1) if al_truthy(has_cap) else rest1)
-        r = xal_t18b_tw_tails(body, xal_t18b_param_env(nth(2, d), {}), xal_t18b_want_ret(rt), st, None, None)
+        r = xal_t18b_tw_tails(body, xal_t15_param_env(nth(2, d), {}), xal_t18b_want_ret(rt), st, None, None)
         if (al_at(r, 0) is None):
             return r
         else:
@@ -3176,11 +3142,11 @@ def xal_t18b_emit_forms(forms, st, reach, dts, has_roots, acc):
         elif ((not al_truthy(has_roots)) and
             al_truthy(member(head(f), [sym("law"), sym("bidi-law"), sym("verify-theorem")])) and
             al_num_eq(xal_proper_list_len(f), 5)):
-            rl = xal_t18b_tw(nth(3, f), xal_t18b_param_env(nth(2, f), {}), None, st)
+            rl = xal_t18b_tw(nth(3, f), xal_t15_param_env(nth(2, f), {}), None, st)
             if (al_at(rl, 0) is None):
                 return rl
             else:
-                rr = xal_t18b_tw(nth(4, f), xal_t18b_param_env(nth(2, f), {}), None, st)
+                rr = xal_t18b_tw(nth(4, f), xal_t15_param_env(nth(2, f), {}), None, st)
                 if (al_at(rr, 0) is None):
                     return rr
                 else:
@@ -3290,7 +3256,7 @@ def xal_t18b_pimpl_has_inst_p(pi, is_) -> bool:
     if (is_ is None):
         return None
     elif (al_eq(al_at(head(is_), 5), sym("param")) and
-        al_truthy(head(xal_t18b_match_list(al_at(pi, 4), al_at(head(is_), 1), xal_t18b_map_car(al_at(pi, 1)), {}, {})))):
+        al_truthy(head(xal_t15_match_list(al_at(pi, 4), al_at(head(is_), 1), xal_t18b_map_car(al_at(pi, 1)), {}, {})))):
         return True
     else:
         return xal_t18b_pimpl_has_inst_p(pi, tail(is_))

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 107 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -754,11 +754,6 @@ export function xarCompactTopFormCtxB(f: unknown, topBound: unknown, stbl: unkno
       return xarCompactExprCtx(f, topBound, stbl, modCtx);
     }
   }
-}
-
-/** Canonicalize a top-level declaration without pre-seeded top-level shadow bindings. */
-export function xarCompactTopFormCtx(f: unknown, stbl: unknown, modCtx: unknown): unknown {
-  return xarCompactTopFormCtxB(f, new Map(), stbl, modCtx);
 }
 
 /** Inner loop for `xar-compact-forms-ctx` carrying top-level shadow bindings across forms. */

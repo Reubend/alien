@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 216 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 187 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -259,16 +259,6 @@ template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
     return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
   } else { (void)a; (void)b; return AlVal{}; }
 }
-template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("modulo by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
-    const int64_t m = x % y;
-    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
 template <typename A, typename B> inline auto al_shl(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -423,13 +413,6 @@ template <typename T> inline int64_t al_int(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_int(*x) : 0;
   else { (void)x; return 0; }
 }
-template <typename T> inline double al_f64(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_arithmetic_v<D> && !std::is_same_v<D, bool>) return static_cast<double>(x);
-  else if constexpr (std::is_same_v<D, AlVal>) return static_cast<double>(x);
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_f64(*x) : 0.0;
-  else { (void)x; return 0.0; }
-}
 template <typename T> inline std::string al_str(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_same_v<D, std::string>) return x;
@@ -567,10 +550,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 inline std::string al_format_sexp(const AlVal&) { return {}; }
-inline std::string al_string_downcase(std::string s) {
-  for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
-  return s;
-}
 inline int64_t al_string_find(const std::string& s, const std::string& pat, int64_t start) {
   if (start < 0 || static_cast<std::size_t>(start) > s.size()) return -1;
   const auto pos = s.find(pat, static_cast<std::size_t>(start));
@@ -590,21 +569,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   if (start < 0 || static_cast<std::size_t>(start) >= s.size()) return -1;
   const auto pos = s.find(static_cast<char>(b & 255), static_cast<std::size_t>(start));
   return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
-}
-inline int64_t al_bytes_skip_ws(const std::string& s, int64_t i) {
-  while (i >= 0 && static_cast<std::size_t>(i) < s.size()) {
-    const unsigned char c = static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
-    if (c == 32 || c == 9 || c == 10 || c == 13) ++i; else break;
-  }
-  return i;
-}
-inline int64_t al_bytes_scan_atom(const std::string& s, int64_t i) {
-  while (i >= 0 && static_cast<std::size_t>(i) < s.size()) {
-    const unsigned char c = static_cast<unsigned char>(s[static_cast<std::size_t>(i)]);
-    if (c <= 32 || c == '(' || c == ')' || c == '"' || c == ';') break;
-    ++i;
-  }
-  return i;
 }
 inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 inline int64_t al_sys_time_ns() { return 0; }
@@ -650,9 +614,6 @@ using XaePred = std::function<bool(A)>;
 [[nodiscard]] bool xae_hot_bi_p(AlSym sym);
 [[nodiscard]] std::string xae_format_sexp(auto val);
 [[nodiscard]] std::string xae_format_pretty(auto val, int64_t ind);
-[[nodiscard]] XaeTaggedList xae_tok_atom(std::string s, int64_t idx, int64_t next, int64_t n, XaeTaggedList acc);
-[[nodiscard]] double xae_dot_marker();
-[[nodiscard]] std::vector<AlVal> xae_parse_loop(XaeTaggedList toks, std::vector<std::vector<AlVal>> stk, std::vector<int64_t> kstk, std::vector<std::vector<int64_t>> qstk);
 [[nodiscard]] AlVal xae_restore_val(std::vector<AlVal> sval, std::vector<AlVal> genv);
 
 /// Unforgeable marker tagging normal return values inside catch-return envelopes.
@@ -838,20 +799,6 @@ using XaePred = std::function<bool(A)>;
       sexp(al_sym("at"), al_unquote(genv), int64_t{4})
     )
   ));
-}
-
-/// Wraps an arbitrary-precision integer modulo 2^61 into signed 61-bit fixnum range.
-[[nodiscard]] AlVal xae_to_fix61(auto n) {
-  if (al_truthy(xae_fix61p(n))) {
-    return n;
-  } else {
-    const auto m = al_mod(n, int64_t{2305843009213693952LL});
-    if (m >= int64_t{1152921504606846976LL}) {
-      return (m - int64_t{2305843009213693952LL});
-    } else {
-      return m;
-    }
-  }
 }
 
 /// Interpreted closures and builtins are represented as native 0-arg pure closures
@@ -1115,11 +1062,6 @@ using XaePred = std::function<bool(A)>;
   return al_at_c<2>(genv);
 }
 
-/// Reads the set of child actor pids that reported internal crash tags.
-[[nodiscard]] AlMap xae_genv_crashed(std::vector<AlVal> genv) {
-  return al_at_c<3>(genv);
-}
-
 /// Returns whether this evaluator instance runs inside a spawned child actor thread.
 [[nodiscard]] bool xae_genv_is_child(std::vector<AlVal> genv) {
   return al_truthy(al_at_c<4>(genv));
@@ -1128,11 +1070,6 @@ using XaePred = std::function<bool(A)>;
 /// Reads the struct/ADT descriptor and type-declaration registry from evaluator state.
 [[nodiscard]] XaeSymMap xae_genv_structs(std::vector<AlVal> genv) {
   return al_at_c<5>(genv);
-}
-
-/// Reads the selective-receive mailbox stash of unmatched actor messages.
-[[nodiscard]] std::vector<AlVal> xae_genv_stash(std::vector<AlVal> genv) {
-  return al_at_c<6>(genv);
 }
 
 /// Reads the unique environment identity used to detect cross-environment closure calls.
@@ -1214,19 +1151,9 @@ using XaePred = std::function<bool(A)>;
   return al_put(genv, int64_t{2}, np);
 }
 
-/// Returns updated evaluator state with a replaced crashed-child pid set.
-[[nodiscard]] std::vector<AlVal> xae_genv_with_crashed(std::vector<AlVal> genv, AlMap nc) {
-  return al_put(genv, int64_t{3}, nc);
-}
-
 /// Returns updated evaluator state with a replaced struct/ADT metadata registry.
 [[nodiscard]] std::vector<AlVal> xae_genv_with_structs(std::vector<AlVal> genv, XaeSymMap ns) {
   return al_put(genv, int64_t{5}, ns);
-}
-
-/// Returns updated evaluator state with a replaced selective-receive message stash.
-[[nodiscard]] std::vector<AlVal> xae_genv_with_stash(std::vector<AlVal> genv, std::vector<AlVal> nst) {
-  return al_put(genv, int64_t{6}, nst);
 }
 
 /// Returns updated evaluator state with a replaced non-tail recursion depth counter.
@@ -1596,17 +1523,6 @@ template <typename A = AlVal, typename B = AlVal>
     return v;
   } else {
     return xae_raise("Index out of bounds");
-  }
-}
-
-/// Validates that a value is an integer within signed 64-bit raw i64 range, raising overflow or type error.
-[[nodiscard]] AlVal xae_expect_i64(auto v, [[maybe_unused]] auto name) {
-  if (al_truthy(xae_fix64p(v))) {
-    return v;
-  } else if (al_is_int(v)) {
-    return xae_raise("i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)");
-  } else {
-    return xae_raise(al_cat("Type error: expected i64, got ", xae_type_name(v)));
   }
 }
 
@@ -2022,510 +1938,6 @@ template <typename A = AlVal, typename B = AlVal>
     return "";
   } else {
     return xae_format_program_loop(al_narrow<std::vector<AlVal>>(forms), {});
-  }
-}
-
-/// Finds the terminating newline of a comment without allocating a substring.
-// local
-[[nodiscard]] int64_t xae_skip_comment(std::string s, int64_t idx, int64_t n) {
-  const auto end = al_bytes_find_byte(s, idx, int64_t{10});
-  if (end < int64_t{0}) {
-    return n;
-  } else {
-    return end;
-  }
-}
-
-/// Translates backslash escape characters inside string and |symbol| literals.
-[[nodiscard]] std::string xae_unesc_char(int64_t cc, std::string ch) {
-  const auto xar_case_k = cc;
-  switch (al_int(xar_case_k)) {
-    case int64_t{110}:
-    {
-      return "\n";
-    }
-    case int64_t{116}:
-    {
-      return "\t";
-    }
-    case int64_t{114}:
-    {
-      return "\r";
-    }
-    case int64_t{34}:
-    {
-      return "\"";
-    }
-    case int64_t{92}:
-    {
-      return "\\";
-    }
-    default: {
-      return ch;
-    }
-  }
-}
-
-/// Scans a quoted string or |...| escaped symbol until its matching terminator, raising on EOF.
-[[nodiscard]] std::pair<int64_t, std::string> xae_scan_str(std::string s, int64_t idx, int64_t n, int64_t seg_start, XaeStrList acc, int64_t term) {
-  if (idx >= n) {
-    return xae_raise(((term == int64_t{34}) ? al_str("Unterminated string literal") : al_str("Unterminated |symbol|")));
-  } else {
-    const auto cc = al_at(s, idx);
-    if (cc == term) {
-      const auto acc2 = al_if((idx > seg_start), [&]() { return al_cons(al_sub(s, seg_start, idx), acc); }, [&]() { return acc; });
-      return std::pair<int64_t, std::string>{al_fx_add(idx, int64_t{1}), al_bytes_concat(al_reverse(acc2))};
-    } else if ((cc == int64_t{92}) && (al_fx_add(idx, int64_t{1}) < n)) {
-      const auto acc2 = al_if((idx > seg_start), [&]() { return al_cons(al_sub(s, seg_start, idx), acc); }, [&]() { return acc; });
-      const auto ncc = al_at(s, al_fx_add(idx, int64_t{1}));
-      const auto rep = [&]() -> AlVal {
-        if ((ncc == int64_t{110}) ||
-          (ncc == int64_t{116}) ||
-          (ncc == int64_t{114}) ||
-          (ncc == int64_t{34}) ||
-          (ncc == int64_t{92})) {
-          return xae_unesc_char(ncc, "");
-        } else {
-          return al_string_ref(s, al_fx_add(idx, int64_t{1}));
-        }
-      }();
-      return xae_scan_str(
-        s,
-        al_fx_add(idx, int64_t{2}),
-        n,
-        al_fx_add(idx, int64_t{2}),
-        al_cons(rep, acc2),
-        term
-      );
-    } else {
-      return xae_scan_str(s, al_fx_add(idx, int64_t{1}), n, seg_start, acc, term);
-    }
-  }
-}
-
-/// Token kinds: 1=LPAREN, 2=RPAREN, 3=QUOTE, 4=STR, 5=ATOM, 6=HASH_LPAREN, 7=QUASIQUOTE, 8=UNQUOTE, 9=UNQUOTE_SPLICING, 10=|SYMBOL|
-/// Lexes complete input in reverse order so lexical errors still take precedence over structural errors.
-// local
-[[nodiscard]] XaeTaggedList xae_tok_loop(std::string s, int64_t start, int64_t n, XaeTaggedList acc) {
-  const auto idx = al_bytes_skip_ws(s, start);
-  if (idx >= n) {
-    return acc;
-  } else {
-    const auto cc = al_at(s, idx);
-    const auto next = al_fx_add(idx, int64_t{1});
-    const auto xar_case_k = cc;
-    if (al_is_int(xar_case_k)) {
-      switch (al_int(xar_case_k)) {
-        case int64_t{59}:
-        {
-          return xae_tok_loop(s, xae_skip_comment(s, next, n), n, acc);
-        }
-        case int64_t{35}:
-        {
-          if ((next < n) && (al_at(s, next) == int64_t{40})) {
-            return xae_tok_loop(s, al_fx_add(next, int64_t{1}), n, al_cons(sexp(int64_t{6}), acc));
-          } else {
-            return xae_tok_atom(s, idx, next, n, acc);
-          }
-        }
-        case int64_t{40}:
-        {
-          return xae_tok_loop(s, next, n, al_cons(sexp(int64_t{1}), acc));
-        }
-        case int64_t{41}:
-        {
-          return xae_tok_loop(s, next, n, al_cons(sexp(int64_t{2}), acc));
-        }
-        case int64_t{39}:
-        {
-          return xae_tok_loop(s, next, n, al_cons(sexp(int64_t{3}), acc));
-        }
-        case int64_t{96}:
-        {
-          return xae_tok_loop(s, next, n, al_cons(sexp(int64_t{7}), acc));
-        }
-        case int64_t{44}:
-        {
-          if ((next < n) && (al_at(s, next) == int64_t{64})) {
-            return xae_tok_loop(s, al_fx_add(next, int64_t{1}), n, al_cons(sexp(int64_t{9}), acc));
-          } else {
-            return xae_tok_loop(s, next, n, al_cons(sexp(int64_t{8}), acc));
-          }
-        }
-        case int64_t{34}:
-        {
-          const auto res = xae_scan_str(s, next, n, next, {}, int64_t{34});
-          return xae_tok_loop(s, al_head(res), n, al_cons(al_cons(int64_t{4}, al_tail(res)), acc));
-        }
-        case int64_t{124}:
-        {
-          const auto res = xae_scan_str(s, next, n, next, {}, int64_t{124});
-          return xae_tok_loop(s, al_head(res), n, al_cons(al_cons(int64_t{10}, al_tail(res)), acc));
-        }
-        default: break;
-      }
-    }
-    return xae_tok_atom(s, idx, next, n, acc);
-  }
-}
-
-/// Scans the remaining bytes of a bare atom with the runtime reader's delimiter set.
-// local
-[[nodiscard]] XaeTaggedList xae_tok_atom(std::string s, int64_t idx, int64_t next, int64_t n, XaeTaggedList acc) {
-  const auto end = al_bytes_scan_atom(s, next);
-  return xae_tok_loop(s, end, n, al_cons(al_cons(int64_t{5}, al_sub(s, idx, end)), acc));
-}
-
-/// Checks whether every byte in a string slice is an ASCII decimal digit.
-[[nodiscard]] bool xae_all_digits(std::string s, int64_t idx, int64_t n) {
-  if (idx >= n) {
-    return true;
-  } else {
-    const auto cc = al_at(s, idx);
-    if ((cc < int64_t{48}) || (cc > int64_t{57})) {
-      return false;
-    } else {
-      return xae_all_digits(s, al_fx_add(idx, int64_t{1}), n);
-    }
-  }
-}
-
-/// Recognizes optional-minus decimal integer literals for exact Fixnum/BigInt parsing.
-[[nodiscard]] bool xae_is_int_str(std::string s) {
-  const auto n = al_len(s);
-  if (n == int64_t{0}) {
-    return false;
-  } else {
-    const auto c0 = al_at_c<0>(s);
-    if ((c0 == int64_t{45}) && (n > int64_t{1})) {
-      return xae_all_digits(s, int64_t{1}, n);
-    } else {
-      return xae_all_digits(s, int64_t{0}, n);
-    }
-  }
-}
-
-/// f64 literal token: [+-]? D+ ( "." D+ )? ( [eE] [+-]? D+ )? with a fraction or an exponent (1.5 -0.5 1e5 1.0e+22);
-/// "1." ".5" "1e" "e5" "1.2.3" "0x1f" "a.b" stay symbols. Same grammar as the runtime reader / xa-std-fl-lit-p.
-/// Advances past a run of ASCII decimal digits while matching the f64 literal grammar.
-[[nodiscard]] int64_t xae_fl_digits(std::string s, int64_t i, int64_t n) {
-  if (i >= n) {
-    return i;
-  } else {
-    const auto c = al_at(s, i);
-    if ((c >= int64_t{48}) && (c <= int64_t{57})) {
-      return xae_fl_digits(s, (i + int64_t{1}), n);
-    } else {
-      return i;
-    }
-  }
-}
-
-/// Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits.
-[[nodiscard]] int64_t xae_fl_exp_end(std::string s, int64_t i, int64_t n) {
-  if ((i < n) && (al_equal(al_at(s, i), int64_t{101}) || al_equal(al_at(s, i), int64_t{69}))) {
-    const auto j = [&]() -> AlVal {
-      if (((i + int64_t{1}) < n) &&
-        (al_equal(al_at(s, (i + int64_t{1})), int64_t{45}) ||
-          al_equal(al_at(s, (i + int64_t{1})), int64_t{43}))) {
-        return (i + int64_t{2});
-      } else {
-        return (i + int64_t{1});
-      }
-    }();
-    const auto k = xae_fl_digits(s, j, n);
-    if (al_equal(k, j)) {
-      return int64_t{-1};
-    } else {
-      return k;
-    }
-  } else {
-    return i;
-  }
-}
-
-/// Validates the runtime f64 literal grammar so invalid forms like 1. or .5 remain symbols.
-[[nodiscard]] bool xae_fl_lit_p(std::string s) {
-  const auto n = al_len(s);
-  const auto c0 = al_if((n > int64_t{0}), [&]() { return al_at_c<0>(s); }, [&]() { return int64_t{0}; });
-  const auto i1 = ((al_equal(c0, int64_t{45}) || al_equal(c0, int64_t{43})) ? int64_t{1} : int64_t{0});
-  const auto e1 = xae_fl_digits(s, i1, n);
-  if (al_equal(e1, i1)) {
-    return false;
-  } else {
-    const auto dot = ((e1 < n) && al_equal(al_at(s, e1), int64_t{46}));
-    const auto e2 = al_if(al_truthy(dot), [&]() { return xae_fl_digits(s, (e1 + int64_t{1}), n); }, [&]() { return e1; });
-    if (al_truthy(dot) && al_equal(e2, (e1 + int64_t{1}))) {
-      return false;
-    } else {
-      const auto e3 = xae_fl_exp_end(s, e2, n);
-      return (al_equal(e3, n) && (al_truthy(dot) || (e3 > e2)));
-    }
-  }
-}
-
-/// Classifies numbers only when the first byte can start one, without lowercasing ordinary symbols.
-// local
-[[nodiscard]] AlVal xae_parse_atom(std::string s) {
-  const auto n = al_len(s);
-  const auto cc = al_if((n > int64_t{0}), [&]() { return al_at_c<0>(s); }, [&]() { return int64_t{0}; });
-  if ((n == int64_t{1}) && ((cc == int64_t{116}) || (cc == int64_t{84}))) {
-    return true;
-  } else if ((n == int64_t{3}) &&
-    ((cc == int64_t{110}) || (cc == int64_t{78})) &&
-    al_equal(al_string_downcase(s), "nil")) {
-    return nullptr;
-  } else if ((cc == int64_t{45}) || (cc == int64_t{43}) || ((cc >= int64_t{48}) && (cc <= int64_t{57}))) {
-    if (xae_is_int_str(s)) {
-      return al_int(s);
-    } else if (xae_fl_lit_p(s)) {
-      return al_f64(s);
-    } else {
-      return al_sym(s);
-    }
-  } else if ((n == int64_t{1}) && (cc == int64_t{46})) {
-    return xae_dot_marker();
-  } else {
-    return al_sym(s);
-  }
-}
-
-/// Applies stacked prefix reader macros (', `, ,, ,@) around a parsed datum from innermost outward.
-[[nodiscard]] AlVal xae_wrap_quotes(auto val, std::vector<int64_t> qs) {
-  if (al_list_empty(qs)) {
-    return val;
-  } else {
-    const auto q = al_head(qs);
-    if (q == int64_t{7}) {
-      return xae_wrap_quotes(al_list(al_sym("quasiquote"), val), al_tail(qs));
-    } else if (q == int64_t{8}) {
-      return xae_wrap_quotes(al_list(al_sym("unquote"), val), al_tail(qs));
-    } else if (q == int64_t{9}) {
-      return xae_wrap_quotes(al_list(al_sym("unquote-splicing"), val), al_tail(qs));
-    } else {
-      return xae_wrap_quotes(al_list(al_sym("quote"), val), al_tail(qs));
-    }
-  }
-}
-
-/// A bare unescaped "." token is the dotted-pair marker (an f64 NaN: no token can produce one); the quoted tokens |.| and
-/// (quote .) are ordinary symbols. A marker that is not the penultimate item of a list turns back into the symbol '.
-[[nodiscard]] double xae_dot_marker() {
-  return (al_f64(int64_t{0}) / al_f64(int64_t{0}));
-}
-
-/// Detects the NaN dotted-pair sentinel produced exclusively by an unescaped bare "." token.
-[[nodiscard]] bool xae_dot_p(auto x) {
-  return (al_is_f64(x) && (!(x == x)));
-}
-
-/// Converts a non-structural dotted-pair sentinel back into the ordinary symbol '.
-[[nodiscard]] AlVal xae_undot(auto x) {
-  if (xae_dot_p(x)) {
-    return al_sym(".");
-  } else {
-    return x;
-  }
-}
-
-/// Reverses accumulated frame elements while restoring any non-structural dot sentinels to symbols.
-[[nodiscard]] std::vector<AlVal> xae_fix_dots(std::vector<AlVal> ritems, std::vector<AlVal> acc) {
-  if (al_list_empty(ritems)) {
-    return acc;
-  } else {
-    return xae_fix_dots(al_tail(ritems), al_cons(xae_undot(al_head(ritems)), acc));
-  }
-}
-
-/// Reverses elements before a penultimate dot onto the dotted tail cdr.
-[[nodiscard]] AlVal xae_build_dotted_rev(std::vector<AlVal> ritems, auto acc) {
-  if (al_list_empty(ritems)) {
-    return acc;
-  } else {
-    return xae_build_dotted_rev(al_tail(ritems), al_cons(xae_undot(al_head(ritems)), acc));
-  }
-}
-
-/// Checks whether a reversed frame ends with the valid dotted-pair pattern (a ... . b).
-[[nodiscard]] bool xae_has_dot_penult(std::vector<AlVal> ritems) {
-  return (al_is_pair(ritems) &&
-    al_is_pair(al_tail(ritems)) &&
-    al_is_pair(al_tail(al_tail(ritems))) &&
-    xae_dot_p(al_head(al_tail(ritems))));
-}
-
-/// Finalizes a closed list or #(...) vector frame, rejecting dotted pairs inside vector literals.
-[[nodiscard]] AlVal xae_close_frame(int64_t fkind, std::vector<AlVal> ritems) {
-  if (fkind == int64_t{2}) {
-    if (xae_has_dot_penult(ritems)) {
-      return xae_raise("Dotted pair syntax not allowed inside vector literal");
-    } else {
-      return al_vec_from_list(xae_fix_dots(ritems, {}));
-    }
-  } else if (xae_has_dot_penult(ritems)) {
-    return xae_build_dotted_rev(al_tail(al_tail(ritems)), xae_undot(al_head(ritems)));
-  } else {
-    return xae_fix_dots(ritems, {});
-  }
-}
-
-/// Wraps a completed datum in any pending prefix quotes and appends it to the active parser frame.
-// local
-[[nodiscard]] std::vector<AlVal> xae_parse_attach(auto val, std::vector<std::vector<AlVal>> stk, std::vector<int64_t> kstk, std::vector<std::vector<int64_t>> qstk, XaeTaggedList toks) {
-  const auto qs = al_head(qstk);
-  if (al_is_null(qs)) {
-    return xae_parse_loop(toks, al_cons(al_cons(val, al_head(stk)), al_tail(stk)), kstk, qstk);
-  } else {
-    const auto w = xae_wrap_quotes(xae_undot(val), qs);
-    return xae_parse_loop(
-      toks,
-      al_cons(al_cons(w, al_head(stk)), al_tail(stk)),
-      kstk,
-      al_cons(nullptr, al_tail(qstk))
-    );
-  }
-}
-
-/// kstk kinds: 0=TOP, 1=LIST, 2=VEC
-/// Iterative shift-reduce S-expression parser enforcing balanced frames, quotes, and dotted-pair rules.
-// local
-[[nodiscard]] std::vector<AlVal> xae_parse_loop(XaeTaggedList toks, std::vector<std::vector<AlVal>> stk, std::vector<int64_t> kstk, std::vector<std::vector<int64_t>> qstk) {
-  if (al_list_empty(toks)) {
-    if (al_is_pair(al_tail(stk)) || (!al_is_null(al_head(qstk)))) {
-      return xae_raise("Unclosed '(' or '#(' or dangling quote");
-    } else {
-      return xae_fix_dots(al_head(stk), {});
-    }
-  } else {
-    const auto tok = al_head(toks);
-    const auto rem = al_tail(toks);
-    const auto kind = al_head(tok);
-    const auto val = al_tail(tok);
-    const auto xar_case_k = kind;
-    if (al_is_int(xar_case_k)) {
-      switch (al_int(xar_case_k)) {
-        case int64_t{3}:
-        {
-          return xae_parse_loop(
-            rem,
-            stk,
-            kstk,
-            al_cons(al_cons(int64_t{3}, al_head(qstk)), al_tail(qstk))
-          );
-        }
-        case int64_t{7}:
-        {
-          return xae_parse_loop(
-            rem,
-            stk,
-            kstk,
-            al_cons(al_cons(int64_t{7}, al_head(qstk)), al_tail(qstk))
-          );
-        }
-        case int64_t{8}:
-        {
-          return xae_parse_loop(
-            rem,
-            stk,
-            kstk,
-            al_cons(al_cons(int64_t{8}, al_head(qstk)), al_tail(qstk))
-          );
-        }
-        case int64_t{9}:
-        {
-          return xae_parse_loop(
-            rem,
-            stk,
-            kstk,
-            al_cons(al_cons(int64_t{9}, al_head(qstk)), al_tail(qstk))
-          );
-        }
-        case int64_t{1}:
-        {
-          return xae_parse_loop(
-            rem,
-            al_cons(nullptr, stk),
-            al_cons(int64_t{1}, kstk),
-            al_cons(nullptr, qstk)
-          );
-        }
-        case int64_t{6}:
-        {
-          return xae_parse_loop(
-            rem,
-            al_cons(nullptr, stk),
-            al_cons(int64_t{2}, kstk),
-            al_cons(nullptr, qstk)
-          );
-        }
-        case int64_t{2}:
-        {
-          if (al_list_empty(al_tail(stk))) {
-            return xae_raise("Unexpected ')'");
-          } else if (!al_is_null(al_head(qstk))) {
-            return xae_raise("Dangling quote before ')'");
-          } else {
-            const auto closed = xae_close_frame(al_head(kstk), al_head(stk));
-            return xae_parse_attach(closed, al_tail(stk), al_tail(kstk), al_tail(qstk), rem);
-          }
-        }
-        case int64_t{4}:
-        {
-          return xae_parse_attach(val, stk, kstk, qstk, rem);
-        }
-        case int64_t{10}:
-        {
-          return xae_parse_attach(al_sym(val), stk, kstk, qstk, rem);
-        }
-        default: break;
-      }
-    }
-    return xae_parse_attach(xae_parse_atom(val), stk, kstk, qstk, rem);
-  }
-}
-
-/// Interns string and BigInt literals for eq parity while restoring the reversed tokens to source order.
-// local
-[[nodiscard]] XaeTaggedList xae_intern_toks(XaeTaggedList toks, AlMap m, XaeTaggedList acc) {
-  if (al_list_empty(toks)) {
-    return acc;
-  } else {
-    const auto tok = al_head(toks);
-    const auto kind = al_head(tok);
-    const auto val = al_tail(tok);
-    if (kind == int64_t{4}) {
-      const auto hit = al_get(m, val);
-      if (al_is_null(hit)) {
-        return xae_intern_toks(al_tail(toks), al_put(m, val, val), al_cons(tok, acc));
-      } else {
-        return xae_intern_toks(al_tail(toks), m, al_cons(al_cons(int64_t{4}, hit), acc));
-      }
-    } else if ((kind == int64_t{5}) && (al_len(val) >= int64_t{19}) && xae_is_int_str(val)) {
-      const auto key = al_list(al_sym("big"), val);
-      const auto hit = al_get(m, key);
-      const auto n = al_if(al_is_null(hit), [&]() { return al_int(val); }, [&]() { return hit; });
-      return xae_intern_toks(
-        al_tail(toks),
-        al_if(al_is_null(hit), [&]() { return al_put(m, key, n); }, [&]() { return m; }),
-        al_cons(al_cons(int64_t{4}, n), acc)
-      );
-    } else {
-      return xae_intern_toks(al_tail(toks), m, al_cons(tok, acc));
-    }
-  }
-}
-
-/// Return the byte offset immediately after an optional Unix `#!` shebang line at offset 0 (0 if absent).
-[[nodiscard]] int64_t xae_skip_shebang(std::string s, int64_t n) {
-  if ((n >= int64_t{2}) && (al_at_c<0>(s) == int64_t{35}) && (al_at_c<1>(s) == int64_t{33})) {
-    const auto nl = xae_skip_comment(s, int64_t{2}, n);
-    if (nl < n) {
-      return al_fx_add(nl, int64_t{1});
-    } else {
-      return n;
-    }
-  } else {
-    return int64_t{0};
   }
 }
 

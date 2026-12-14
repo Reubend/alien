@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 190 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1210,10 +1210,6 @@ def xao_check_env_pure_ctx(pvars, env, impure_fns, shadow, tctx):
         else:
             return None
 
-# Verify that every matched variable requiring purity bound a pure expression.
-def xao_check_env_pure(pvars, env, impure_fns, shadow):
-    return xao_check_env_pure_ctx(pvars, env, impure_fns, shadow, None)
-
 # Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`.
 def xao_check_env_reqs_ctx(reqs, env, shadow, int_vars, tctx):
     if (reqs is None):
@@ -1228,10 +1224,6 @@ def xao_check_env_reqs_ctx(reqs, env, shadow, int_vars, tctx):
             return xao_check_env_reqs_ctx(tail(reqs), env, shadow, int_vars, tctx)
         else:
             return None
-
-# Verify that every matched variable satisfies its law's type and totality guard requirements.
-def xao_check_env_reqs(reqs, env, shadow, int_vars):
-    return xao_check_env_reqs_ctx(reqs, env, shadow, int_vars, None)
 
 # Built-in laws whose result is statically narrower than the redex: the compiler types and/or forms, car/cdr of a
 # cons, (append nil x) and generic + - * results as `any`, while the result is a typed variable or literal, so the
@@ -2260,10 +2252,6 @@ def xao_expr_has_num_typed_ctx_p(e, shadow, int_vars: XaoSymAnyMap, tctx) -> boo
 def xao_expr_has_nonfix_typed_p(e, int_vars: XaoSymAnyMap) -> bool:
     return xao_expr_has_nonfix_typed_ctx_p(e, {}, int_vars, None)
 
-# Return true if an expression mentions any value of declared static type `num`/`number`.
-def xao_expr_has_num_typed_p(e, int_vars: XaoSymAnyMap) -> bool:
-    return xao_expr_has_num_typed_ctx_p(e, {}, int_vars, None)
-
 # Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions.
 def xao_expr_taint_kind_ctx(e, shadow, int_vars: XaoSymAnyMap, tctx):
     if (not al_truthy(xao_expr_has_nonfix_typed_ctx_p(e, shadow, int_vars, tctx))):
@@ -2326,10 +2314,6 @@ def xao_env_has_nonfix_typed_ctx_p(ks, env, shadow, int_vars: XaoSymAnyMap, tctx
     else:
         return xao_env_has_nonfix_typed_ctx_p(tail(ks), env, shadow, int_vars, tctx)
 
-# Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value.
-def xao_env_has_nonfix_typed_p(ks, env, int_vars: XaoSymAnyMap) -> bool:
-    return xao_env_has_nonfix_typed_ctx_p(ks, env, {}, int_vars, None)
-
 # Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value.
 def xao_law_exact_int_blocked_ctx_p(rname, ks, env, shadow, int_vars: XaoSymAnyMap, tctx) -> bool:
     return (
@@ -2337,11 +2321,6 @@ def xao_law_exact_int_blocked_ctx_p(rname, ks, env, shadow, int_vars: XaoSymAnyM
         if (not al_truthy(xao_exact_int_safe_law_p(rname)))
         else None
     )
-
-# Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
-# operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
-def xao_law_exact_int_blocked_p(rname, ks, env, int_vars: XaoSymAnyMap) -> bool:
-    return xao_law_exact_int_blocked_ctx_p(rname, ks, env, {}, int_vars, None)
 
 # Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist.
 def xao_push_ni_exprs(xs, sh, iv, stk):
@@ -2573,10 +2552,6 @@ def xao_env_has_non_int_ctx_p(ks, env, shadow, int_vars: XaoSymAnyMap, tctx) -> 
     else:
         return xao_env_has_non_int_ctx_p(tail(ks), env, shadow, int_vars, tctx)
 
-# Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-def xao_env_has_non_int_p(ks, env, shadow, int_vars: XaoSymAnyMap) -> bool:
-    return xao_env_has_non_int_ctx_p(ks, env, shadow, int_vars, None)
-
 # Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
 # `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
 def xao_law_type_ok_k_ctx_p(rname, env, res, shadow, int_vars: XaoSymAnyMap, k, tctx) -> bool:
@@ -2611,10 +2586,6 @@ def xao_law_type_ok_k_ctx_p(rname, env, res, shadow, int_vars: XaoSymAnyMap, k, 
         )
     else:
         return True
-
-# Static-type guard for one law instance (default empty type context).
-def xao_law_type_ok_k_p(rname, env, res, shadow, int_vars: XaoSymAnyMap, k) -> bool:
-    return xao_law_type_ok_k_ctx_p(rname, env, res, shadow, int_vars, k, None)
 
 # Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards.
 def xao_verify_root_step(sub_from, sub_to, rule_name, dir, law_map, impure_fns, shadow, int_vars):
@@ -2673,10 +2644,6 @@ def xao_verify_root_step_k_ctx(sub_from, sub_to, rule_name, dir, law_map, impure
         else:
             return None
 
-# Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context.
-def xao_verify_root_step_k(sub_from, sub_to, rule_name, dir, law_map, impure_fns, shadow, int_vars, k):
-    return xao_verify_root_step_k_ctx(sub_from, sub_to, rule_name, dir, law_map, impure_fns, shadow, int_vars, k, None)
-
 # Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
 # or (cons t (cons a b)) if exactly 1 diff.
 def xao_find_single_diff_loop(xs, ys, found):
@@ -2693,31 +2660,6 @@ def xao_find_single_diff_loop(xs, ys, found):
         return None
     else:
         return xao_find_single_diff_loop(tail(xs), tail(ys), cons(head(xs), head(ys)))
-
-# Find the unique differing binding RHS between two structurally identical let binding lists.
-def xao_find_single_bind_diff(b1, b2, found):
-    if ((b1 is None) and (b2 is None)):
-        if (found is None):
-            return None
-        else:
-            return cons(True, found)
-    elif ((not pairp(b1)) or (not pairp(b2))):
-        return None
-    else:
-        p1 = head(b1)
-        p2 = head(b2)
-        if (not (pairp(p1) and
-            pairp(p2) and
-            al_truthy(xao_list_len_eq(p1, 2)) and
-            al_truthy(xao_list_len_eq(p2, 2)) and
-            al_equal(head(p1), head(p2)))):
-            return None
-        elif al_equal(head(tail(p1)), head(tail(p2))):
-            return xao_find_single_bind_diff(tail(b1), tail(b2), found)
-        elif (not (found is None)):
-            return None
-        else:
-            return xao_find_single_bind_diff(tail(b1), tail(b2), cons(head(tail(p1)), head(tail(p2))))
 
 # Infer fix/int/list/non-int type knowledge for a binding under `tctx`, respecting declared non-int annotations and RHS non-int propagation.
 # A declared `int` or `num` binder keeps its fail-closed kind, and an untyped binder inherits the `int`/`num` taint
@@ -2763,17 +2705,9 @@ def xao_bind_update_intvars_into_ctx(b, shadow, eval_iv, target_iv, tctx):
         else:
             return map_del(target_iv, vs)
 
-# Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context.
-def xao_bind_update_intvars_into(b, shadow, eval_iv, target_iv):
-    return xao_bind_update_intvars_into_ctx(b, shadow, eval_iv, target_iv, None)
-
 # Update an integer/list type environment in place from one let* binding under `tctx`.
 def xao_bind_update_intvars_ctx(b, shadow, iv, tctx):
     return xao_bind_update_intvars_into_ctx(b, shadow, iv, iv, tctx)
-
-# Update an integer/list type environment in place from one let* binding.
-def xao_bind_update_intvars(b, shadow, iv):
-    return xao_bind_update_intvars_into_ctx(b, shadow, iv, iv, None)
 
 # Extend shadow and type environments for a parallel let/par-let body under `tctx`.
 def xao_let_update_envs_ctx(binds, shadow, iv, bsh, biv, tctx):
@@ -2786,24 +2720,6 @@ def xao_let_update_envs_ctx(binds, shadow, iv, bsh, biv, tctx):
             return xao_let_update_envs_ctx(tail(binds), shadow, iv, bsh, biv, tctx)
         else:
             return xao_let_update_envs_ctx(tail(binds), shadow, iv, map_put(bsh, vs, True), xao_bind_update_intvars_into_ctx(b, shadow, iv, biv, tctx), tctx)
-
-# Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope.
-def xao_let_update_envs(binds, shadow, iv, bsh, biv):
-    return xao_let_update_envs_ctx(binds, shadow, iv, bsh, biv, None)
-
-# Advance shadow and type environments through sequential let* bindings up to a target binding.
-def xao_letstar_step_envs(binds, target_b, shadow, iv):
-    if (binds is None):
-        return (shadow, iv)
-    else:
-        b = head(binds)
-        vs = xao_bind_var_sym(b)
-        if al_equal(b, target_b):
-            return (shadow, iv)
-        else:
-            sh1 = (shadow if (vs is None) else map_put(shadow, vs, True))
-            iv1 = xao_bind_update_intvars(b, shadow, iv)
-            return xao_letstar_step_envs(tail(binds), target_b, sh1, iv1)
 
 # Find the single differing expression in two lists while invalidating type facts for preceding setq mutations.
 def xao_find_single_diff_prefix(xs, ys, iv, found):
@@ -2882,10 +2798,6 @@ def xao_find_letstar_bind_diff_ctx(b1, b2, shadow, iv, muts, found, tctx):
             rec = [head(tail(p1)), head(tail(p2)), shadow, iv]
             return xao_find_letstar_bind_diff_ctx(tail(b1), tail(b2), shadow, iv, muts, rec, tctx)
 
-# Find the single differing let* binding RHS without extra effect/alias context.
-def xao_find_letstar_bind_diff(b1, b2, shadow, iv, muts, found):
-    return xao_find_letstar_bind_diff_ctx(b1, b2, shadow, iv, muts, found, None)
-
 # Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`.
 def xao_letstar_final_envs_ctx(binds, shadow, iv, muts, tctx):
     if (binds is None):
@@ -2901,10 +2813,6 @@ def xao_letstar_final_envs_ctx(binds, shadow, iv, muts, tctx):
         )
         iv1 = xao_intvars_del_mut_syms(muts, xao_bind_update_intvars_ctx(b, shadow, iv0, tctx))
         return xao_letstar_final_envs_ctx(tail(binds), sh1, iv1, muts, tctx)
-
-# Compute the shadow and type environments active in a let* body after all sequential bindings.
-def xao_letstar_final_envs(binds, shadow, iv, muts):
-    return xao_letstar_final_envs_ctx(binds, shadow, iv, muts, None)
 
 # Collect all variables mutated by setq inside the RHS expressions of a binding list.
 def xao_binds_rhs_setq_syms(binds, acc):
@@ -3301,10 +3209,6 @@ def xao_verify_one_step_ctx_eff(from_, to, rule_name, dir, law_map, impure_fns, 
 def xao_verify_one_step_ctx(from_, to, rule_name, dir, law_map, impure_fns, shadow, int_vars):
     return xao_verify_one_step_ctx_eff(from_, to, rule_name, dir, law_map, impure_fns, shadow, int_vars, None)
 
-# Verify a single equational rewrite step under empty lexical shadow and type environments.
-def xao_verify_one_step(from_, to, rule_name, dir, law_map, impure_fns):
-    return xao_verify_one_step_ctx_eff(from_, to, rule_name, dir, law_map, impure_fns, {}, {}, None)
-
 # Replay and verify a sequential chain of proof steps from source expression to target expression.
 def xao_verify_chain_loop(cur, target, steps, law_map, impure_fns, shadow, int_vars):
     return xao_verify_chain_loop_k_ctx(cur, target, steps, law_map, impure_fns, shadow, int_vars, None, None)
@@ -3339,10 +3243,6 @@ def xao_verify_rewrite_ctx(orig_expr, opt_expr, proof_steps, laws, impure_fns, s
     else:
         law_map = xao_build_law_map(laws)
         return xao_verify_chain_loop(orig_expr, opt_expr, proof_steps, law_map, impure_fns, shadow, int_vars)
-
-# Independently verify an equational proof certificate with an interprocedural impure-function map.
-def xao_verify_rewrite_with(orig_expr, opt_expr, proof_steps, laws, impure_fns):
-    return xao_verify_rewrite_ctx(orig_expr, opt_expr, proof_steps, laws, impure_fns, {}, {})
 
 # Independently verify an equational proof certificate under default empty environments.
 def xao_verify_rewrite(orig_expr, opt_expr, proof_steps, laws):

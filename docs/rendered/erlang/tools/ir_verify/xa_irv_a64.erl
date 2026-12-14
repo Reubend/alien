@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 136 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 135 fns, 0 structs | 4 effectful]
 -module(alien_mod).
--export([xav_a64_priv_op_p/1, xav_a64_check_inst_op/6, xav_a64_local_lbl_p/1, xav_a64_trap_lbl_p/1, xav_a64_target_policy_err/5, xav_a64_fp_dest_mask/1, xav_a64_verify_fn/3, xav_a64_verify_form_rt/2, xav_a64_verify_air_file_rt/2, xav_a64_verify_lisp_rt/6, xav_a64_verify_s_lisp_rt/5, xav_a64_run_file_mode/3]).
+-export([xav_a64_priv_op_p/1, xav_a64_check_inst_op/6, xav_a64_local_lbl_p/1, xav_a64_trap_lbl_p/1, xav_a64_target_policy_err/5, xav_a64_fp_dest_mask/1, xav_a64_verify_form_rt/2, xav_a64_verify_air_file_rt/2, xav_a64_verify_lisp_rt/6, xav_a64_verify_s_lisp_rt/5, xav_a64_run_file_mode/3]).
 
 %% Return true when `x` is a fixnum integer (not a float or BigInt).
 % local
@@ -5016,30 +5016,6 @@ xav_a64_dup_entry_err(Fents, Seen, SModeP) ->
                 end
             end
     end.
-
-%% Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`.
-% -spec xav_a64_verify_fn(list(), xai_str_set(), boolean()) -> {boolean(), string(), integer()}.
-xav_a64_verify_fn(Fent, FnEntries, StrictP) ->
-    xav_a64_verify_fn_cfg(
-        Fent,
-        FnEntries,
-        StrictP,
-        nil,
-        nil,
-        al_vec([
-            nil,
-            #{},
-            nil,
-            nil,
-            al_vec([#{}, #{}, #{}]),
-            #{},
-            1,
-            nil,
-            true,
-            al_vec([#{}, 0, #{}, #{}, 0, #{}, #{}, #{}, nil]),
-            #{}
-        ])
-    ).
 
 %% xav-a64-verify-fn with the function's liveness CFG `cfg` (xav-a64-x9-cfg, nil when absent): a CFG that exists already
 %% passed the operand pre-check over the same instruction vector, so its vector, blocks and label maps are reused.

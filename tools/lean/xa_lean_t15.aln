@@ -75,15 +75,6 @@
 ;; Record info: #(sname closed fields) with fields `#(key-lc req type idx nullable preds)` sorted by key.
 (def- xal-t15-rinfo (sname closed fields) (vec sname closed fields))
 
-;; Value-field name of record field `idx`.
-(def- xal-t15-kfield ((idx i64)) -> str (cat "k" (str idx)))
-
-;; Presence-flag field name of optional record field `idx`.
-(def- xal-t15-hfield ((idx i64)) -> str (cat "h" (str idx)))
-
-;; Accessor or updater symbol of a synthesized record struct.
-(def xal-t15-rec-op ((sname str) (op str)) (sym (cat (string-downcase sname) "-" op)))
-
 ;; Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`.
 (def- xal-t15-refine-shape (ty)
   (if (and (pairp ty) (xal-proper-list-p ty) (fx>= (xal-proper-list-len ty) 3)
@@ -1917,10 +1908,6 @@
                     " of trait " (car tns) " has zero checked instances (every instance overrides it)")))
     (t (xal-t15-chk-default-used (cdr tns) gt))))
 
-;; True when some method carries a default body.
-(def- xal-t15-has-default (ms) -> bool
-  (cond ((null ms) nil) ((not (null (at (car ms) 4))) t) (t (xal-t15-has-default (cdr ms)))))
-
 ;; First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 (def- xal-t15-unused-default (ms is)
   (cond
@@ -2184,25 +2171,6 @@
                              " && ")
                    "\n")))))
 
-;; Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
-;; literals combined by and/or/not; anything else is `'bad` (fail closed).
-(def xal-t15-ref-lean (p (rd str))
-  (cond
-    ((and (pairp p) (member (car p) '(and or)) (pairp (cdr p)))
-     (xal-t15-ref-lean-join (cdr p) rd (if (eq (car p) 'and) " && " " || ") nil))
-    ((and (pairp p) (eq (car p) 'not) (pairp (cdr p)) (null (cddr p)))
-     (let ((r (xal-t15-ref-lean (cadr p) rd))) (if (eq r 'bad) 'bad (cat "(!" r ")"))))
-    ((and (pairp p) (member (car p) '(< <= > >= =)) (fx= (xal-proper-list-len p) 3)
-          (eq (cadr p) '__xal_fld) (numberp (nth 2 p)) (not (f64p (nth 2 p))))
-     (cat "(match " rd " with | AVal.int x => decide (x " (if (eq (car p) '=) "=" (str (car p))) " " (str (nth 2 p)) ") | _ => false)"))
-    (t 'bad)))
-
-;; Join translated predicates with a Lean connective.
-(def- xal-t15-ref-lean-join (ps (rd str) (op str) acc)
-  (if (null ps)
-    (cat "(" (xal-join (reverse acc) op) ")")
-    (let ((r (xal-t15-ref-lean (car ps) rd))) (if (eq r 'bad) 'bad (xal-t15-ref-lean-join (cdr ps) rd op (cons r acc))))))
-
 ;; Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head.
 (def- xal-t15-ref-conjs (fs acc)
   (if (null fs)
@@ -2217,11 +2185,6 @@
         ((null r) (xal-t15-ref-conjs (cdr fs) acc))
         ((at f 1) (xal-t15-ref-conjs (cdr fs) (cons r acc)))
         (t (xal-t15-ref-conjs (cdr fs) (cons (cat "(!aMapHasB v " k " || " r ")") acc)))))))
-
-;; Translate every predicate of one field.
-(def- xal-t15-ref-list (ps (rd str) acc)
-  (if (null ps) (reverse acc)
-    (let ((r (xal-t15-ref-lean (car ps) rd))) (if (eq r 'bad) 'bad (xal-t15-ref-list (cdr ps) rd (cons r acc))))))
 
 ;; Refinement predicate of a shape with refined fields: the shape predicate plus its field refinements (the design
 ;; 4.7 binder contract as a Lean Bool, for proofs about record values; never used as a runtime guard). Nil text

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 234 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -408,12 +408,6 @@ function xaeTraitDispKeyTrec(trec, tr, m, self, argVals, smap) {
   }
 }
 
-/** Resolves the concrete impl type name for a trait method call via `xae-lookup-trait` and `xae-trait-disp-key-trec`. */
-/** @param {string} tr @param {string} m @param {bigint} self */
-function xaeTraitDispKey(tr, m, self, argVals, smap) {
-  return xaeTraitDispKeyTrec(xaeLookupTrait(tr, smap), tr, m, self, argVals, smap);
-}
-
 /** Registry key of a parameterized impl's element constraints #(kind position-names position-traits). */
 /** @param {string} tr @param {string} ty @returns {string} */
 function xaeImplParKey(tr, ty) {
@@ -701,12 +695,6 @@ function xaeTraitChkArgTysTrec(trec, tr, m, ty, argVals, smap) {
   }
 }
 
-/** Checks dispatched trait-method arguments against the trait signature, delegating to `xae-trait-chk-arg-tys-trec`. */
-/** @param {string} tr @param {string} m @param {string} ty @returns {boolean} */
-function xaeTraitChkArgTys(tr, m, ty, argVals, smap) {
-  return xaeTraitChkArgTysTrec(xaeLookupTrait(tr, smap), tr, m, ty, argVals, smap);
-}
-
 /** Wraps a trait method in a dispatcher descriptor closure with pre-interned trait registry key and method symbol. */
 /** @param {string} tr @param {string} m @param {bigint} self @param {bigint} ar @returns {XaeCallable} */
 function xaeMakeTraitDisp(tr, m, self, ar) {
@@ -719,7 +707,7 @@ function xaeMakeTraitDisp(tr, m, self, ar) {
 /** Validates the `(Name a)` header of a trait declaration, returning (values lowercase-name tparam). */
 function xaeParseTraitHdr(hdr, smap) {
   if (((!pairp(hdr)) ||
-    (!al_truthy(xaeProperListP(hdr))) ||
+    (!al_truthy(xaeCaseProperP(hdr))) ||
     (!symbolp(head(hdr))) ||
     (head(hdr) === null))) {
     return xaeRaise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)");
@@ -807,7 +795,7 @@ function xaeTraitChkContracts(cs, mlow, tname) {
   if ((!pairp(cs))) {
     return true;
   } else if ((pairp(head(cs)) &&
-    al_truthy(xaeProperListP(head(cs))) &&
+    al_truthy(xaeCaseProperP(head(cs))) &&
     symbolp(head(head(cs))) &&
     pairp(tail(head(cs))) &&
     al_truthy((() => {
@@ -1070,7 +1058,7 @@ function xaeTraitItemHead(m) {
 function xaeSuperSpecEntries(spec) {
   if ((pairp(spec) && symbolp(head(spec)) && (!(head(spec) === null)))) {
     return [spec];
-  } else if ((pairp(spec) && al_truthy(xaeProperListP(spec)))) {
+  } else if ((pairp(spec) && al_truthy(xaeCaseProperP(spec)))) {
     return spec;
   } else {
     return null;
@@ -1166,7 +1154,7 @@ function xaeTraitChkDefaults(ms, tname, tp, sups, smap) {
  * one dispatcher per method. A trait with supertraits may declare no methods of its own.
  */
 function xaeEvalTrait(args, genv) {
-  if (((!pairp(args)) || (!al_truthy(xaeProperListP(args))))) {
+  if (((!pairp(args)) || (!al_truthy(xaeCaseProperP(args))))) {
     return xaeRaise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)");
   } else if (al_truthy(xaeT18bTraitHasEffP(args))) {
     return xaeT18bEvalTrait(args, genv);
@@ -1401,8 +1389,8 @@ function xaeTyFlowsP(src, dst, smap) {
     symbolp(head(dst)) &&
     (!(head(src) === null)) &&
     (!(head(dst) === null)) &&
-    al_truthy(xaeProperListP(src)) &&
-    al_truthy(xaeProperListP(dst)) &&
+    al_truthy(xaeCaseProperP(src)) &&
+    al_truthy(xaeCaseProperP(dst)) &&
     al_equal(stringDowncase(al_str(head(src))), stringDowncase(al_str(head(dst)))))) {
     const h = stringDowncase(al_str(head(src)));
     if ((al_equal(h, "fn") || al_equal(h, "function"))) {
@@ -1477,8 +1465,8 @@ function xaeTyJoin(a, b, smap) {
     symbolp(head(b)) &&
     (!(head(a) === null)) &&
     (!(head(b) === null)) &&
-    al_truthy(xaeProperListP(a)) &&
-    al_truthy(xaeProperListP(b)) &&
+    al_truthy(xaeCaseProperP(a)) &&
+    al_truthy(xaeCaseProperP(b)) &&
     al_equal(stringDowncase(al_str(head(a))), stringDowncase(al_str(head(b)))) &&
     (!(al_truthy((() => {
       const h = stringDowncase(al_str(head(a)));
@@ -1569,7 +1557,7 @@ function xaeEvarWalk(ty, pol, effps, self, smap, acc) {
     return xaeEvarMark(ty, pol, effps, acc);
   } else if ((!pairp(ty))) {
     return acc;
-  } else if ((!al_truthy(xaeProperListP(ty)))) {
+  } else if ((!al_truthy(xaeCaseProperP(ty)))) {
     return acc;
   } else if (al_truthy(xaeEffArgShapeP(ty))) {
     return xaeEvarWalkL(ty, pol, effps, self, smap, acc);
@@ -1694,7 +1682,7 @@ function xaeTypeHasUniqueP(texpr) {
     return true;
   } else if ((!pairp(texpr))) {
     return null;
-  } else if ((!al_truthy(xaeProperListP(texpr)))) {
+  } else if ((!al_truthy(xaeCaseProperP(texpr)))) {
     return al_or(xaeTypeHasUniqueP(head(texpr)), () => xaeTypeHasUniqueP(tail(texpr)));
   } else if (al_truthy(xaeSymBangP(head(texpr)))) {
     return true;
@@ -2427,7 +2415,7 @@ function xaeT15MatchEpats(epats, req, tpset, smap, sub) {
       }
     } else if (al_eq(k, sym("ctor"))) {
       if ((pairp(a) &&
-        al_truthy(xaeProperListP(a)) &&
+        al_truthy(xaeCaseProperP(a)) &&
         symbolp(head(a)) &&
         (!(head(a) === null)) &&
         al_equal(stringDowncase(al_str(head(a))), al_at(pat, 1n)) &&
@@ -2525,7 +2513,7 @@ function xaeT15EntailTupleP(tr, req, tpset, cns, smap, depth) {
           ? true
           : xaeT15EntailPatsLoop(al_map_get_or(smap, stringToSymbol(("__impl_pats:" + tr)), null), [ty], tpset, cns, smap, depth)
       );
-    } else if ((pairp(ty) && al_truthy(xaeProperListP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
+    } else if ((pairp(ty) && al_truthy(xaeCaseProperP(ty)) && symbolp(head(ty)) && (!(head(ty) === null)))) {
       const ctor = stringDowncase(al_str(head(ty)));
       const par = (smap.get(xaeImplParKey(tr, ctor)) ?? null);
       if (((!(par === null)) &&
@@ -2675,7 +2663,7 @@ function xaeEvalImpl(args, genv) {
     (!(al_truthy(xaeImplPlainHdrP(head(args), xaeGenvStructs(genv))))))) {
     return xaeEvalImplPar(args, genv);
   } else if (((!pairp(args)) ||
-    (!al_truthy(xaeProperListP(args))) ||
+    (!al_truthy(xaeCaseProperP(args))) ||
     (!pairp(head(args))) ||
     (!(xaeProperListLenLoop(head(args), 0n) === 2n)) ||
     (!symbolp(head(head(args)))) ||
@@ -2847,7 +2835,7 @@ function xaeEvalImplPar(args, genv) {
   const trec = xaeLookupTrait(tname, smap);
   if ((trec === null)) {
     return xaeRaise(("Impl error: unknown trait " + tname));
-  } else if (((!al_truthy(xaeProperListP(tysym))) || (!symbolp(head(tysym))) || (head(tysym) === null))) {
+  } else if (((!al_truthy(xaeCaseProperP(tysym))) || (!symbolp(head(tysym))) || (head(tysym) === null))) {
     return xaeRaise(("Impl error: invalid target type " + xaeFormatSexp(tysym) + " for trait " + tname));
   } else {
     const key = stringDowncase(al_str(head(tysym)));
@@ -3311,7 +3299,7 @@ function xaeTcallWalkOne(f, pmap, smap) {
     return true;
   } else if ((!pairp(f))) {
     return true;
-  } else if ((!al_truthy(xaeProperListP(f)))) {
+  } else if ((!al_truthy(xaeCaseProperP(f)))) {
     return true;
   } else if ((!(symbolp(head(f)) && (!(head(f) === null))))) {
     return xaeTcallWalk(f, pmap, smap);
@@ -3427,17 +3415,6 @@ function xaeXatSanitizeChunks(s, i, n, seg, acc) {
       const esc = ((c === 122n) ? "zz" : ("z" + xaeXatHex((c >> 4n)) + xaeXatHex((c & 15n))));
       return xaeXatSanitizeChunks(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), cons(esc, acc1));
     }
-  }
-}
-
-/** Z-encodes one already lowercased name component, the compiler's shared mangling contract (`xa-tr-zenc`). */
-/** @param {string} s @param {bigint} i @param {bigint} n @param {string} acc @returns {string} */
-function xaeXatSanitizeLoop(s, i, n, acc) {
-  const body = xaeXatSanitizeChunks(s, i, n, i, null);
-  if ((al_len(acc) === 0n)) {
-    return body;
-  } else {
-    return (acc + body);
   }
 }
 
@@ -3685,7 +3662,7 @@ function xaeXatSpecLookup(s, genv) {
 function xaeXatHeads(f, acc) {
   if ((!pairp(f))) {
     return acc;
-  } else if ((!al_truthy(xaeProperListP(f)))) {
+  } else if ((!al_truthy(xaeCaseProperP(f)))) {
     return acc;
   } else if ((!(symbolp(head(f)) && (!(head(f) === null))))) {
     return xaeXatHeadsL(f, acc);
@@ -3724,7 +3701,7 @@ function xaeXatHeadsAll(body) {
 function xaeXatTyKnownP(e, smap) {
   if ((!pairp(e))) {
     return true;
-  } else if ((!al_truthy(xaeProperListP(e)))) {
+  } else if ((!al_truthy(xaeCaseProperP(e)))) {
     return true;
   } else if ((!(symbolp(head(e)) && (!(head(e) === null))))) {
     return true;
@@ -4254,7 +4231,7 @@ function xaeXatAuditThread(steps, curExpr, curTy, sh, smap, chkImpls) {
       const hn = stringDowncase(al_str(s));
       const nt = xaeXatAuditCall(hn, [curExpr], [curTy], sh, smap, chkImpls);
       return xaeXatAuditThread(tail(steps), [s, curExpr], nt, sh, smap, chkImpls);
-    } else if ((pairp(s) && al_truthy(xaeProperListP(s)) && symbolp(head(s)) && (!(head(s) === null)))) {
+    } else if ((pairp(s) && al_truthy(xaeCaseProperP(s)) && symbolp(head(s)) && (!(head(s) === null)))) {
       const hn = stringDowncase(al_str(head(s)));
       if ((al_equal(hn, "quote") || al_equal(hn, "quasiquote"))) {
         return xaeXatAuditThread(tail(steps), s, "", sh, smap, chkImpls);
@@ -4427,7 +4404,7 @@ function xaeXatAuditForm(f, sh, smap, chkImpls) {
     }
   } else if ((!pairp(f))) {
     return "";
-  } else if ((!al_truthy(xaeProperListP(f)))) {
+  } else if ((!al_truthy(xaeCaseProperP(f)))) {
     return "";
   } else if ((!(symbolp(head(f)) && (!(head(f) === null))))) {
     xaeXatAuditSeq(f, sh, smap, chkImpls);

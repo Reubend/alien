@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -233,17 +233,6 @@ pub fn xal_t12_member_p(x: String, xs: Vec<String>) -> bool {
     }
 }
 
-/// `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does.
-pub fn xal_t12_symset_subset_p(a: Vec<String>, b: Vec<String>) -> bool {
-    if a.is_none() {
-        true
-    } else if al_truthy(&(xal_t12_member_p(head(a), b))) {
-        xal_t12_symset_subset_p(tail(a), b)
-    } else {
-        None
-    }
-}
-
 /// Keeps a typed call site that passes a symbol literal (or a branch over several) to a
 /// closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
 /// model. Every receiving position of a closed union carries its membership as a kernel-checked
@@ -451,45 +440,6 @@ pub fn xal_t12_pred_cap_error(ty: Val) -> Option<String> {
         None
     } else {
         concat("Type error: refinement ", format_sexp(head(ty)), " exceeds the ", xal_t12_max_preds().to_string(), " predicate cap")
-    }
-}
-
-/// The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
-/// another refinement alias: `alien-verify` does not model that shape, so both tools require a named
-/// `(type ...)` chain instead and reject the inline spelling fail closed.
-pub fn xal_t12_builtin_base_p(b: Val) -> bool {
-    if (!(symbolp(b) && (!b.is_none()) && (!(al_eq(b, true))))) {
-        None
-    } else {
-        let s = string_downcase(b.to_string());
-        (
-            (s == "i64") ||
-            (
-                (s == "int") ||
-                (
-                    (s == "integer") ||
-                    (
-                        (s == "fixnum") ||
-                        (
-                            (s == "f64") ||
-                            (
-                                (s == "float") ||
-                                (
-                                    (s == "bool") ||
-                                    (
-                                        (s == "boolean") ||
-                                        (
-                                            (s == "str") ||
-                                            ((s == "string") || ((s == "sym") || ((s == "symbol") || ((s == "num") || (s == "number")))))
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
     }
 }
 
@@ -786,19 +736,6 @@ pub fn xal_t12_vec_type_parts(ty: Val) -> Val {
                 cons(fam, nth(slot, args))
             }
         }
-    }
-}
-
-/// The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable.
-pub fn xal_t12_vec_elem_type(ty: Val) -> Val {
-    if (pairp(ty) &&
-        al_truthy(&(xal_proper_list_p(ty))) &&
-        symbolp(head(ty)) &&
-        (xal_t12_vec_family(head(ty)) == "vec") &&
-        (xal_proper_list_len(tail(ty)) == 2)) {
-        head(tail(ty))
-    } else {
-        None
     }
 }
 

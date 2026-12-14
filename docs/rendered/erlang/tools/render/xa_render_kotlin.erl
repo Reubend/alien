@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 69 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 65 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_kt_indent/1, xar_kt_escape_str/1, xar_kt_kw_map/0, xar_kt_mod_ns/2, xar_kt_sanitize_ident/2, xar_kt_pascal_ident/2, xar_kt_field_ident/2, xar_kt_build_mangle/2, xar_kt_stbl_kw/1, xar_kt_env_empty/1, xar_kt_env_alloc/2, xar_kt_env_alloc_wild/2, xar_kt_env_apply_import/3, xar_kt_env_seed_top_defs/3, xar_kt_lookup_pascal/4, xar_kt_env_lookup/3, xar_kt_render_type_list/6, xar_kt_render_type_tp/5, xar_kt_render_type/4, xar_kt_int_lit/1, xar_kt_f64_lit/1, xar_kt_render_quote/1, xar_kt_wrap_recv/1, xar_kt_render_expr_list/4, xar_kt_bool_expr_p/3, xar_kt_is_string_ty_p/1, xar_kt_str_expr_p/3, xar_kt_render_cond/3, xar_kt_prescan_lookup/4, xar_kt_qual_type/4, xar_kt_render_iife/3, xar_kt_render_values_expr/1, xar_kt_render_qq/4, xar_kt_render_expr/3]).
+-export([xar_kt_indent/1, xar_kt_escape_str/1, xar_kt_kw_map/0, xar_kt_mod_ns/2, xar_kt_sanitize_ident/2, xar_kt_pascal_ident/2, xar_kt_field_ident/2, xar_kt_build_mangle/2, xar_kt_stbl_kw/1, xar_kt_env_empty/1, xar_kt_env_alloc/2, xar_kt_env_alloc_wild/2, xar_kt_env_apply_import/3, xar_kt_env_seed_top_defs/3, xar_kt_lookup_pascal/4, xar_kt_env_lookup/3, xar_kt_render_type_list/6, xar_kt_render_type_tp/5, xar_kt_render_type/4, xar_kt_int_lit/1, xar_kt_f64_lit/1, xar_kt_render_quote/1, xar_kt_wrap_recv/1, xar_kt_render_expr_list/4, xar_kt_bool_expr_p/3, xar_kt_is_string_ty_p/1, xar_kt_str_expr_p/3, xar_kt_render_cond/3, xar_kt_qual_type/4, xar_kt_render_iife/3, xar_kt_render_values_expr/1, xar_kt_render_qq/4, xar_kt_render_expr/3]).
 
 %% Return 4-space indentation for a Kotlin nesting level, fast-pathing depths 0..6.
 % -spec xar_kt_indent(integer()) -> string().
@@ -106,24 +106,6 @@ xar_kt_kw_map() ->
         ]
     ).
 
-%% Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords.
-% local
-% -spec xar_kt_fix_head(string(), any()) -> string().
-xar_kt_fix_head(S, Kw) ->
-    S1 = case ((al_len(S) =:= 0) orelse al_truthy(xar_go_all_under_p(S, 0, al_len(S)))) of
-        true -> "v_";
-        false -> S
-    end,
-    C0 = al_at(S1, 0),
-    S2 = case ((C0 >= 48) andalso (C0 =< 57)) of
-        true -> ("_" ++ S1);
-        false -> S1
-    end,
-    case maps:is_key(S2, Kw) of
-        true -> ("`" ++ S2 ++ "`");
-        false -> S2
-    end.
-
 %% Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier.
 % local
 % -spec xar_kt_mod_pascal_segs(any(), any(), any()) -> string().
@@ -160,7 +142,7 @@ xar_kt_sanitize_ident_base(Raw, Kw) ->
                     Pfx = al_sub(Raw, 0, Sl),
                     Mem = al_sub(Raw, al_wrap((Sl + 1)), N),
                     (xar_kt_mod_ns(string:lowercase(Pfx), Kw) ++ "." ++ xar_kt_sanitize_ident(Mem, Kw));
-                false -> xar_kt_fix_head(xar_go_san_loop(Raw, 0, N, nil, nil), Kw)
+                false -> xar_sw_fix_head(xar_go_san_loop(Raw, 0, N, nil, nil), Kw)
             end
     end.
 
@@ -189,22 +171,12 @@ xar_kt_sanitize_ident(Raw, Kw) ->
 %% Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name.
 % -spec xar_kt_pascal_ident(string(), any()) -> string().
 xar_kt_pascal_ident(Raw, Kw) ->
-    xar_kt_fix_head(xar_pascal_loop(Raw, 0, al_len(Raw), true, nil), Kw).
+    xar_sw_fix_head(xar_pascal_loop(Raw, 0, al_len(Raw), true, nil), Kw).
 
 %% Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name.
 % -spec xar_kt_field_ident(string(), any()) -> string().
 xar_kt_field_ident(Raw, Kw) ->
-    xar_kt_fix_head(xar_go_san_loop(string:lowercase(Raw), 0, al_len(Raw), nil, nil), Kw).
-
-%% Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix.
-% local
-% -spec xar_kt_unquote_ident(string()) -> string().
-xar_kt_unquote_ident(S) ->
-    N = al_len(S),
-    case ((N >= 2) andalso (al_at(S, 0) =:= 96) andalso (al_at(S, al_wrap((N - 1))) =:= 96)) of
-        true -> al_sub(S, 1, al_wrap((N - 1)));
-        false -> S
-    end.
+    xar_sw_fix_head(xar_go_san_loop(string:lowercase(Raw), 0, al_len(Raw), nil, nil), Kw).
 
 %% Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment.
 % local
@@ -241,7 +213,7 @@ xar_kt_mangle_assign(Names, Kw, Bases, Bmap, Taken, Ov, Scache) ->
                         end
                     );
                 false ->
-                    Stem = xar_kt_unquote_ident(B),
+                    Stem = xar_sw_unquote_ident(B),
                     Cand = xar_mangle_fresh(Stem, 2, Taken, Bases),
                     xar_kt_mangle_assign(
                         al_cdr(Names),
@@ -296,7 +268,7 @@ xar_kt_env_alloc(RawSym, Env) ->
     Rmap = xar_env_rmap(Env),
     Used = xar_env_used(Env),
     Chosen = case maps:is_key(Base, Used) of
-        true -> xar_env_fresh_loop(xar_kt_unquote_ident(Base), 2, Used, Kw);
+        true -> xar_env_fresh_loop(xar_sw_unquote_ident(Base), 2, Used, Kw);
         false -> Base
     end,
     Nrmap = al_put(Rmap, Raw, Chosen),
@@ -416,7 +388,7 @@ xar_kt_lookup_pascal(Raw, Env, Stbl, Kw) ->
                 true -> nil;
                 false -> maps:get(("__pascal_" ++ Qlow), Stbl, nil)
             end,
-            Mbase = xar_kt_fix_head(
+            Mbase = xar_sw_fix_head(
                 case (Hit =:= nil orelse Hit =:= []) of
                     true -> xar_pascal_loop(Mem, 0, al_len(Mem), true, nil);
                     false -> Hit
@@ -445,7 +417,7 @@ xar_kt_lookup_pascal(Raw, Env, Stbl, Kw) ->
                         true -> nil;
                         false -> maps:get(("__pascal_" ++ string:lowercase(Raw)), Stbl, nil)
                     end,
-                    Mbase_1 = xar_kt_fix_head(
+                    Mbase_1 = xar_sw_fix_head(
                         case (Hit_1 =:= nil orelse Hit_1 =:= []) of
                             true -> xar_pascal_loop(Mem_1, 0, al_len(Mem_1), true, nil);
                             false -> Hit_1
@@ -463,7 +435,7 @@ xar_kt_lookup_pascal(Raw, Env, Stbl, Kw) ->
                         true -> xar_pascal_loop(Raw, 0, al_len(Raw), true, nil);
                         false -> Hit_2
                     end,
-                    xar_kt_fix_head(Base, Kw)
+                    xar_sw_fix_head(Base, Kw)
             end
     end.
 
@@ -951,9 +923,9 @@ xar_kt_bool_expr_p(Expr, Env, Stbl) ->
                                             false -> nil
                                         end;
                                         false -> case ((xar_proper_list_len(Args) =:= 1) andalso
-                                            (not al_null(xar_kt_prescan_lookup("__kt_preds", Hn, Env, Stbl)))) of
+                                            (not al_null(xar_sw_prescan_lookup("__kt_preds", Hn, Env, Stbl)))) of
                                             true -> true;
-                                            false -> case (not al_null(xar_kt_prescan_lookup("__kt_bfns", Hn, Env, Stbl))) of
+                                            false -> case (not al_null(xar_sw_prescan_lookup("__kt_bfns", Hn, Env, Stbl))) of
                                                 true -> true;
                                                 false -> nil
                                             end
@@ -1067,9 +1039,9 @@ xar_kt_str_expr_p(Expr, Env, Stbl) ->
                                                     false -> nil
                                                 end;
                                                 false -> case ((xar_proper_list_len(Args) =:= 1) andalso
-                                                    (not al_null(xar_kt_prescan_lookup("__kt_saccs", Hn, Env, Stbl)))) of
+                                                    (not al_null(xar_sw_prescan_lookup("__kt_saccs", Hn, Env, Stbl)))) of
                                                     true -> true;
-                                                    false -> case (not al_null(xar_kt_prescan_lookup("__kt_sfns", Hn, Env, Stbl))) of
+                                                    false -> case (not al_null(xar_sw_prescan_lookup("__kt_sfns", Hn, Env, Stbl))) of
                                                         true -> true;
                                                         false -> nil
                                                     end
@@ -1196,20 +1168,6 @@ xar_kt_cmp_op_p(Op) ->
         (Op =:= ">=") orelse
         (Op =:= "==")).
 
-%% Expand variadic comparisons into pairwise Kotlin `&&` conjunctions.
-% local
-% -spec xar_kt_render_cmp_chain(string(), any(), any()) -> string().
-xar_kt_render_cmp_chain(Op, Vals, Acc) ->
-    case ((Vals =:= nil orelse Vals =:= []) orelse al_null(al_cdr(Vals))) of
-        true -> string_join(lists:reverse(Acc), " && ");
-        false ->
-            xar_kt_render_cmp_chain(
-                Op,
-                al_cdr(Vals),
-                al_cons((al_car(Vals) ++ " " ++ Op ++ " " ++ al_car(al_cdr(Vals))), Acc)
-            )
-    end.
-
 %% Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions.
 % local
 % -spec xar_kt_render_infix_arg(any(), any(), any()) -> string().
@@ -1277,7 +1235,7 @@ xar_kt_render_infix(Hn, Args, Env, Stbl) ->
                 end
             end;
             false -> case (al_truthy(xar_kt_cmp_op_p(Op)) andalso (N >= 3)) of
-                true -> xar_kt_render_cmp_chain(Op, xar_kt_render_infix_args(Args, Env, Stbl, nil), nil);
+                true -> xar_sw_render_cmp_chain(Op, xar_kt_render_infix_args(Args, Env, Stbl, nil), nil);
                 false -> Vals = xar_kt_render_infix_args(Args, Env, Stbl, nil),
                 string_join(Vals, (" " ++ Op ++ " "))
             end
@@ -1316,38 +1274,6 @@ xar_kt_render_map_expr(Args, Env, Stbl) ->
             )
     end.
 
-%% Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys.
-% -spec xar_kt_prescan_lookup(string(), string(), any(), any()) -> any().
-xar_kt_prescan_lookup(Tbl, Hn, Env, Stbl) ->
-    case (Stbl =:= nil orelse Stbl =:= []) of
-        true -> nil;
-        false ->
-            M = maps:get(Tbl, Stbl, nil),
-            case (M =:= nil orelse M =:= []) of
-                true -> nil;
-                false ->
-                    {values, Tmod, Mem} = xar_resolve_mod_sym(Hn, nil, Env, Stbl),
-                    K1 = case (Tmod =:= nil orelse Tmod =:= []) of
-                        true -> string:lowercase(Hn);
-                        false -> (Tmod ++ "/" ++ string:lowercase(Mem))
-                    end,
-                    H1 = maps:get(K1, M, nil),
-                    case (not (H1 =:= nil orelse H1 =:= [])) of
-                        true -> H1;
-                        false ->
-                            Cm = xar_env_curmod(Env),
-                            H2 = case (Cm =:= nil orelse Cm =:= []) of
-                                true -> nil;
-                                false -> maps:get((Cm ++ "/" ++ string:lowercase(Hn)), M, nil)
-                            end,
-                            case (not (H2 =:= nil orelse H2 =:= [])) of
-                                true -> H2;
-                                false -> maps:get(string:lowercase(Hn), M, nil)
-                            end
-                    end
-            end
-    end.
-
 %% Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module.
 % -spec xar_kt_qual_type(any(), string(), any(), any()) -> string().
 xar_kt_qual_type(OwnerMod, Tname, Env, Kw) ->
@@ -1363,27 +1289,27 @@ xar_kt_qual_type(OwnerMod, Tname, Env, Kw) ->
 % -spec xar_kt_try_struct_or_adt_call(string(), any(), integer(), any(), any()) -> any().
 xar_kt_try_struct_or_adt_call(Hn, Args, N, Env, Stbl) ->
     Kw = xar_env_kw(Env),
-    Ctor = xar_kt_prescan_lookup("__kt_ctors", Hn, Env, Stbl),
+    Ctor = xar_sw_prescan_lookup("__kt_ctors", Hn, Env, Stbl),
     Acc = case ((Ctor =:= nil orelse Ctor =:= []) andalso (N =:= 1)) of
-        true -> xar_kt_prescan_lookup("__kt_accs", Hn, Env, Stbl);
+        true -> xar_sw_prescan_lookup("__kt_accs", Hn, Env, Stbl);
         false -> nil
     end,
     Upd = case ((Ctor =:= nil orelse Ctor =:= []) andalso (Acc =:= nil orelse Acc =:= []) andalso (N =:= 2)) of
-        true -> xar_kt_prescan_lookup("__kt_upds", Hn, Env, Stbl);
+        true -> xar_sw_prescan_lookup("__kt_upds", Hn, Env, Stbl);
         false -> nil
     end,
     Pred = case ((Ctor =:= nil orelse Ctor =:= []) andalso
         (Acc =:= nil orelse Acc =:= []) andalso
         (Upd =:= nil orelse Upd =:= []) andalso
         (N =:= 1)) of
-        true -> xar_kt_prescan_lookup("__kt_preds", Hn, Env, Stbl);
+        true -> xar_sw_prescan_lookup("__kt_preds", Hn, Env, Stbl);
         false -> nil
     end,
     Vinfo = case ((Ctor =:= nil orelse Ctor =:= []) andalso
         (Acc =:= nil orelse Acc =:= []) andalso
         (Upd =:= nil orelse Upd =:= []) andalso
         (Pred =:= nil orelse Pred =:= [])) of
-        true -> xar_kt_prescan_lookup("__kt_adts", Hn, Env, Stbl);
+        true -> xar_sw_prescan_lookup("__kt_adts", Hn, Env, Stbl);
         false -> nil
     end,
     case (not (Ctor =:= nil orelse Ctor =:= [])) of
@@ -1918,7 +1844,7 @@ xar_kt_render_expr(Expr, Env, Stbl) ->
                                 true -> Raw = al_str(Expr),
                                 case al_null(maps:get(Raw, xar_env_rmap(Env), nil)) of
                                     true ->
-                                        Vinfo = xar_kt_prescan_lookup("__kt_adts", Raw, Env, Stbl),
+                                        Vinfo = xar_sw_prescan_lookup("__kt_adts", Raw, Env, Stbl),
                                         case ((not (Vinfo =:= nil orelse Vinfo =:= [])) andalso al_truthy(al_at(Vinfo, 3))) of
                                             true ->
                                                 Owner = xar_kt_qual_type(al_at(Vinfo, 0), al_at(Vinfo, 1), Env, xar_env_kw(Env)),

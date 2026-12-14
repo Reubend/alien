@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 17 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 15 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -267,11 +267,6 @@ function xaoT18bLitgetPackD(e, shadow, intVars, impureFns, depth) {
   }
 }
 
-/** Rewrite literal map accesses in the receiver without traversing the static trait specification. */
-function xaoT18bLitgetPack(e, shadow, intVars, impureFns) {
-  return xaoT18bLitgetPackD(e, shadow, intVars, impureFns, 0n);
-}
-
 /** Depth-bounded rewrite of only the value operand of pack-dyn: its trait spec is data, not an e-graph law node. */
 /** @param {bigint} depth */
 function xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, depth) {
@@ -292,10 +287,5 @@ function xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVa
   } else {
     return [expr, null, true, null, null];
   }
-}
-
-/** Rewrite only the value operand of pack-dyn: its trait spec is data, and the pack is not an e-graph law node. */
-function xaoT18bOptPack(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset) {
-  return xaoT18bOptPackD(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0n);
 }
 

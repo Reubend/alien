@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 69 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1422,19 +1422,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Convert generic type parameter names to PascalCase Go type parameter identifiers.
-[[nodiscard]] AlVal xar_go_pascal_tparams(auto tparams, auto kw, auto acc) {
-  if (al_is_null(tparams)) {
-    return al_reverse(acc);
-  } else {
-    return xar_go_pascal_tparams(
-      al_tail(tparams),
-      kw,
-      al_cons(xar_go_pascal_ident(al_head(tparams), kw), acc)
-    );
-  }
-}
-
 /// Format Go generic type parameter declarations as `[T any, U any]` when non-empty.
 [[nodiscard]] AlVal xar_go_fmt_tparams_decl(auto tvars, auto acc) {
   if (al_is_null(tvars)) {
@@ -1460,11 +1447,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else {
     return pbase;
   }
-}
-
-/// Exported Go name of a trait without module scope.
-[[nodiscard]] std::string xar_go_trait_name(std::string traw, auto stbl, auto kw) {
-  return xar_go_trait_name_in(traw, nullptr, stbl, kw);
 }
 
 /// Format the `name Type` parameters of a Go trait method or generated forwarder.
@@ -2058,11 +2040,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   );
 }
 
-/// Collision-free Go name of an impl's dictionary struct without module scope.
-[[nodiscard]] std::string xar_go_impl_recv(auto impl, auto stbl, auto kw) {
-  return xar_go_impl_recv_in(impl, nullptr, stbl, kw);
-}
-
 /// Render the per-impl member functions of an impl with the ordinary Go function renderer.
 [[nodiscard]] std::string xar_go_render_impl_bodies(auto ds, auto env, auto stbl, XarStrlist acc) {
   if (al_is_null(ds)) {
@@ -2135,7 +2112,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-[[maybe_unused]] static const int xar_init_54 = []() -> int {
+[[maybe_unused]] static const int xar_init_51 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_ctor_params,
@@ -2158,19 +2135,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   ));
   return 0;
 }();
-
-/// Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors.
-[[nodiscard]] AlVal xar_go_ctor_inits(auto fnames, auto pnames, auto acc) {
-  if (al_is_null(fnames)) {
-    return al_string_join(al_reverse(acc), ", ");
-  } else {
-    return xar_go_ctor_inits(
-      al_tail(fnames),
-      al_tail(pnames),
-      al_cons(al_cat(al_head(fnames), ": ", al_head(pnames)), acc)
-    );
-  }
-}
 
 /// Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined.
 [[nodiscard]] AlVal xar_go_render_defstruct_env(auto form, auto env, auto stbl) {
@@ -2206,7 +2170,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   const auto user_has_make = (!(al_is_null(al_get(xar_env_rmap(env), make_raw))));
   const auto make_base = xar_go_sanitize_ident(make_raw, kw);
   const auto make_fn = al_if(((!al_is_null(cm)) && (!(al_truthy(xar_go_sole_mod_p(cm, stbl))))), [&]() { return xar_go_fix_head(al_cat(xar_go_mod_flat_pfx(cm, kw), "__", make_base), kw); }, [&]() { return make_base; });
-  const auto ctor = al_if(al_truthy(user_has_make), [&]() { return ""; }, [&]() { return al_cat("func ", make_fn, tdecl, "(", xar_go_ctor_params(pnames, ftypes, nullptr), ") ", cname, tuse, " {\n", "\treturn ", cname, tuse, "{", xar_go_ctor_inits(fnames, pnames, nullptr), "}\n", "}\n\n"); });
+  const auto ctor = al_if(al_truthy(user_has_make), [&]() { return ""; }, [&]() { return al_cat("func ", make_fn, tdecl, "(", xar_go_ctor_params(pnames, ftypes, nullptr), ") ", cname, tuse, " {\n", "\treturn ", cname, tuse, "{", xar_fmt_rust_closure_params(fnames, pnames, nullptr), "}\n", "}\n\n"); });
   return al_cat(tdef, ctor);
 }
 
@@ -2733,11 +2697,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     };
   }();
   return std::make_tuple(al_at_c<0>(r), al_at_c<1>(r), al_at_c<2>(r), al_at_c<3>(r), al_at_c<4>(r));
-}
-
-/// Render parsed Alien forms to Go without raw-source docblocks.
-[[nodiscard]] AlVal xar_render_go_program(auto forms, auto annotate, auto cases) {
-  return xar_render_go_program_full(forms, annotate, cases, AlMap{});
 }
 
 /// Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks.

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 173 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1500,11 +1500,6 @@ export function xaoCheckEnvPureCtx(pvars: unknown, env: unknown, impureFns: unkn
   }
 }
 
-/** Verify that every matched variable requiring purity bound a pure expression. */
-export function xaoCheckEnvPure(pvars: unknown, env: unknown, impureFns: unknown, shadow: unknown): unknown {
-  return xaoCheckEnvPureCtx(pvars, env, impureFns, shadow, null);
-}
-
 /** Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`. */
 export function xaoCheckEnvReqsCtx(reqs: unknown, env: unknown, shadow: unknown, intVars: unknown, tctx: unknown): unknown {
   if ((reqs === null)) {
@@ -1521,11 +1516,6 @@ export function xaoCheckEnvReqsCtx(reqs: unknown, env: unknown, shadow: unknown,
       return null;
     }
   }
-}
-
-/** Verify that every matched variable satisfies its law's type and totality guard requirements. */
-export function xaoCheckEnvReqs(reqs: unknown, env: unknown, shadow: unknown, intVars: unknown): unknown {
-  return xaoCheckEnvReqsCtx(reqs, env, shadow, intVars, null);
 }
 
 /**
@@ -2684,11 +2674,6 @@ export function xaoExprHasNonfixTypedP(e: unknown, intVars: XaoSymAnyMap): boole
   return xaoExprHasNonfixTypedCtxP(e, new Map(), intVars, null);
 }
 
-/** Return true if an expression mentions any value of declared static type `num`/`number`. */
-export function xaoExprHasNumTypedP(e: unknown, intVars: XaoSymAnyMap): boolean {
-  return xaoExprHasNumTypedCtxP(e, new Map(), intVars, null);
-}
-
 /** Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions. */
 export function xaoExprTaintKindCtx(e: unknown, shadow: unknown, intVars: XaoSymAnyMap, tctx: unknown): unknown {
   if ((!(al_truthy(xaoExprHasNonfixTypedCtxP(e, shadow, intVars, tctx))))) {
@@ -2770,11 +2755,6 @@ export function xaoEnvHasNonfixTypedCtxP(ks: unknown, env: unknown, shadow: unkn
   }
 }
 
-/** Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value. */
-export function xaoEnvHasNonfixTypedP(ks: unknown, env: unknown, intVars: XaoSymAnyMap): boolean {
-  return xaoEnvHasNonfixTypedCtxP(ks, env, new Map(), intVars, null);
-}
-
 /** Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value. */
 export function xaoLawExactIntBlockedCtxP(rname: unknown, ks: unknown, env: unknown, shadow: unknown, intVars: XaoSymAnyMap, tctx: unknown): boolean {
   return (
@@ -2782,14 +2762,6 @@ export function xaoLawExactIntBlockedCtxP(rname: unknown, ks: unknown, env: unkn
       ? xaoEnvHasNonfixTypedCtxP(ks, env, shadow, intVars, tctx)
       : null
   );
-}
-
-/**
- * Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
- * operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
- */
-export function xaoLawExactIntBlockedP(rname: unknown, ks: unknown, env: unknown, intVars: XaoSymAnyMap): boolean {
-  return xaoLawExactIntBlockedCtxP(rname, ks, env, new Map(), intVars, null);
 }
 
 /** Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist. */
@@ -3063,11 +3035,6 @@ export function xaoEnvHasNonIntCtxP(ks: unknown, env: unknown, shadow: unknown, 
   }
 }
 
-/** Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`. */
-export function xaoEnvHasNonIntP(ks: unknown, env: unknown, shadow: unknown, intVars: XaoSymAnyMap): boolean {
-  return xaoEnvHasNonIntCtxP(ks, env, shadow, intVars, null);
-}
-
 /**
  * Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
  * `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
@@ -3105,11 +3072,6 @@ export function xaoLawTypeOkKCtxP(rname: unknown, env: unknown, res: unknown, sh
   } else {
     return true;
   }
-}
-
-/** Static-type guard for one law instance (default empty type context). */
-export function xaoLawTypeOkKP(rname: unknown, env: unknown, res: unknown, shadow: unknown, intVars: XaoSymAnyMap, k: unknown): boolean {
-  return xaoLawTypeOkKCtxP(rname, env, res, shadow, intVars, k, null);
 }
 
 /** Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards. */
@@ -3178,11 +3140,6 @@ export function xaoVerifyRootStepKCtx(subFrom: unknown, subTo: unknown, ruleName
   }
 }
 
-/** Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context. */
-export function xaoVerifyRootStepK(subFrom: unknown, subTo: unknown, ruleName: unknown, dir: unknown, lawMap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown, k: unknown): unknown {
-  return xaoVerifyRootStepKCtx(subFrom, subTo, ruleName, dir, lawMap, impureFns, shadow, intVars, k, null);
-}
-
 /**
  * Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
  * or (cons t (cons a b)) if exactly 1 diff.
@@ -3202,35 +3159,6 @@ export function xaoFindSingleDiffLoop(xs: unknown, ys: unknown, found: unknown):
     return null;
   } else {
     return xaoFindSingleDiffLoop(tail(xs), tail(ys), cons(head(xs), head(ys)));
-  }
-}
-
-/** Find the unique differing binding RHS between two structurally identical let binding lists. */
-export function xaoFindSingleBindDiff(b1: unknown, b2: unknown, found: unknown): unknown {
-  if (((b1 === null) && (b2 === null))) {
-    if ((found === null)) {
-      return null;
-    } else {
-      return cons(true, found);
-    }
-  } else if (((!pairp(b1)) || (!pairp(b2)))) {
-    return null;
-  } else {
-    const p1 = head(b1);
-    const p2 = head(b2);
-    if ((!(pairp(p1) &&
-      pairp(p2) &&
-      al_truthy(xaoListLenEq(p1, 2n)) &&
-      al_truthy(xaoListLenEq(p2, 2n)) &&
-      al_equal(head(p1), head(p2))))) {
-      return null;
-    } else if (al_equal(head(tail(p1)), head(tail(p2)))) {
-      return xaoFindSingleBindDiff(tail(b1), tail(b2), found);
-    } else if ((!(found === null))) {
-      return null;
-    } else {
-      return xaoFindSingleBindDiff(tail(b1), tail(b2), cons(head(tail(p1)), head(tail(p2))));
-    }
   }
 }
 
@@ -3283,19 +3211,9 @@ export function xaoBindUpdateIntvarsIntoCtx(b: unknown, shadow: unknown, evalIv:
   }
 }
 
-/** Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context. */
-export function xaoBindUpdateIntvarsInto(b: unknown, shadow: unknown, evalIv: unknown, targetIv: unknown): unknown {
-  return xaoBindUpdateIntvarsIntoCtx(b, shadow, evalIv, targetIv, null);
-}
-
 /** Update an integer/list type environment in place from one let* binding under `tctx`. */
 export function xaoBindUpdateIntvarsCtx(b: unknown, shadow: unknown, iv: unknown, tctx: unknown): unknown {
   return xaoBindUpdateIntvarsIntoCtx(b, shadow, iv, iv, tctx);
-}
-
-/** Update an integer/list type environment in place from one let* binding. */
-export function xaoBindUpdateIntvars(b: unknown, shadow: unknown, iv: unknown): unknown {
-  return xaoBindUpdateIntvarsIntoCtx(b, shadow, iv, iv, null);
 }
 
 /** Extend shadow and type environments for a parallel let/par-let body under `tctx`. */
@@ -3309,28 +3227,6 @@ export function xaoLetUpdateEnvsCtx(binds: unknown, shadow: unknown, iv: unknown
       return xaoLetUpdateEnvsCtx(tail(binds), shadow, iv, bsh, biv, tctx);
     } else {
       return xaoLetUpdateEnvsCtx(tail(binds), shadow, iv, mapPut(bsh, vs, true), xaoBindUpdateIntvarsIntoCtx(b, shadow, iv, biv, tctx), tctx);
-    }
-  }
-}
-
-/** Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope. */
-export function xaoLetUpdateEnvs(binds: unknown, shadow: unknown, iv: unknown, bsh: unknown, biv: unknown): unknown {
-  return xaoLetUpdateEnvsCtx(binds, shadow, iv, bsh, biv, null);
-}
-
-/** Advance shadow and type environments through sequential let* bindings up to a target binding. */
-export function xaoLetstarStepEnvs(binds: unknown, targetB: unknown, shadow: unknown, iv: unknown): unknown {
-  if ((binds === null)) {
-    return [shadow, iv];
-  } else {
-    const b = head(binds);
-    const vs = xaoBindVarSym(b);
-    if (al_equal(b, targetB)) {
-      return [shadow, iv];
-    } else {
-      const sh1 = ((vs === null) ? shadow : mapPut(shadow, vs, true));
-      const iv1 = xaoBindUpdateIntvars(b, shadow, iv);
-      return xaoLetstarStepEnvs(tail(binds), targetB, sh1, iv1);
     }
   }
 }
@@ -3419,11 +3315,6 @@ export function xaoFindLetstarBindDiffCtx(b1: unknown, b2: unknown, shadow: unkn
   }
 }
 
-/** Find the single differing let* binding RHS without extra effect/alias context. */
-export function xaoFindLetstarBindDiff(b1: unknown, b2: unknown, shadow: unknown, iv: unknown, muts: unknown, found: unknown): unknown {
-  return xaoFindLetstarBindDiffCtx(b1, b2, shadow, iv, muts, found, null);
-}
-
 /** Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`. */
 export function xaoLetstarFinalEnvsCtx(binds: unknown, shadow: unknown, iv: unknown, muts: unknown, tctx: unknown): unknown {
   if ((binds === null)) {
@@ -3440,11 +3331,6 @@ export function xaoLetstarFinalEnvsCtx(binds: unknown, shadow: unknown, iv: unkn
     const iv1 = xaoIntvarsDelMutSyms(muts, xaoBindUpdateIntvarsCtx(b, shadow, iv0, tctx));
     return xaoLetstarFinalEnvsCtx(tail(binds), sh1, iv1, muts, tctx);
   }
-}
-
-/** Compute the shadow and type environments active in a let* body after all sequential bindings. */
-export function xaoLetstarFinalEnvs(binds: unknown, shadow: unknown, iv: unknown, muts: unknown): unknown {
-  return xaoLetstarFinalEnvsCtx(binds, shadow, iv, muts, null);
 }
 
 /** Collect all variables mutated by setq inside the RHS expressions of a binding list. */
@@ -3875,11 +3761,6 @@ export function xaoVerifyOneStepCtx(from: unknown, to_2: unknown, ruleName: unkn
   return xaoVerifyOneStepCtxEff(from, to_2, ruleName, dir, lawMap, impureFns, shadow, intVars, null);
 }
 
-/** Verify a single equational rewrite step under empty lexical shadow and type environments. */
-export function xaoVerifyOneStep(from: unknown, to_2: unknown, ruleName: unknown, dir: unknown, lawMap: unknown, impureFns: unknown): unknown {
-  return xaoVerifyOneStepCtxEff(from, to_2, ruleName, dir, lawMap, impureFns, new Map(), new Map(), null);
-}
-
 /** Replay and verify a sequential chain of proof steps from source expression to target expression. */
 export function xaoVerifyChainLoop(cur: unknown, target: unknown, steps: unknown, lawMap: unknown, impureFns: unknown, shadow: unknown, intVars: unknown): unknown {
   return xaoVerifyChainLoopKCtx(cur, target, steps, lawMap, impureFns, shadow, intVars, null, null);
@@ -3920,11 +3801,6 @@ export function xaoVerifyRewriteCtx(origExpr: unknown, optExpr: unknown, proofSt
     const lawMap = xaoBuildLawMap(laws);
     return xaoVerifyChainLoop(origExpr, optExpr, proofSteps, lawMap, impureFns, shadow, intVars);
   }
-}
-
-/** Independently verify an equational proof certificate with an interprocedural impure-function map. */
-export function xaoVerifyRewriteWith(origExpr: unknown, optExpr: unknown, proofSteps: unknown, laws: unknown, impureFns: unknown): unknown {
-  return xaoVerifyRewriteCtx(origExpr, optExpr, proofSteps, laws, impureFns, new Map(), new Map());
 }
 
 /** Independently verify an equational proof certificate under default empty environments. */

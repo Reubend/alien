@@ -8,44 +8,11 @@
 ;;; Section 1: Shared Wave-T18B Self-Test Helpers
 ;;; ============================================================================
 
-;; Render Alien source to one target, returning the rendered text or empty string on parse error.
-(def- xar-t18b-test-render ((src str) (lang str)) -> str
-  (let ((pres (xar-parse-lisp src)))
-    (if (null (car pres))
-      ""
-      (let ((forms (cdr pres)))
-        (cond
-          ((equal lang "compact-src") (xar-st-m-rcmp-src src forms (map)))
-          ((equal lang "compact-ast") (xar-st-m-rcmp forms "" (map)))
-          (t (xar-st-m-rs src forms lang nil)))))))
-
-;; Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors.
-(def- xar-t18b-test-try-render ((src str) (lang str)) !try
-  (let ((pres (xar-parse-lisp src)))
-    (if (null (car pres))
-      (values nil (cdr pres))
-      (let* ((forms (cdr pres))
-             (tr (xa-try
-                   (lambda ()
-                     (if (equal lang "compact")
-                       (xar-st-m-rcmp-src src forms (map))
-                       (xar-st-m-rs src forms lang nil))))))
-        (if (and (vecp tr) (eq (at tr 0) 'ok))
-          (values t (str (at tr 1)))
-          (values nil (str (if (vecp tr) (at tr 1) tr))))))))
-
 ;; Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code.
 (def- xar-t18b-test-clean-p ((out str)) -> bool
   (and (fx> (len out) 0)
        (xar-st-m-has-none out "__xar_t18b_dyn_pack" "__xar_t18b_dyn_call"
          ":alien-eff-params" ":alien-t18b-dyn" "BangE" "bang_e")))
-
-;; Check that every substring in `needles` appears in `hay`.
-(def- xar-t18b-test-has-all ((hay str) needles) -> bool
-  (cond
-    ((null needles) t)
-    ((xar-str-contains-p hay (car needles)) (xar-t18b-test-has-all hay (cdr needles)))
-    (t nil)))
 
 ;; Compile and run a rendered Rust view with a custom `main` tail via `rustc` (`[SKIP]` when absent).
 (def- xar-t18b-test-run-rust (td (stem str) (rs str) (tail str) (want str)) -> bool (!io !fs !exec)
@@ -65,31 +32,6 @@
               t
               (progn (print (cat "  " stem " rust run: got=" (xar-trim (cadr rr)) " want=" want)) nil))))))))
 
-;; Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent).
-(def- xar-t18b-test-run-go (td (tag str) (go-src str) (driver-body str) (want str)) -> bool (!io !fs !exec)
-  (let ((gob (xar-which-cached "go" (cat td "/x"))))
-    (if (equal gob "")
-      (progn (xar-skip "go" (cat tag " go build+run") (cat td "/x")) t)
-      (let* ((dir (xar-path-join td (cat tag "_go")))
-             (_mk (sys-mkdir dir))
-             (pkg-line "package alien\n")
-             (pos (string-find go-src pkg-line 0))
-             (view (if (fx>= pos 0)
-                     (cat (sub go-src 0 pos) "package main\n" (sub go-src (fx+ pos (len pkg-line)) (len go-src)))
-                     go-src))
-             (drv (cat "package main\nimport \"fmt\"\nfunc main() {\n" driver-body "\n}\n"))
-             (_m (write-file (xar-path-join dir "go.mod") (cat "module " tag "\n\ngo 1.21\n")))
-             (_v (write-file (xar-path-join dir "view.go") view))
-             (_d (write-file (xar-path-join dir "driver_main.go") drv))
-             (sh "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin")
-             (r (sys-exec (list "/bin/sh" "-c" sh "_" gob dir) "")))
-        (sys-exec (list "/bin/rm" "-rf" "--" dir) "")
-        (if (and (fx= (car r) 0) (equal (xar-trim (cadr r)) want))
-          t
-          (progn
-            (print (cat "  " tag " go run: rc=" (str (car r)) " out=" (xar-trim (cadr r)) " err=" (xar-trim (nth 2 r))))
-            nil))))))
-
 ;; Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent.
 (def- xar-t18b-test-check-tsc (td (stem str) (ts str)) -> bool (!io !fs !exec)
   (let ((tsc (xar-which-cached "tsc" td)))
@@ -101,47 +43,23 @@
         (xar-safe-unlink tp)
         (fx= (car r) 0)))))
 
-;; Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent.
-(def- xar-t18b-test-swift-tool (td (stem str) (code str)) -> bool (!io !fs !exec)
-  (let ((swb (xar-which-cached "swiftc" td)))
-    (if (equal swb "")
-      (progn (xar-skip "swiftc" (cat stem " swift syntax check") (cat td "/x")) t)
-      (let* ((p (xar-path-join td (cat stem ".swift")))
-             (_w (write-file p code))
-             (r (sys-exec (list swb "-parse" p) "")))
-        (xar-safe-unlink p)
-        (fx= (car r) 0)))))
-
-;; Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent.
-(def- xar-t18b-test-kotlin-tool (td (stem str) (code str)) -> bool (!io !fs !exec)
-  (let ((ktb (xar-which-cached "kotlinc" td)))
-    (if (equal ktb "")
-      (progn (xar-skip "kotlinc" (cat stem " kotlin syntax check") (cat td "/x")) t)
-      (let* ((p (xar-path-join td (cat stem ".kt")))
-             (jar (xar-path-join td (cat stem ".jar")))
-             (_w (write-file p code))
-             (r (sys-exec (list ktb p "-d" jar) "")))
-        (xar-safe-unlink p)
-        (xar-safe-unlink jar)
-        (fx= (car r) 0)))))
-
 ;; Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent).
 (def- xar-t18b-test-check-sk (td (stem str) (src str) (sw str) (kt str)) -> bool (!io !fs !exec)
-  (let* ((sw2 (xar-t18b-test-render src "swift"))
-         (kt2 (xar-t18b-test-render src "kotlin"))
-         (sw-ok (and (equal sw sw2) (xar-st-sk-balanced-p sw) (xar-t18b-test-swift-tool td stem sw)))
-         (kt-ok (and (equal kt kt2) (xar-st-sk-balanced-p kt) (xar-t18b-test-kotlin-tool td stem kt))))
+  (let* ((sw2 (xar-t15-test-render src "swift"))
+         (kt2 (xar-t15-test-render src "kotlin"))
+         (sw-ok (and (equal sw sw2) (xar-st-sk-balanced-p sw) (xar-t15-test-swift-tool td stem sw)))
+         (kt-ok (and (equal kt kt2) (xar-st-sk-balanced-p kt) (xar-t15-test-kotlin-tool td stem kt))))
     (and sw-ok kt-ok)))
 
 ;; Verify compact-src and compact-ast both preserve all expected syntax substrings and re-parse cleanly.
 (def- xar-t18b-test-check-compact ((src str) src-needles ast-needles) -> bool
-  (let* ((csrc (xar-t18b-test-render src "compact-src"))
-         (cast (xar-t18b-test-render src "compact-ast"))
+  (let* ((csrc (xar-t15-test-render src "compact-src"))
+         (cast (xar-t15-test-render src "compact-ast"))
          (p1 (xar-parse-lisp csrc))
          (p2 (xar-parse-lisp cast)))
     (and (not (null (car p1))) (not (null (car p2)))
-         (xar-t18b-test-has-all csrc src-needles)
-         (xar-t18b-test-has-all cast ast-needles))))
+         (xar-t15-test-has-list csrc src-needles)
+         (xar-t15-test-has-list cast ast-needles))))
 
 ;;; ============================================================================
 ;;; Section 2: Effect-Polymorphic Traits, Impls & `:where` Constraints (10 Views)
@@ -193,15 +111,15 @@
 ;; Self-test: effect-polymorphic traits across all 10 targets with live py/js/ts/erl/go/cpp/rust execution.
 (def- xar-t18b-test-eff-run (td) -> bool (!io !fs !exec)
   (let* ((src (xar-t18b-test-eff-src))
-         (py (xar-t18b-test-render src "py"))
-         (js (xar-t18b-test-render src "js"))
-         (ts (xar-t18b-test-render src "ts"))
-         (rs (xar-t18b-test-render src "rust"))
-         (go (xar-t18b-test-render src "go"))
-         (erl (xar-t18b-test-render src "erl"))
-         (cpp (xar-t18b-test-render src "cpp"))
-         (sw (xar-t18b-test-render src "swift"))
-         (kt (xar-t18b-test-render src "kotlin"))
+         (py (xar-t15-test-render src "py"))
+         (js (xar-t15-test-render src "js"))
+         (ts (xar-t15-test-render src "ts"))
+         (rs (xar-t15-test-render src "rust"))
+         (go (xar-t15-test-render src "go"))
+         (erl (xar-t15-test-render src "erl"))
+         (cpp (xar-t15-test-render src "cpp"))
+         (sw (xar-t15-test-render src "swift"))
+         (kt (xar-t15-test-render src "kotlin"))
          ;; concrete: 7 + 13 + 12 + 10 = 42; with Wrap(Adder(10)): + 15 = 57
          (want "57")
          (py-shim (cat "make_fixed = Fixed; fixed_val = lambda x: x.val\n"
@@ -238,7 +156,7 @@
          (ok-ts (xar-st-run-ts td "t18b-eff-ts" ts ts-shim want))
          (ok-erl (xar-st-run-erl td "t18b-eff-erl" erl "alien_mod:run_eff()" want))
          (ok-rs (xar-t18b-test-run-rust td "t18b_eff_rs" rs rs-tail want))
-         (ok-go (xar-t18b-test-run-go td "t18beff" go-with-acc "fmt.Println(runEff())" want))
+         (ok-go (xar-t15-test-run-go td "t18beff" go-with-acc "fmt.Println(runEff())" want))
          (ok-cpp (xar-st-run-cpp-one td "t18b_eff_cpp" cpp cpp-tail want))
          (ok-tsc (xar-t18b-test-check-tsc td "t18b_eff" ts))
          (ok-sk (xar-t18b-test-check-sk td "t18b_eff" src sw kt))
@@ -312,15 +230,15 @@
 ;; Self-test: `dyn` existentials (unary, supertraits, defaults, assoc types) across all 10 targets + live execution.
 (def- xar-t18b-test-dyn-run (td) -> bool (!io !fs !exec)
   (let* ((src (xar-t18b-test-dyn-src))
-         (py (xar-t18b-test-render src "py"))
-         (js (xar-t18b-test-render src "js"))
-         (ts (xar-t18b-test-render src "ts"))
-         (rs (xar-t18b-test-render src "rust"))
-         (go (xar-t18b-test-render src "go"))
-         (erl (xar-t18b-test-render src "erl"))
-         (cpp (xar-t18b-test-render src "cpp"))
-         (sw (xar-t18b-test-render src "swift"))
-         (kt (xar-t18b-test-render src "kotlin"))
+         (py (xar-t15-test-render src "py"))
+         (js (xar-t15-test-render src "js"))
+         (ts (xar-t15-test-render src "ts"))
+         (rs (xar-t15-test-render src "rust"))
+         (go (xar-t15-test-render src "go"))
+         (erl (xar-t15-test-render src "erl"))
+         (cpp (xar-t15-test-render src "cpp"))
+         (sw (xar-t15-test-render src "swift"))
+         (kt (xar-t15-test-render src "kotlin"))
          ;; run-dyn: 380; run-vec: 10 + 8 = 18
          (want-all "380|18")
          (py-shim (cat "make_fixed = Fixed; fixed_val = lambda x: x.val\n"
@@ -348,7 +266,7 @@
          (ok-ts (xar-st-run-ts td "t18b-dyn-ts" ts ts-shim want-all))
          (ok-erl (xar-st-run-erl td "t18b-dyn-erl" erl "{alien_mod:run_dyn(), alien_mod:run_vec()}" "{380,18}"))
          (ok-rs (xar-t18b-test-run-rust td "t18b_dyn_rs" rs rs-tail want-all))
-         (ok-go (xar-t18b-test-run-go td "t18bdyn" go-with-acc "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())" want-all))
+         (ok-go (xar-t15-test-run-go td "t18bdyn" go-with-acc "fmt.Printf(\"%d|%d\\n\", runDyn(), runVec())" want-all))
          (ok-cpp (xar-st-run-cpp-one td "t18b_dyn_cpp" cpp cpp-tail want-all))
          (ok-tsc (xar-t18b-test-check-tsc td "t18b_dyn" ts))
          (ok-sk (xar-t18b-test-check-sk td "t18b_dyn" src sw kt))
@@ -370,7 +288,7 @@
 (def- xar-t18b-test-raises-all ((src str) langs (needle str)) -> bool !try
   (if (null langs)
     t
-    (bind (ok msg) (xar-t18b-test-try-render src (car langs))
+    (bind (ok msg) (xar-t15-test-try-render src (car langs))
       (if (and (not ok) (xar-str-contains-p msg needle))
         (xar-t18b-test-raises-all src (cdr langs) needle)
         nil))))
@@ -390,7 +308,7 @@
          (ok-o1 (xar-t18b-test-raises-all o1-src all9 "not object safe"))
          (ok-o2 (xar-t18b-test-raises-all o2-src all9 "not object safe"))
          (ok-o3 (xar-t18b-test-raises-all o3-src all9 "not object safe"))
-         (ok-o3-cmp (bind (ok _o) (xar-t18b-test-try-render o3-src "compact") ok))
+         (ok-o3-cmp (bind (ok _o) (xar-t15-test-try-render o3-src "compact") ok))
          (ok-assoc (xar-t18b-test-raises-all assoc-src all9 "must bind associated type"))
          (ok-bdyn (xar-t18b-test-raises-all bdyn-src all9 "!dyn is not a valid effect argument"))
          (ok-unk (xar-t18b-test-raises-all unk-pack-src (list "py" "js" "ts" "go" "erl") "requires a statically known receiver type"))

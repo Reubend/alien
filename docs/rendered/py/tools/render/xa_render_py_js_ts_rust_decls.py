@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 145 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 139 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -353,11 +353,6 @@ def xar_trait_defaults_companion(f, tname: str, env, stbl, lang: str, kw) -> str
         else:
             return ("/** Default methods of " + tname + ": an impl omitting one forwards here. */\n" + "const " + xar_t11_fresh((tname + "Defaults"), stbl) + " = Object.freeze({ " + ents + " });\n\n")
 
-# Identifier-safe label of an impl's concrete type (`i64`, `point`, `list_i64`), the stem that keeps
-# several impls of one trait distinct in every target namespace.
-def xar_impl_ty_label(ty) -> str:
-    return xar_label_ident(xar_ty_expr_label(ty))
-
 # Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 def xar_impl_label_in(tkey: str, tname: str, ty, env, stbl, kw, lang: str) -> str:
     tmod = xar_trait_key_mod(tkey, stbl)
@@ -491,12 +486,6 @@ def xar_impl_tpset_loop(cs, tvars, m):
     else:
         return xar_impl_tpset_loop(tail(cs), tail(tvars), map_put(m, string_downcase(str(head(head(cs)))), head(tvars)))
 
-# Rendered name of one per-impl function in a target, resolved through the active scope so a trait
-# inside an inline module gets the same flattened module prefix its definitions carry.
-def xar_impl_fn_name(raw: str, env, stbl, lang, kw) -> str:
-    cm = (None if (env is None) else xar_env_curmod(env))
-    return xar_impl_fn_name_for(raw, cm, cm, lang, kw)
-
 # Pair every impl member with its canonical per-impl function name in `env` for the impl dictionary.
 def xar_impl_member_names_in(f, tkey: str, env, lang, kw) -> XarStrlist:
     _traw, ty = xar_impl_hdr(f)
@@ -530,16 +519,6 @@ def xar_impl_obj_entries(tbl, acc: XarStrlist) -> str:
     else:
         return xar_impl_obj_entries(tail(tbl), cons((head(head(tbl)) + ": " + tail(head(tbl))), acc))
 
-# True when `f` is the last registered impl of its trait, the point at which the monomorphic
-# forwarders covering every impl can be emitted.
-def xar_impl_is_last_p(f, impls) -> bool:
-    if (impls is None):
-        return True
-    elif (tail(impls) is None):
-        return al_equal(f, head(impls))
-    else:
-        return xar_impl_is_last_p(f, tail(impls))
-
 # True when every byte of a rendered type name is identifier-safe, the condition for using it in a
 # generated `isinstance` or `instanceof` test.
 def xar_ident_like_p(s: str) -> bool:
@@ -550,14 +529,6 @@ def xar_ident_like_p(s: str) -> bool:
             al_bool((not ((al_at(s, 0) >= 48) and (al_at(s, 0) <= 57))))
         )
     )
-
-# Clone the identifier arguments of a Rust call that goes through a trait bound: an Alien value
-# stays usable after it is passed, while Rust would move it out of the caller.
-def xar_rust_clone_bound_args(vals, acc: XarStrlist) -> XarStrlist:
-    if (vals is None):
-        return reverse(acc)
-    else:
-        return xar_rust_clone_bound_args(tail(vals), cons(((head(vals) + ".clone()") if al_truthy(xar_ident_like_p(head(vals))) else head(vals)), acc))
 
 # Head label of a concrete impl type (`i64`, `list`, `point`), the part a runtime test keys on.
 def xar_ty_head_label(ty) -> str:
@@ -1837,10 +1808,6 @@ def xar_env_seed_top_defs_in(forms0, env, stbl, lang):
     rm = xar_seed_def_names_loop(forms, xar_env_rmap(env), lang, kw, xar_env_curmod(env))
     return [rm, u1, kw, xar_env_curmod(env), xar_env_aliases(env), xar_env_unqual(env)]
 
-# Populate a scope environment's `used` set and builtin-shadowing `rmap` without a symbol table.
-def xar_env_seed_top_defs(forms0, env, lang):
-    return xar_env_seed_top_defs_in(forms0, env, None, lang)
-
 # Decide whether a parsed declaration form accepts an attached docblock (`def*`, `struct`, `defstruct`, `data`, `type`, `module`, `defmacro`).
 def xar_docblock_form_p(f):
     if (pairp(f) and symbolp(head(f))):
@@ -2135,17 +2102,6 @@ def xar_ts_prescan_imports(forms, stbl):
     taken0 = xar_ts_seed_top_taken(forms, kw, stbl, {})
     stbl2, _t = xar_ts_prescan_imports_loop(forms, kw, stbl, taken0)
     return stbl2
-
-# Top-level wrapper rendering a `(module ...)` form with an empty scope environment (hoisting
-# external TypeScript ES imports above `export namespace`).
-def xar_render_module(form, stbl, lang, annotate):
-    stbl1 = (xar_ts_prescan_imports([form], stbl) if al_equal(lang, "ts") else stbl)
-    body = xar_render_module_env(form, xar_env_empty_s(lang, stbl1), stbl1, lang, annotate, {}, "")
-    if al_equal(lang, "ts"):
-        hoisted, _seen = xar_ts_hoist_mod_imports(tail(tail(form)), stbl1, annotate, {}, None)
-        return (hoisted + body)
-    else:
-        return body
 
 # Map an Alien FFI boundary type name to its sanitized Rust C-ABI type string.
 def xar_ffi_rust_ty(tname: str, kw) -> str:

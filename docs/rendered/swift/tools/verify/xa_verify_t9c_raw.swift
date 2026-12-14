@@ -55,7 +55,7 @@ func xanT9cDynamicAnnP(_ ann: Any?) -> Any? {
 func xanT9cTvsSubsetP(_ tvs: Any?, _ allowed: Any?) -> Any? {
     if tvs == nil {
         return true
-    } else if !((xanT9cStrMemP(tvs.0, allowed)) != nil) {
+    } else if !((xanTypeMemberP(tvs.0, allowed)) != nil) {
         return nil
     } else {
         return xanT9cTvsSubsetP(tvs.1, allowed)
@@ -73,7 +73,7 @@ func xanT9cTvsLc(_ gtvs: Any?, _ acc: Any?) -> Any? {
 
 /// True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 func xanT9cSymMemLcP(_ s: Any?, _ gtvs: Any?) -> Any? {
-    return xanT9cStrMemP(xanT9cLc(s), xanT9cTvsLc(gtvs, nil))
+    return xanTypeMemberP(xanT9cLc(s), xanT9cTvsLc(gtvs, nil))
 }
 
 /// Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.

@@ -872,26 +872,6 @@
         ((or (equal s "i64") (equal s "fixnum") (equal s "int") (equal s "integer")) 'int)
         (t nil)))))
 
-;; Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification.
-(def xal-t18-chase-plain-alias (ty forms amap (depth i64))
-  (cond
-    ((fx<= depth 0) ty)
-    ((not (and (symbolp ty) (not (null ty)))) ty)
-    ((has amap ty) ty)
-    (t
-     (let ((tgt (xal-t18-find-plain-alias ty forms)))
-       (if (null tgt) ty (xal-t18-chase-plain-alias tgt forms amap (fx- depth 1)))))))
-
-;; Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil.
-(def- xal-t18-find-plain-alias (nm forms)
-  (cond
-    ((not (pairp forms)) nil)
-    ((and (pairp (car forms)) (xal-proper-list-p (car forms)) (fx= (xal-proper-list-len (car forms)) 3)
-          (symbolp (car (car forms))) (equal (string-downcase (str (car (car forms)))) "type")
-          (eq (cadr (car forms)) nm))
-     (nth 2 (car forms)))
-    (t (xal-t18-find-plain-alias nm (cdr forms)))))
-
 ;; True when `hs` is a built-in container or compound type head where an unmodelled nested refinement must fail closed.
 (def xal-t18-compound-ctr-head-p ((hs str)) -> bool
   (not (null (member hs '("list" "vec" "vector" "pvec" "map" "pair" "tuple" "or" "pid" "future")))))

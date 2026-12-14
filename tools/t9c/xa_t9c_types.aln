@@ -991,11 +991,6 @@
          (cons (if (xat9-budget-err-p (car tr)) (car tr) '__xat9_type_budget_err) -1)
          (xat9-arg-types-b (cdr args) env sigs (cons (car tr) acc) (cdr tr)))))))
 
-;; Preserves positional argument evidence for callee substitution and bind producers.
-(def- xat9-arg-types ((args any) (env (map sym any)) (sigs (map sym any)) (acc (list any))) -> (list any)
-  (let ((ar (xat9-arg-types-b args env sigs acc 32768)))
-    (if (xat9-budget-err-p (car ar)) (list (car ar)) (car ar))))
-
 ;; Maps callee type variables that never appear in any parameter type to gradual `any` (e.g. phantom/untyped ADT ctors).
 (def- xat9-free-vs-to-any ((ks any) (ps any) (sol (map sym any))) -> (map sym any)
   (if (not (pairp ks))
@@ -1609,10 +1604,6 @@
            ((fx<= b1 0) (cons (if (xat9-budget-err-p ty) ty '__xat9_type_budget_err) -1))
            ((xat9-budget-err-p ty) (cons ty -1))
            (t (cons (xat9-cap-ty (list 'fn ptys ty)) b1))))))))
-
-;; Infers a lambda's parameter shape and annotated or inferred result without trusting a caller's monotype.
-(def- xat9-lambda-type ((e any) (env (map sym any)) (sigs (map sym any))) -> any
-  (car (xat9-lambda-type-b e env sigs 32768)))
 
 ;; True when every union member never holds nil at runtime, mirroring `xa-gtyp-never-nil-p`.
 (def- xat9-never-nil-all-p ((ms any) (vars (map sym bool))) -> bool

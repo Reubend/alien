@@ -367,7 +367,7 @@ private fun xarT21bCheckToolchains(td: Any?, py: String, js: String, ts: String,
     }
     val _uj = xarSafeUnlink(fJs)
     val tsOk = run {
-        val (ok, _e) = xarT18StCheckTsc(td, "t21b_bor", ts)
+        val (ok, _e) = xarT15TestCheckTsc(td, "t21b_bor", ts)
         ok
     }
     val rsTail = "fn main() { println!(\"{}\", run_bor()); }\n"

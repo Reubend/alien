@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 213 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 210 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xae_t21a_ntbase_tag/0, xae_t21a_ntbase_p/1, xae_t21a_carrier_r2_p/1, xae_t21a_carrier_args_p/1, xae_t21a_carrier_p/1, xae_t21a_unwrap_carrier_r2/1, xae_t21a_prescan_carrier/4, xae_t21a_desugar_forms/1, xae_t21a_finalize_prescan/2, xae_t21a_sym_amp_p/1, xae_t21a_qual_nt_head_p/2, xae_t21a_erased_name/2, xae_t21a_validate_qual_sym/4, xae_t21a_validate_qual_app/7, xae_t21a_mod_rw_qual_sym/3, xae_t21a_extract_bind_lhs/2, xae_t21a_bang_nt_ok_p/2, xae_t21a_qual_nt_ok_p/3, xae_t21a_is_newtype_p/2, xae_t21a_type_pat_test/3, xae_t21a_eval_nt_ok_p/4, xae_t21a_eval_newtype/2, xae_t21a_chk_helper_redefs/2, xae_t21a_chk_extern_name/2, xae_t21n_spec_pfx/0, xae_t21n_key_pfx/0, xae_t21n_norm/1, xae_t21n_ment_p/2, xae_t21n_unalias/3, xae_t21n_unalias_list/4, xae_t21n_ty/3, xae_t21n_tys/4, xae_t21n_decl_ty/2, xae_t21n_helper_ty/4, xae_t21n_with_ty/5, xae_t21n_rewrite/2, xae_t21n_need_p/1, xae_t21n_opt_impls_p/1, xae_t21n_name_set/2, xae_t21n_map_vals/3, xae_t21n_gens/3, xae_t21n_cs_tps/2, xae_t21n_bimpls/2, xae_t21n_top_forms/3, xae_t21n_top/2, xae_t21n_items/3, xae_t21n_def/2, xae_t21n_def_abs/2, xae_t21n_impl_cx/2, xae_t21n_abs_ctx/3, xae_t21n_abs_tps/2, xae_t21n_abs_where/4, xae_t21n_tr_name/1, xae_t21n_tr_names/2, xae_t21n_abs_close/4, xae_t21n_tr_closure/3, xae_t21n_fact_close/3, xae_t21n_fact_keys/3, xae_t21n_fact_key/2, xae_t21n_open_tvs/2, xae_t21n_param_env/3, xae_t21n_values_tys/1, xae_t21n_bind_env/4, xae_t21n_ex/3, xae_t21n_exs/4, xae_t21n_form/5, xae_t21n_let_bnds/6, xae_t21n_cls/6, xae_t21n_some/4, xae_t21n_some_bnds/4, xae_t21n_sp_method_p/2, xae_t21n_self_idx/3, xae_t21n_tcall/4, xae_t21n_conc_impl_p/3, xae_t21n_disp/4, xae_t21n_chk_p/3, xae_t21n_known_ty_p/3, xae_t21n_builtin_ty_p/1, xae_t21n_impl_ok_p/4, xae_t21n_tg_bind/3, xae_t21n_dist_tps_p/3, xae_t21n_cs_ok_p/5, xae_t21n_cs_walk/3, xae_t21n_wcs_walk/3, xae_t21n_trs_ok_p/5, xae_t21n_no_impl/2, xae_t21n_disp_ty/1, xae_t21n_chk_call/3, xae_t21n_sups_ok_p/4, xae_t21n_all_sups/2, xae_t21n_sup_list/2, xae_t21n_sups_walk/4, xae_t21n_chk_pack/3, xae_t21n_chk_calls/3, xae_t21n_abs_ment_p/2, xae_t21n_chk_entail/3, xae_t21n_ent_trs/3, xae_t21n_ent_open/3, xae_t21n_chk_entailed/3, xae_t21n_entailed_p/4, xae_t21n_ent_all_p/4, xae_t21n_chk_open_pack/3, xae_t21n_free_impls_p/3, xae_t21n_cs_free_p/1, xae_t21n_open_p/2, xae_t21n_binds_list/3, xae_t21n_bdef/4, xae_t21n_item_def/2, xae_t21n_gcall/5, xae_t21n_gspec/3, xae_t21n_fill_unbound/2, xae_t21n_gmatch/6, xae_t21n_gmatch_1/5, xae_t21n_anyb_p/2, xae_t21n_anysub/2, xae_t21n_gcons_p/3, xae_t21n_unopt/1, xae_t21n_unopt_list/2, xae_t21n_any_p/1, xae_t21n_gen_cs_chk/4, xae_t21n_gcs_walk/4, xae_t21n_pack/4, xae_t21n_pack_key/3, xae_t21n_pack_specs/3, xae_t21n_pack_tr_specs/5, xae_t21n_bare_tps/4, xae_t21n_chk_pfx/0, xae_t21n_pack_slot_chk/5, xae_t21n_trs_only/4, xae_t21n_str_mem_p/2, xae_t21n_par_chk_at/7, xae_t21n_pack_cs_ok_p/3, xae_t21n_sup_names/2, xae_t21n_pack_m_specs/7, xae_t21n_thr_name/0, xae_t21n_steps/5, xae_t21n_step_ty/4, xae_t21n_step_call/5, xae_t21n_spec_name/3, xae_t21n_spec_parse/1, xae_t21n_scan/2, xae_t21n_new_keys/3, xae_t21n_specs/5, xae_t21n_gen_all/3, xae_t21n_zip/3, xae_t21n_ghdr_tps/4, xae_t21n_split3/1, xae_t21n_gen/2, xae_t21n_uncap/2, xae_t21n_low_set/2, xae_t21n_syms/2, xae_t21n_spec_def/4, xae_t21n_dflts/3, xae_t21n_dflt_ms/7, xae_t21n_default_form/6, xae_t21n_pack_okey/1, xae_t21n_key_sym_p/1, xae_t21n_spec_syms_p/1, xae_t21n_pack_ospecs/1, xae_t21n_pack_slot_fn/4]).
+-export([xae_t21a_ntbase_tag/0, xae_t21a_ntbase_p/1, xae_t21a_carrier_r2_p/1, xae_t21a_carrier_args_p/1, xae_t21a_carrier_p/1, xae_t21a_unwrap_carrier_r2/1, xae_t21a_prescan_carrier/4, xae_t21a_desugar_forms/1, xae_t21a_finalize_prescan/2, xae_t21a_sym_amp_p/1, xae_t21a_qual_nt_head_p/2, xae_t21a_erased_name/2, xae_t21a_validate_qual_sym/4, xae_t21a_validate_qual_app/7, xae_t21a_mod_rw_qual_sym/3, xae_t21a_extract_bind_lhs/2, xae_t21a_bang_nt_ok_p/2, xae_t21a_qual_nt_ok_p/3, xae_t21a_is_newtype_p/2, xae_t21a_type_pat_test/3, xae_t21a_eval_nt_ok_p/4, xae_t21a_eval_newtype/2, xae_t21a_chk_helper_redefs/2, xae_t21a_chk_extern_name/2, xae_t21n_spec_pfx/0, xae_t21n_key_pfx/0, xae_t21n_norm/1, xae_t21n_ment_p/2, xae_t21n_unalias/3, xae_t21n_unalias_list/4, xae_t21n_ty/3, xae_t21n_tys/4, xae_t21n_decl_ty/2, xae_t21n_helper_ty/4, xae_t21n_with_ty/5, xae_t21n_rewrite/2, xae_t21n_need_p/1, xae_t21n_opt_impls_p/1, xae_t21n_name_set/2, xae_t21n_map_vals/3, xae_t21n_gens/3, xae_t21n_cs_tps/2, xae_t21n_bimpls/2, xae_t21n_top_forms/3, xae_t21n_top/2, xae_t21n_items/3, xae_t21n_def/2, xae_t21n_def_abs/2, xae_t21n_impl_cx/2, xae_t21n_abs_ctx/3, xae_t21n_abs_tps/2, xae_t21n_abs_where/4, xae_t21n_tr_name/1, xae_t21n_tr_names/2, xae_t21n_abs_close/4, xae_t21n_tr_closure/3, xae_t21n_fact_close/3, xae_t21n_fact_keys/3, xae_t21n_fact_key/2, xae_t21n_open_tvs/2, xae_t21n_param_env/3, xae_t21n_values_tys/1, xae_t21n_bind_env/4, xae_t21n_ex/3, xae_t21n_exs/4, xae_t21n_form/5, xae_t21n_let_bnds/6, xae_t21n_cls/6, xae_t21n_some/4, xae_t21n_some_bnds/4, xae_t21n_sp_method_p/2, xae_t21n_tcall/4, xae_t21n_conc_impl_p/3, xae_t21n_disp/4, xae_t21n_chk_p/3, xae_t21n_known_ty_p/3, xae_t21n_builtin_ty_p/1, xae_t21n_impl_ok_p/4, xae_t21n_tg_bind/3, xae_t21n_dist_tps_p/3, xae_t21n_cs_ok_p/5, xae_t21n_cs_walk/3, xae_t21n_wcs_walk/3, xae_t21n_trs_ok_p/5, xae_t21n_no_impl/2, xae_t21n_disp_ty/1, xae_t21n_chk_call/3, xae_t21n_sups_ok_p/4, xae_t21n_all_sups/2, xae_t21n_sup_list/2, xae_t21n_sups_walk/4, xae_t21n_chk_pack/3, xae_t21n_chk_calls/3, xae_t21n_abs_ment_p/2, xae_t21n_chk_entail/3, xae_t21n_ent_trs/3, xae_t21n_ent_open/3, xae_t21n_chk_entailed/3, xae_t21n_entailed_p/4, xae_t21n_ent_all_p/4, xae_t21n_chk_open_pack/3, xae_t21n_free_impls_p/3, xae_t21n_cs_free_p/1, xae_t21n_binds_list/3, xae_t21n_bdef/4, xae_t21n_item_def/2, xae_t21n_gcall/5, xae_t21n_gspec/3, xae_t21n_fill_unbound/2, xae_t21n_gmatch/6, xae_t21n_gmatch_1/5, xae_t21n_anyb_p/2, xae_t21n_anysub/2, xae_t21n_gcons_p/3, xae_t21n_unopt/1, xae_t21n_unopt_list/2, xae_t21n_any_p/1, xae_t21n_gen_cs_chk/4, xae_t21n_gcs_walk/4, xae_t21n_pack/4, xae_t21n_pack_key/3, xae_t21n_pack_specs/3, xae_t21n_pack_tr_specs/5, xae_t21n_bare_tps/4, xae_t21n_chk_pfx/0, xae_t21n_pack_slot_chk/5, xae_t21n_trs_only/4, xae_t21n_str_mem_p/2, xae_t21n_par_chk_at/7, xae_t21n_pack_cs_ok_p/3, xae_t21n_sup_names/2, xae_t21n_pack_m_specs/7, xae_t21n_thr_name/0, xae_t21n_steps/5, xae_t21n_step_ty/4, xae_t21n_step_call/5, xae_t21n_spec_name/3, xae_t21n_spec_parse/1, xae_t21n_scan/2, xae_t21n_specs/5, xae_t21n_gen_all/3, xae_t21n_zip/3, xae_t21n_ghdr_tps/4, xae_t21n_split3/1, xae_t21n_gen/2, xae_t21n_uncap/2, xae_t21n_low_set/2, xae_t21n_syms/2, xae_t21n_spec_def/4, xae_t21n_dflts/3, xae_t21n_dflt_ms/7, xae_t21n_default_form/6, xae_t21n_pack_okey/1, xae_t21n_key_sym_p/1, xae_t21n_spec_syms_p/1, xae_t21n_pack_ospecs/1, xae_t21n_pack_slot_fn/4]).
 
 %% Unforgeable marker function tagging the base type of a desugared newtype carrier `(struct Hdr (field (<tag> Base)))`.
 xae_t21a_ntbase_tag() ->
@@ -317,7 +317,7 @@ xae_t21a_check_hdr(Hdr) ->
             false -> xae_raise(("newtype: invalid type name " ++ xae_format_sexp(Hdr)))
         end;
         false -> case ((is_list(Hdr) andalso Hdr =/= []) andalso
-            al_truthy(xae_proper_list_p(Hdr)) andalso
+            al_truthy(xae_case_proper_p(Hdr)) andalso
             al_truthy(xae_t21a_valid_type_ident_p(al_car(Hdr)))) of
             true -> case al_pairp(al_cdr(Hdr)) of
                 true -> xae_t21a_check_tparams(al_cdr(Hdr), al_put(#{}, string:lowercase(al_str(al_car(Hdr))), true), nil);
@@ -349,7 +349,7 @@ xae_t21a_chk_len_expr(E, Tpset) ->
 % -spec xae_t21a_chk_no_len_param(any(), any()) -> boolean().
 xae_t21a_chk_no_len_param(Ty, Tpset) ->
     case (not ((is_list(Ty) andalso Ty =/= []) andalso
-        al_truthy(xae_proper_list_p(Ty)) andalso
+        al_truthy(xae_case_proper_p(Ty)) andalso
         is_atom(al_car(Ty)) andalso
         (not al_null(al_car(Ty))))) of
         true -> true;
@@ -381,7 +381,7 @@ xae_t21a_chk_no_len_list(Xs, Tpset) ->
 %% Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`.
 % local
 xae_t21a_desugar_one(F) ->
-    case ((not al_truthy(xae_proper_list_p(F))) orelse
+    case ((not al_truthy(xae_case_proper_p(F))) orelse
         (not al_pairp(al_cdr(F))) orelse
         (not al_pairp(al_cdr(al_cdr(F))))) of
         true -> xae_raise("newtype: expected (newtype Name BaseType [field-name])");
@@ -392,7 +392,7 @@ xae_t21a_desugar_one(F) ->
             Tps = xae_t21a_check_hdr(Hdr),
             _Bt = case (al_truthy(xae_t21a_valid_type_sym_p(Base)) orelse
                 ((is_list(Base) andalso Base =/= []) andalso
-                    al_truthy(xae_proper_list_p(Base)) andalso
+                    al_truthy(xae_case_proper_p(Base)) andalso
                     al_truthy(xae_t21a_valid_type_sym_p(al_car(Base))) andalso
                     al_pairp(al_cdr(Base)))) of
                 true -> true;
@@ -470,7 +470,7 @@ xae_t21a_parse_macros_import(F) ->
         is_atom(al_car(al_cdr(F))) andalso
         (not al_null(al_car(al_cdr(F)))) andalso
         (string:lowercase(al_str(al_car(al_cdr(F)))) =:= "macros") andalso
-        al_truthy(xae_proper_list_p(F))) of
+        al_truthy(xae_case_proper_p(F))) of
         true -> al_cons(true, xae_t21a_find_as_alias(al_cdr(al_cdr(F))));
         false -> [nil]
     end.
@@ -585,7 +585,7 @@ xae_t21a_desugar_scope(Forms, Maliases, HasMm, InMod, Acc, Found) ->
                         (not al_null(al_car(F))) andalso
                         (string:lowercase(al_str(al_car(F))) =:= "module") andalso
                         al_pairp(al_cdr(F)) andalso
-                        al_truthy(xae_proper_list_p(F))) of
+                        al_truthy(xae_case_proper_p(F))) of
                         true -> {values, Mbody, Mfound} = xae_t21a_desugar_scope(al_cdr(al_cdr(F)), al_put(#{}, "macros", true), HasMm, true, nil, nil),
                         Mbody2 = case (al_truthy(Mfound) andalso (not al_truthy(HasMm))) of
                             true -> xae_t21a_strip_macros_imports(Mbody, nil);
@@ -823,7 +823,7 @@ xae_t21a_ta_exp(Ty, Tpset, Sub, Inbody, Smap, Depth) ->
                 end
             end;
             false -> case ((is_list(Ty) andalso Ty =/= []) andalso
-                al_truthy(xae_proper_list_p(Ty)) andalso
+                al_truthy(xae_case_proper_p(Ty)) andalso
                 is_atom(al_car(Ty)) andalso
                 (not al_null(al_car(Ty)))) of
                 true -> Hs = string:lowercase(al_str(al_car(Ty))),
@@ -1492,7 +1492,7 @@ xae_t21a_chk_defs(Forms, Hm, Smap) ->
             end,
             case ((Hn =:= "__xa_mod_top") andalso al_pairp(al_cdr(al_cdr(F)))) of
                 true -> xae_t21a_chk_defs(al_cons(al_nth(2, F), al_cdr(Forms)), Hm, Smap);
-                false -> case ((Hn =:= "progn") andalso al_truthy(xae_proper_list_p(F))) of
+                false -> case ((Hn =:= "progn") andalso al_truthy(xae_case_proper_p(F))) of
                     true -> xae_t21a_chk_defs((al_cdr(F) ++ al_cdr(Forms)), Hm, Smap);
                     false -> _C = xae_t21a_chk_names(xae_t21a_form_names(Hn, F, Smap), Hm),
                     xae_t21a_chk_defs(al_cdr(Forms), Hm, Smap)
@@ -1551,7 +1551,7 @@ xae_t21a_top_names(Forms, Smap, Acc, DefsP) ->
             end,
             case ((Hn =:= "__xa_mod_top") andalso al_pairp(al_cdr(al_cdr(F)))) of
                 true -> xae_t21a_top_names(al_cons(al_nth(2, F), al_cdr(Forms)), Smap, Acc, DefsP);
-                false -> case ((Hn =:= "progn") andalso al_truthy(xae_proper_list_p(F))) of
+                false -> case ((Hn =:= "progn") andalso al_truthy(xae_case_proper_p(F))) of
                     true -> xae_t21a_top_names((al_cdr(F) ++ al_cdr(Forms)), Smap, Acc, DefsP);
                     false -> case ((Hn =:= "extern-c") andalso
                         is_atom(al_car(al_cdr(F))) andalso
@@ -1713,7 +1713,7 @@ xae_t21n_unalias(Ty, Smap, D) ->
             false -> case ((is_list(Ty) andalso Ty =/= []) andalso
                 is_atom(al_car(Ty)) andalso
                 (not al_null(al_car(Ty))) andalso
-                al_truthy(xae_proper_list_p(Ty))) of
+                al_truthy(xae_case_proper_p(Ty))) of
                 true -> A_1 = xae_lookup_alias(string:lowercase(al_str(al_car(Ty))), Smap),
                 case ((is_tuple(A_1) andalso element(1, A_1) =:= al_vec) andalso
                     al_pairp(al_at(A_1, 0)) andalso
@@ -2013,13 +2013,13 @@ xae_t21n_top(F, Cx) ->
         end
     )) of
         true -> xae_t21n_def(F, Cx);
-        false -> case ((H =:= "impl") andalso al_truthy(xae_proper_list_p(F)) andalso al_pairp(al_cdr(F))) of
+        false -> case ((H =:= "impl") andalso al_truthy(xae_case_proper_p(F)) andalso al_pairp(al_cdr(F))) of
             true -> case al_truthy(xae_t15_impl_par_form_p(al_cdr(F))) of
                 true -> [al_car(F) | [al_car(al_cdr(F)) | al_cons(al_nth(2, F), xae_t21n_items(al_cdr(al_cdr(al_cdr(F))), xae_t21n_impl_cx(F, Cx), nil))]];
                 false -> [al_car(F) | al_cons(al_car(al_cdr(F)), xae_t21n_items(al_cdr(al_cdr(F)), Cx, nil))]
             end;
             false -> case ((H =:= "__xa_mod_top") andalso
-                al_truthy(xae_proper_list_p(F)) andalso
+                al_truthy(xae_case_proper_p(F)) andalso
                 (xae_proper_list_len_loop(F, 0) =:= 3)) of
                 true -> [al_car(F), al_car(al_cdr(F)), xae_t21n_top(al_nth(2, F), Cx)];
                 false -> case ((H =:= "struct") orelse
@@ -2061,7 +2061,7 @@ xae_t21n_items(Items, Cx, Acc) ->
 %% parameters (and, for an unconstrained generic, its open type variables, xae-t21n-open-tvs, or for a template its
 %% abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
 xae_t21n_def(F, Cx0) ->
-    case (not (al_truthy(xae_proper_list_p(F)) andalso (xae_proper_list_len_loop(F, 0) >= 3))) of
+    case (not (al_truthy(xae_case_proper_p(F)) andalso (xae_proper_list_len_loop(F, 0) >= 3))) of
         true -> F;
         false ->
             Cx = al_vec([
@@ -2196,7 +2196,7 @@ xae_t21n_abs_where(Ws, Bs, Fs, Eqs) ->
             W = al_car(Ws),
             IsEq = case (is_list(W) andalso W =/= []) of
                 true ->
-                    case al_truthy(xae_proper_list_p(W)) of
+                    case al_truthy(xae_case_proper_p(W)) of
                         true ->
                             ((xae_proper_list_len_loop(W, 0) =:= 3) andalso
                                 is_atom(al_car(W)) andalso
@@ -2208,7 +2208,7 @@ xae_t21n_abs_where(Ws, Bs, Fs, Eqs) ->
             end,
             Ta = case ((not al_truthy(IsEq)) andalso
                 (is_list(W) andalso W =/= []) andalso
-                al_truthy(xae_proper_list_p(W)) andalso
+                al_truthy(xae_case_proper_p(W)) andalso
                 is_atom(al_car(W)) andalso
                 (not al_null(al_car(W)))) of
                 true -> xae_t18b_strip_eff_args(al_cdr(W));
@@ -2367,7 +2367,7 @@ xae_t21n_values_tys(Pty) ->
     case (Pty =:= nil orelse Pty =:= []) of
         true -> nil;
         false -> case ((is_list(Pty) andalso Pty =/= []) andalso
-            al_truthy(xae_proper_list_p(Pty)) andalso
+            al_truthy(xae_case_proper_p(Pty)) andalso
             is_atom(al_car(Pty)) andalso
             (string:lowercase(al_str(al_car(Pty))) =:= "values")) of
             true -> al_cdr(Pty);
@@ -2414,7 +2414,7 @@ end);
 
 %% Rewrites one expression (see T21A.6).
 xae_t21n_ex(E, Env, Cx) ->
-    case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xae_proper_list_p(E)))) of
+    case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xae_case_proper_p(E)))) of
         true -> E;
         false -> case (is_atom(al_car(E)) andalso (not al_null(al_car(E)))) of
             true -> xae_t21n_form(string:lowercase(al_str(al_car(E))), E, al_cdr(E), Env, Cx);
@@ -2708,19 +2708,6 @@ xae_t21n_sp_method_p(H, Cx) ->
         al_pairp(al_at(Tr, 1)) andalso
         al_null(al_cdr(al_at(Tr, 1)))).
 
-%% Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1.
-% -spec xae_t21n_self_idx(any(), string(), integer()) -> integer().
-xae_t21n_self_idx(Ptys, Tp, I) ->
-    case (not (is_list(Ptys) andalso Ptys =/= [])) of
-        true -> -1;
-        false -> case (is_atom(al_car(Ptys)) andalso
-            (not al_null(al_car(Ptys))) andalso
-            (string:lowercase(al_str(al_car(Ptys))) =:= Tp)) of
-            true -> I;
-            false -> xae_t21n_self_idx(al_cdr(Ptys), Tp, al_wrap((I + 1)))
-        end
-    end.
-
 %% Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
 %% parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
 xae_t21n_tcall(E, Args, Env, Cx) ->
@@ -2730,7 +2717,7 @@ xae_t21n_tcall(E, Args, Env, Cx) ->
     Tp = string:lowercase(al_str(al_car(al_at(maps:get(Tnm, al_at(T15, 1), nil), 1)))),
     Ptys = al_at(Msig, 2),
     Sargs = xae_t21n_exs(Args, Env, Cx, nil),
-    Si = xae_t21n_self_idx(Ptys, Tp, 0),
+    Si = xae_t12_find_tparam_idx(Ptys, Tp, 0),
     case ((Si < 0) orelse
         (not (xae_proper_list_len_loop(Args, 0) =:= xae_proper_list_len_loop(Ptys, 0)))) of
         true -> al_cons(al_car(E), Sargs);
@@ -2809,7 +2796,7 @@ xae_t21n_disp(Tnm, M, D, Cx) ->
 xae_t21n_chk_p(D, Tn, Cx) ->
     case (not (D =:= nil orelse D =:= [])) of
         true ->
-            case (al_truthy(xae_t21n_ment_p(D, al_at(Cx, 1))) orelse al_truthy(xae_t21n_open_p(D, al_at(Cx, 5)))) of
+            case (al_truthy(xae_t21n_ment_p(D, al_at(Cx, 1))) orelse al_truthy(xae_t21n_ment_p(D, al_at(Cx, 5)))) of
                 true ->
                     case al_truthy(xae_t21n_known_ty_p(D, Tn, Cx)) of
                         true ->
@@ -2832,7 +2819,7 @@ xae_t21n_known_ty_p(Ty, Tn, Cx) ->
     case (is_list(Ty) andalso Ty =/= []) of
         true -> case is_atom(al_car(Ty)) of
             true ->
-                case (not al_null(al_car(Ty))) of true -> xae_proper_list_p(Ty); false -> nil end;
+                case (not al_null(al_car(Ty))) of true -> xae_case_proper_p(Ty); false -> nil end;
             false -> nil
         end;
         false -> case (is_atom(Ty) andalso (not (Ty =:= nil orelse Ty =:= []))) of
@@ -2943,7 +2930,7 @@ xae_t21n_impl_ok_p(Tn, Ty, Cx, D) ->
 xae_t21n_tg_bind(Bi, Ty, Cx) ->
     Tg = al_car(al_at(Bi, 1)),
     case ((is_list(Tg) andalso Tg =/= []) andalso
-        al_truthy(xae_proper_list_p(Ty)) andalso
+        al_truthy(xae_case_proper_p(Ty)) andalso
         al_truthy(xae_t21n_dist_tps_p(al_cdr(Tg), al_at(Bi, 3), #{})) andalso
         (xae_proper_list_len_loop(al_cdr(Tg), 0) =:= xae_proper_list_len_loop(al_cdr(Ty), 0))) of
         true -> {values, true, xae_t21n_zip(al_cdr(Tg), al_cdr(Ty), #{})};
@@ -3010,7 +2997,7 @@ xae_t21n_wcs_walk(Ws, Bm, Chk) ->
         false ->
             W = al_car(Ws),
             Ta = case ((is_list(W) andalso W =/= []) andalso
-                al_truthy(xae_proper_list_p(W)) andalso
+                al_truthy(xae_case_proper_p(W)) andalso
                 is_atom(al_car(W)) andalso
                 (not al_null(al_car(W))) andalso
                 (not (al_str(al_car(W)) =:= "="))) of
@@ -3169,7 +3156,7 @@ xae_t21n_chk_calls(Trs, D, Cx) ->
 xae_t21n_abs_ment_p(D, Cx) ->
     case (not al_null(al_at(Cx, 6))) of
         true ->
-            xae_t21n_open_p(D, al_at(al_at(Cx, 6), 1));
+            xae_t21n_ment_p(D, al_at(al_at(Cx, 6), 1));
         false -> nil
     end.
 
@@ -3194,7 +3181,7 @@ xae_t21n_chk_entail(Tn, D0, Cx) ->
         true -> true;
         false -> case is_atom(D) of
             true -> xae_t21n_ent_trs([Tn], D, Cx);
-            false -> case (not (is_atom(al_car(D)) andalso (not al_null(al_car(D))) andalso al_truthy(xae_proper_list_p(D)))) of
+            false -> case (not (is_atom(al_car(D)) andalso (not al_null(al_car(D))) andalso al_truthy(xae_case_proper_p(D)))) of
                 true -> true;
                 false -> case al_truthy(xae_t21n_conc_impl_p(Tn, al_str(al_car(D)), al_map_get_or(al_at(al_at(Cx, 0), 2), Tn, nil))) of
                     true -> true;
@@ -3259,7 +3246,7 @@ xae_t21n_ent_trs(Trs, Bt, Cx) ->
 %% binding is checked when the call runs.
 % -spec xae_t21n_ent_open(any(), any(), any()) -> boolean().
 xae_t21n_ent_open(Trs, Bt, Cx) ->
-    case (not al_truthy(xae_t21n_open_p(Bt, al_at(al_at(Cx, 6), 1)))) of
+    case (not al_truthy(xae_t21n_ment_p(Bt, al_at(al_at(Cx, 6), 1)))) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
             xae_t21n_ent_trs(Trs, Bt, Cx)
@@ -3288,12 +3275,12 @@ xae_t21n_entailed_p(Tn, Ty, Cx, D) ->
             true -> true;
             false -> case (is_atom(Ty) andalso (not (Ty =:= nil orelse Ty =:= [])) andalso maps:is_key(al_str(Ty), Bs)) of
                 true -> xae_eff_member_p(Tn, maps:get(al_str(Ty), Bs, nil));
-                false -> case (not al_truthy(xae_t21n_open_p(Ty, Bs))) of
+                false -> case (not al_truthy(xae_t21n_ment_p(Ty, Bs))) of
                     true -> xae_t21n_impl_ok_p(Tn, Ty, Cx, 0);
                     false -> case ((is_list(Ty) andalso Ty =/= []) andalso
                         is_atom(al_car(Ty)) andalso
                         (not al_null(al_car(Ty))) andalso
-                        al_truthy(xae_proper_list_p(Ty))) of
+                        al_truthy(xae_case_proper_p(Ty))) of
                         true -> Bi = maps:get((Tn ++ "|" ++ al_str(al_car(Ty))), al_at(Cx, 3), nil),
                         case (not (Bi =:= nil orelse Bi =:= [])) of
                             true ->
@@ -3340,7 +3327,7 @@ xae_t21n_ent_all_p(Trs, Bt, Cx, D) ->
 %% supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
 % -spec xae_t21n_chk_open_pack(any(), any(), any()) -> boolean().
 xae_t21n_chk_open_pack(Sp, D, Cx) ->
-    case ((not al_truthy(xae_t21n_open_p(D, al_at(Cx, 5)))) orelse
+    case ((not al_truthy(xae_t21n_ment_p(D, al_at(Cx, 5)))) orelse
         (al_null(al_at(Sp, 2)) andalso
             (is_list(D) andalso D =/= []) andalso
             al_truthy(xae_t21n_free_impls_p(
@@ -3386,21 +3373,6 @@ xae_t21n_cs_free_p(Cs) ->
                 true -> xae_t21n_cs_free_p(al_cdr(Cs));
                 false -> nil
             end
-        end
-    end.
-
-%% True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic).
-% -spec xae_t21n_open_p(any(), any()) -> boolean().
-xae_t21n_open_p(Ty, Tvs) ->
-    case (is_atom(Ty) andalso (not (Ty =:= nil orelse Ty =:= []))) of
-        true -> maps:is_key(al_str(Ty), Tvs);
-        false -> case (is_list(Ty) andalso Ty =/= []) of
-            true -> case xae_t21n_open_p(al_car(Ty), Tvs) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    xae_t21n_open_p(al_cdr(Ty), Tvs)
-            end;
-            false -> nil
         end
     end.
 
@@ -3574,8 +3546,8 @@ xae_t21n_gmatch_1(P, A, Tpset, Smap, B) ->
             end;
             false -> case ((is_list(Pn) andalso Pn =/= []) andalso
                 (is_list(A) andalso A =/= []) andalso
-                al_truthy(xae_proper_list_p(Pn)) andalso
-                al_truthy(xae_proper_list_p(A)) andalso
+                al_truthy(xae_case_proper_p(Pn)) andalso
+                al_truthy(xae_case_proper_p(A)) andalso
                 is_atom(al_car(Pn)) andalso
                 (not al_null(al_car(Pn))) andalso
                 (al_car(Pn) =:= al_car(A)) andalso
@@ -3639,7 +3611,7 @@ xae_t21n_gcons_p(Bt, A, Smap) ->
 
 %% Normalized type `ty` with every `(? any)` inside it read as `any`.
 xae_t21n_unopt(Ty) ->
-    case (not ((is_list(Ty) andalso Ty =/= []) andalso al_truthy(xae_proper_list_p(Ty)))) of
+    case (not ((is_list(Ty) andalso Ty =/= []) andalso al_truthy(xae_case_proper_p(Ty)))) of
         true -> Ty;
         false -> case (is_atom(al_car(Ty)) andalso
             (al_str(al_car(Ty)) =:= "?") andalso
@@ -3829,7 +3801,7 @@ xae_t21n_pack_tr_specs(Trs, D, Cx, Vis, Acc) ->
                 case ((not (Tr =:= nil orelse Tr =:= [])) andalso
                     (not (Bl =:= nil orelse Bl =:= [])) andalso
                     (al_truthy(xae_t21n_ment_p(Bl, al_at(Cx, 1))) orelse maps:is_key(Hn, al_at(Cx, 1))) andalso
-                    ((not (al_truthy(xae_t21n_open_p(Bl, al_at(Cx, 5))) orelse
+                    ((not (al_truthy(xae_t21n_ment_p(Bl, al_at(Cx, 5))) orelse
                             (al_truthy(xae_t21n_abs_ment_p(Bl, Cx)) andalso
                                 (not al_truthy(xae_t21n_ment_p(Bl, al_at(Cx, 1))))))) orelse
                         al_truthy(xae_t21n_cs_free_p(al_at(Bi, 4)))) andalso
@@ -4009,7 +3981,7 @@ xae_t21n_steps(Steps, Ct, Env, Cx, Acc) ->
             Hd = case (is_atom(S) andalso (not (S =:= nil orelse S =:= []))) of
                 true -> S;
                 false -> case ((is_list(S) andalso S =/= []) andalso
-                    al_truthy(xae_proper_list_p(S)) andalso
+                    al_truthy(xae_case_proper_p(S)) andalso
                     is_atom(al_car(S)) andalso
                     (not al_null(al_car(S)))) of
                     true -> al_car(S);
@@ -4073,7 +4045,7 @@ xae_t21n_step_ty(S, Ct, Env, Cx) ->
     case (is_atom(S) andalso (not (S =:= nil orelse S =:= []))) of
         true -> xae_t21n_ty([S, V], Env2, Cx);
         false -> case ((is_list(S) andalso S =/= []) andalso
-            al_truthy(xae_proper_list_p(S)) andalso
+            al_truthy(xae_case_proper_p(S)) andalso
             is_atom(al_car(S)) andalso
             (not al_null(al_car(S)))) of
             true -> xae_t21n_ty((S ++ [V]), Env2, Cx);
@@ -4090,7 +4062,7 @@ xae_t21n_step_call(H, Sargs0, Ct, Env, Cx) ->
     Tp = string:lowercase(al_str(al_car(al_at(maps:get(Tnm, al_at(T15, 1), nil), 1)))),
     Ptys = al_at(Msig, 2),
     K = xae_proper_list_len_loop(Sargs0, 0),
-    Si = xae_t21n_self_idx(Ptys, Tp, 0),
+    Si = xae_t12_find_tparam_idx(Ptys, Tp, 0),
     case ((Si < 0) orelse (not (al_wrap((K + 1)) =:= xae_proper_list_len_loop(Ptys, 0)))) of
         true -> [nil];
         false ->
@@ -4144,21 +4116,11 @@ xae_t21n_scan(Stk, Acc) ->
             end
     end.
 
-%% Names of `ks` not yet in `done`.
-xae_t21n_new_keys(Ks, Done, Acc) ->
-    case (not (is_list(Ks) andalso Ks =/= [])) of
-        true -> lists:reverse(Acc);
-        false -> case maps:is_key(al_car(Ks), Done) of
-            true -> xae_t21n_new_keys(al_cdr(Ks), Done, Acc);
-            false -> xae_t21n_new_keys(al_cdr(Ks), Done, al_cons(al_car(Ks), Acc))
-        end
-    end.
-
 %% Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
 %% compiler's monomorphization cap (16) fails with its diagnostic.
 % -spec xae_t21n_specs(any(), integer(), any(), any(), any()) -> any().
 xae_t21n_specs(Todo, D, Cx, Done, Acc) ->
-    Ks = xae_t21n_new_keys(maps:keys(Todo), Done, nil),
+    Ks = xae_t12_missing_set(maps:keys(Todo), Done, nil),
     case (not (is_list(Ks) andalso Ks =/= [])) of
         true -> lists:reverse(Acc);
         false -> case (D > 16) of

@@ -1,4 +1,3 @@
-
 ;; Recursively verifies that every typed-vector op (`i64`/`i32`/`u8`/`f32`) has provable bounds, ranges, or matching lengths.
 (def xal-check-i64vec-expr (expr vt fn-name vmap)
   (cond
@@ -184,37 +183,6 @@
       (if (or (null top-other) (not (xal-has-vec-safe-op-loop top-other)))
         (cons t nil)
         (xal-check-i64vec-top-other top-other vmap)))))
-
-;; Runs the typed-vector soundness audit across law sides and top-level pure expressions.
-(def xal-check-i64vec-top-nondefuns (forms tmap vmap)
-  (if (null forms)
-    (cons t nil)
-    (let ((f (car forms)))
-      (cond
-        ((or (not (null (xal-parse-defun-form-with f tmap)))
-           (not (null (xal-parse-defstruct-form-with f tmap)))
-           (not (null (xal-parse-data-form f)))
-           (and (pairp f) (or (xaln-tag-p f 'export) (xaln-tag-p f 'type) (xaln-tag-p f 'extern-c) (xaln-tag-p f 'export-c))))
-         (xal-check-i64vec-top-nondefuns (cdr forms) tmap vmap))
-        ((and (pairp f)
-           (or (xaln-tag-p f 'law)
-             (xaln-tag-p f 'bidi-law)
-             (xaln-tag-p f 'verify-theorem))
-           (fx>= (xal-proper-list-len f) 5)
-           (symbolp (cadr f)))
-         (xal-let-ok ((r (xal-check-i64vec-list (list (nth 3 f) (nth 4 f)) (map) (cat "law " (str (cadr f))) vmap)))
-           (xal-check-i64vec-top-nondefuns (cdr forms) tmap vmap)))
-        (t
-         (xal-let-ok ((r (xal-check-i64vec-expr f (map) "top-level" vmap)))
-           (xal-check-i64vec-top-nondefuns (cdr forms) tmap vmap)))))))
-
-;; Top-level soundness gate ensuring no typed-vector operation can trap due to unprovable bounds or length mismatch.
-(def xal-check-i64vec-forms (defuns forms tmap tenv)
-  (let* ((smap (xal-tenv-smap tenv))
-         (dmap (xal-tenv-dmap tenv))
-         (vmap (xal-tenv-vmap tenv)))
-    (xal-let-ok ((rd (xal-check-i64vec-defuns defuns smap dmap vmap)))
-      (xal-check-i64vec-top-nondefuns forms tmap vmap))))
 
 ;;; Wave-T11 exact `int` / numeric `num` fail-closed audit.
 ;;; An `int` is an exact arbitrary-precision integer, so it carries NO fix61 range: the unboxed Int companion
@@ -1578,14 +1546,6 @@
             (and (pairp ar) (fx= n (xal-proper-list-len ar))
                  (xal-mod-check-type-app-args-p args ar env)))))))
     (t nil)))
-
-;; Recognizes top-level built-in and module-visible user type expressions so return refinements split accurately.
-(def xal-mod-type-expr-p (expr env)
-  (xal-mod-type-expr-p-with expr env t nil))
-
-;; Alias delegating module-aware type-expression recognition to `xal-mod-type-expr-p`.
-(def xal-mod-looks-like-type-p (expr env)
-  (xal-mod-type-expr-p expr env))
 
 ;; Tail-recursive type rewriter: returns (cons t new-type) or (cons nil err)
 ;; CPS helper initiating tail-recursive rewriting over a list of type-expression components.

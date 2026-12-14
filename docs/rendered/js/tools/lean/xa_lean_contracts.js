@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 124 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1239,7 +1239,7 @@ function xalContractTermCore(expr, vt, tsigs, tenv, expectedK) {
     const hd = head(expr);
     const args = tail(expr);
     const len_2 = xalProperListLen(args);
-    const aop = xalContractArithOp(hd);
+    const aop = xalTypedArithOp(hd);
     const fxop = xalFxBinIntFn(hd);
     const cop = xalContractCmpPropOp(hd);
     const vmap = xalTenvVmap(tenv);
@@ -2167,11 +2167,6 @@ function xalTryEmitTypedDefunC(d, tsigs, tcache, tenv, cg, nf, isRec, inMutual) 
   }
 }
 
-/** Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower. */
-function xalTryEmitTypedDefun(d, tsigs, tenv, cg, nf, isRec, inMutual) {
-  return xalTryEmitTypedDefunC(d, tsigs, xalTsigsMakeCache(tsigs), tenv, cg, nf, isRec, inMutual);
-}
-
 /** Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards. */
 function xalTenvWithTparams(tenv, tps) {
   if ((tenv === null)) {
@@ -2218,11 +2213,6 @@ function xalEmitNonfuelDefunC(d, nf, tsigs, tcache, tenv, cg) {
     );
     return [true, (head_2 + ihead + al_at(tres, 1n)), al_at(tres, 2n)];
   }
-}
-
-/** Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions. */
-function xalEmitNonfuelDefun(d, nf, tsigs, tenv, cg) {
-  return xalEmitNonfuelDefunC(d, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg);
 }
 
 /** Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block. */
@@ -2272,11 +2262,6 @@ function xalEmitNonfuelDefunArenaC(d, nf, tsigs, tcache, tenv, cg) {
       return [true, al_at(res, 1n), sig];
     }
   }
-}
-
-/** Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry. */
-function xalEmitNonfuelDefunArena(d, nf, tsigs, tenv, cg) {
-  return xalEmitNonfuelDefunArenaC(d, nf, tsigs, xalTsigsMakeCache(tsigs), tenv, cg);
 }
 
 /** Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun. */
@@ -2340,11 +2325,6 @@ function xalEmitRecTypedArenaC(d, cyc, cg, nf, tsigs, tcache, tenv) {
       return [true, al_at(res, 1n), sig];
     }
   }
-}
-
-/** Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted. */
-function xalEmitRecTypedArena(d, cyc, cg, nf, tsigs, tenv) {
-  return xalEmitRecTypedArenaC(d, cyc, cg, nf, tsigs, xalTsigsMakeCache(tsigs), tenv);
 }
 
 /** Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun. */
@@ -2868,148 +2848,6 @@ function xalMatchExhaustStep(cls, hasAdt, covWild, ungBt, ungBf, sawGuard, prevC
   }
 }
 
-/**
- * Proves two patterns can never match the same value (different constructors, literals or vector arities at some
- * common position); nil means they may overlap.
- */
-function xalPatsDisjointP(p1, p2, vmap) {
-  const c1 = xalPatCtorName(p1, vmap);
-  const c2 = xalPatCtorName(p2, vmap);
-  if (((!(c1 === null)) && (!(c2 === null)))) {
-    if (al_eq(c1, c2)) {
-      return (pairp(p1) ? (pairp(p2) ? xalPatsDisjointListP(tail(p1), tail(p2), vmap) : null) : null);
-    } else {
-      return true;
-    }
-  } else if ((numberp(p1) && numberp(p2))) {
-    return al_bool((!(al_equal(p1, p2))));
-  } else if ((stringp(p1) && stringp(p2))) {
-    return al_bool((!(al_equal(p1, p2))));
-  } else if ((((p1 === null) && al_eq(p2, true)) || (al_eq(p1, true) && (p2 === null)))) {
-    return true;
-  } else if ((pairp(p1) &&
-    pairp(p2) &&
-    al_eq(head(p1), sym("cons")) &&
-    al_eq(head(p2), sym("cons")) &&
-    (xalProperListLen(p1) === 3n) &&
-    (xalProperListLen(p2) === 3n))) {
-    return xalPatsDisjointListP(tail(p1), tail(p2), vmap);
-  } else if ((pairp(p1) &&
-    pairp(p2) &&
-    al_eq(head(p1), sym("vec")) &&
-    al_eq(head(p2), sym("vec")) &&
-    al_truthy(xalProperListP(p1)) &&
-    al_truthy(xalProperListP(p2)))) {
-    if ((xalProperListLen(p1) === xalProperListLen(p2))) {
-      return xalPatsDisjointListP(tail(p1), tail(p2), vmap);
-    } else {
-      return true;
-    }
-  } else if ((pairp(p1) &&
-    pairp(p2) &&
-    al_eq(head(p1), sym("list")) &&
-    al_eq(head(p2), sym("list")) &&
-    al_truthy(xalProperListP(p1)) &&
-    al_truthy(xalProperListP(p2)))) {
-    if ((xalProperListLen(p1) === xalProperListLen(p2))) {
-      return xalPatsDisjointListP(tail(p1), tail(p2), vmap);
-    } else {
-      return true;
-    }
-  } else if (((al_truthy(xalPatSeqKindP(p1, sym("list"))) && al_truthy(xalPatSeqKindP(p2, sym("vec")))) ||
-    (al_truthy(xalPatSeqKindP(p1, sym("vec"))) && al_truthy(xalPatSeqKindP(p2, sym("list")))))) {
-    return true;
-  } else {
-    return null;
-  }
-}
-
-/** Classifies a pattern as matching only lists (`cons`/`list`) or only vectors (`vec`), so the two never overlap. */
-function xalPatSeqKindP(p, kind) {
-  return (
-    pairp(p)
-      ? (
-        symbolp(head(p))
-          ? (
-            al_eq(kind, sym("vec"))
-              ? al_eq(head(p), sym("vec"))
-              : (al_eq(head(p), sym("cons")) || al_eq(head(p), sym("list")))
-          )
-          : null
-      )
-      : null
-  );
-}
-
-/** Tests whether some pair of corresponding sub-patterns is disjoint. */
-function xalPatsDisjointListP(ps1, ps2, vmap) {
-  if (((!pairp(ps1)) || (!pairp(ps2)))) {
-    return null;
-  } else if (al_truthy(xalPatsDisjointP(head(ps1), head(ps2), vmap))) {
-    return true;
-  } else {
-    return xalPatsDisjointListP(tail(ps1), tail(ps2), vmap);
-  }
-}
-
-/** Returns the ADT constructor a pattern requires (nullary symbol or constructor head), or nil. */
-function xalPatCtorName(pat, vmap) {
-  if ((vmap === null)) {
-    return null;
-  } else if ((symbolp(pat) &&
-    (!(pat === null)) &&
-    vmap.has(pat) &&
-    (al_at((vmap.get(pat) ?? null), 2n) === null))) {
-    return pat;
-  } else if ((pairp(pat) && symbolp(head(pat)) && vmap.has(head(pat)))) {
-    return head(pat);
-  } else {
-    return null;
-  }
-}
-
-/** Tests whether an alternative is disjoint from every alternative in a list. */
-function xalPatDisjointAllP(p, ps, vmap) {
-  if ((ps === null)) {
-    return true;
-  } else if (al_truthy(xalPatsDisjointP(p, head(ps), vmap))) {
-    return xalPatDisjointAllP(p, tail(ps), vmap);
-  } else {
-    return null;
-  }
-}
-
-/** Tests whether the alternatives of an `or` pattern are pairwise disjoint. */
-function xalOrAltsDisjointP(alts, vmap) {
-  if ((alts === null)) {
-    return true;
-  } else if (al_truthy(xalPatDisjointAllP(head(alts), tail(alts), vmap))) {
-    return xalOrAltsDisjointP(tail(alts), vmap);
-  } else {
-    return null;
-  }
-}
-
-/**
- * A guarded `or` arm tests its guard only with the first matching alternative (the per-alternative expansion would
- * retry later ones), so a variable-binding guarded `or` must have pairwise disjoint alternatives or fail closed.
- */
-function xalCheckGuardedOr(pat, hasg, vmap) {
-  if ((al_truthy(hasg) &&
-    pairp(pat) &&
-    al_truthy(xalProperListP(pat)) &&
-    al_truthy(xalnTagP(pat, sym("or"))) &&
-    (al_len(xalOrAltVars(pat, vmap, new Map())) > 0n) &&
-    (!(al_truthy(xalOrAltsDisjointP(tail(pat), vmap)))))) {
-    return cons(
-      null,
-      "Lean verify error: guarded or-pattern alternatives that bind variables must be disjoint"
-    );
-  } else {
-    return cons(true, null);
-  }
-}
-
 /** Checks every arm of a `match` for duplicate pattern variables and queues guards and bodies for nested match checks. */
 function xalCheckMatchDupsClauses(clauses, vmap, smap, stk, tenv) {
   if ((clauses === null)) {
@@ -3116,49 +2954,6 @@ function xalCheckMatchDupsLoop(stk, tenv) {
       }
     }
   }
-}
-
-/** Collects all pure function bodies, contracts, law sides, and top-level expressions into a uniform audit worklist. */
-function xalCollectMatchStkLoop(forms, tmap, acc) {
-  if ((forms === null)) {
-    return acc;
-  } else {
-    const f = head(forms);
-    const drec = xalParseDefunFormWith(f, tmap);
-    if ((!(drec === null))) {
-      if (al_eq(al_at(drec, 9n), sym("effect"))) {
-        return xalCollectMatchStkLoop(tail(forms), tmap, acc);
-      } else {
-        const acc1 = xalRevAppend(
-          al_at(drec, 6n),
-          xalRevAppend(al_at(drec, 7n), xalRevAppend(al_at(drec, 8n), xalRevAppend(al_at(drec, 2n), acc)))
-        );
-        return xalCollectMatchStkLoop(tail(forms), tmap, acc1);
-      }
-    } else if (((!(xalParseDefstructFormWith(f, tmap) === null)) ||
-      (!(xalParseDataForm(f) === null)) ||
-      (pairp(f) &&
-        (al_truthy(xalnTagP(f, sym("export"))) ||
-          al_truthy(xalnTagP(f, sym("type"))) ||
-          al_truthy(xalnTagP(f, sym("extern-c"))) ||
-          al_truthy(xalnTagP(f, sym("export-c"))))))) {
-      return xalCollectMatchStkLoop(tail(forms), tmap, acc);
-    } else if ((pairp(f) &&
-      (al_truthy(xalnTagP(f, sym("law"))) ||
-        al_truthy(xalnTagP(f, sym("bidi-law"))) ||
-        al_truthy(xalnTagP(f, sym("verify-theorem")))) &&
-      (xalProperListLen(f) >= 5n) &&
-      symbolp(head(tail(f))))) {
-      return xalCollectMatchStkLoop(tail(forms), tmap, cons(nth(3n, f), cons(nth(4n, f), acc)));
-    } else {
-      return xalCollectMatchStkLoop(tail(forms), tmap, cons(f, acc));
-    }
-  }
-}
-
-/** Top-level entry running pattern-variable uniqueness and match-exhaustiveness audits across a whole program. */
-function xalCheckMatchDupsForms(forms, tmap, tenv) {
-  return xalCheckMatchDupsLoop(xalCollectMatchStkLoop(forms, tmap, null), tenv);
 }
 
 /** Ensures a list of parameter, field, or law variable symbols remains pairwise distinct after Lean identifier sanitization. */
@@ -3686,11 +3481,6 @@ function xalCheckDiv0Loop(stk) {
       }
     }
   }
-}
-
-/** Top-level entry running literal div-by-zero and immediate-`eq` checks across all pure forms and contracts. */
-function xalCheckDiv0Forms(forms, tmap) {
-  return xalCheckDiv0Loop(xalCollectMatchStkLoop(forms, tmap, null));
 }
 
 /**

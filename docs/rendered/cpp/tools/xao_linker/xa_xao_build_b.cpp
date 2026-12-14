@@ -1,5 +1,5 @@
-// [Alien pure view (cpp) | 141 fns, 0 structs | 36 effectful]
-// effects: sys-exec=10, spawn=2
+// [Alien pure view (cpp) | 138 fns, 0 structs | 34 effectful]
+// effects: sys-exec=10, spawn=1
 
 #include <any>
 #include <cstddef>
@@ -1635,48 +1635,6 @@ inline AlVal al_send(const AlVal&, const AlVal&) { return nullptr; }
     return al_cat("Cannot access XAO cache directory (permission denied): ", cache_dir);
   } else {
     return nullptr;
-  }
-}
-
-/// Run the independent filesystem preflight while the coordinator hashes compiler bytes.
-// local
-// effects: (!fs-ro !exec !actors !try)
-[[nodiscard]] AlVal xal_preflight_worker(AlPid<> parent, std::string cache_dir, std::string out_elf) {
-  const auto res = al_try([=]() -> AlVal {
-    const auto [status, dir, key, secret, stage] = xal_preflight_build(cache_dir, out_elf);
-    return std::vector<AlVal>{status, dir, key, secret, stage};
-  });
-  return al_send(parent, std::vector<AlVal>{al_sym("xal-preflight"), al_self(), res});
-}
-
-/// Keep the compiler snapshot local; only the small preflight result crosses an actor boundary.
-/// Serial/one-worker builds and small compiler files keep the cheaper sequential path.
-// local
-// effects: (!fs-ro !exec !actors !try)
-[[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal, AlVal> xal_preflight_and_key(std::string cache_dir, std::string out_elf, std::string target, std::string tc_mode, std::string bytes, int64_t workers) {
-  if ((!(workers == int64_t{1})) && (al_len(bytes) >= int64_t{4194304})) {
-    const auto worker = al_spawn(xal_preflight_worker, al_list(al_self(), cache_dir, out_elf));
-    const auto comp_key = xal_compiler_cache_key_tc(target, tc_mode, bytes);
-    const auto r = [&]() -> AlVal {
-      const auto xar_msg = al_recv(); // recv-match
-      if (al_is_vec(xar_msg) && (al_len(xar_msg) == int64_t{3}) && al_eq(al_at_c<0>(xar_msg), al_sym("xal-preflight")) && true && true) {
-        const auto pid = al_at_c<1>(xar_msg);
-        const auto result = al_at_c<2>(xar_msg);
-        if (al_equal(pid, worker)) {
-          return result;
-        }
-      }
-      return nullptr;
-    }();
-    if (al_eq(al_at_c<0>(r), al_sym("ok"))) {
-      const auto p = al_at_c<1>(r);
-      return std::make_tuple(al_at_c<0>(p), al_at_c<1>(p), al_at_c<2>(p), al_at_c<3>(p), al_at_c<4>(p), comp_key);
-    } else {
-      throw std::runtime_error(al_str(al_at_c<1>(r)));
-    }
-  } else {
-    const auto [pstat, pdir, kp, sec, sinfo] = xal_preflight_build(cache_dir, out_elf);
-    return std::make_tuple(pstat, pdir, kp, sec, sinfo, nullptr);
   }
 }
 
@@ -3985,28 +3943,14 @@ inline AlVal al_send(const AlVal&, const AlVal&) { return nullptr; }
   return (al_string_find(tc_mode, "+dbg", int64_t{0}) >= int64_t{0});
 }
 
-/// Convert one lowercase/uppercase hex ASCII byte to 0..15, or -1 if invalid.
-// local
-[[nodiscard]] int64_t xal_dbg_hex_val(int64_t c) {
-  if ((c >= int64_t{48}) && (c <= int64_t{57})) {
-    return al_fx_sub(c, int64_t{48});
-  } else if ((c >= int64_t{97}) && (c <= int64_t{102})) {
-    return al_fx_sub(c, int64_t{87});
-  } else if ((c >= int64_t{65}) && (c <= int64_t{70})) {
-    return al_fx_sub(c, int64_t{55});
-  } else {
-    return int64_t{-1};
-  }
-}
-
 /// Decode a hex-encoded byte string `s` from `i` to `n`.
 // local
 [[nodiscard]] std::string xal_dbg_hex_decode(std::string s, int64_t i, int64_t n, XalStrlist acc) {
   if (al_fx_add(i, int64_t{1}) >= n) {
     return al_bytes_concat(al_reverse(acc));
   } else {
-    const auto hi = xal_dbg_hex_val(al_at(s, i));
-    const auto lo = xal_dbg_hex_val(al_at(s, al_fx_add(i, int64_t{1})));
+    const auto hi = xal_hex_nib(al_at(s, i));
+    const auto lo = xal_hex_nib(al_at(s, al_fx_add(i, int64_t{1})));
     if ((hi < int64_t{0}) || (lo < int64_t{0})) {
       return al_bytes_concat(al_reverse(acc));
     } else {

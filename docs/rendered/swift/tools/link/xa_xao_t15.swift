@@ -316,7 +316,7 @@ func xalXifValidMeta2P(_ h: String, _ m: String, _ f: Any?) -> Bool {
 func xalT15Trait2Members(_ f: Any?, _ acc: [Any]) -> [Any] {
     let n = (pairp(f) ? xalListLen(f) : 0)
     if ((n == 8 || n == 9) && stringp(nth(1, f))) {
-        return xalT15AssocNames(nth(6, f), nth(1, f), xalXifTraitMethNames(nth(4, f), nth(1, f), acc))
+        return xalT15AssocNames(nth(6, f), nth(1, f), xalT15AssocNames(nth(4, f), nth(1, f), acc))
     } else {
         return acc
     }

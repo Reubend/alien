@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 332 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 331 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4517,16 +4517,6 @@ def xan_t15_chk_default_used(tns, gt):
         )
     else:
         return xan_t15_chk_default_used(tail(tns), gt)
-
-# True when some method carries a default body.
-# local
-def xan_t15_has_default(ms) -> bool:
-    if (ms is None):
-        return None
-    elif (not (al_at(head(ms), 4) is None)):
-        return True
-    else:
-        return xan_t15_has_default(tail(ms))
 
 # First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 # local

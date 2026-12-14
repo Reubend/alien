@@ -86,7 +86,7 @@ def xan_t9c_dynamic_ann_p(ann):
 def xan_t9c_tvs_subset_p(tvs, allowed):
     if (tvs is None):
         return True
-    elif (not al_truthy(xan_t9c_str_mem_p(head(tvs), allowed))):
+    elif (not al_truthy(xan_type_member_p(head(tvs), allowed))):
         return None
     else:
         return xan_t9c_tvs_subset_p(tail(tvs), allowed)
@@ -100,7 +100,7 @@ def xan_t9c_tvs_lc(gtvs, acc):
 
 # True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 def xan_t9c_sym_mem_lc_p(s, gtvs):
-    return xan_t9c_str_mem_p(xan_t9c_lc(s), xan_t9c_tvs_lc(gtvs, None))
+    return xan_type_member_p(xan_t9c_lc(s), xan_t9c_tvs_lc(gtvs, None))
 
 # Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.
 def xan_t9c_mixed_arms_p(es, tvenv, gt, has_tv, has_conc):

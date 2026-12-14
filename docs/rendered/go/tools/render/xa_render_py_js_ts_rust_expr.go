@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1505,17 +1505,6 @@ func xarFmtUntypedParams(ps any, hasRest any, lang any, acc any) any {
 	}
 }
 
-// Return true if a list contains at least one non-nil rendered type string.
-func xarAnyNonnullP(xs any) bool {
-	if (xs == nil) {
-		return nil
-	} else if (!(alHead(xs) == nil)) {
-		return true
-	} else {
-		return xarAnyNonnullP(alTail(xs))
-	}
-}
-
 // Format TypeScript typed lambda parameters, defaulting untyped parameters to `any` and handling trailing `&rest`.
 func xarFmtTsLambdaParams(pnames any, ptypes any, hasRest any, acc any) any {
 	if (pnames == nil) {
@@ -1582,14 +1571,14 @@ func xarRenderLambdaExpr(params any, rest any, env any, stbl any, lang any) any 
 		bstr := xarRenderStmts(b1, "ret", 1, env2, stbl, lang, nil)
 		return alCat("((", pstr, ") => {\n", bstr, "})")
 	} else if alEqual(lang, "ts") {
-		typed := alOr(hasRet, func() any { return xarAnyNonnullP(ptys) })
+		typed := alOr(hasRet, func() any { return xarAnyBoundsP(ptys) })
 		pstr := func() any { if alTruthy(typed) { return xarFmtTsLambdaParams(ps, ptys, hasRest, nil) }; return xarFmtUntypedParams(ps, hasRest, lang, nil) }()
 		rstr := func() any { if alTruthy(hasRet) { return alCat(": ", xarRenderTypeIn(retTyExpr, "ts", xarEnvKw(env), env2, stbl)) }; return "" }()
 		b1 := func() any { if (body == nil) { return []any{nil} }; return body }()
 		bstr := xarRenderStmts(b1, "ret", 1, env2, xarT15PjtrLambdaTys(stbl, params, "ts"), lang, nil)
 		return alCat("((", pstr, ")", rstr, " => {\n", bstr, "})")
 	} else {
-		typed := alOr(hasRet, func() any { return xarAnyNonnullP(ptys) })
+		typed := alOr(hasRet, func() any { return xarAnyBoundsP(ptys) })
 		pstr := func() any { if alTruthy(typed) { return xarFmtRustLambdaParams(ps, ptys, hasRest, nil) }; return xarFmtUntypedParams(ps, hasRest, lang, nil) }()
 		rstr := func() any { if alTruthy(hasRet) { return alCat(" -> ", xarRenderTypeIn(retTyExpr, "rust", xarEnvKw(env), env2, stblP)) }; return "" }()
 		stblB := xarStblLambdaTys(stbl, params, "rust")
@@ -3647,36 +3636,6 @@ func xarPyPatIsVarInP(pat any, env any, stbl any) any {
 			}()
 		},
 	)
-}
-
-// Check whether a pattern binds any variables (used to disallow binding inside Python `or`
-// sub-patterns).
-func xarPyPatHasBindsInP(pat any, env any, stbl any) any {
-	if ((pat == nil) || alEq(pat, true) || numberp(pat) || f64p(pat) || stringp(pat)) {
-		return nil
-	} else if symbolp(pat) {
-		return xarPyPatIsVarInP(pat, env, stbl)
-	} else if (!pairp(pat)) {
-		return nil
-	} else if (symbolp(alHead(pat)) &&
-		(alEq(alHead(pat), alSym("quote")) || alEq(alHead(pat), alSym("__xa_vec_lit")))) {
-		return nil
-	} else if symbolp(alHead(pat)) {
-		return xarPyPatsAnyBindInP(alTail(pat), env, stbl)
-	} else {
-		return nil
-	}
-}
-
-// Return true if any pattern in a list binds a variable.
-func xarPyPatsAnyBindInP(ps any, env any, stbl any) any {
-	if (ps == nil) {
-		return nil
-	} else if alTruthy(xarPyPatHasBindsInP(alHead(ps), env, stbl)) {
-		return true
-	} else {
-		return xarPyPatsAnyBindInP(alTail(ps), env, stbl)
-	}
 }
 
 // Flatten nested (cons p1 (cons p2 ... tail)) for Python PEP 634 sequence patterns.

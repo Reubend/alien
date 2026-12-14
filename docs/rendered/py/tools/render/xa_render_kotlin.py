@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 69 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 65 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -131,17 +131,6 @@ def xar_kt_kw_map() -> dict[Any, Any]:
         ]
     )
 
-# Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords.
-# local
-def xar_kt_fix_head(s: str, kw) -> str:
-    s1 = ("v_" if (al_num_eq(al_len(s), 0) or al_truthy(xar_go_all_under_p(s, 0, al_len(s)))) else s)
-    c0 = al_at(s1, 0)
-    s2 = (("_" + s1) if ((c0 >= 48) and (c0 <= 57)) else s1)
-    if (s2 in kw):
-        return ("`" + s2 + "`")
-    else:
-        return s2
-
 # Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier.
 # local
 def xar_kt_mod_pascal_segs(segs, kw, acc) -> str:
@@ -176,7 +165,7 @@ def xar_kt_sanitize_ident_base(raw: str, kw) -> str:
             mem = al_sub(raw, al_wrap((sl + 1)), n)
             return (xar_kt_mod_ns(string_downcase(pfx), kw) + "." + xar_kt_sanitize_ident(mem, kw))
         else:
-            return xar_kt_fix_head(xar_go_san_loop(raw, 0, n, None, None), kw)
+            return xar_sw_fix_head(xar_go_san_loop(raw, 0, n, None, None), kw)
 
 # Look up the injective mangled Kotlin identifier via `scache`, `mg:` override, or base camelCase sanitization.
 def xar_kt_sanitize_ident(raw: str, kw) -> str:
@@ -196,20 +185,11 @@ def xar_kt_sanitize_ident(raw: str, kw) -> str:
 
 # Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name.
 def xar_kt_pascal_ident(raw: str, kw) -> str:
-    return xar_kt_fix_head(xar_pascal_loop(raw, 0, al_len(raw), True, None), kw)
+    return xar_sw_fix_head(xar_pascal_loop(raw, 0, al_len(raw), True, None), kw)
 
 # Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name.
 def xar_kt_field_ident(raw: str, kw) -> str:
-    return xar_kt_fix_head(xar_go_san_loop(string_downcase(raw), 0, al_len(raw), None, None), kw)
-
-# Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix.
-# local
-def xar_kt_unquote_ident(s: str) -> str:
-    n = al_len(s)
-    if ((n >= 2) and al_num_eq(al_at(s, 0), 96) and al_num_eq(al_at(s, al_wrap((n - 1))), 96)):
-        return al_sub(s, 1, al_wrap((n - 1)))
-    else:
-        return s
+    return xar_sw_fix_head(xar_go_san_loop(string_downcase(raw), 0, al_len(raw), None, None), kw)
 
 # Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment.
 # local
@@ -233,7 +213,7 @@ def xar_kt_mangle_assign(names, kw, bases, bmap, taken, ov, scache):
         if (al_equal(raw, "_") or (not (b in taken))):
             return xar_kt_mangle_assign(tail(names), kw, bases, bmap, map_put(taken, b, raw), ov, (map_put(scache, raw, b) if al_truthy(cacheable) else scache))
         else:
-            stem = xar_kt_unquote_ident(b)
+            stem = xar_sw_unquote_ident(b)
             cand = xar_mangle_fresh(stem, 2, taken, bases)
             return xar_kt_mangle_assign(tail(names), kw, bases, bmap, map_put(taken, cand, raw), map_put(ov, ("mg: " + raw), cand), (map_put(scache, raw, cand) if al_truthy(cacheable) else scache))
 
@@ -266,7 +246,7 @@ def xar_kt_env_alloc(raw_sym, env):
     base = xar_kt_sanitize_ident(raw, kw)
     rmap = xar_env_rmap(env)
     used = xar_env_used(env)
-    chosen = (xar_env_fresh_loop(xar_kt_unquote_ident(base), 2, used, kw) if (base in used) else base)
+    chosen = (xar_env_fresh_loop(xar_sw_unquote_ident(base), 2, used, kw) if (base in used) else base)
     nrmap = map_put(rmap, raw, chosen)
     nused = map_put(used, chosen, True)
     return (chosen, [nrmap, nused, kw, xar_env_curmod(env), xar_env_aliases(env), xar_env_unqual(env)])
@@ -349,7 +329,7 @@ def xar_kt_lookup_pascal(raw: str, env, stbl, kw) -> str:
     if (not (tmod is None)):
         qlow = (tmod + "/" + string_downcase(mem))
         hit = (None if (stbl is None) else stbl.get(("__pascal_" + qlow)))
-        mbase = xar_kt_fix_head((xar_pascal_loop(mem, 0, al_len(mem), True, None) if (hit is None) else hit), kw)
+        mbase = xar_sw_fix_head((xar_pascal_loop(mem, 0, al_len(mem), True, None) if (hit is None) else hit), kw)
         cm = xar_env_curmod(env)
         if ((not (cm is None)) and al_equal(cm, tmod)):
             return mbase
@@ -369,13 +349,16 @@ def xar_kt_lookup_pascal(raw: str, env, stbl, kw) -> str:
             pfx = al_sub(raw, 0, sl)
             mem_2 = al_sub(raw, al_wrap((sl + 1)), n)
             hit = (None if (stbl is None) else stbl.get(("__pascal_" + string_downcase(raw))))
-            mbase = xar_kt_fix_head((xar_pascal_loop(mem_2, 0, al_len(mem_2), True, None) if (hit is None) else hit), kw)
+            mbase = xar_sw_fix_head(
+                (xar_pascal_loop(mem_2, 0, al_len(mem_2), True, None) if (hit is None) else hit),
+                kw
+            )
             return (xar_kt_mod_ns(string_downcase(pfx), kw) + "." + mbase)
         else:
             low = string_downcase(raw)
             hit = (None if (stbl is None) else stbl.get(("__pascal_" + low)))
             base = (xar_pascal_loop(raw, 0, al_len(raw), True, None) if (hit is None) else hit)
-            return xar_kt_fix_head(base, kw)
+            return xar_sw_fix_head(base, kw)
 
 # Resolve a value/function symbol reference in Kotlin, honoring locals, module qualifiers, and mangling.
 def xar_kt_env_lookup(raw: str, env, stbl) -> str:
@@ -744,9 +727,9 @@ def xar_kt_bool_expr_p(expr, env, stbl) -> bool:
                 else None
             )
         elif (al_num_eq(xar_proper_list_len(args), 1) and
-            (not (xar_kt_prescan_lookup("__kt_preds", hn, env, stbl) is None))):
+            (not (xar_sw_prescan_lookup("__kt_preds", hn, env, stbl) is None))):
             return True
-        elif (not (xar_kt_prescan_lookup("__kt_bfns", hn, env, stbl) is None)):
+        elif (not (xar_sw_prescan_lookup("__kt_bfns", hn, env, stbl) is None)):
             return True
         else:
             return None
@@ -872,9 +855,9 @@ def xar_kt_str_expr_p(expr, env, stbl) -> bool:
                 else None
             )
         elif (al_num_eq(xar_proper_list_len(args), 1) and
-            (not (xar_kt_prescan_lookup("__kt_saccs", hn, env, stbl) is None))):
+            (not (xar_sw_prescan_lookup("__kt_saccs", hn, env, stbl) is None))):
             return True
-        elif (not (xar_kt_prescan_lookup("__kt_sfns", hn, env, stbl) is None)):
+        elif (not (xar_sw_prescan_lookup("__kt_sfns", hn, env, stbl) is None)):
             return True
         else:
             return None
@@ -961,14 +944,6 @@ def xar_kt_cmp_op_p(op: str) -> bool:
         (al_equal(op, "<=") or (al_equal(op, ">") or (al_equal(op, ">=") or al_equal(op, "=="))))
     )
 
-# Expand variadic comparisons into pairwise Kotlin `&&` conjunctions.
-# local
-def xar_kt_render_cmp_chain(op: str, vals, acc) -> str:
-    if ((vals is None) or (tail(vals) is None)):
-        return string_join(reverse(acc), " && ")
-    else:
-        return xar_kt_render_cmp_chain(op, tail(vals), cons((head(vals) + " " + op + " " + head(tail(vals))), acc))
-
 # Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions.
 # local
 def xar_kt_render_infix_arg(arg, env, stbl) -> str:
@@ -1022,7 +997,7 @@ def xar_kt_render_infix(hn: str, args, env, stbl) -> str:
         else:
             return (xar_kt_sanitize_ident(hn, xar_env_kw(env)) + "(" + a0 + ")")
     elif (al_truthy(xar_kt_cmp_op_p(op)) and (n >= 3)):
-        return xar_kt_render_cmp_chain(op, xar_kt_render_infix_args(args, env, stbl, None), None)
+        return xar_sw_render_cmp_chain(op, xar_kt_render_infix_args(args, env, stbl, None), None)
     else:
         vals = xar_kt_render_infix_args(args, env, stbl, None)
         return string_join(vals, (" " + op + " "))
@@ -1053,28 +1028,6 @@ def xar_kt_render_map_expr(args, env, stbl) -> str:
             96
         )
 
-# Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys.
-def xar_kt_prescan_lookup(tbl: str, hn: str, env, stbl):
-    if (stbl is None):
-        return None
-    else:
-        m = stbl.get(tbl)
-        if (m is None):
-            return None
-        else:
-            tmod, mem = xar_resolve_mod_sym(hn, None, env, stbl)
-            k1 = (string_downcase(hn) if (tmod is None) else (tmod + "/" + string_downcase(mem)))
-            h1 = m.get(k1)
-            if (not (h1 is None)):
-                return h1
-            else:
-                cm = xar_env_curmod(env)
-                h2 = (None if (cm is None) else m.get((cm + "/" + string_downcase(hn))))
-                if (not (h2 is None)):
-                    return h2
-                else:
-                    return m.get(string_downcase(hn))
-
 # Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module.
 def xar_kt_qual_type(owner_mod: Any, tname: str, env, kw) -> str:
     cm = xar_env_curmod(env)
@@ -1087,24 +1040,24 @@ def xar_kt_qual_type(owner_mod: Any, tname: str, env, kw) -> str:
 # local
 def xar_kt_try_struct_or_adt_call(hn: str, args, n: int, env, stbl):
     kw = xar_env_kw(env)
-    ctor = xar_kt_prescan_lookup("__kt_ctors", hn, env, stbl)
+    ctor = xar_sw_prescan_lookup("__kt_ctors", hn, env, stbl)
     acc = (
-        xar_kt_prescan_lookup("__kt_accs", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_accs", hn, env, stbl)
         if ((ctor is None) and al_num_eq(n, 1))
         else None
     )
     upd = (
-        xar_kt_prescan_lookup("__kt_upds", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_upds", hn, env, stbl)
         if ((ctor is None) and (acc is None) and al_num_eq(n, 2))
         else None
     )
     pred = (
-        xar_kt_prescan_lookup("__kt_preds", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_preds", hn, env, stbl)
         if ((ctor is None) and (acc is None) and (upd is None) and al_num_eq(n, 1))
         else None
     )
     vinfo = (
-        xar_kt_prescan_lookup("__kt_adts", hn, env, stbl)
+        xar_sw_prescan_lookup("__kt_adts", hn, env, stbl)
         if ((ctor is None) and (acc is None) and (upd is None) and (pred is None))
         else None
     )
@@ -1504,7 +1457,7 @@ def xar_kt_render_expr(expr, env, stbl) -> str:
     elif symbolp(expr):
         raw = str(expr)
         if (xar_env_rmap(env).get(raw) is None):
-            vinfo = xar_kt_prescan_lookup("__kt_adts", raw, env, stbl)
+            vinfo = xar_sw_prescan_lookup("__kt_adts", raw, env, stbl)
             if ((not (vinfo is None)) and al_truthy(al_at(vinfo, 3))):
                 owner = xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, xar_env_kw(env))
                 vcls = al_at(vinfo, 2)

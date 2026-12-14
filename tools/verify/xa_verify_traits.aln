@@ -325,9 +325,6 @@
 ;; Lowered record of every impl method, keyed by trait, type, and method.
 (def xan-t9c-gt-implmeth (gt) (at gt 3))
 
-;; Concrete types implementing each trait, in declaration order.
-(def xan-t9c-gt-impltypes (gt) (at gt 4))
-
 ;; Constrained generic records, keyed by canonical function name.
 (def xan-t9c-gt-gmap (gt) (at gt 5))
 
@@ -614,7 +611,7 @@
 (def xan-t9c-super-add (trlc traits acc fuel)
   (cond
     ((fx<= fuel 0) acc)
-    ((xan-t9c-str-mem-p trlc acc) acc)
+    ((xan-type-member-p trlc acc) acc)
     ((not (has traits trlc)) (cons trlc acc))
     (t (xan-t9c-super-list (xan-t9c-trec-supers (get traits trlc)) traits (cons trlc acc) (fx- fuel 1)))))
 
@@ -872,7 +869,7 @@
 (def xan-t9c-tvs-all-used-p (tvs tmpl)
   (cond
     ((null tvs) t)
-    ((not (xan-t9c-str-mem-p (xan-t9c-lc (car tvs)) (xan-t9c-ty-tvs tmpl tvs nil))) nil)
+    ((not (xan-type-member-p (xan-t9c-lc (car tvs)) (xan-t9c-ty-tvs tmpl tvs nil))) nil)
     (t (xan-t9c-tvs-all-used-p (cdr tvs) tmpl))))
 
 ;; Validate one parameterized impl and return its (vec trlc tyvars bounds template defs trait-sym) record.
@@ -1588,7 +1585,7 @@
 (def xan-t9c-ty-tvs (ty tvs acc)
   (cond
     ((xan-name-sym-p ty)
-     (if (and (xan-t9c-member-lc-p ty tvs) (not (xan-t9c-str-mem-p (xan-t9c-lc ty) acc)))
+     (if (and (xan-t9c-member-lc-p ty tvs) (not (xan-type-member-p (xan-t9c-lc ty) acc)))
        (cons (xan-t9c-lc ty) acc)
        acc))
     ((and (pairp ty) (xan-proper-list-p ty)) (xan-t9c-ty-tvs-list ty tvs acc))
@@ -1813,18 +1810,11 @@
     (xan-let-ok ((x (xan-t9c-rw (car es) env tvenv cmap gt ctx)))
       (xan-t9c-rw-items (cdr es) env tvenv cmap gt ctx (cons x acc)))))
 
-;; String membership check used for trait-bound lists and type-variable tag sets.
-(def xan-t9c-str-mem-p (s xs)
-  (cond
-    ((null xs) nil)
-    ((equal s (car xs)) t)
-    (t (xan-t9c-str-mem-p s (cdr xs)))))
-
 ;; Deduplicated union of two lowercase type-variable tag lists.
 (def xan-t9c-tvs-union (a b)
   (cond
     ((null a) b)
-    ((xan-t9c-str-mem-p (car a) b) (xan-t9c-tvs-union (cdr a) b))
+    ((xan-type-member-p (car a) b) (xan-t9c-tvs-union (cdr a) b))
     (t (xan-t9c-tvs-union (cdr a) (cons (car a) b)))))
 
 ;; Final expression of a non-empty body sequence, or nil when empty.
@@ -2035,7 +2025,7 @@
 (def xan-t9c-tvs-have-trait-p (tvs trlc cmap)
   (cond
     ((null tvs) t)
-    ((not (xan-t9c-str-mem-p trlc (get-or cmap (car tvs) nil))) nil)
+    ((not (xan-type-member-p trlc (get-or cmap (car tvs) nil))) nil)
     (t (xan-t9c-tvs-have-trait-p (cdr tvs) trlc cmap))))
 
 ;; True when every caller type variable in `tvs` declares every trait required in `req-trs`.
@@ -2466,14 +2456,6 @@
     ((fx> acc cap) acc)
     (t (xan-t9c-tuple-count (cdr trs) impltypes
          (fx* acc (xan-proper-list-len (xan-t9c-intersect-types (car trs) impltypes))) cap))))
-
-;; True when a program declares a module, in which case thread forms are left to the pipeline's own expansion
-;; pass so module binder hygiene is still checked against the real parameter scope.
-(def xan-t9c-has-module-p (forms)
-  (cond
-    ((null forms) nil)
-    ((and (pairp (car forms)) (symbolp (car (car forms))) (eq (car (car forms)) 'module)) t)
-    (t (xan-t9c-has-module-p (cdr forms)))))
 
 ;; Stable partition putting every trait declaration ahead of the rest of the program. Module flattening
 ;; hoists whole modules above the top level, so without this a module's impl or constrained generic could be

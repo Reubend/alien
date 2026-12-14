@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 54 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 53 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -440,7 +440,7 @@ def xae_caps_scan_form(h, s: str, e, locals, rem, clenv, genv, n: int, acc: int)
         return xae_caps_scan(xae_caps_push_forms(xae_t12s_body(tail(tail(e))), xae_caps_param_names(head(tail(e)), locals), rem), clenv, genv, al_wrap((n + 1)), acc)
     elif (al_equal(s, "let") and pairp(tail(e))):
         l2 = xae_caps_param_names(head(tail(e)), locals)
-        return xae_caps_scan(xae_caps_push_inits(head(tail(e)), locals, xae_caps_push_forms(tail(tail(e)), l2, rem)), clenv, genv, al_wrap((n + 1)), acc)
+        return xae_caps_scan(xae_t12e_push_inits(head(tail(e)), locals, xae_caps_push_forms(tail(tail(e)), l2, rem)), clenv, genv, al_wrap((n + 1)), acc)
     elif (al_equal(s, "let*") and pairp(tail(e))):
         pr = xae_caps_push_letstar_inits(head(tail(e)), locals, rem)
         return xae_caps_scan(xae_caps_push_forms(tail(tail(e)), head(pr), tail(pr)), clenv, genv, al_wrap((n + 1)), acc)
@@ -478,17 +478,6 @@ def xae_caps_push_clauses(cls, locals, rem):
         return rem
     else:
         return xae_caps_push_clauses(tail(cls), locals, (xae_caps_push_forms(head(cls), locals, rem) if pairp(head(cls)) else rem))
-
-# Pushes every binding initializer of a `let` binding list.
-def xae_caps_push_inits(bnds, locals, rem):
-    if (not pairp(bnds)):
-        return rem
-    else:
-        return xae_caps_push_inits(tail(bnds), locals, (
-            cons(cons(head(tail(head(bnds))), locals), rem)
-            if (pairp(head(bnds)) and pairp(tail(head(bnds))))
-            else rem
-        ))
 
 # Pushes `let*` binding initializers sequentially, each seeing only earlier bindings, returning `(final-locals . stk)`.
 def xae_caps_push_letstar_inits(bnds, locals, rem):

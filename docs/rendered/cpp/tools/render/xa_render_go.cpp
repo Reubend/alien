@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 84 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1219,36 +1219,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names.
-[[nodiscard]] AlVal xar_go_user_defs_loop(auto stk, auto acc) {
-  if (al_is_null(stk)) {
-    return acc;
-  } else {
-    const auto f = al_head(stk);
-    const auto rest = al_tail(stk);
-    if (!(al_is_pair(f) && al_is_sym(al_head(f)))) {
-      return xar_go_user_defs_loop(rest, acc);
-    } else if ((al_eq(al_head(f), al_sym("def")) ||
-        al_eq(al_head(f), al_sym("defun")) ||
-        al_eq(al_head(f), al_sym("def-")) ||
-        al_eq(al_head(f), al_sym("defun-local"))) &&
-      al_is_pair(al_tail(f)) &&
-      al_truthy(xar_fn_hdr_p(al_head(al_tail(f))))) {
-      const auto [_fsym, fraw, _tps] = xar_split_fn_hdr(al_head(al_tail(f)));
-      return xar_go_user_defs_loop(rest, al_put(acc, fraw, true));
-    } else if (al_eq(al_head(f), al_sym("defmacro")) &&
-      al_is_pair(al_tail(f)) &&
-      al_is_sym(al_head(al_tail(f)))) {
-      return xar_go_user_defs_loop(rest, al_put(acc, al_str(al_head(al_tail(f))), true));
-    } else if (al_eq(al_head(f), al_sym("module")) && al_is_pair(al_tail(f))) {
-      return xar_go_user_defs_loop(xar_append_fast(al_tail(al_tail(f)), rest), acc);
-    } else {
-      return xar_go_user_defs_loop(rest, acc);
-    }
-  }
-}
-
-[[maybe_unused]] static const int xar_init_26 = []() -> int {
+[[maybe_unused]] static const int xar_init_25 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_mangle_bases_and_map,
@@ -1315,7 +1286,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   const auto kw00 = al_put(xar_go_kw_map(), "qm-on", true);
   const auto kw0 = xar_top_slash_marks(stbl, xar_merge_map(kw00, xar_qual_mods_loop(forms, AlMap{})));
   const auto names = xar_collect_syms(forms, nullptr, AlMap{}, nullptr);
-  const auto udefs = xar_go_user_defs_loop(forms, AlMap{});
+  const auto udefs = xar_user_defs_loop(forms, AlMap{});
   const auto inames = xar_go_internal_names();
   const auto res0 = al_put(xar_list_to_set(xar_go_helper_names()), "_", true);
   const auto taken0 = xar_mark_internal(al_map_keys(inames), res0);
@@ -1325,7 +1296,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return al_put(xar_mangle_marks(al_map_keys(taken), xar_merge_map(kw1, ov)), al_sym("scache"), scache);
 }
 
-[[maybe_unused]] static const int xar_init_28 = []() -> int {
+[[maybe_unused]] static const int xar_init_27 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_stbl_kw,
@@ -1462,7 +1433,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   );
 }
 
-[[maybe_unused]] static const int xar_init_38 = []() -> int {
+[[maybe_unused]] static const int xar_init_37 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_env_empty,
@@ -1473,7 +1444,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_39 = []() -> int {
+[[maybe_unused]] static const int xar_init_38 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_env_alloc,
@@ -1502,7 +1473,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_40 = []() -> int {
+[[maybe_unused]] static const int xar_init_39 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_env_alloc_wild,
@@ -1577,7 +1548,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_43 = []() -> int {
+[[maybe_unused]] static const int xar_init_42 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_add_used_idents,
@@ -1741,7 +1712,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return std::vector<AlVal>{rm, u1, kw, cm, xar_env_aliases(env), xar_env_unqual(env)};
 }
 
-[[maybe_unused]] static const int xar_init_48 = []() -> int {
+[[maybe_unused]] static const int xar_init_47 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_type_list,
@@ -1947,7 +1918,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_50 = []() -> int {
+[[maybe_unused]] static const int xar_init_49 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_type,
@@ -1977,7 +1948,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_52 = []() -> int {
+[[maybe_unused]] static const int xar_init_51 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_ret_type,
@@ -2048,7 +2019,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_55 = []() -> int {
+[[maybe_unused]] static const int xar_init_54 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_body_values_arity,
@@ -2076,7 +2047,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_57 = []() -> int {
+[[maybe_unused]] static const int xar_init_56 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_f64_lit,
@@ -2100,16 +2071,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return 0;
 }();
 
-/// Dispatch numeric literals to the Go integer or floating-point literal renderer.
-[[nodiscard]] AlVal xar_go_num_lit(auto x) {
-  if (al_is_f64(x)) {
-    return xar_go_f64_lit(x);
-  } else {
-    return xar_go_int_lit(x);
-  }
-}
-
-[[maybe_unused]] static const int xar_init_59 = []() -> int {
+[[maybe_unused]] static const int xar_init_57 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_fold_cons,
@@ -2141,7 +2103,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_61 = []() -> int {
+[[maybe_unused]] static const int xar_init_59 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_quote,
@@ -2193,7 +2155,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_63 = []() -> int {
+[[maybe_unused]] static const int xar_init_61 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_qq,
@@ -2265,7 +2227,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_65 = []() -> int {
+[[maybe_unused]] static const int xar_init_63 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_cond_list,
@@ -2455,7 +2417,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     al_equal(op, "=="));
 }
 
-[[maybe_unused]] static const int xar_init_74 = []() -> int {
+[[maybe_unused]] static const int xar_init_72 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_cmp_chain,
@@ -2525,7 +2487,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_77 = []() -> int {
+[[maybe_unused]] static const int xar_init_75 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_expr_list,
@@ -2587,7 +2549,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_81 = []() -> int {
+[[maybe_unused]] static const int xar_init_79 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_adt_vname,
@@ -2642,7 +2604,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_83 = []() -> int {
+[[maybe_unused]] static const int xar_init_81 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_adt_lit,
@@ -2695,7 +2657,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_85 = []() -> int {
+[[maybe_unused]] static const int xar_init_83 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_special_head_p,
@@ -2856,7 +2818,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return xar_fmt_delim(al_cat(fn, "("), ")", vals, "\t", true, int64_t{96});
 }
 
-[[maybe_unused]] static const int xar_init_90 = []() -> int {
+[[maybe_unused]] static const int xar_init_88 = []() -> int {
   (void)(xar_cge_m_twin(
     def_(
       xar_l_m_call,
@@ -3114,7 +3076,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_93 = []() -> int {
+[[maybe_unused]] static const int xar_init_91 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_or,
@@ -3176,7 +3138,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_96 = []() -> int {
+[[maybe_unused]] static const int xar_init_94 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_scrut_is_struct_p,
@@ -3246,7 +3208,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_98 = []() -> int {
+[[maybe_unused]] static const int xar_init_96 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_struct_name,
@@ -3375,7 +3337,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_102 = []() -> int {
+[[maybe_unused]] static const int xar_init_100 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_collect_list_binds,

@@ -930,10 +930,6 @@
     (xan-t12-type-refine-in (cadr ty) norm-amap tp-set)
     nil))
 
-;; Wrapper preserving the 2-argument signature for callers without `tp-set`.
-(def xan-t12-opt-type-refine (ty norm-amap)
-  (xan-t12-opt-type-refine-in ty norm-amap nil))
-
 ;; Wrap instantiated refinement predicates in a null guard `(or (null subj) ...)` for nullable `(? Alias)`.
 (def xan-t12-opt-wrap-facts (fs subj)
   (cond
@@ -953,10 +949,6 @@
     (if (or top (not (xan-t12-mentions-refine-loop (list ty) norm-amap tp-set)))
       (cons t ty)
       (cons nil (cat "Refinement type alias in " ctx " where nothing discharges its predicate: " (str ty))))))
-
-;; Wrapper preserving the 4-argument signature for callers without `tmap` or `tp-set`.
-(def xan-t12-check-refine-pos (ty norm-amap ctx allow-top)
-  (xan-t12-check-refine-pos-in ty nil norm-amap nil ctx allow-top))
 
 ;; Expand one direct argument of a top-level generic `data` type, preserving a bare refined alias as an internal
 ;; `(__xan_ref base binder pred ...)` node so its invariant survives alias expansion into the ADT kind.
@@ -1008,10 +1000,6 @@
              (t (xan-t12-refine-param-facts-in (cdr ps) norm-amap tp-set ctx acc)))))
         (t (xan-t12-refine-param-facts-in (cdr ps) norm-amap tp-set ctx acc))))))
 
-;; Wrapper preserving the 4-argument signature for callers without `tp-set`.
-(def xan-t12-refine-param-facts (ps norm-amap ctx acc)
-  (xan-t12-refine-param-facts-in ps norm-amap nil ctx acc))
-
 ;; The implicit ensures a refined def return type (or nullable `(? Alias)`) contributes, skipping bound type
 ;; parameters in `tp-set`, so the result is PROVEN to satisfy the predicate instead of being assumed to.
 (def xan-t12-refine-ret-ens-in (ty norm-amap tp-set ctx)
@@ -1023,10 +1011,6 @@
        (xan-let-ok ((fs (xan-t12-refine-facts oref 'result ctx nil)))
          (cons t (xan-t12-opt-wrap-facts fs 'result))))
       (t (cons t nil)))))
-
-;; Wrapper preserving the 3-argument signature for callers without `tp-set`.
-(def xan-t12-refine-ret-ens (ty norm-amap ctx)
-  (xan-t12-refine-ret-ens-in ty norm-amap nil ctx))
 
 ;; A raw positional write to a declared struct or ADT value could install a field violating a refinement
 ;; invariant, so it is named explicitly rather than falling through to the generic unmodelled-op message.
@@ -1522,10 +1506,6 @@
     (xan-t12-check-eff-ctors-loop defuns sopmap vmap
       (xan-t12-collect-inv-adts defuns smap dmap inv-set)
       (xan-t12-collect-inv-fns tsigs inv-set))))
-
-;; Wrapper preserving the 3-argument signature for callers without `smap`, `dmap`, or `tsigs`.
-(def xan-t12-check-eff-ctors (defuns sopmap vmap)
-  (xan-t12-check-eff-ctors-loop defuns sopmap vmap (map) (map)))
 
 ;; Does a raw alias target mention any refinement alias name anywhere inside it?
 (def xan-t12-raw-ref-loop (stk rawmap)

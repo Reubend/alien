@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 232 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 209 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -516,17 +516,6 @@ def xao_intvars_mark_non_int_syms(syms: list[Any], iv: XaoSymAnyMap) -> XaoSymAn
         else:
             return xao_intvars_mark_non_int_syms(tail(syms), iv)
 
-# Remove parameter names from the known integer/list type environment on inner binder entry.
-def xao_intvars_del_params(params: list[Any], iv: XaoSymAnyMap) -> XaoSymAnyMap:
-    if (params is None):
-        return iv
-    else:
-        ps = xao_param_sym(head(params))
-        if (ps is None):
-            return xao_intvars_del_params(tail(params), iv)
-        else:
-            return xao_intvars_del_params(tail(params), map_del(iv, ps))
-
 # Build a typed `'non-int` type-env entry carrying the declared type and its defining alias map for match-binder resolution.
 def xao_mk_non_int_iv(ty, aliases):
     if (ty is None):
@@ -575,10 +564,6 @@ def xao_intvars_update_binder_params_loop(params: list[Any], iv: XaoSymAnyMap, a
                 return xao_intvars_update_binder_params_loop(tail(params), iv, after_rest, aliases)
             else:
                 return xao_intvars_update_binder_params_loop(tail(params), (map_put(iv, ps, sym("non-int")) if al_truthy(after_rest) else (map_put(iv, ps, dk) if (not (dk is None)) else (map_put(iv, ps, xao_mk_non_int_iv(pt, aliases)) if al_truthy(xao_non_int_type_p(pt)) else map_del(iv, ps)))), after_rest, aliases)
-
-# Update the type environment on lambda or bind/mv-let entry: drop outer facts and mark rest or non-int binders as `'non-int`.
-def xao_intvars_update_binder_params(params: list[Any], iv: XaoSymAnyMap) -> XaoSymAnyMap:
-    return xao_intvars_update_binder_params_loop(params, iv, None, None)
 
 # Alias-aware lambda binder environment update: a binder annotated with a declared alias of `int` or `num` keeps
 # that fail-closed kind instead of reading as an unknown, non-integer type.
@@ -801,11 +786,6 @@ def xao_uniq_typed_vec_ctor_p(s: str) -> bool:
             (al_equal(s, "!f32-vec") or (al_equal(s, "!i32-vec") or al_equal(s, "!u8-vec")))
         )
     )
-
-# Return true if a form is an exact non-negative integer literal within the length-indexed vector bound (0..1048576).
-# local
-def xao_valid_vec_len_p(x) -> bool:
-    return (numberp(x) and (al_bool((not f64p(x))) and (al_bool((x >= 0)) and al_bool((x <= 1048576)))))
 
 # Wave-T12 #5 / Wave-T21 Pillar C: a vector length slot is a literal, header length variable, or bounded linear length expression.
 # local
@@ -1341,28 +1321,6 @@ def xao_make_tctx_full_ctors(epset, aliases, tpset, ctors):
     else:
         return [sym("tctx"), epset, aliases, tpset, ctors]
 
-# Iterative worklist checking that an `(or ...)` union contains at least one non-nil member after flattening nested `(or ...)`.
-def xao_or_has_non_nil_loop(stk) -> bool:
-    if (stk is None):
-        return None
-    else:
-        e = head(stk)
-        rem = tail(stk)
-        if (e is None):
-            return xao_or_has_non_nil_loop(rem)
-        elif (pairp(e) and
-            al_truthy(xao_proper_list_p(e)) and
-            symbolp(head(e)) and
-            (not (head(e) is None)) and
-            al_equal(string_downcase(str(head(e))), "or")):
-            return xao_or_has_non_nil_loop(xao_append_fast(tail(e), rem))
-        else:
-            return True
-
-# Return true if a union member list contains at least one non-nil type member (rejecting all-nil `(or nil nil)`).
-def xao_or_has_non_nil_p(args) -> bool:
-    return xao_or_has_non_nil_loop(args)
-
 # Lowercase a list of type-parameter symbols into a string list for generic alias instantiation.
 def xao_lower_syms_loop(xs, acc):
     if (xs is None):
@@ -1376,13 +1334,6 @@ def xao_push_targs_tag[A, B](xs: list[A], tag: B, stk: list[tuple[A, B]]) -> lis
         return stk
     else:
         return xao_push_targs_tag(tail(xs), tag, cons(cons(head(xs), tag), stk))
-
-# Push type arguments onto the alias-aware validation worklist, preserving each item's subst, visiting set, depth, and active decl table.
-def xao_push_targs_ctx(xs, tag, subst, visiting, depth: int, stk):
-    if (xs is None):
-        return stk
-    else:
-        return xao_push_targs_ctx(tail(xs), tag, subst, visiting, depth, cons([head(xs), tag, subst, visiting, depth, None], stk))
 
 # Push type arguments onto the alias-aware worklist with an explicit active declaration table `cur-al`.
 # local
@@ -1563,11 +1514,6 @@ def xao_push_nominal_args(aparams, args, epset, subst, visiting, cur_al, depth: 
                 return cons(None, stk)
         else:
             return xao_push_nominal_args(tail(aparams), tail(args), epset, subst, visiting, cur_al, depth, cons([arg, True, subst, visiting, depth, cur_al], stk))
-
-# Bind generic alias parameters to their concrete argument expressions, capturing the caller's substitution map per arg.
-def xao_bind_alias_subst(aparams, args, caller_subst, acc):
-    r = xao_bind_alias_subst_eff(aparams, args, None, caller_subst, {}, None, 0, acc, None)
-    return cons(al_at(r, 0), al_at(r, 1))
 
 # Follow top-level `(type ...)` aliases (with cycle and depth guard) to test whether a type resolves to `list` or `(list T)`.
 def xao_expand_alias_for_list_loop(ty, aliases, visiting, depth: int) -> bool:
@@ -2117,13 +2063,6 @@ def xao_collect_type_aliases_loop(forms, aliases):
     r = xao_collect_type_decls_loop(forms, aliases, None, {})
     return cons(al_at(r, 0), al_at(r, 1))
 
-# Build a lowercased string set from a list of lowercased type-parameter names.
-def xao_str_list_to_set(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xao_str_list_to_set(tail(xs), map_put(acc, head(xs), True))
-
 # Validate every collected `(type ...)`, `(struct ...)`, `(defstruct ...)`, and `(data ...)` body under its own `(tpset, epset)` and per-scope variant tracking.
 # local
 def xao_validate_type_decls_loop(decls, aliases, seen_vars) -> bool:
@@ -2158,18 +2097,6 @@ def xao_validate_type_decls_loop(decls, aliases, seen_vars) -> bool:
                 return xao_validate_type_decls_loop(tail(decls), aliases, tail(vr))
             else:
                 return None
-
-# Validate every collected declaration entry in `aliases` by key list.
-def xao_validate_type_aliases_loop(ks, aliases) -> bool:
-    if (ks is None):
-        return True
-    else:
-        k = head(ks)
-        entry = aliases.get(k)
-        if al_truthy(xao_validate_type_decls_loop([cons(k, entry)], aliases, {})):
-            return xao_validate_type_aliases_loop(tail(ks), aliases)
-        else:
-            return None
 
 # Project one module's validated local type declarations onto its export set, capturing local alias scope on exported aliases.
 # local
@@ -2345,18 +2272,10 @@ def xao_ret_mentions_result_loop_with(stk, tpset, epset):
         else:
             return xao_ret_mentions_result_loop_with(rem, tpset, epset)
 
-# Explicit-stack walk checking whether an expression contains an unquoted reference to `result` (excluding `(Result T ...)` ADT type heads).
-def xao_ret_mentions_result_loop(stk):
-    return xao_ret_mentions_result_loop_with(stk, None, None)
-
 # Return true when a return-annotation subform mentions `result` unquoted under `tpset`/`epset` (indicating a refinement predicate).
 # local
 def xao_ret_mentions_result_with_p(expr, tpset, epset):
     return xao_ret_mentions_result_loop_with([expr], tpset, epset)
-
-# Return true when a return-annotation subform mentions `result` unquoted (indicating a refinement predicate).
-def xao_ret_mentions_result_p(expr):
-    return xao_ret_mentions_result_loop_with([expr], None, None)
 
 # Recognize known refinement predicate heads to distinguish refinements from nested parameterized types.
 def xao_ret_pred_head_p(p0):
@@ -2506,10 +2425,6 @@ def xao_or_looks_like_pred_loop(stk, val_env) -> bool:
 def xao_or_looks_like_pred_with_p(p0, val_env) -> bool:
     return xao_or_looks_like_pred_loop(tail(p0), val_env)
 
-# Return true when an `(or ...)` return subform looks like a boolean refinement predicate without value-scope lookup.
-def xao_or_looks_like_pred_p(p0) -> bool:
-    return xao_or_looks_like_pred_loop(tail(p0), None)
-
 # Distinguish a refinement predicate from a nested type argument using optional `val-env` for defined predicate functions.
 def xao_ret_is_pred_with_p(p0, tpset, epset, val_env) -> bool:
     if al_truthy(xao_ret_mentions_result_with_p(p0, tpset, epset)):
@@ -2522,10 +2437,6 @@ def xao_ret_is_pred_with_p(p0, tpset, epset, val_env) -> bool:
         return xao_or_looks_like_pred_with_p(p0, val_env)
     else:
         return xao_ret_pred_head_p(p0)
-
-# Distinguish a refinement predicate from a nested type argument, treating type-like `(or ...)` forms as union types so invalid unions stay in the base type.
-def xao_ret_is_pred_p(p0, tpset, epset) -> bool:
-    return xao_ret_is_pred_with_p(p0, tpset, epset, None)
 
 # Validate generic type and effect parameters in a struct, data, or type header, rejecting empty, slash-containing, reserved, duplicate, and invalid `!` names.
 def xao_type_hdr_params_valid_loop(xs, seen) -> bool:
@@ -2867,10 +2778,6 @@ def xao_valid_cap_list_with_p(xs, epset) -> bool:
     else:
         return None
 
-# Validate that every element in a parenthesized capability list is a valid builtin capability symbol.
-def xao_valid_cap_list_p(xs) -> bool:
-    return xao_proper_list_all_p(xs, xao_valid_cap_sym_p)
-
 # Recognize a valid def-header capability spec (single cap/!e or non-empty list of caps/!e) under effect scope `epset`.
 def xao_valid_cap_spec_with_p(c0, epset) -> bool:
     return al_or(
@@ -2881,19 +2788,6 @@ def xao_valid_cap_spec_with_p(c0, epset) -> bool:
 # Recognize a valid single capability symbol or list of capability symbols in a def header.
 def xao_valid_cap_spec_p(c0):
     return xao_valid_cap_spec_with_p(c0, None)
-
-# Validate the 3rd-argument effect spec of (fn (A ...) R eff): (), !pure, !cap/!e, or (!c1 !e).
-def xao_valid_fn_eff_spec_p(eff, epset) -> bool:
-    if (eff is None):
-        return True
-    elif (symbolp(eff) and al_equal(string_downcase(str(eff)), "!pure")):
-        return True
-    elif al_truthy(xao_valid_cap_sym_with_p(eff, epset)):
-        return True
-    elif (pairp(eff) and al_truthy(xao_valid_cap_list_with_p(eff, epset))):
-        return True
-    else:
-        return None
 
 # Capability slot exactly as the compiler's xa-defun-split-cap reads it: any `!` symbol or a list headed by one
 # (invalid names are its error to report, never body expressions to optimize).
@@ -2989,10 +2883,6 @@ def xao_def_body_keep_header(prefix, body, obody):
 def xao_binder_type_ok_with_p(ty, epset) -> bool:
     return xao_type_expr_loop_eff([cons(ty, True)], None, epset, True)
 
-# Validate a type annotation appearing in a lambda param or bind/mv-let binder without effect params, rejecting ! unique types.
-def xao_binder_type_ok_p(ty) -> bool:
-    return xao_binder_type_ok_with_p(ty, None)
-
 # Validate one bare or typed (sym T) binder for lambda or bind/mv-let under effect scope `epset` (rejecting ! unique types and `&rest`).
 def xao_valid_typed_binder_with_p(b, epset) -> bool:
     if ((b is None) or (symbolp(b) and (not al_truthy(xao_rest_kw_p(b))))):
@@ -3003,10 +2893,6 @@ def xao_valid_typed_binder_with_p(b, epset) -> bool:
         return xao_binder_type_ok_with_p(head(tail(b)), epset)
     else:
         return None
-
-# Validate one bare or typed (sym T) binder for lambda or bind/mv-let without effect params (rejecting ! unique types).
-def xao_valid_typed_binder_p(b) -> bool:
-    return xao_valid_typed_binder_with_p(b, None)
 
 # Validate a proper list of mixed bare and typed (sym T) binders under effect scope `epset`.
 def xao_valid_typed_binders_with_p(bs, epset) -> bool:
@@ -3145,10 +3031,6 @@ def xao_split_lambda_parts_with(expr, epset):
         else:
             return (True, params, None, rest)
 
-# Split a lambda form into (values valid-p params ret-prefix body) without enclosing effect params.
-def xao_split_lambda_parts(expr):
-    return xao_split_lambda_parts_with(expr, None)
-
 # Return true if a lambda form has valid (non-unique) typed/bare params and optional -> RetType under `epset`.
 def xao_valid_lambda_form_with_p(expr, epset) -> bool:
     ok, _ps, _rp, _body = xao_split_lambda_parts_with(expr, epset)
@@ -3249,10 +3131,6 @@ def xao_valid_let_binds_with_p(binds, tpset, epset) -> bool:
         return xao_valid_let_binds_with_p(tail(binds), tpset, epset)
     else:
         return None
-
-# Verify that a let/let* binding list consists solely of well-formed 2-element (var rhs) or ((var T) rhs) entries.
-def xao_valid_let_binds_p(binds) -> bool:
-    return xao_valid_let_binds_with_p(binds, None, None)
 
 # Verify that every cond clause is a non-empty proper list.
 def xao_valid_cond_clauses_p(clauses):
@@ -3447,10 +3325,6 @@ def xao_pure_expr_loop_ctx(stk, impure_fns, tctx):
             else:
                 return None
 
-# Iterative shadow- and impurity-aware classifier certifying expressions are non-effectful without extra effect/alias context.
-def xao_pure_expr_loop(stk, impure_fns):
-    return xao_pure_expr_loop_ctx(stk, impure_fns, None)
-
 # Check expression purity under a given lexical shadow map, impure-function set, and effect/alias context `tctx`.
 def xao_pure_expr_sh_ctx_p(expr, sh, impure_fns, tctx):
     return xao_pure_expr_loop_ctx([cons(expr, sh)], impure_fns, tctx)
@@ -3458,10 +3332,6 @@ def xao_pure_expr_sh_ctx_p(expr, sh, impure_fns, tctx):
 # Check expression purity under a given lexical shadow map and interprocedural impure-function set.
 def xao_pure_expr_sh_p(expr, sh, impure_fns):
     return xao_pure_expr_loop_ctx([cons(expr, sh)], impure_fns, None)
-
-# Check expression purity with an empty shadow map and a given interprocedural impure-function set.
-def xao_pure_expr_with_p(expr, impure_fns):
-    return xao_pure_expr_loop_ctx([cons(expr, {})], impure_fns, None)
 
 # Check expression purity using only built-in pure operators and empty shadowing.
 def xao_pure_expr_p(expr):
@@ -3651,17 +3521,9 @@ def xao_scan_defuns_impure_pass_mod_a(forms: list[Any], mod_pfx, imp: XaoSymSet,
         else:
             return xao_scan_defuns_impure_pass_mod_a(tail(forms), mod_pfx, imp, chg, aliases)
 
-# Inter-procedural impurity fixpoint across top-level def/defun forms without pre-collected aliases.
-def xao_scan_defuns_impure_pass_mod(forms: list[Any], mod_pfx, imp: XaoSymSet, chg: bool) -> tuple[bool, XaoSymSet]:
-    return xao_scan_defuns_impure_pass_mod_a(forms, mod_pfx, imp, chg, None)
-
 # Run one top-level pass marking functions with impure bodies in the interprocedural impurity map.
 def xao_scan_defuns_impure_pass_a(forms: list[Any], imp: XaoSymSet, chg: bool, aliases) -> tuple[bool, XaoSymSet]:
     return xao_scan_defuns_impure_pass_mod_a(forms, None, imp, chg, aliases)
-
-# Run one top-level pass marking functions with impure bodies without alias context.
-def xao_scan_defuns_impure_pass(forms: list[Any], imp: XaoSymSet, chg: bool) -> tuple[bool, XaoSymSet]:
-    return xao_scan_defuns_impure_pass_mod_a(forms, None, imp, chg, None)
 
 # Iterate the interprocedural impurity scan until fixed point or pass cap with alias context `aliases`.
 def xao_find_impure_defuns_loop_a(forms: list[Any], imp: XaoSymSet, lim: int, aliases) -> XaoSymSet:

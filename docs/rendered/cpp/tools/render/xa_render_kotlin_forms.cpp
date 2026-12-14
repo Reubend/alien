@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 100 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 99 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -852,7 +852,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       const auto nm = al_str(p);
       return ((!(al_equal(nm, "nil"))) &&
         (!(al_equal(nm, "t"))) &&
-        al_is_null(xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)));
+        al_is_null(xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)));
     }()));
 }
 
@@ -869,7 +869,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return true;
   } else if (al_is_sym(al_head(pat)) &&
     al_truthy(xar_proper_list_p(al_tail(pat))) &&
-    (!(al_is_null(xar_kt_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl))))) {
+    (!(al_is_null(xar_sw_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl))))) {
     return al_truthy(xar_all_p(
       al_tail(pat),
       [=](auto p) -> AlVal {
@@ -904,7 +904,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
         return nullptr;
       }
     }();
-    const auto vinfo = al_if(al_is_null(vraw), [&]() { return nullptr; }, [&]() { return xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl); });
+    const auto vinfo = al_if(al_is_null(vraw), [&]() { return nullptr; }, [&]() { return xar_sw_prescan_lookup("__kt_adts", vraw, env, stbl); });
     if (al_is_null(vinfo)) {
       return std::make_tuple(owner_key, seen);
     } else {
@@ -982,7 +982,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return nullptr;
     }
   }();
-  const auto vinfo = al_if(al_is_null(vraw), [&]() { return nullptr; }, [&]() { return xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl); });
+  const auto vinfo = al_if(al_is_null(vraw), [&]() { return nullptr; }, [&]() { return xar_sw_prescan_lookup("__kt_adts", vraw, env, stbl); });
   if (al_is_null(vinfo)) {
     return nullptr;
   } else {
@@ -1063,7 +1063,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     if (al_equal(nm, "_") ||
       al_equal(nm, "nil") ||
       al_equal(nm, "t") ||
-      (!(al_is_null(xar_kt_prescan_lookup("__kt_adts", nm, env, stbl))))) {
+      (!(al_is_null(xar_sw_prescan_lookup("__kt_adts", nm, env, stbl))))) {
       return acc;
     } else {
       return al_cons(al_cons(pat, access), acc);
@@ -1087,7 +1087,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     (al_eq(al_head(pat), al_sym("list")) || al_eq(al_head(pat), al_sym("vec")))) {
     return xar_kt_pat_idx_binds(al_tail(pat), int64_t{0}, access, env, stbl, acc);
   } else if (al_is_sym(al_head(pat))) {
-    const auto vinfo = xar_kt_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl);
+    const auto vinfo = xar_sw_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl);
     if (!al_is_null(vinfo)) {
       return xar_kt_pat_field_binds(al_at_c<5>(vinfo), al_tail(pat), access, env, stbl, acc);
     } else if (al_truthy(xar_stbl_has_in_p(al_str(al_head(pat)), env, stbl))) {
@@ -1133,7 +1133,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return xar_kt_render_expr(pat, env, stbl);
   } else if (al_is_sym(pat)) {
     const auto nm = al_str(pat);
-    const auto vinfo = xar_kt_prescan_lookup("__kt_adts", nm, env, stbl);
+    const auto vinfo = xar_sw_prescan_lookup("__kt_adts", nm, env, stbl);
     if (!al_is_null(vinfo)) {
       return al_cat("is ", xar_kt_qual_type(al_at_c<0>(vinfo), al_at_c<1>(vinfo), env, kw), ".", al_at_c<2>(vinfo));
     } else if (al_equal(nm, "nil")) {
@@ -1150,7 +1150,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else if (al_is_pair(pat) && al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("quote"))) {
     return xar_kt_render_quote(al_head(al_tail(pat)));
   } else if (al_is_pair(pat) && al_is_sym(al_head(pat))) {
-    const auto vinfo = xar_kt_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl);
+    const auto vinfo = xar_sw_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl);
     if (!al_is_null(vinfo)) {
       return al_cat("is ", xar_kt_qual_type(al_at_c<0>(vinfo), al_at_c<1>(vinfo), env, kw), ".", al_at_c<2>(vinfo));
     } else {
@@ -1275,7 +1275,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return al_cat(scrut, " == ", xar_kt_render_expr(pat, env, stbl));
   } else if (al_is_sym(pat)) {
     const auto nm = al_str(pat);
-    const auto vinfo = xar_kt_prescan_lookup("__kt_adts", nm, env, stbl);
+    const auto vinfo = xar_sw_prescan_lookup("__kt_adts", nm, env, stbl);
     if (!al_is_null(vinfo)) {
       return al_cat(scrut, " is ", xar_kt_qual_type(al_at_c<0>(vinfo), al_at_c<1>(vinfo), env, kw), ".", al_at_c<2>(vinfo));
     } else if (al_equal(nm, "nil")) {
@@ -1310,7 +1310,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     (al_eq(al_head(pat), al_sym("list")) || al_eq(al_head(pat), al_sym("vec")))) {
     return xar_kt_join_conds(al_cons(al_cat(scrut, " is List<*> && ", scrut, ".size == ", al_str(xar_proper_list_len(al_tail(pat)))), xar_kt_pat_idx_conds(al_tail(pat), int64_t{0}, scrut, env, stbl, nullptr)));
   } else if (al_is_sym(al_head(pat))) {
-    const auto vinfo = xar_kt_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl);
+    const auto vinfo = xar_sw_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl);
     if (!al_is_null(vinfo)) {
       return xar_kt_join_conds(al_cons(al_cat(scrut, " is ", xar_kt_qual_type(al_at_c<0>(vinfo), al_at_c<1>(vinfo), env, kw), ".", al_at_c<2>(vinfo)), xar_kt_pat_field_conds(al_at_c<5>(vinfo), al_tail(pat), scrut, env, stbl, nullptr)));
     } else if (al_truthy(xar_stbl_has_in_p(al_str(al_head(pat)), env, stbl))) {
@@ -1325,29 +1325,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     }
   } else {
     return "true";
-  }
-}
-
-/// Map pattern variable symbols directly to their `scrut.field` expressions inside a Kotlin `:when` guard.
-// local
-[[nodiscard]] AlVal xar_kt_guard_env(auto bnds, auto env) {
-  if (al_is_null(bnds)) {
-    return env;
-  } else {
-    const auto sym = al_head(al_head(bnds));
-    const auto ax = al_tail(al_head(bnds));
-    const auto rm = al_put(xar_env_rmap(env), al_str(sym), ax);
-    return xar_kt_guard_env(
-      al_tail(bnds),
-      std::vector<AlVal>{
-        rm,
-        xar_env_used(env),
-        xar_env_kw(env),
-        xar_env_curmod(env),
-        xar_env_aliases(env),
-        xar_env_unqual(env),
-      }
-    );
   }
 }
 
@@ -1376,7 +1353,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       const auto cbase = al_if(al_truthy(is_wild), [&]() { return "true"; }, [&]() { return xar_kt_pat_cond(pat, scrut, env, stbl); });
       const auto bnds = al_if(al_truthy(is_wild), [&]() { return nullptr; }, [&]() { return al_reverse(xar_kt_pat_binds(pat, scrut, env, stbl, nullptr)); });
       const auto is_else = ((!al_truthy(has_g)) && al_equal(cbase, "true"));
-      const auto genv = al_if(al_truthy(has_g), [&]() { return xar_kt_guard_env(bnds, env); }, [&]() { return env; });
+      const auto genv = al_if(al_truthy(has_g), [&]() { return xar_sw_guard_env(bnds, env); }, [&]() { return env; });
       const auto gstr = al_if(al_truthy(has_g), [&]() { return xar_kt_render_cond(guard, genv, stbl); }, [&]() { return nullptr; });
       const auto lhs = [&]() -> AlVal {
         if (al_truthy(is_else)) {
@@ -1426,7 +1403,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return ((!(al_equal(nm, "_"))) &&
       (!(al_equal(nm, "nil"))) &&
       (!(al_equal(nm, "t"))) &&
-      al_is_null(xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)));
+      al_is_null(xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)));
   } else if (!al_is_pair(pat)) {
     return false;
   } else if (al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("quote"))) {

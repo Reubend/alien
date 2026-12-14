@@ -1,11 +1,10 @@
-# [Alien pure view (python) | 6 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 4 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
-def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Shared prelude: a helper whose precondition makes an eagerly evaluated default unprovable.
 # local
@@ -224,39 +223,11 @@ def xan_st_t18a_bad():
         cons("(def f ((a i64)) -> i64 (let ((__xt18a_g0_0 a)) 1))", "Reserved verifier name")
     ]
 
-# Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`.
-# local
-# !caps: (!try)
-def xan_st_t18a_all_bad(cases, n: int):
-    if (cases is None):
-        return cons(True, n)
-    else:
-        r = xan_verify_source(head(head(cases)))
-        if al_truthy(head(r)):
-            return cons(None, ("accepted: " + head(head(cases))))
-        elif (not al_truthy(xan_str_contains_p(tail(r), tail(head(cases))))):
-            return cons(None, ("wrong reason (" + tail(r) + ") for: " + head(head(cases))))
-        else:
-            return xan_st_t18a_all_bad(tail(cases), al_wrap((n + 1)))
-
-# Every positive verifies; returns `(cons ok count-or-detail)`.
-# local
-# !caps: (!try)
-def xan_st_t18a_all_good(srcs, n: int):
-    if (srcs is None):
-        return cons(True, n)
-    else:
-        r = xan_verify_source(head(srcs))
-        if al_truthy(head(r)):
-            return xan_st_t18a_all_good(tail(srcs), al_wrap((n + 1)))
-        else:
-            return cons(None, (tail(r) + " in: " + head(srcs)))
-
 # Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran.
 # !caps: (!io !try)
 def xan_st_t18a_patterns():
-    gr = xan_st_t18a_all_good(xan_st_t18a_good(), 0)
-    br = xan_st_t18a_all_bad(xan_st_t18a_bad(), 0)
+    gr = xan_st_t15_all_good(xan_st_t18a_good(), 0)
+    br = xan_st_t15_all_bad(xan_st_t18a_bad(), 0)
     cnt = xan_verify_source("(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))")
     ok = ((head(cnt) if al_truthy(head(br)) else None) if al_truthy(head(gr)) else None)
     return xan_st_report(

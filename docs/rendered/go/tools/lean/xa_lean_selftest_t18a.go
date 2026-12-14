@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 13 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 12 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -24,38 +24,6 @@ func alEq(a, b any) (eq bool) {
 	}()
 	return a == b
 }
-func alEqual(a, b any) bool { // structural equality
-	switch x := a.(type) {
-	case []any:
-		y, ok := b.([]any)
-		if !ok || len(x) != len(y) {
-			return false
-		}
-		for i := range x {
-			if !alEqual(x[i], y[i]) {
-				return false
-			}
-		}
-		return true
-	case map[any]any:
-		y, ok := b.(map[any]any)
-		if !ok || len(x) != len(y) {
-			return false
-		}
-		for k, v := range x {
-			yv, exists := y[k]
-			if !exists || !alEqual(v, yv) {
-				return false
-			}
-		}
-		return true
-	case AlPair:
-		y, ok := b.(AlPair)
-		return ok && alEqual(x.Head, y.Head) && alEqual(x.Tail, y.Tail)
-	default:
-		return alEq(a, b)
-	}
-}
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
@@ -80,49 +48,6 @@ func alAt(v any, i int64) any {
 	case []uint8:
 		if i < 0 { i += int64(len(x)) }
 		return int64(x[i])
-	default:
-		return nil
-	}
-}
-func alLen(v any) int64 {
-	switch x := v.(type) {
-	case string:
-		return int64(len(x))
-	case []any:
-		return int64(len(x))
-	case []float64:
-		return int64(len(x))
-	case []int64:
-		return int64(len(x))
-	case []float32:
-		return int64(len(x))
-	case []int32:
-		return int64(len(x))
-	case []uint8:
-		return int64(len(x))
-	case map[any]any:
-		return int64(len(x))
-	case AlPair:
-		var n int64
-		cur := v
-		for p, ok := cur.(AlPair); ok; p, ok = cur.(AlPair) {
-			n++
-			cur = p.Tail
-		}
-		if s, ok := cur.([]any); ok {
-			n += int64(len(s))
-		}
-		return n
-	default:
-		return 0
-	}
-}
-func alSub(s any, i, j int64) any {
-	switch x := s.(type) {
-	case string:
-		return x[i:j]
-	case []any:
-		return x[i:j]
 	default:
 		return nil
 	}
@@ -299,18 +224,6 @@ func xalStT18aRejects(cases any, n int64) any {
 	}
 }
 
-// Insert theorem text before the namespace's closing `end <mod>` line.
-// local
-func xalStT18aInsert(code string, mod string, thms string) string {
-	tail := alCat("end ", mod, "\n")
-	if ((alLen(code) >= alLen(tail)) &&
-		alEqual(alSub(code, alWrap((alLen(code) - alLen(tail))), alLen(code)), tail)) {
-		return alCat(alSub(code, 0, alWrap((alLen(code) - alLen(tail)))), thms, "\n", tail)
-	} else {
-		return alCat(code, "\n", thms, "\n")
-	}
-}
-
 // Write each kernel negative as its own Lean file; returns `(cons jobs keys)`.
 // local
 // !caps: !fs
@@ -320,7 +233,7 @@ func xalStT18aWriteNegs(negs any, code string, tmpDir string, i int64, jobs any,
 	} else {
 		key := alCat("t18a_neg_", alStr(i))
 		p := alCat(tmpDir, "/", key, ".lean")
-		writeFile(p, xalStT18aInsert(code, "T18aTest", alHead(negs)))
+		writeFile(p, xalStT15Insert(code, "T18aTest", alHead(negs)))
 		return xalStT18aWriteNegs(
 			alTail(negs),
 			code,
@@ -349,7 +262,7 @@ func xalStPrepT18a(leanBin any, tmpDir any, usePre any) any {
 			return []any{alSym("done"), nil, alCat("T18A positive suite failed to extract: ", code)}
 		} else {
 			p := alCat(tmpDir, "/t18a_patterns.lean")
-			full := xalStT18aInsert(code, "T18aTest", xalStT18aPosThms())
+			full := xalStT15Insert(code, "T18aTest", xalStT18aPosThms())
 			hasModel := alAnd(
 				xalStrContainsP(code, "aIsFix61 __xal_m"),
 				func() any {

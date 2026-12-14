@@ -1,5 +1,5 @@
-// [Alien pure view (cpp) | 57 fns, 0 structs | 28 effectful]
-// effects: sys-exec=15
+// [Alien pure view (cpp) | 54 fns, 0 structs | 27 effectful]
+// effects: sys-exec=14
 
 #include <any>
 #include <cstddef>
@@ -394,24 +394,6 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 
 [[nodiscard]] bool xar_t18_st_diag_all(std::string src, auto langs, std::string needle);
 
-/// Render Alien source to one target, returning empty string if parsing fails.
-// local
-[[nodiscard]] std::string xar_t18_st_render(std::string src, std::string lang) {
-  const auto pres = xar_parse_lisp(src);
-  if (al_is_null(al_head(pres))) {
-    return "";
-  } else {
-    const auto forms = al_tail(pres);
-    if (al_equal(lang, "compact-src")) {
-      return xar_st_m_rcmp_src(src, forms, AlMap{});
-    } else if (al_equal(lang, "compact-ast")) {
-      return xar_st_m_rcmp(forms, "", AlMap{});
-    } else {
-      return xar_st_m_rs(src, forms, lang, nullptr);
-    }
-  }
-}
-
 /// Render Alien source inside `xa-try`, returning `(values ok output-or-error)`.
 // local
 // effects: !try
@@ -461,18 +443,6 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
       "__xar_t15_call",
       "__xar_t15_generic"
     )));
-}
-
-/// Check that every substring in `needles` occurs in `hay`.
-// local
-[[nodiscard]] bool xar_t18_st_has_list(std::string hay, auto needles) {
-  if (al_is_null(needles)) {
-    return true;
-  } else if (al_truthy(xar_str_contains_p(hay, al_head(needles)))) {
-    return xar_t18_st_has_list(hay, al_tail(needles));
-  } else {
-    return false;
-  }
 }
 
 /// Verify a fail-closed diagnostic uses the exact Section 10.2 unsupported-construct format for `lang`.
@@ -554,29 +524,6 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     } else {
       (void)(al_print(al_cat("  ", label, " py: rc=", al_str(al_head(r)), " got=", got, " want=", want, " err=", xar_trim(al_nth(int64_t{2}, r)))));
       return false;
-    }
-  }
-}
-
-/// Type-check rendered TypeScript with `tsc --noEmit --strict` when installed, else emit `[SKIP]`.
-// local
-// effects: (!io !fs !exec)
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_t18_st_check_tsc(auto td, std::string stem, std::string ts) {
-  const auto tsc = xar_which_cached("tsc", td);
-  if (al_equal(tsc, "")) {
-    (void)(xar_skip("tsc", al_cat(stem, " tsc --noEmit --strict"), al_cat(td, "/x")));
-    return std::make_tuple(true, "SKIPPED");
-  } else {
-    const auto tp = xar_path_join(td, al_cat(stem, "_strict.ts"));
-    [[maybe_unused]] const auto _w = al_write_file(tp, ts);
-    const auto r = al_sys_exec(al_list(tsc, "--noEmit", "--strict", "--target", "ES2022", "--module", "ES2022", tp), "");
-    const auto err = xar_trim(al_cat(al_nth(int64_t{1}, r), " ", al_nth(int64_t{2}, r)));
-    (void)(xar_safe_unlink(tp));
-    if (al_head(r) == int64_t{0}) {
-      return std::make_tuple(true, "");
-    } else {
-      (void)(al_print(al_cat("  ", stem, " tsc: ", err)));
-      return std::make_tuple(nullptr, err);
     }
   }
 }
@@ -728,10 +675,10 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 [[nodiscard]] bool xar_t18_st_sec7_dyn(auto td, bool is312) {
   const auto src = xar_t18_st_sec7_src();
   const auto esrc = xar_t18_st_sec7_erl_src();
-  const auto py = xar_t18_st_render(src, "py");
-  const auto js = xar_t18_st_render(src, "js");
-  const auto ts = xar_t18_st_render(src, "ts");
-  const auto erl = xar_t18_st_render(esrc, "erl");
+  const auto py = xar_t15_test_render(src, "py");
+  const auto js = xar_t15_test_render(src, "js");
+  const auto ts = xar_t15_test_render(src, "ts");
+  const auto erl = xar_t15_test_render(esrc, "erl");
   const auto py_want = "5003|10|4|0|7|3|2|mf|mf|1|True|True|True|8|-1|[1, 3]|True";
   const auto js_want = "5003|10|4|0|7|3|2|mf|mf|1|true|true|true|8|-1|1,3|true";
   const auto erl_want = "{5003,10,4,0,7,2,mf,mf,1,no,nil,no,8,-1,[1,3],none}";
@@ -744,7 +691,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto ok_ts = xar_st_run_ts(td, "t18_sec7_ts", ts, xar_t18_st_sec7_js_drv(true), js_want);
   const auto ok_erl = xar_st_run_erl(td, "t18-sec7-erl", erl, xar_t18_st_sec7_erl_expr(), erl_want);
   const auto [ef_ok, ef_msg] = xar_t18_st_try_render(src, "erl");
-  const auto [tsc_ok, tsc_err] = xar_t18_st_check_tsc(td, "t18_sec7", ts);
+  const auto [tsc_ok, tsc_err] = xar_t15_test_check_tsc(td, "t18_sec7", ts);
   const auto erl_fc = al_and(
     (!al_truthy(ef_ok)),
     [&]() -> AlVal {
@@ -844,10 +791,10 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18_st_adt_mix_dyn(auto td) {
   const auto src = xar_t18_st_adt_mix_src();
-  const auto py = xar_t18_st_render(src, "py");
-  const auto js = xar_t18_st_render(src, "js");
-  const auto ts = xar_t18_st_render(src, "ts");
-  const auto erl = xar_t18_st_render(src, "erl");
+  const auto py = xar_t15_test_render(src, "py");
+  const auto js = xar_t15_test_render(src, "js");
+  const auto ts = xar_t15_test_render(src, "ts");
+  const auto erl = xar_t15_test_render(src, "erl");
   const auto py_drv = al_cat("def _mf(fn):\n", "    try: fn(); return 'noerr'\n", "    except Exception as e: return 'mf' if 'Match failure' in str(e) else str(e)\n", "print(f'{adt_mix(None)}|{adt_mix(mk_aa(5))}|{adt_mix(mk_bb(7))}|{_mf(lambda: adt_mix(99))}|'", "f'{adt_mix_p(None)}|{adt_mix_p(mk_pp(5))}|{_mf(lambda: adt_mix_p(99))}')\n");
   const auto js_drv = al_cat("function _mf(fn) { try { fn(); return 'noerr'; } catch (e) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n", "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n)),", " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n");
   const auto ts_drv = al_cat("function _mf(fn: () => unknown): string { try { fn(); return 'noerr'; } catch (e: any) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n", "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n)),", " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n");
@@ -867,10 +814,10 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18_st_sem_dyn(auto td, bool is312) {
   const auto src = xar_t18_st_sem_src();
-  const auto py = xar_t18_st_render(src, "py");
-  const auto js = xar_t18_st_render(src, "js");
-  const auto ts = xar_t18_st_render(src, "ts");
-  const auto erl = xar_t18_st_render(src, "erl");
+  const auto py = xar_t15_test_render(src, "py");
+  const auto js = xar_t15_test_render(src, "js");
+  const auto ts = xar_t15_test_render(src, "ts");
+  const auto erl = xar_t15_test_render(src, "erl");
   const auto nom = (xar_t18_st_no_markers_p(py) &&
     xar_t18_st_no_markers_p(js) &&
     xar_t18_st_no_markers_p(ts) &&
@@ -1090,8 +1037,8 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18_st_native_review(auto td) {
   const auto src = xar_t18_st_native_review_src();
-  const auto go_out = xar_t18_st_render(src, "go");
-  const auto rs_out = xar_t18_st_render(src, "rust");
+  const auto go_out = xar_t15_test_render(src, "go");
+  const auto rs_out = xar_t15_test_render(src, "rust");
   const auto header = "use std::collections::HashMap;\npub type Symbol = &'static str;\nfn sym(s: &'static str) -> Symbol { s }\n";
   const auto tail = al_cat("fn main() { println!(\"{}|{}|{}|{}|{}|{}|{}|{}\", ", "test_map(HashMap::new()), test_map(HashMap::from([(\":a\", 7)])), ", "test_opt_map(HashMap::from([(\":a\", None)])), test_opt_map(HashMap::from([(\":a\", Some(7))])), ", "test_multi(Some(1), 2), test_multi(None, 2), test_literal(Some(1)), test_literal(None)); }");
   const auto driver = al_cat("one, seven := int64(1), int64(7)\n", "fmt.Printf(\"%d|%d|%d|%d|%d|%d|%d|%d\\n\", ", "testMap(map[AlSym]int64{}), testMap(map[AlSym]int64{alSym(\":a\"): 7}), ", "testOptMap(map[AlSym]*int64{alSym(\":a\"): nil}), testOptMap(map[AlSym]*int64{alSym(\":a\"): &seven}), ", "testMulti(&one, 2), testMulti(nil, 2), testLiteral(&one), testLiteral(nil))");
@@ -1196,11 +1143,11 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 [[nodiscard]] bool xar_t18_st_check_compact() {
   const auto s7 = xar_t18_st_sec7_src();
   const auto ss = xar_t18_st_sem_src();
-  const auto c7s = xar_t18_st_render(s7, "compact-src");
-  const auto c7a = xar_t18_st_render(s7, "compact-ast");
-  const auto c7s2 = xar_t18_st_render(c7s, "compact-src");
-  const auto css = xar_t18_st_render(ss, "compact-src");
-  const auto csa = xar_t18_st_render(ss, "compact-ast");
+  const auto c7s = xar_t15_test_render(s7, "compact-src");
+  const auto c7a = xar_t15_test_render(s7, "compact-ast");
+  const auto c7s2 = xar_t15_test_render(c7s, "compact-src");
+  const auto css = xar_t15_test_render(ss, "compact-src");
+  const auto csa = xar_t15_test_render(ss, "compact-ast");
   const auto p7s = xar_parse_lisp(c7s);
   const auto p7a = xar_parse_lisp(c7a);
   const auto p7std = xa_std_parse_lisp(c7s);
@@ -1217,7 +1164,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     (xar_proper_list_len(al_tail(p7s)) == int64_t{6}) &&
     (!al_is_null(al_head(pss))) &&
     (!al_is_null(al_head(psa))) &&
-    xar_t18_st_has_list(
+    al_truthy(xar_t15_test_has_list(
       c7s,
       al_list(
         "(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))",
@@ -1227,20 +1174,20 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
         "(if-match (record (:a (: x i64)) &open) v (* x 2) -1)",
         "(if-some ((x a) (y (+ x b))) (list x y) 'none)"
       )
-    ) &&
-    xar_t18_st_has_list(
+    )) &&
+    al_truthy(xar_t15_test_has_list(
       css,
       al_list(
         "(record (:host) (:port p) &open)",
         "(when-some ((x a) ((y i64) (+ x b))) (+ x y))",
         "(when-match (record (:k (: n i64)) &open) v (+ n 1))"
       )
-    ) &&
-    xar_t18_st_has_list(
+    )) &&
+    al_truthy(xar_t15_test_has_list(
       c7a,
       al_list("(record", "(: n i64)", "(: s str)", "(if-match", "(if-some")
-    ) &&
-    xar_t18_st_has_list(csa, al_list("(when-some", "(when-match")));
+    )) &&
+    al_truthy(xar_t15_test_has_list(csa, al_list("(when-some", "(when-match"))));
 }
 
 /// Verify Contract Section 6 pattern/binding diagnostics and Section 10.2 unsupported-construct diagnostics.
@@ -1446,9 +1393,9 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18_st_review_run(auto td, bool is312) {
   const auto src = xar_t18_st_review_src();
-  const auto py = xar_t18_st_render(src, "py");
-  const auto js = xar_t18_st_render(src, "js");
-  const auto erl = xar_t18_st_render(src, "erl");
+  const auto py = xar_t15_test_render(src, "py");
+  const auto js = xar_t15_test_render(src, "js");
+  const auto erl = xar_t15_test_render(src, "erl");
   const auto p = xar_t18_st_run_py(
     td,
     "t18-review-py",

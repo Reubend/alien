@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 127 fns, 0 structs | 8 effectful]
+# [Alien pure view (python) | 126 fns, 0 structs | 8 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1211,18 +1211,7 @@ def xal_xif_trait_methods_of(ms: XalStrlist, acc: list[Any]) -> list[Any]:
             if ((not (r is None)) and al_eq(al_at(r, 0), sym("ok")) and pairp(al_at(r, 1)))
             else None
         )
-        return xal_xif_trait_methods_of(tail(ms), (xal_t15_trait2_members(f, acc) if al_equal(h, "__xa_trait_meta2") else (xal_xif_trait_meth_names(nth(4, f), nth(1, f), acc) if (pairp(f) and al_num_eq(xal_list_len(f), 5) and stringp(nth(1, f))) else acc)))
-
-# Pairs each method name of one trait record's method list with the trait name.
-def xal_xif_trait_meth_names(ms, tname: str, acc: list[Any]) -> list[Any]:
-    if (not pairp(ms)):
-        return acc
-    else:
-        return xal_xif_trait_meth_names(tail(ms), tname, (
-            cons(cons(head(head(ms)), tname), acc)
-            if (pairp(head(ms)) and stringp(head(head(ms))))
-            else acc
-        ))
+        return xal_xif_trait_methods_of(tail(ms), (xal_t15_trait2_members(f, acc) if al_equal(h, "__xa_trait_meta2") else (xal_t15_assoc_names(nth(4, f), nth(1, f), acc) if (pairp(f) and al_num_eq(xal_list_len(f), 5) and stringp(nth(1, f))) else acc)))
 
 # Names of a unit's packed public top-level definitions (an XSG8 summary's u32-length-prefixed name and u32 arity
 # pairs), untyped functions included.

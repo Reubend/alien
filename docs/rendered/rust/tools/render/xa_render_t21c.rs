@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 59 fns, 0 structs | 0 effectful]
 fn _al_vec_append_max<T: Clone>(a: &[T], b: &[T], max_len: usize) -> Vec<T> { if a.len().checked_add(b.len()).map_or(true, |n| n > max_len) { panic!("vector size limit exceeded"); } [a, b].concat() }
 fn al_vec_append<T: Clone>(a: &[T], b: &[T]) -> Vec<T> { _al_vec_append_max(a, b, 33554432) }
 fn al_vec_append_u8(a: &[u8], b: &[u8]) -> Vec<u8> { _al_vec_append_max(a, b, 268435456) }
@@ -469,19 +469,6 @@ fn xar_t21_builtin_ret_ty(hn: String) -> Val {
     }
 }
 
-/// Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins).
-// local
-fn xar_t21_bind_params(ps: Val, vmap: Val) -> Val {
-    if (!pairp(ps)) {
-        vmap
-    } else if (symbolp(head(ps)) && (string_downcase(head(ps).to_string()) == "&rest")) {
-        xar_t21_bind_params(tail(ps), vmap)
-    } else {
-        let (psym, ht, ty) = xar_split_typed_item(head(ps));
-        xar_t21_bind_params(tail(ps), map_put(vmap, string_downcase(psym.to_string()), (if al_truthy(&(ht)) { ty } else { None })))
-    }
-}
-
 /// Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`.
 // local
 fn xar_t21_bind_vars(vs: Val, vmap: Val) -> Val {
@@ -657,7 +644,7 @@ fn xar_t21_walk_expr(x: Val, vmap: Val, idx: Val, scope: String, lang: String) -
             let (es, ts) = xar_t21_walk_exprs(tail(tail(tail(x))), vm2, idx, scope, lang, None, None);
             (cons(hd, cons(head(tail(x)), cons(rhs, es))), (if ts.is_none() { None } else { head(reverse(ts)) }))
         } else if ((hn == "lambda") && pairp(tail(x))) {
-            let vm2 = xar_t21_bind_params(head(tail(x)), vmap);
+            let vm2 = xar_t18b_bind_params(head(tail(x)), vmap);
             let (es, _ts) = xar_t21_walk_exprs(tail(tail(x)), vm2, idx, scope, lang, None, None);
             (cons(hd, cons(head(tail(x)), es)), None)
         } else if ((hn == "if") && (xar_proper_list_len(x) >= 3)) {
@@ -750,7 +737,7 @@ fn xar_t21_split_def_prefix(rest: Val, acc: Val) -> Val {
 // local
 fn xar_t21_walk_def(f: Val, idx: Val, scope: String, lang: String) -> Val {
     let params = nth(2, f);
-    let vmap = xar_t21_bind_params(params, HashMap::new());
+    let vmap = xar_t18b_bind_params(params, HashMap::new());
     let rest = tail(tail(tail(f)));
     let (pre, body) = xar_t21_split_def_prefix(rest, None);
     let (b2, _ts) = xar_t21_walk_exprs(body, vmap, idx, scope, lang, None, None);

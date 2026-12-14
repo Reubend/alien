@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 38 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -96,15 +96,6 @@ export function xaeBindOne(nm: unknown, bnd: XaeStrSet): XaeStrSet {
     return bnd;
   } else {
     return mapPut(bnd, stringDowncase(al_str(nm)), true);
-  }
-}
-
-/** Prepends every element of a possibly improper list onto `acc`. */
-export function xaePrependElems(xs: unknown, acc: readonly unknown[]): readonly unknown[] {
-  if ((!pairp(xs))) {
-    return acc;
-  } else {
-    return xaePrependElems(tail(xs), cons(head(xs), acc));
   }
 }
 
@@ -563,19 +554,6 @@ export function xaeModTraitBindHit(forms: unknown, binds: XaeStrMap): unknown {
     } else {
       return hit;
     }
-  }
-}
-
-/**
- * A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
- * takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
- * `xa-mod-chk-scope-traits`): the binding would silently capture the call.
- */
-export function xaeModChkScopeTraits(forms: unknown, modmap: ReadonlyMap<string, readonly unknown[]>): boolean {
-  if ((al_len(modmap) === 0n)) {
-    return true;
-  } else {
-    return xaeModChkScopeBinds(forms, xaeModScopeBindsAll(forms, modmap, new Map()));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -782,17 +782,6 @@ pub fn xal_expand_type_aliases(forms: Val) -> Val {
     )
 }
 
-/// Checks whether a lowercased parameter name already occurs among a function's fixed parameter symbols.
-pub fn xal_param_dup_ci_p(ps: Val, target_low: Val) -> Val {
-    if ps.is_none() {
-        None
-    } else if (string_downcase(head(ps).to_string()) == target_low) {
-        true
-    } else {
-        xal_param_dup_ci_p(tail(ps), target_low)
-    }
-}
-
 /// Enforce Lean-extraction purity and type-annotation validity across pre-parsed `defun`, `struct`, `data`, laws, and top-level forms.
 pub fn xal_verify_purity_with_parsed(parsed: Val, tmap: Val, fn_tmap: Val, allowed: Val, effects: Val, vmap: Val) -> Val {
     if parsed.is_none() {
@@ -817,7 +806,7 @@ pub fn xal_verify_purity_with_parsed(parsed: Val, tmap: Val, fn_tmap: Val, allow
                     al_truthy(&(xal_type_expr_p_with_eff(al_at(drec, 4), local_fn_tmap, epset, true, None)))))) {
                 cons(None, concat("invalid type annotation in defun ", (al_at(drec, 0)).to_string()))
             } else if (al_truthy(&(has_rest)) &&
-                al_truthy(&(xal_param_dup_ci_p(al_at(drec, 1), string_downcase(rest_name.to_string()))))) {
+                al_truthy(&(xal_tparams_has_name_p(al_at(drec, 1), string_downcase(rest_name.to_string()))))) {
                 cons(
                     None,
                     concat("Type error: duplicate &rest parameter ", rest_name.to_string(), " in defun ", (al_at(drec, 0)).to_string())

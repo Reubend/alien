@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 10 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 9 fns, 0 structs | 5 effectful]
 % effects: sys-exec=5
 -module(alien_mod).
 -export([xar_t21a_test_run/1]).
@@ -19,18 +19,6 @@ xar_t21a_test_render(Src, Lang) ->
                     false -> xar_st_m_rs(Src, Forms, Lang, nil)
                 end
             end
-    end.
-
-%% True when every needle in `needles` occurs in `hay`.
-% local
-% -spec xar_t21a_has_all(string(), any()) -> boolean().
-xar_t21a_has_all(Hay, Needles) ->
-    case (Needles =:= nil orelse Needles =:= []) of
-        true -> true;
-        false -> case al_truthy(xar_str_contains_p(Hay, al_car(Needles))) of
-            true -> xar_t21a_has_all(Hay, al_cdr(Needles));
-            false -> nil
-        end
     end.
 
 %% True when none of `needles` occurs in `hay`.
@@ -147,7 +135,7 @@ xar_t21a_fixture_src() ->
 % -spec xar_t21a_text_ok(string(), string(), string(), string(), string(), string(), string(), string(), string()) -> boolean().
 xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
     NoBroken = ["newtype(", "al_toplevel"],
-    case al_truthy(xar_t21a_has_all(
+    case al_truthy(xar_t15_test_has_list(
         Py,
         [
             "from typing import Any, NewType",
@@ -159,11 +147,11 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
         true ->
             case al_truthy(xar_t21a_has_none(Py, NoBroken)) of
                 true ->
-                    case al_truthy(xar_t21a_has_all(Js, ["@typedef {bigint} UserId", "@typedef {number} Price"])) of
+                    case al_truthy(xar_t15_test_has_list(Js, ["@typedef {bigint} UserId", "@typedef {number} Price"])) of
                         true ->
                             case al_truthy(xar_t21a_has_none(Js, NoBroken)) of
                                 true ->
-                                    case al_truthy(xar_t21a_has_all(
+                                    case al_truthy(xar_t15_test_has_list(
                                         Ts,
                                         [
                                             "type UserId = bigint & { readonly __brand: \"UserId\" };",
@@ -176,7 +164,7 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
                                         true ->
                                             case al_truthy(xar_t21a_has_none(Ts, NoBroken)) of
                                                 true ->
-                                                    case al_truthy(xar_t21a_has_all(
+                                                    case al_truthy(xar_t15_test_has_list(
                                                         Rs,
                                                         [
                                                             "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
@@ -193,7 +181,7 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
                                                         true ->
                                                             case al_truthy(xar_t21a_has_none(Rs, NoBroken)) of
                                                                 true ->
-                                                                    case al_truthy(xar_t21a_has_all(
+                                                                    case al_truthy(xar_t15_test_has_list(
                                                                         Go,
                                                                         [
                                                                             "type UserId int64",
@@ -207,7 +195,7 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
                                                                         true ->
                                                                             case al_truthy(xar_t21a_has_none(Go, NoBroken)) of
                                                                                 true ->
-                                                                                    case al_truthy(xar_t21a_has_all(
+                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                         Cpp,
                                                                                         [
                                                                                             "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
@@ -221,7 +209,7 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
                                                                                         true ->
                                                                                             case al_truthy(xar_t21a_has_none(Cpp, NoBroken)) of
                                                                                                 true ->
-                                                                                                    case al_truthy(xar_t21a_has_all(
+                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                         Sw,
                                                                                                         [
                                                                                                             "struct UserId: Hashable { var val: Int64 }",
@@ -235,7 +223,7 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
                                                                                                         true ->
                                                                                                             case al_truthy(xar_t21a_has_none(Sw, NoBroken)) of
                                                                                                                 true ->
-                                                                                                                    case al_truthy(xar_t21a_has_all(
+                                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                                         Kt,
                                                                                                                         [
                                                                                                                             "@JvmInline value class UserId(val `val`: Long)",
@@ -249,7 +237,7 @@ xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl) ->
                                                                                                                         true ->
                                                                                                                             case al_truthy(xar_t21a_has_none(Kt, NoBroken)) of
                                                                                                                                 true ->
-                                                                                                                                    case al_truthy(xar_t21a_has_all(
+                                                                                                                                    case al_truthy(xar_t15_test_has_list(
                                                                                                                                         Erl,
                                                                                                                                         ["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]
                                                                                                                                     )) of
@@ -307,9 +295,9 @@ xar_t21a_test_run(Td) ->
     Csrc = xar_t21a_test_render(Src, "compact-src"),
     Cast = xar_t21a_test_render(Src, "compact-ast"),
     TxtOk = xar_t21a_text_ok(Py, Js, Ts, Rs, Go, Cpp, Sw, Kt, Erl),
-    CmpOk = case al_truthy(xar_t21a_has_all(Csrc, ["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"])) of
+    CmpOk = case al_truthy(xar_t15_test_has_list(Csrc, ["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"])) of
         true ->
-            xar_t21a_has_all(Cast, ["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"]);
+            xar_t15_test_has_list(Cast, ["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"]);
         false -> nil
     end,
     ThOk = case al_truthy(xar_thread_bad_head_p("newtype")) of

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 139 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -911,12 +911,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Identifier-safe label of an impl's concrete type (`i64`, `point`, `list_i64`), the stem that keeps
-/// several impls of one trait distinct in every target namespace.
-[[nodiscard]] std::string xar_impl_ty_label(auto ty) {
-  return xar_label_ident(xar_ty_expr_label(ty));
-}
-
 /// Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 [[nodiscard]] std::string xar_impl_label_in(std::string tkey, std::string tname, auto ty, auto env, auto stbl, auto kw, std::string lang) {
   const auto tmod = xar_trait_key_mod(tkey, stbl);
@@ -1137,13 +1131,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Rendered name of one per-impl function in a target, resolved through the active scope so a trait
-/// inside an inline module gets the same flattened module prefix its definitions carry.
-[[nodiscard]] std::string xar_impl_fn_name(std::string raw, auto env, [[maybe_unused]] auto stbl, auto lang, auto kw) {
-  const auto cm = al_if(al_is_null(env), [&]() { return nullptr; }, [&]() { return xar_env_curmod(env); });
-  return xar_impl_fn_name_for(raw, cm, cm, al_narrow<std::string>(lang), kw);
-}
-
 /// Pair every impl member with its canonical per-impl function name in `env` for the impl dictionary.
 [[nodiscard]] XarStrlist xar_impl_member_names_in(auto f, std::string tkey, auto env, auto lang, auto kw) {
   const auto [_traw, ty] = xar_impl_hdr(f);
@@ -1204,37 +1191,12 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// True when `f` is the last registered impl of its trait, the point at which the monomorphic
-/// forwarders covering every impl can be emitted.
-[[nodiscard]] bool xar_impl_is_last_p(auto f, auto impls) {
-  if (al_is_null(impls)) {
-    return true;
-  } else if (al_is_null(al_tail(impls))) {
-    return al_equal(f, al_head(impls));
-  } else {
-    return xar_impl_is_last_p(f, al_tail(impls));
-  }
-}
-
 /// True when every byte of a rendered type name is identifier-safe, the condition for using it in a
 /// generated `isinstance` or `instanceof` test.
 [[nodiscard]] bool xar_ident_like_p(std::string s) {
   return ((al_len(s) > int64_t{0}) &&
     al_equal(s, xar_label_ident(s)) &&
     (!((al_at_c<0>(s) >= int64_t{48}) && (al_at_c<0>(s) <= int64_t{57}))));
-}
-
-/// Clone the identifier arguments of a Rust call that goes through a trait bound: an Alien value
-/// stays usable after it is passed, while Rust would move it out of the caller.
-[[nodiscard]] XarStrlist xar_rust_clone_bound_args(auto vals, XarStrlist acc) {
-  if (al_is_null(vals)) {
-    return al_reverse(acc);
-  } else {
-    return xar_rust_clone_bound_args(
-      al_tail(vals),
-      al_cons(al_if(xar_ident_like_p(al_head(vals)), [&]() { return al_cat(al_head(vals), ".clone()"); }, [&]() { return al_head(vals); }), acc)
-    );
-  }
 }
 
 /// Head label of a concrete impl type (`i64`, `list`, `point`), the part a runtime test keys on.
@@ -3008,11 +2970,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   };
 }
 
-/// Populate a scope environment's `used` set and builtin-shadowing `rmap` without a symbol table.
-[[nodiscard]] AlVal xar_env_seed_top_defs(auto forms0, auto env, auto lang) {
-  return xar_env_seed_top_defs_in(forms0, env, nullptr, lang);
-}
-
 /// Decide whether a parsed declaration form accepts an attached docblock (`def*`, `struct`, `defstruct`, `data`, `type`, `module`, `defmacro`).
 [[nodiscard]] AlVal xar_docblock_form_p(auto f) {
   if (al_is_pair(f) && al_is_sym(al_head(f))) {
@@ -3382,27 +3339,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   const auto taken0 = xar_ts_seed_top_taken(forms, kw, stbl, AlMap{});
   const auto [stbl2, _t] = xar_ts_prescan_imports_loop(forms, kw, stbl, taken0);
   return stbl2;
-}
-
-/// Top-level wrapper rendering a `(module ...)` form with an empty scope environment (hoisting
-/// external TypeScript ES imports above `export namespace`).
-[[nodiscard]] AlVal xar_render_module(auto form, auto stbl, auto lang, auto annotate) {
-  const auto stbl1 = al_if(al_equal(lang, "ts"), [&]() { return xar_ts_prescan_imports(al_list(form), stbl); }, [&]() { return stbl; });
-  const auto body = xar_render_module_env(
-    form,
-    xar_env_empty_s(lang, stbl1),
-    stbl1,
-    lang,
-    annotate,
-    AlMap{},
-    ""
-  );
-  if (al_equal(lang, "ts")) {
-    const auto [hoisted, _seen] = xar_ts_hoist_mod_imports(al_tail(al_tail(form)), stbl1, annotate, AlMap{}, nullptr);
-    return al_cat(hoisted, body);
-  } else {
-    return body;
-  }
 }
 
 /// Map an Alien FFI boundary type name to its sanitized Rust C-ABI type string.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -666,7 +666,7 @@ def xae_mtp_params_ok(ps):
             (pairp(p) and
                 (symbolp(head(p)) or al_truthy(xae_mtp_hole_p(head(p)))) and
                 pairp(tail(p)) and
-                al_truthy(xae_proper_list_p(p)) and
+                al_truthy(xae_case_proper_p(p)) and
                 (xae_proper_list_len_loop(p, 0) <= 3))):
             return xae_mtp_params_ok(tail(ps))
         else:
@@ -692,7 +692,7 @@ def xae_mtp_rw_type(texpr, mlex, env):
     elif (al_truthy(xae_t12_refine_shape_p(texpr)) and
         al_truthy(xae_t12_mod_refine_base_p(head(texpr), xae_mod_env_tpset(env), env))):
         return cons(xae_mtp_rw_type(head(texpr), mlex, env), xae_mtp_opaque(tail(texpr), mlex, env))
-    elif (pairp(texpr) and al_truthy(xae_proper_list_p(texpr))):
+    elif (pairp(texpr) and al_truthy(xae_case_proper_p(texpr))):
         hd = head(texpr)
         args = tail(texpr)
         if (symbolp(hd) and
@@ -702,7 +702,7 @@ def xae_mtp_rw_type(texpr, mlex, env):
             pairp(tail(args)) and
             ((tail(tail(args)) is None) or (tail(tail(tail(args))) is None))):
             ps = head(args)
-            rps = (xae_mtp_hole(ps, mlex, env) if al_truthy(xae_mtp_hole_p(ps)) else (xae_mtp_rw_type_list(ps, mlex, env, None) if (pairp(ps) and al_truthy(xae_proper_list_p(ps))) else xae_mtp_rw_type(ps, mlex, env)))
+            rps = (xae_mtp_hole(ps, mlex, env) if al_truthy(xae_mtp_hole_p(ps)) else (xae_mtp_rw_type_list(ps, mlex, env, None) if (pairp(ps) and al_truthy(xae_case_proper_p(ps))) else xae_mtp_rw_type(ps, mlex, env)))
             rret = xae_mtp_rw_type(head(tail(args)), mlex, env)
             if (tail(tail(args)) is None):
                 return [hd, rps, rret]
@@ -742,7 +742,7 @@ def xae_mtp_hdr_ok(hdr):
                         if pairp(tail(hdr))
                         else None
                     )
-                    if al_truthy(xae_proper_list_p(hdr))
+                    if al_truthy(xae_case_proper_p(hdr))
                     else None
                 )
                 if pairp(hdr)
@@ -933,7 +933,7 @@ def xae_mtp_or_type_p(p0, typs, aliases, modmap) -> bool:
                 if (xae_proper_list_len_loop(tail(p0), 0) >= 2)
                 else None
             )
-            if al_truthy(xae_proper_list_p(p0))
+            if al_truthy(xae_case_proper_p(p0))
             else None
         )
         if al_truthy(xae_or_head_p(p0))
@@ -1155,7 +1155,7 @@ def xae_mtp_bnds_ok(bnds):
         if ((symbolp(b) and (not (b is None))) or
             al_truthy(xae_mtp_hole_p(b)) or
             (pairp(b) and
-                al_truthy(xae_proper_list_p(b)) and
+                al_truthy(xae_case_proper_p(b)) and
                 pairp(tail(b)) and
                 (tail(tail(b)) is None) and
                 (symbolp(head(b)) or
@@ -1353,7 +1353,7 @@ def xae_mtp_some_form(f, is_if, sc, mlex, env):
             return cons(head(f), cons(xae_mtp_hole(spec, mlex, env), xae_mtp_list(rest, sc, mlex, env)))
         elif (pairp(spec) and
             (symbolp(head(spec)) or al_truthy(xae_mtp_hole_p(head(spec)))) and
-            al_truthy(xae_proper_list_p(spec)) and
+            al_truthy(xae_case_proper_p(spec)) and
             al_num_eq(xae_proper_list_len_loop(spec, 0), 2)):
             br = xae_mtp_bnds_loop([spec], sc, True, sc, mlex, env, None)
             nspec = head(head(br))
@@ -1418,7 +1418,7 @@ def xae_mtp_expr(f, sc, mlex, env):
             return f
     elif al_truthy(xae_mtp_hole_p(f)):
         return xae_mtp_hole(f, mlex, env)
-    elif (xae_proper_list_p(f) is None):
+    elif (xae_case_proper_p(f) is None):
         return xae_mtp_opaque(f, mlex, env)
     elif (symbolp(head(f)) is None):
         return xae_mtp_list(f, sc, mlex, env)
@@ -1595,7 +1595,7 @@ def xae_mod_all_proper_pairs_p(xs):
         return True
     elif (not pairp(xs)):
         return None
-    elif (pairp(head(xs)) and al_truthy(xae_proper_list_p(head(xs)))):
+    elif (pairp(head(xs)) and al_truthy(xae_case_proper_p(head(xs)))):
         return xae_mod_all_proper_pairs_p(tail(xs))
     else:
         return None
@@ -1607,7 +1607,7 @@ def xae_mod_rw_expr(expr, lex, env):
             return xae_mod_rw_csym(expr, lex, env, True)
         else:
             return expr
-    elif (not al_truthy(xae_proper_list_p(tail(expr)))):
+    elif (not al_truthy(xae_case_proper_p(tail(expr)))):
         return expr
     else:
         hd = head(expr)
@@ -1653,7 +1653,7 @@ def xae_mod_rw_expr(expr, lex, env):
             elif ((al_equal(hn, "mv-let") or al_equal(hn, "bind")) and
                 pairp(args) and
                 pairp(tail(args)) and
-                al_truthy(xae_proper_list_p(head(args)))):
+                al_truthy(xae_case_proper_p(head(args)))):
                 pr = xae_mod_rw_params(head(args), lex, env)
                 nbnds = head(pr)
                 nlex = tail(pr)
@@ -1664,7 +1664,7 @@ def xae_mod_rw_expr(expr, lex, env):
                         cons(xae_mod_rw_expr(head(tail(args)), lex, env), xae_mod_rw_exprs(tail(tail(args)), nlex, env))
                     )
                 )
-            elif (al_equal(hn, "lambda") and pairp(args) and al_truthy(xae_proper_list_p(head(args)))):
+            elif (al_equal(hn, "lambda") and pairp(args) and al_truthy(xae_case_proper_p(head(args)))):
                 pr = xae_mod_rw_params(head(args), lex, env)
                 nparams = head(pr)
                 nlex = tail(pr)
@@ -2237,7 +2237,7 @@ def xae_mod_rw_trait_ctrs(cs, lex, env, acc):
         return reverse(acc)
     else:
         c = head(cs)
-        if (pairp(c) and symbolp(head(c)) and al_truthy(xae_proper_list_p(c))):
+        if (pairp(c) and symbolp(head(c)) and al_truthy(xae_case_proper_p(c))):
             elex = (map_put(lex, "result", True) if al_equal(string_downcase(str(head(c))), "ensures") else lex)
             return xae_mod_rw_trait_ctrs(tail(cs), lex, env, cons(cons(head(c), xae_mod_rw_exprs(tail(c), elex, env)), acc))
         else:
@@ -2273,7 +2273,7 @@ def xae_mod_rw_trait_method(m, curmod, tpset, env, tdisp: str):
     elif (not (pairp(m) and
         symbolp(head(m)) and
         (not (head(m) is None)) and
-        al_truthy(xae_proper_list_p(m)) and
+        al_truthy(xae_case_proper_p(m)) and
         pairp(tail(m)))):
         return m
     else:
@@ -2287,7 +2287,7 @@ def xae_mod_rw_trait_method(m, curmod, tpset, env, tdisp: str):
 def xae_mod_rw_super_spec(spec, env):
     if (pairp(spec) and symbolp(head(spec)) and (not (head(spec) is None))):
         return cons(xae_mod_rw_sym(head(spec), {}, None, env), tail(spec))
-    elif (pairp(spec) and al_truthy(xae_proper_list_p(spec))):
+    elif (pairp(spec) and al_truthy(xae_case_proper_p(spec))):
         return xae_mod_rw_super_list(spec, env, None)
     else:
         return spec
@@ -2319,9 +2319,9 @@ def xae_mod_rw_trait_methods(ms, curmod, tpset, env, tdisp: str, acc):
 def xae_mod_rw_trait_form(f, env):
     curmod = al_at(env, 0)
     hdr = (head(tail(f)) if pairp(tail(f)) else None)
-    if (not (al_truthy(xae_proper_list_p(f)) and
+    if (not (al_truthy(xae_case_proper_p(f)) and
         pairp(hdr) and
-        al_truthy(xae_proper_list_p(hdr)) and
+        al_truthy(xae_case_proper_p(hdr)) and
         symbolp(head(hdr)) and
         (not (head(hdr) is None)))):
         return xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
@@ -2358,7 +2358,7 @@ def xae_mod_rw_impl_method(d, curmod, env, tdisp: str):
         return xae_t15_mod_rw_assoc_bind(d, env)
     elif (not (pairp(d) and
         symbolp(head(d)) and
-        al_truthy(xae_proper_list_p(d)) and
+        al_truthy(xae_case_proper_p(d)) and
         al_truthy(xae_impl_def_head_p(head(d))) and
         pairp(tail(d)) and
         symbolp(head(tail(d))) and
@@ -2438,7 +2438,7 @@ def xae_mod_rw_impl_par_form(f, env):
 def xae_mod_rw_impl_plain_form(f, env):
     curmod = al_at(env, 0)
     hdr = (head(tail(f)) if pairp(tail(f)) else None)
-    if (not (al_truthy(xae_proper_list_p(f)) and
+    if (not (al_truthy(xae_case_proper_p(f)) and
         pairp(hdr) and
         (xae_proper_list_len_loop(hdr, 0) >= 2) and
         symbolp(head(hdr)) and
@@ -2471,7 +2471,7 @@ def xae_mod_rw_hdr_tnames(ts, env, acc):
 # Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 def xae_mod_rw_hdr_tcon(p, env):
     if (pairp(p) and
-        al_truthy(xae_proper_list_p(p)) and
+        al_truthy(xae_case_proper_p(p)) and
         symbolp(head(p)) and
         (not (head(p) is None)) and
         pairp(tail(p))):
@@ -2495,7 +2495,7 @@ def xae_mod_rw_hdr_tcons(ps, env, acc):
 # Resolves the trait constraints of a definition header before it is qualified.
 def xae_mod_rw_def_hdr_cons(hdr, env):
     if (pairp(hdr) and
-        al_truthy(xae_proper_list_p(hdr)) and
+        al_truthy(xae_case_proper_p(hdr)) and
         symbolp(head(hdr)) and
         (not (head(hdr) is None))):
         return cons(head(hdr), xae_mod_rw_hdr_tcons(tail(hdr), env, None))
@@ -2570,7 +2570,7 @@ def xae_mod_rw_top_list_u(outer_types, forms, env, stk, acc):
                     else cons(cp, cons(xae_mod_rw_def_form(f, env), acc))
                 ))
             elif al_equal(hn, "defmacro"):
-                if ((not al_truthy(xae_proper_list_p(f))) or
+                if ((not al_truthy(xae_case_proper_p(f))) or
                     (xae_proper_list_len_loop(f, 0) < 4) or
                     (not symbolp(head(tail(f))))):
                     return xae_raise("Malformed defmacro")
@@ -2590,7 +2590,7 @@ def xae_mod_rw_top_list_u(outer_types, forms, env, stk, acc):
                     return xae_mod_rw_top_list_u(outer_types, tail(forms), env, stk, cons(cons(sym("defmacro"), cons(nfnm, cons(ps, nbody))), acc))
             elif (al_equal(hn, "struct") or al_equal(hn, "defstruct")):
                 hinfo = xae_parse_type_hdr(head(tail(f)), "Struct error")
-                _pchk = (True if al_truthy(xae_proper_list_p(f)) else xae_raise("Struct error: malformed struct form"))
+                _pchk = (True if al_truthy(xae_case_proper_p(f)) else xae_raise("Struct error: malformed struct form"))
                 tpset = xae_tparam_set(al_at(hinfo, 2), {})
                 typs = map_merge(outer_types, xae_mod_all_types_map(env))
                 fields0 = xae_mod_raw_struct_fields(tail(tail(f)), tpset, typs)
@@ -2904,7 +2904,7 @@ def xae_mod_gen_units(stk: list[Any], acc: list[Any]) -> list[Any]:
         hn = xae_mod_gen_head(f)
         if (al_equal(hn, "__xa_mod_top") and pairp(tail(tail(f)))):
             return xae_mod_gen_units(cons(cons(head(tail(f)), nth(2, f)), tail(stk)), acc)
-        elif (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
+        elif (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
             return xae_mod_gen_units(xae_mod_gen_own_all(head(u), tail(f), tail(stk)), acc)
         else:
             return xae_mod_gen_units(tail(stk), cons(u, acc))
@@ -3014,7 +3014,7 @@ def xae_mod_gen_sure_type_p(x, hdr, decls) -> bool:
     if al_truthy(xae_t21a_ntbase_p(x)):
         return True
     elif pairp(x):
-        return ((xae_proper_list_p(x) if (not (head(x) is None)) else None) if symbolp(head(x)) else None)
+        return ((xae_case_proper_p(x) if (not (head(x) is None)) else None) if symbolp(head(x)) else None)
     elif (symbolp(x) and (not (x is None))):
         s = string_downcase(str(x))
         return (
@@ -3248,7 +3248,7 @@ def xae_mod_gen_pin_walk(stk: list[Any], acc):
         elif ((al_equal(hn, "unquote") or al_equal(hn, "unquote-splicing")) and numberp(d)):
             return xae_mod_gen_pin_walk(cons(cons(tail(x), (al_wrap((d - 1)) if (d > 1) else None)), rem), acc)
         elif (al_equal(hn, "case") and pairp(tail(x))):
-            return xae_mod_gen_pin_walk(cons(cons(head(tail(x)), d), xae_mod_gen_pin_clauses(tail(tail(x)), d, rem)), acc)
+            return xae_mod_gen_pin_walk(cons(cons(head(tail(x)), d), xae_mod_gen_pin_rec(tail(tail(x)), d, rem)), acc)
         elif (al_equal(hn, "record") or al_equal(hn, "!record")):
             return xae_mod_gen_pin_walk(xae_mod_gen_pin_rec(tail(x), d, rem), acc)
         elif pairp(x):
@@ -3275,15 +3275,6 @@ def xae_mod_gen_pin_vec(v, i: int, n: int, rem: list[Any]) -> list[Any]:
     else:
         return xae_mod_gen_pin_vec(v, al_wrap((i + 1)), n, cons(cons(al_at(v, i), True), rem))
 
-# Pushes the `case` clauses `cls` onto `rem` for `xae-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-def xae_mod_gen_pin_clauses(cls, d, rem: list[Any]) -> list[Any]:
-    if (not pairp(cls)):
-        return cons(cons(cls, d), rem)
-    elif pairp(head(cls)):
-        return xae_mod_gen_pin_clauses(tail(cls), d, cons(cons(head(head(cls)), True), cons(cons(tail(head(cls)), d), rem)))
-    else:
-        return xae_mod_gen_pin_clauses(tail(cls), d, cons(cons(head(cls), d), rem))
-
 # Enforces module privacy and authorized qualified declarations across top-level forms, unwrapping `__xa_mod_top` markers
 # and splicing every proper `progn` body (wrapped bodies stay with their module), whose declarations the evaluator runs
 # as top-level ones.
@@ -3294,14 +3285,14 @@ def xae_mod_enforce_privs_loop(forms: list[Any], privmap: XaeStrMap, hasauth: bo
         f = head(forms)
         if (pairp(f) and symbolp(head(f))):
             hn = string_downcase(str(head(f)))
-            if (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
+            if (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
                 return xae_mod_enforce_privs_loop(append(tail(f), tail(forms)), privmap, hasauth, authcounts, acc)
             elif (al_equal(hn, "__xa_mod_top") and
                 pairp(tail(f)) and
                 pairp(tail(tail(f))) and
                 (tail(tail(tail(f))) is None) and
                 al_equal(xae_mod_gen_head(nth(2, f)), "progn") and
-                al_truthy(xae_proper_list_p(nth(2, f)))):
+                al_truthy(xae_case_proper_p(nth(2, f)))):
                 return xae_mod_enforce_privs_loop(append(reverse(xae_mac_wrap_mtop_onto(head(tail(f)), tail(nth(2, f)), None)), tail(forms)), privmap, hasauth, authcounts, acc)
             elif (al_equal(hn, "__xa_mod_top") and
                 pairp(tail(f)) and
@@ -3515,8 +3506,8 @@ def xae_mres_index(stk, mods):
         )
         hd = (xae_def_hdr_name(head(tail(f))) if al_truthy(decl) else None)
         sp = (xae_mres_split(string_downcase(str(hd))) if (symbolp(hd) and (not (hd is None))) else None)
-        if (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
-            return xae_mres_index(xae_mac_push_any(tail(f), rem), mods)
+        if (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
+            return xae_mres_index(xae_xat_pat_push(tail(f), rem), mods)
         elif (sp is None):
             return xae_mres_index(rem, mods)
         else:
@@ -4008,7 +3999,7 @@ def xae_mod_imp_unqual_opts(opts, hasonly, onlyset):
         elif al_equal(ks, ":only"):
             if (al_truthy(hasonly) or
                 (not pairp(tail(opts))) or
-                (not al_truthy(xae_proper_list_p(head(tail(opts)))))):
+                (not al_truthy(xae_case_proper_p(head(tail(opts)))))):
                 return None
             else:
                 os = xae_mod_imp_only_set(head(tail(opts)), {})
@@ -4034,7 +4025,7 @@ def xae_mod_imp_add_types(ks, expmap, typmap, hasonly, onlyset, acc):
 
 # Extends top-level type arities with exported types brought into scope by an unqualified top-level (import ...).
 def xae_mod_imp_types_step(impform, modmap, typs):
-    if ((not al_truthy(xae_proper_list_p(impform))) or
+    if ((not al_truthy(xae_case_proper_p(impform))) or
         (not pairp(tail(impform))) or
         (not symbolp(head(tail(impform))))):
         return typs
@@ -4069,9 +4060,9 @@ def xae_mod_top_decl_defs(forms, modmap, toptypes, defs):
                 d1 = (
                     (
                         lambda fields:
-                            (xae_mod_add_struct_defs(sname, fields, d0) if al_truthy(xae_proper_list_p(fields)) else d0)
+                            (xae_mod_add_struct_defs(sname, fields, d0) if al_truthy(xae_case_proper_p(fields)) else d0)
                     )(xae_mod_raw_struct_fields(tail(tail(f)), xae_tparam_set(al_at(hinfo, 2), {}), toptypes))
-                    if al_truthy(xae_proper_list_p(f))
+                    if al_truthy(xae_case_proper_p(f))
                     else d0
                 )
                 return xae_mod_top_decl_defs(tail(forms), modmap, toptypes, d1)
@@ -4128,7 +4119,7 @@ def xae_prescan_collect_loop(forms, smap, sd_seen, al_seen, al_names):
         f = head(forms)
         if (pairp(f) and symbolp(head(f)) and pairp(tail(f))):
             hn = string_downcase(str(head(f)))
-            if (al_equal(hn, "progn") and al_truthy(xae_proper_list_p(f))):
+            if (al_equal(hn, "progn") and al_truthy(xae_case_proper_p(f))):
                 return xae_prescan_collect_loop(append(tail(f), tail(forms)), smap, sd_seen, al_seen, al_names)
             elif (al_equal(hn, "struct") or al_equal(hn, "defstruct") or al_equal(hn, "data")):
                 hdr = head(tail(f))

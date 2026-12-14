@@ -107,18 +107,6 @@
         ((> (car p) v) 0)
         (t (xan-lin-coeff (cdr cs) v))))))
 
-;; Return the gcd across sparse coefficients, stopping at a unit coefficient.
-(def xan-lin-coeffs-gcd (cs g)
-  (if (null cs)
-    g
-    (let ((c (cdr (car cs))))
-      (if (or (eq c 1) (eq c -1))
-        1
-        (let ((ng (xan-gcd g c)))
-          (if (= ng 1)
-            1
-            (xan-lin-coeffs-gcd (cdr cs) ng)))))))
-
 ;; Verify that a positive divisor d evenly divides every variable coefficient of a linear form.
 (def xan-lin-all-div-p (cs d)
   (cond
@@ -1765,19 +1753,6 @@
                 (xan-s-scan-poly-strict (cdr act) pmap dsteps st)))
             (xan-s-scan-poly-strict (cdr act) pmap dsteps st)))
         (xan-s-scan-poly-strict (cdr act) pmap dsteps st)))))
-
-;; Collect variables used as operands OR results of mul/fdiv/fmod so unit-eq elim preserves NL structure
-(def xan-s-collect-nl-vars (tids terms m)
-  (if (null tids)
-    m
-    (let* ((tid (car tids))
-           (td (get terms tid))
-           (tag (at td 0)))
-      (cond
-        ((or (eq tag 'mul) (eq tag 'fdiv) (eq tag 'fmod))
-         (xan-s-collect-nl-vars (cdr tids) terms (put (put (put m tid t) (at td 1) t) (at td 2) t)))
-        (t
-         (xan-s-collect-nl-vars (cdr tids) terms m))))))
 
 ;; Unit-coefficient equality substitution pass (prefers largest non-NL unit var)
 (def xan-s-find-unit-eq (eqs nl-vars)

@@ -506,7 +506,7 @@ xal_t15_trait2_members(F, Acc) ->
             xal_t15_assoc_names(
                 al_nth(6, F),
                 al_nth(1, F),
-                xal_xif_trait_meth_names(al_nth(4, F), al_nth(1, F), Acc)
+                xal_t15_assoc_names(al_nth(4, F), al_nth(1, F), Acc)
             );
         false -> Acc
     end.

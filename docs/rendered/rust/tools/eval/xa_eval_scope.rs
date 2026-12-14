@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 40 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 38 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -67,15 +67,6 @@ pub fn xae_bind_one(nm: Val, bnd: XaeStrSet) -> XaeStrSet {
         bnd
     } else {
         map_put(bnd, string_downcase(nm.to_string()), true)
-    }
-}
-
-/// Prepends every element of a possibly improper list onto `acc`.
-pub fn xae_prepend_elems(xs: Val, acc: Vec<Val>) -> Vec<Val> {
-    if (!pairp(xs)) {
-        acc
-    } else {
-        xae_prepend_elems(tail(xs), cons(head(xs), acc))
     }
 }
 
@@ -525,17 +516,6 @@ pub fn xae_mod_trait_bind_hit(forms: Val, binds: XaeStrMap) -> Val {
         } else {
             hit
         }
-    }
-}
-
-/// A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
-/// takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
-/// `xa-mod-chk-scope-traits`): the binding would silently capture the call.
-pub fn xae_mod_chk_scope_traits(forms: Val, modmap: HashMap<String, Vec<Val>>) -> bool {
-    if (modmap.len() == 0) {
-        true
-    } else {
-        xae_mod_chk_scope_binds(forms, xae_mod_scope_binds_all(forms, modmap, HashMap::new()))
     }
 }
 

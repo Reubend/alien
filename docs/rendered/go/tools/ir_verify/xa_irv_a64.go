@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 136 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 135 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4930,40 +4930,6 @@ func xavA64DupEntryErr(fents any, seen XaiStrSet, sModeP bool) *string {
 			return xavA64DupEntryErr(alTail(fents), alPut(seen, alHead(fe), true), sModeP)
 		}
 	}
-}
-
-// Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`.
-func xavA64VerifyFn(fent []any, fnEntries XaiStrSet, strictP bool) (bool, string, int64) {
-	return xavA64VerifyFnCfg(
-		fent,
-		fnEntries,
-		strictP,
-		nil,
-		nil,
-		[]any{
-			nil,
-			map[any]any{},
-			nil,
-			nil,
-			[]any{map[any]any{}, map[any]any{}, map[any]any{}},
-			map[any]any{},
-			1,
-			nil,
-			true,
-			[]any{
-				map[any]any{},
-				0,
-				map[any]any{},
-				map[any]any{},
-				0,
-				map[any]any{},
-				map[any]any{},
-				map[any]any{},
-				nil,
-			},
-			map[any]any{},
-		},
-	)
 }
 
 // xav-a64-verify-fn with the function's liveness CFG `cfg` (xav-a64-x9-cfg, nil when absent): a CFG that exists already

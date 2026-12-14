@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 167 fns, 0 structs | 51 effectful]
+// [Alien pure view (js) | 162 fns, 0 structs | 46 effectful]
 // effects: sys-exec=13, spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -238,18 +238,6 @@ function xafPathJoin(dir, name) {
   } else {
     return (dir + "/" + name);
   }
-}
-
-/** Check whether a path exists as a regular file via guarded sys-stat (failing closed on EACCES/ELOOP). */
-/** @param {string} path @caps (!fs-ro !try) @returns {boolean} */
-function xafFileExistsP(path) {
-  const sr = xaTry(
-    (() => {
-      return sysStat(path);
-    })
-  );
-  const st = ((vecp(sr) && al_eq(al_at(sr, 0n), sym("ok"))) ? al_at(sr, 1n) : null);
-  return (al_bool((!(st === null))) && al_bool(((nth(2n, st) & 61440n) === 32768n)));
 }
 
 /** Check that a path is a regular file (S_IFREG) with at least one execute mode bit set, failing closed on stat errors. */
@@ -2031,13 +2019,6 @@ function xafVerifyIrCaseEx(cfg, caseId, lp) {
   }
 }
 
-/** Run the live alien-ir-verify CFG verifier on a fuzz program and return nil on pass or a diagnostic string. */
-/** @param {XafzCfg} cfg @param {string} caseId @param {string} lp @caps !exec @returns {(string | null)} */
-function xafVerifyIrCase(cfg, caseId, lp) {
-  const [err, _sk] = xafVerifyIrCaseEx(cfg, caseId, lp);
-  return err;
-}
-
 /** Emit AIR-H via the compiler and cross-check fuzz-main execution under alien-air-eval --check-facts. */
 /** @param {XafzCfg} cfg @param {string} td @param {string} caseId @param {string} lp @param {string} expected @caps (!fs !exec !try) @returns {(string | null)} */
 function xafVerifyAirEvalCase(cfg, td, caseId, lp, expected) {
@@ -2247,13 +2228,6 @@ function xafVerifyAdvCaseEx(cfg, td, caseId, lp, src) {
   }
 }
 
-/** Compile and execute an adversarial !try case across -O1, -O2, GC64K, alien-opt + -O2, alien-eval, and IR verify against exact expected (t ... t). */
-/** @param {XafzCfg} cfg @param {string} td @param {string} caseId @param {string} lp @param {string} src @caps (!fs !exec !try) @returns {(string | null)} */
-function xafVerifyAdvCase(cfg, td, caseId, lp, src) {
-  const [err, _sk] = xafVerifyAdvCaseEx(cfg, td, caseId, lp, src);
-  return err;
-}
-
 /**
  * Run the full differential pipeline on a pure case, returning (values err-or-nil deferred-lean-out ir-skips).
  * When defer-lean is set in cfg, runs alien-lean extraction now and returns s1 so live Lean 4 runs in Wave 2 against FuzzPrelude.olean.
@@ -2320,13 +2294,6 @@ function xafRunCaseEx(cfg, td, caseId, mode, src) {
   } else {
     return xafVerifyPureCaseEx(cfg, td, caseId, mode, lp);
   }
-}
-
-/** Materialize a fuzz case source file in the temp workspace and dispatch to either adversarial or pure verification. */
-/** @param {XafzCfg} cfg @param {string} td @param {string} caseId @param {bigint} mode @param {string} src @caps (!fs !exec !try) @returns {(string | null)} */
-function xafRunCase(cfg, td, caseId, mode, src) {
-  const [err, _lo, _sk] = xafRunCaseEx(cfg, td, caseId, mode, src);
-  return err;
 }
 
 /**
@@ -2818,12 +2785,6 @@ function xafVerifyJitEvalBatchedPfx(evalBin, td, pfx, evalCases, resMap, seen, c
       }
     }
   }
-}
-
-/** Cross-check 100% of JIT-batch cases against standalone alien-eval in module-isolated chunks of 50, tracking seen IDs across all chunks. */
-/** @param {string} evalBin @param {string} td @param {XafzEvalCaseList} evalCases @param {XafzStrMap} resMap @param {XafzStrMap} seen @param {bigint} chunkIdx @param {bigint} checked @caps (!fs !exec) @returns {[(string | null), bigint]} */
-function xafVerifyJitEvalBatched(evalBin, td, evalCases, resMap, seen, chunkIdx, checked) {
-  return xafVerifyJitEvalBatchedPfx(evalBin, td, "jit_ev_chunk_", evalCases, resMap, seen, chunkIdx, checked);
 }
 
 /** Execute one sharded slice [start-i .. end-i) of the JIT batch across Tier-1/Tier-2, GC64K Tier-1, GC64K Tier-2 seccomp-bpf, and alien-eval. */

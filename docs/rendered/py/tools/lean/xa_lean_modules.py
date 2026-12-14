@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 178 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 174 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -286,47 +286,6 @@ def xal_check_i64vec_parsed(defuns, laws, top_other, tenv):
             if ((top_other is None) or (not al_truthy(xal_has_vec_safe_op_loop(top_other))))
             else xal_check_i64vec_top_other(top_other, vmap)
         )
-    )
-
-# Runs the typed-vector soundness audit across law sides and top-level pure expressions.
-def xal_check_i64vec_top_nondefuns(forms, tmap, vmap):
-    if (forms is None):
-        return cons(True, None)
-    else:
-        f = head(forms)
-        if ((not (xal_parse_defun_form_with(f, tmap) is None)) or
-            (not (xal_parse_defstruct_form_with(f, tmap) is None)) or
-            (not (xal_parse_data_form(f) is None)) or
-            (pairp(f) and
-                (al_truthy(xaln_tag_p(f, sym("export"))) or
-                    al_truthy(xaln_tag_p(f, sym("type"))) or
-                    al_truthy(xaln_tag_p(f, sym("extern-c"))) or
-                    al_truthy(xaln_tag_p(f, sym("export-c")))))):
-            return xal_check_i64vec_top_nondefuns(tail(forms), tmap, vmap)
-        elif (pairp(f) and
-            (al_truthy(xaln_tag_p(f, sym("law"))) or
-                al_truthy(xaln_tag_p(f, sym("bidi-law"))) or
-                al_truthy(xaln_tag_p(f, sym("verify-theorem")))) and
-            (xal_proper_list_len(f) >= 5) and
-            symbolp(head(tail(f)))):
-            return xal_let_ok(
-                (r(xal_check_i64vec_list([nth(3, f), nth(4, f)], {}, ("law " + str(head(tail(f)))), vmap)))(),
-                xal_check_i64vec_top_nondefuns(tail(forms), tmap, vmap)
-            )
-        else:
-            return xal_let_ok(
-                (r(xal_check_i64vec_expr(f, {}, "top-level", vmap)))(),
-                xal_check_i64vec_top_nondefuns(tail(forms), tmap, vmap)
-            )
-
-# Top-level soundness gate ensuring no typed-vector operation can trap due to unprovable bounds or length mismatch.
-def xal_check_i64vec_forms(defuns, forms, tmap, tenv):
-    smap = xal_tenv_smap(tenv)
-    dmap = xal_tenv_dmap(tenv)
-    vmap = xal_tenv_vmap(tenv)
-    return xal_let_ok(
-        (rd(xal_check_i64vec_defuns(defuns, smap, dmap, vmap)))(),
-        xal_check_i64vec_top_nondefuns(forms, tmap, vmap)
     )
 
 # Classifies a type annotation as the exact `int` ('intx), the numeric union `num` ('num), or neither,
@@ -2192,14 +2151,6 @@ def xal_mod_type_expr_p_with(expr, env, allow_bang, in_arg):
             )
     else:
         return None
-
-# Recognizes top-level built-in and module-visible user type expressions so return refinements split accurately.
-def xal_mod_type_expr_p(expr, env):
-    return xal_mod_type_expr_p_with(expr, env, True, None)
-
-# Alias delegating module-aware type-expression recognition to `xal-mod-type-expr-p`.
-def xal_mod_looks_like_type_p(expr, env):
-    return xal_mod_type_expr_p(expr, env)
 
 # Tail-recursive type rewriter: returns (cons t new-type) or (cons nil err)
 # CPS helper initiating tail-recursive rewriting over a list of type-expression components.

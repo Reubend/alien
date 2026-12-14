@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 6 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 4 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -13,7 +13,6 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
-fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Shared prelude: a helper whose precondition makes an eagerly evaluated default unprovable.
 // local
@@ -235,45 +234,11 @@ fn xan_st_t18a_bad() -> Val {
     ]
 }
 
-/// Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-fn xan_st_t18a_all_bad(cases: Val, n: i64) -> Val {
-    if cases.is_none() {
-        cons(true, n)
-    } else {
-        let r = xan_verify_source(head(head(cases)));
-        if al_truthy(&(head(r))) {
-            cons(None, concat("accepted: ", head(head(cases))))
-        } else if (!(al_truthy(&(xan_str_contains_p(tail(r), tail(head(cases))))))) {
-            cons(None, concat("wrong reason (", tail(r), ") for: ", head(head(cases))))
-        } else {
-            xan_st_t18a_all_bad(tail(cases), al_wrap((n + 1)))
-        }
-    }
-}
-
-/// Every positive verifies; returns `(cons ok count-or-detail)`.
-// local
-// !caps: (!try)
-fn xan_st_t18a_all_good(srcs: Val, n: i64) -> Val {
-    if srcs.is_none() {
-        cons(true, n)
-    } else {
-        let r = xan_verify_source(head(srcs));
-        if al_truthy(&(head(r))) {
-            xan_st_t18a_all_good(tail(srcs), al_wrap((n + 1)))
-        } else {
-            cons(None, concat(tail(r), " in: ", head(srcs)))
-        }
-    }
-}
-
 /// Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran.
 // !caps: (!io !try)
 pub fn xan_st_t18a_patterns() -> Val {
-    let gr = xan_st_t18a_all_good(xan_st_t18a_good(), 0);
-    let br = xan_st_t18a_all_bad(xan_st_t18a_bad(), 0);
+    let gr = xan_st_t15_all_good(xan_st_t18a_good(), 0);
+    let br = xan_st_t15_all_bad(xan_st_t18a_bad(), 0);
     let cnt = xan_verify_source("(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))");
     let ok = if al_truthy(&(head(gr))) {
         (if al_truthy(&(head(br))) { head(cnt) } else { None })

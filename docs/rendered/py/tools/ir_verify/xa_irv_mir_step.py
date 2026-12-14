@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 113 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 111 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2804,19 +2804,6 @@ def xav_amir_jtbl_find_mov(imap: XaiInstVec, start_idx: int, cur_idx: int, dst_r
         else:
             return xav_amir_jtbl_find_mov(imap, start_idx, al_wrap((cur_idx - 1)), dst_reg, al_wrap((rem - 1)))
 
-# Collect block IDs for all jump-table arm (`xjta_*`) and default (`xjtd_*`) labels in a function as conservative indirect-jump successors.
-def xav_amir_collect_xjta_loop(llist: list[Any], l2b: XaiStrIntMap, acc: XaiIntList) -> XaiIntList:
-    if (llist is None):
-        return acc
-    else:
-        lbl = head(llist)
-        if (stringp(lbl) and
-            (al_truthy(xav_str_starts_with_p(lbl, "xjta_")) or
-                al_truthy(xav_str_starts_with_p(lbl, "xjtd_")))):
-            return xav_amir_collect_xjta_loop(tail(llist), l2b, cons(l2b.get(xav_lbl_key(lbl)), acc))
-        else:
-            return xav_amir_collect_xjta_loop(tail(llist), l2b, acc)
-
 # Resolve one jump table's emitted .data target label strings into deduplicated local block IDs, failing closed
 # if any target is not a defined local label in `l2b`, and recording all claimed target label keys.
 def xav_amir_resolve_jtbl_tgts(tgts, tlbl: str, l2b: XaiStrIntMap, fn_name: str, bseen: XaiIntSet, bids: XaiIntList, claimed: XaiStrSet):
@@ -3998,11 +3985,6 @@ def xav_verify_air_file_rt(air_path: str, rt_tbls: Any) -> tuple[bool, str, int,
                 return (None, ("AIR parse error in " + air_path + ": " + str(al_at(pr, 1))), 0, 0, 0)
             else:
                 return xav_verify_air_forms_rt(al_at(pr, 1), rt_tbls, air_path)
-
-# Read, parse, and verify an `.airdump` S-expression file containing AIR-H, AIR-L, and lowered x86-64 MIR.
-# !caps: (!fs-ro !try)
-def xav_verify_air_file(air_path: str) -> tuple[bool, str, int, int, int]:
-    return xav_verify_air_file_rt(air_path, xav_make_rt_tables())
 
 # Dump `-O2` AIR-H/AIR-L/MIR (running GC slot counts, xa-be-x64-gcd) for one source and verify it with pre-built
 # runtime tables, like xav-verify-lisp-air-rt.

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 116 fns, 0 structs | 13 effectful]
+// [Alien pure view (go) | 115 fns, 0 structs | 13 effectful]
 // effects: sys-exec=4
 package alien
 
@@ -1204,20 +1204,6 @@ func xavRslotsOvEqP(a XaiRslotsOv, b XaiRslotsOv) bool {
 		return true
 	} else {
 		return xavRslotsOvEqLoop(mapKeys(a), a, b)
-	}
-}
-
-// Merge two overflow HAMT rslots maps keeping `a` pointer-identical when unchanged.
-// local
-func xavRslotsOvMerge(a XaiRslotsOv, b XaiRslotsOv) XaiRslotsOv {
-	if alEq(a, b) {
-		return a
-	} else if (alLen(a) == 0) {
-		return xavRslotsMergeRight(mapKeys(b), a, a, b)
-	} else if (alLen(b) == 0) {
-		return xavRslotsMergeLeft(mapKeys(a), a, b)
-	} else {
-		return xavRslotsMergeRight(mapKeys(b), a, xavRslotsMergeLeft(mapKeys(a), a, b), b)
 	}
 }
 

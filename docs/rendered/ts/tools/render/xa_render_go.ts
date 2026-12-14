@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 84 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -665,33 +665,6 @@ export function xarGoFieldName(raw: unknown, kw: unknown): unknown {
   }
 }
 
-/** Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names. */
-export function xarGoUserDefsLoop(stk: unknown, acc: unknown): unknown {
-  if ((stk === null)) {
-    return acc;
-  } else {
-    const f = head(stk);
-    const rest = tail(stk);
-    if ((!(pairp(f) && symbolp(head(f))))) {
-      return xarGoUserDefsLoop(rest, acc);
-    } else if (((al_eq(head(f), sym("def")) ||
-        al_eq(head(f), sym("defun")) ||
-        al_eq(head(f), sym("def-")) ||
-        al_eq(head(f), sym("defun-local"))) &&
-      pairp(tail(f)) &&
-      al_truthy(xarFnHdrP(head(tail(f)))))) {
-      const [_fsym, fraw, _tps] = xarSplitFnHdr(head(tail(f)));
-      return xarGoUserDefsLoop(rest, mapPut(acc, fraw, true));
-    } else if ((al_eq(head(f), sym("defmacro")) && pairp(tail(f)) && symbolp(head(tail(f))))) {
-      return xarGoUserDefsLoop(rest, mapPut(acc, al_str(head(tail(f))), true));
-    } else if ((al_eq(head(f), sym("module")) && pairp(tail(f)))) {
-      return xarGoUserDefsLoop(xarAppendFast(tail(tail(f)), rest), acc);
-    } else {
-      return xarGoUserDefsLoop(rest, acc);
-    }
-  }
-}
-
 xarCgeMTwin(def_2(
   xarLMangleBasesAndMap,
   names(kw, bases, bmap),
@@ -751,7 +724,7 @@ export function xarGoBuildMangle(forms: unknown, stbl: unknown): unknown {
   const kw00 = mapPut(xarGoKwMap(), "qm-on", true);
   const kw0 = xarTopSlashMarks(stbl, xarMergeMap(kw00, xarQualModsLoop(forms, new Map())));
   const names = xarCollectSyms(forms, null, new Map(), null);
-  const udefs = xarGoUserDefsLoop(forms, new Map());
+  const udefs = xarUserDefsLoop(forms, new Map());
   const inames = xarGoInternalNames();
   const res0 = mapPut(xarListToSet(xarGoHelperNames()), "_", true);
   const taken0 = xarMarkInternal(mapKeys(inames), res0);
@@ -1446,15 +1419,6 @@ xarCgeMTwin(def_2(
     }
   })()
 ));
-
-/** Dispatch numeric literals to the Go integer or floating-point literal renderer. */
-export function xarGoNumLit(x: unknown): unknown {
-  if (f64p(x)) {
-    return xarGoF64Lit(x);
-  } else {
-    return xarGoIntLit(x);
-  }
-}
 
 xarCgeMTwin(def_2(
   xarLFoldCons,

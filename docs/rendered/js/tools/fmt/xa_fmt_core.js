@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 138 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -209,24 +209,6 @@ function xafSpaces(n) {
   }
 }
 
-/** Scan backward from a byte offset to the preceding newline to find its column. */
-/** @param {string} src @param {bigint} pos @param {bigint} i @returns {bigint} */
-function xafLineColLoop(src, pos, i) {
-  if ((i < 0n)) {
-    return pos;
-  } else if ((al_at(src, i) === 10n)) {
-    return al_wrap((pos - al_wrap((i + 1n))));
-  } else {
-    return xafLineColLoop(src, pos, al_wrap((i - 1n)));
-  }
-}
-
-/** Compute the 0-based source column of a token for span-preserving reindentation. */
-/** @param {string} src @param {bigint} pos @returns {bigint} */
-function xafLineCol(src, pos) {
-  return xafLineColLoop(src, pos, al_wrap((pos - 1n)));
-}
-
 /** Check whether a rendered fragment spans multiple lines to decide inline vs. block layout. */
 /** @param {string} s @returns {boolean} */
 function xafHasNl(s) {
@@ -252,12 +234,6 @@ function xafTrimRightLoop(s, i) {
 /** @param {string} s @returns {string} */
 function xafTrimRight(s) {
   return xafTrimRightLoop(s, al_len(s));
-}
-
-/** Locate the first newline byte in a string, or -1 if single-line. */
-/** @param {string} s @returns {bigint} */
-function xafFirstNlPos(s) {
-  return bytesFindByte(s, 0n, 10n);
 }
 
 /**
@@ -771,31 +747,6 @@ function xafAttachNode(src, node, endPos, quotes, triv) {
     const wrapped = [sym("quote"), al_at(q, 0n), inner, al_at(q, 1n), endPos, al_at(q, 2n)];
     return xafAttachNode(src, wrapped, endPos, tail(quotes), al_at(q, 3n));
   }
-}
-
-/**
- * Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
- * dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
- * `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
- * the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
- * Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
- */
-function xafBareDotItemP(it) {
-  const nd = xafItemNode(it);
-  return (al_eq(al_at(nd, 0n), sym("atom")) && al_equal(al_at(nd, 1n), "."));
-}
-
-/** Check whether a reversed list's penultimate item is a bare `.` with at least one head element. */
-function xafDotPenultP(ritems) {
-  return (
-    pairp(ritems)
-      ? (
-        pairp(tail(ritems))
-          ? (pairp(tail(tail(ritems))) ? xafBareDotItemP(head(tail(ritems))) : null)
-          : null
-      )
-      : null
-  );
 }
 
 /** Fold any leading/EOL comments on the `.` separator into the dotted tail item so none are lost. */
@@ -1771,18 +1722,6 @@ function xafCollectMacrosWithMods(items, acc) {
   const b2e = ((al_len(evars) === 0n) ? b2 : mapPut(b2, "__xaf_evars__", evars));
   const b3 = xafAttachTypeMaps(items, mexports, b2e);
   return [b3, mmods, mexports];
-}
-
-/** Convenience wrapper returning the collected macro map and per-module macro table. */
-function xafCollectMacrosWithMmods(items, acc) {
-  const [b2, mmods, mexports] = xafCollectMacrosWithMods(items, acc);
-  return [b2, mmods];
-}
-
-/** Convenience wrapper returning only the collected macro/def visibility map. */
-function xafCollectMacrosLoop(items, acc) {
-  const [b2, mmods, mexports] = xafCollectMacrosWithMods(items, acc);
-  return b2;
 }
 
 /** Push the CST nodes of an item list onto an explicit traversal stack. */
@@ -2894,16 +2833,6 @@ function xafBindLetBndsMap(bitems, bmap) {
       const tag = (al_truthy(xafLhsIsUniqP(lhsNd, bmap)) ? sym("uniq") : true);
       return xafBindLetBndsMap(tail(bitems), mapPut(bmap, nm, tag));
     }
-  }
-}
-
-/** Record let-binding LHS names as shadowed in the lexical scope map. */
-function xafBindBndsMap(bitems, bmap) {
-  if ((bitems === null)) {
-    return bmap;
-  } else {
-    const nm = xafBndLhsSym(xafItemNode(head(bitems)));
-    return xafBindBndsMap(tail(bitems), ((nm === null) ? bmap : mapPut(bmap, nm, true)));
   }
 }
 

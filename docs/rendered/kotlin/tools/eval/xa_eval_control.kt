@@ -1729,7 +1729,7 @@ fun xaePatCheckDups(pat: Any?, genv: Any?, seen: Any?): Any? {
                     return xaeRaise("match: invalid pattern")
                 }
                 (hd == "quote" || hd == "__xa_vec_lit") -> {
-                    if (xaeProperListP(pargs) != null) {
+                    if (xaeCaseProperP(pargs) != null) {
                         return seen
                     } else {
                         return xaeRaise("match: invalid pattern list")

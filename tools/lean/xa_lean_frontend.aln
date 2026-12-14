@@ -718,10 +718,6 @@
              nil))
          nil)))))
 
-;; Validates the shape and optional type annotations of all bindings in a let/let*/par-let form.
-(def xal-valid-let-binds-p (binds tmap)
-  (xal-valid-let-binds-eff-p binds tmap nil))
-
 ;; Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T).
 (def xal-mv-binder-syms (bnds acc)
   (if (null bnds)
@@ -1544,10 +1540,6 @@
              (cons nil (cat "Capability error: undeclared effect variable " raw)))
             (t (cons nil (cat "Unknown capability annotation: " raw)))))))))
 
-;; Parses and validates one `!cap` annotation without declared effect variables.
-(def xal-parse-one-cap (sym)
-  (xal-parse-one-cap-with sym nil))
-
 ;; Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears.
 (def xal-parse-cap-list-loop-with (xs epset hasother has-concrete acc)
   (cond
@@ -1591,10 +1583,6 @@
     ((and (pairp xs) (xal-type-expr-p-with-eff (car xs) tmap epset allow-bang t))
      (xal-type-expr-list-eff-p (cdr xs) tmap epset allow-bang))
     (t nil)))
-
-;; Validates that every element of a type-argument list is a well-formed Alien type expression.
-(def xal-type-expr-list-p (xs tmap allow-bang)
-  (xal-type-expr-list-eff-p xs tmap nil allow-bang))
 
 ;; Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types.
 (def xal-or-member-list-eff-p (xs tmap epset has-non-nil in-arg)
@@ -1757,18 +1745,6 @@
      (xal-type-expr-p-with-eff (cadr ty) tmap epset nil t))
     (t nil)))
 
-;; Recognizes valid Alien type expressions without declared effect variables in scope.
-(def xal-type-expr-p-with (expr tmap allow-bang in-arg)
-  (xal-type-expr-p-with-eff expr tmap nil allow-bang in-arg))
-
-;; Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations).
-(def xal-type-expr-p (expr tmap)
-  (xal-type-expr-p-with expr tmap t nil))
-
-;; Alias delegating type-expression recognition during signature parsing.
-(def xal-type-expr-head-p (expr tmap)
-  (xal-type-expr-p expr tmap))
-
 ;; Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
 ;; anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
 (def xal-ret-mentions-result-loop (stk)
@@ -1852,10 +1828,6 @@
              (t (cons t0 p0)))))))
     (cons rawret nil)))
 
-;; Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter.
-(def xal-split-ret-refinement-with (rawret tmap)
-  (xal-split-ret-refinement-in rawret tmap nil nil))
-
 ;; Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body.
 (def xal-split-contracts-loop (forms reqs-rev ens-rev decs-rev)
   (if (and (pairp forms) (pairp (cdr forms)) (pairp (car forms)) (symbolp (car (car forms))))
@@ -1902,21 +1874,6 @@
               (not (fx= (at s 0) 33))
               (fx< (xal-last-slash-loop s 0 -1) 0)
               (not (xal-reserved-type-name-p tp))))))
-
-;; Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`.
-(def xal-parse-tparams-checked (tps nstr seen acc)
-  (cond
-    ((null tps) (cons t (reverse acc)))
-    ((not (pairp tps))
-     (cons nil (cat "Type error: malformed type parameter list in " nstr)))
-    (t
-     (let ((tp (car tps)))
-       (if (not (xal-tparam-sym-valid-p tp))
-         (cons nil (cat "Type error: invalid type parameter " (str tp) " in " nstr))
-         (let ((low (string-downcase (str tp))))
-           (if (has seen low)
-             (cons nil (cat "Type error: duplicate type parameter " low " in " nstr))
-             (xal-parse-tparams-checked (cdr tps) nstr (put seen low t) (cons tp acc)))))))))
 
 ;; Validates a generic function header parameter list, partitioning value type params from `!e` effect params.
 (def xal-parse-defun-tparams-checked (tps nstr seen-tp seen-ep tacc eacc)
@@ -2041,22 +1998,6 @@
                      has-rest rest-name rest-ty)))))))
     nil))
 
-;; Parses a def/defun form without a user-defined type map (builtin types only).
-(def xal-parse-defun-form (f)
-  (xal-parse-defun-form-with f nil))
-
-;; Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct.
-(def xal-check-tparams-loop (tps seen)
-  (if (null tps)
-    t
-    (let ((tp (car tps)))
-      (if (xal-tparam-sym-valid-p tp)
-        (let ((low (string-downcase (str tp))))
-          (if (not (has seen low))
-            (xal-check-tparams-loop (cdr tps) (put seen low t))
-            nil))
-        nil))))
-
 ;; Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names.
 (def xal-type-decl-name-valid-p (nm)
   (and (symbolp nm) (not (null nm)) (not (eq nm t)) (not (eq nm '_))
@@ -2141,10 +2082,6 @@
                        (has-t (or (at info 2) (not (null all-params)))))
                   (vec sn (at info 0) (at info 1) has-t tparams eparams all-params))))))))
     nil))
-
-;; Parses a defstruct/struct declaration without an external user-type map.
-(def xal-parse-defstruct-form (f)
-  (xal-parse-defstruct-form-with f nil))
 
 ;; Returns nil or (vec vname fields ftypes)
 (def xal-parse-data-variant (v)
@@ -2287,14 +2224,6 @@
      (xal-check-opt-types-valid-eff-p (cdr tys) tmap epset allow-bang in-arg))
     (t nil)))
 
-;; Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations.
-(def xal-check-opt-types-valid-with-p (tys tmap allow-bang)
-  (xal-check-opt-types-valid-eff-p tys tmap nil allow-bang nil))
-
-;; Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed).
-(def xal-check-opt-types-valid-p (tys tmap)
-  (xal-check-opt-types-valid-with-p tys tmap t))
-
 ;; Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields).
 (def xal-check-variants-types-valid-eff-p (vs tmap epset)
   (cond
@@ -2302,10 +2231,6 @@
     ((xal-check-opt-types-valid-eff-p (at (car vs) 2) tmap epset nil nil)
      (xal-check-variants-types-valid-eff-p (cdr vs) tmap epset))
     (t nil)))
-
-;; Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields).
-(def xal-check-variants-types-valid-p (vs tmap)
-  (xal-check-variants-types-valid-eff-p vs tmap nil))
 
 ;; Collects all type parameters declared by generic structs and data types into tmap for defun signature validation.
 (def xal-collect-all-tparams-tmap (parsed tmap)

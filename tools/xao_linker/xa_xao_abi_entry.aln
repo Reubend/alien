@@ -402,18 +402,6 @@
        (values (cat "Link error: stale abi-entry for " (cat sym (cat "; rebuild " (cat (str (at prov 0)) " importers (provider has no abi-desc)")))) lcache))
       (t (values nil lcache)))))
 
-;; Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
-;; `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
-;; the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
-(def xa-xao-ae-rel-diag ((sym str) (oi i64) (obj vec) (ctx vec)) -> any
-  (bind (err _lc) (xa-xao-ae-rel-diag-cached sym oi obj ctx (map)) err))
-
-;; Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
-;; its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
-;; it must carry the emitter descriptor of the alias.
-(def xa-xao-ae-provider-diag ((sym str) (owner i64) (ctx vec)) -> any
-  (bind (err _lc) (xa-xao-ae-provider-diag-cached sym owner ctx (map)) err))
-
 ;; Linked object with index `oi` among `iobjs`, else nil.
 (def xa-xao-ae-obj-at ((iobjs (list xal-IdxObjPair)) (oi i64)) -> any
   (cond
@@ -576,13 +564,6 @@
 ;; Vet the `abi-entry` records of one XIF1 interface text before it is parsed.
 (def xa-xao-abi-entry-check ((text str)) -> bool
   (xa-xao-abi-entry-check-at text 0))
-
-;; True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
-;; or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
-;; alias owners `owners` (alias -> defining object index).
-(def xa-xao-abi-entry-rel-ok-p ((sym str) (oi i64) (obj vec) (iobjs (list xal-IdxObjPair)) (is-a64 bool)
-                                (owners xal-IntMap)) -> bool
-  (null (xa-xao-ae-rel-diag sym oi obj (vec iobjs is-a64 owners))))
 
 ;; `(vec owners err)` after recording every `__air_w_*` definition of the packed `[u32 off, u32 slen, sym]*` table
 ;; `bin` of object `oi` in `owners`; `err` names any duplicate definition (same or foreign object), else nil.

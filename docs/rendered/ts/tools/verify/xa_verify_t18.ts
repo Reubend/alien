@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 59 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1613,18 +1613,6 @@ function xanT18RecRefPreds(ps: unknown, head_2: unknown, kacc: unknown, hacc: un
   }
 }
 
-/** Look up a field record by key name in a field list. */
-// local
-function xanT18RecFindField(fs: unknown, k: string): unknown {
-  if ((fs === null)) {
-    return null;
-  } else if (al_equal(al_at(head(fs), 0n), k)) {
-    return head(fs);
-  } else {
-    return xanT18RecFindField(tail(fs), k);
-  }
-}
-
 /** Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string. */
 // local
 function xanT18RecProjArgs(dfs: unknown, srcRi: unknown, acc: unknown): unknown {
@@ -1638,7 +1626,7 @@ function xanT18RecProjArgs(dfs: unknown, srcRi: unknown, acc: unknown): unknown 
   } else {
     const df = head(dfs);
     const k = al_at(df, 0n);
-    const sf = xanT18RecFindField(al_at(srcRi, 2n), k);
+    const sf = xanT15FieldOfLoop(al_at(srcRi, 2n), k);
     if ((sf === null)) {
       if (al_truthy(al_at(df, 1n))) {
         return ("Type error: record is missing required key " + k);

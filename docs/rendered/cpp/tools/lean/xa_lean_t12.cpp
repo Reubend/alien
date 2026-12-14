@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 102 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -653,17 +653,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does.
-[[nodiscard]] bool xal_t12_symset_subset_p(std::vector<std::string> a, std::vector<std::string> b) {
-  if (al_list_empty(a)) {
-    return true;
-  } else if (xal_t12_member_p(al_head(a), b)) {
-    return xal_t12_symset_subset_p(al_tail(a), b);
-  } else {
-    return false;
-  }
-}
-
 /// Keeps a typed call site that passes a symbol literal (or a branch over several) to a
 /// closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
 /// model. Every receiving position of a closed union carries its membership as a kernel-checked
@@ -862,31 +851,6 @@ inline std::string al_string_downcase(std::string s) {
     return std::nullopt;
   } else {
     return al_cat("Type error: refinement ", al_format_sexp(al_head(ty)), " exceeds the ", al_str(xal_t12_max_preds()), " predicate cap");
-  }
-}
-
-/// The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
-/// another refinement alias: `alien-verify` does not model that shape, so both tools require a named
-/// `(type ...)` chain instead and reject the inline spelling fail closed.
-[[nodiscard]] bool xal_t12_builtin_base_p(AlVal b) {
-  if (!(al_is_sym(b) && (!al_is_null(b)) && (!(al_eq(b, true))))) {
-    return false;
-  } else {
-    const auto s = al_string_downcase(al_str(b));
-    return (al_equal(s, "i64") ||
-      al_equal(s, "int") ||
-      al_equal(s, "integer") ||
-      al_equal(s, "fixnum") ||
-      al_equal(s, "f64") ||
-      al_equal(s, "float") ||
-      al_equal(s, "bool") ||
-      al_equal(s, "boolean") ||
-      al_equal(s, "str") ||
-      al_equal(s, "string") ||
-      al_equal(s, "sym") ||
-      al_equal(s, "symbol") ||
-      al_equal(s, "num") ||
-      al_equal(s, "number"));
   }
 }
 
@@ -1114,19 +1078,6 @@ inline std::string al_string_downcase(std::string s) {
         return al_cons(fam, al_nth(slot, args));
       }
     }
-  }
-}
-
-/// The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable.
-[[nodiscard]] AlVal xal_t12_vec_elem_type(AlVal ty) {
-  if (al_is_pair(ty) &&
-    al_truthy(xal_proper_list_p(ty)) &&
-    al_is_sym(al_head(ty)) &&
-    al_equal(xal_t12_vec_family(al_head(ty)), "vec") &&
-    (xal_proper_list_len(al_tail(ty)) == int64_t{2})) {
-    return al_head(al_tail(ty));
-  } else {
-    return nullptr;
   }
 }
 

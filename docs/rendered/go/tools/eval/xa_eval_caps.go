@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 53 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -679,7 +679,7 @@ func xaeCapsScanForm(h any, s string, e any, locals any, rem any, clenv any, gen
 	} else if (alEqual(s, "let") && pairp(alTail(e))) {
 		l2 := xaeCapsParamNames(alHead(alTail(e)), locals)
 		return xaeCapsScan(
-			xaeCapsPushInits(alHead(alTail(e)), locals, xaeCapsPushForms(alTail(alTail(e)), l2, rem)),
+			xaeT12ePushInits(alHead(alTail(e)), locals, xaeCapsPushForms(alTail(alTail(e)), l2, rem)),
 			clenv,
 			genv,
 			alWrap((n + 1)),
@@ -757,19 +757,6 @@ func xaeCapsPushClauses(cls any, locals any, rem any) any {
 			alTail(cls),
 			locals,
 			func() any { if pairp(alHead(cls)) { return xaeCapsPushForms(alHead(cls), locals, rem) }; return rem }(),
-		)
-	}
-}
-
-// Pushes every binding initializer of a `let` binding list.
-func xaeCapsPushInits(bnds any, locals any, rem any) any {
-	if (!pairp(bnds)) {
-		return rem
-	} else {
-		return xaeCapsPushInits(
-			alTail(bnds),
-			locals,
-			func() any { if (pairp(alHead(bnds)) && pairp(alTail(alHead(bnds)))) { return alCons(alCons(alHead(alTail(alHead(bnds))), locals), rem) }; return rem }(),
 		)
 	}
 }

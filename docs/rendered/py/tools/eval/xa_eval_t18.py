@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 114 fns, 0 structs | 10 effectful]
+# [Alien pure view (python) | 113 fns, 0 structs | 10 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -187,7 +187,7 @@ def xae_t18_parse_rec_loop(xs, seen, acc, in_or: bool, allow_adt: bool, dvar_p):
 
 # Validates and parses `(record fpat ... [&open])` into `#(closed fields)`.
 def xae_t18_parse_rec_pat(pat, in_or: bool, allow_adt: bool, dvar_p):
-    if (not al_truthy(xae_proper_list_p(tail(pat)))):
+    if (not al_truthy(xae_case_proper_p(tail(pat)))):
         return xae_raise("match: invalid pattern list")
     else:
         return xae_t18_parse_rec_loop(tail(pat), {}, None, in_or, allow_adt, dvar_p)
@@ -195,7 +195,7 @@ def xae_t18_parse_rec_pat(pat, in_or: bool, allow_adt: bool, dvar_p):
 # Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed.
 def xae_t18_parse_ty_pat(pat):
     if (pairp(pat) and
-        al_truthy(xae_proper_list_p(tail(pat))) and
+        al_truthy(xae_case_proper_p(tail(pat))) and
         al_num_eq(xae_proper_list_len_loop(tail(pat), 0), 2)):
         return cons(head(tail(pat)), nth(2, pat))
     else:
@@ -721,7 +721,7 @@ def xae_t18_scan_top_pats(stk, dt_fn, has_nil, first_dt) -> bool:
             if (al_equal(hn, "record") or al_equal(hn, ":")):
                 return True
             elif al_equal(hn, "or"):
-                return xae_t18_scan_top_pats(append((tail(p) if al_truthy(xae_proper_list_p(tail(p))) else None), rem), dt_fn, has_nil, first_dt)
+                return xae_t18_scan_top_pats(append((tail(p) if al_truthy(xae_case_proper_p(tail(p))) else None), rem), dt_fn, has_nil, first_dt)
             else:
                 dt = dt_fn(hn)
                 if (dt is None):
@@ -894,7 +894,7 @@ def xae_t18_chk_rec_no_dflt_in_or(args, in_or: bool) -> bool:
         return True
     else:
         el = head(args)
-        if (pairp(el) and al_truthy(xae_proper_list_p(el))):
+        if (pairp(el) and al_truthy(xae_case_proper_p(el))):
             n = xae_proper_list_len_loop(el, 0)
             if (al_num_eq(n, 2) and (not al_truthy(xae_t18_opt_kw_p(head(tail(el)))))):
                 xae_t18_chk_no_dflt_in_or(head(tail(el)), in_or)
@@ -992,7 +992,7 @@ def xae_t18_rec_extract_items(args, binders_acc, subpats_acc):
         return cons(reverse(binders_acc), reverse(subpats_acc))
     else:
         el = head(args)
-        if (pairp(el) and al_truthy(xae_proper_list_p(el))):
+        if (pairp(el) and al_truthy(xae_case_proper_p(el))):
             n = xae_proper_list_len_loop(el, 0)
             k = head(el)
             if (al_num_eq(n, 1) and
@@ -1066,7 +1066,7 @@ def xae_t18_walk_rec_dflts_loop(args, walk_fn) -> bool:
         return True
     else:
         el = head(args)
-        if (pairp(el) and al_truthy(xae_proper_list_p(el))):
+        if (pairp(el) and al_truthy(xae_case_proper_p(el))):
             n = xae_proper_list_len_loop(el, 0)
             if al_num_eq(n, 2):
                 xae_t18_walk_pat_dflts(head(tail(el)), walk_fn)
@@ -1136,7 +1136,7 @@ def xae_t18_parse_some(hn: str, args):
         return xae_raise("if-some: expected at most 1 else expression")
     else:
         bnds = head(args)
-        if ((not pairp(bnds)) or (not al_truthy(xae_proper_list_p(bnds)))):
+        if ((not pairp(bnds)) or (not al_truthy(xae_case_proper_p(bnds)))):
             return xae_raise((hn + ": expected (var expr) or ((var expr) ...) with valid variable symbols"))
         else:
             pb = ((
@@ -1390,7 +1390,7 @@ def xae_t18_mod_rw_rec_pat(args, base_lex, env, pvars, acc):
         return cons(reverse(acc), pvars)
     else:
         el = head(args)
-        if (pairp(el) and al_truthy(xae_proper_list_p(el))):
+        if (pairp(el) and al_truthy(xae_case_proper_p(el))):
             n = xae_proper_list_len_loop(el, 0)
             k = head(el)
             if (al_num_eq(n, 1) and
@@ -1435,7 +1435,7 @@ def xae_t18_mod_rw_rec_pat(args, base_lex, env, pvars, acc):
 def xae_t18_mod_rw_some(hd, hn: str, args, lex, env):
     bnds = head(args)
     is_if = al_equal(hn, "if-some")
-    if (not (pairp(bnds) and al_truthy(xae_proper_list_p(bnds)))):
+    if (not (pairp(bnds) and al_truthy(xae_case_proper_p(bnds)))):
         return cons(hd, xae_mod_rw_exprs(args, lex, env))
     elif symbolp(head(bnds)):
         if al_num_eq(xae_proper_list_len_loop(bnds, 0), 2):
@@ -1509,7 +1509,7 @@ def xae_t18_mac_exp_rec_args(args, mmap, lex, mid, tot, menv, acc):
         return (reverse(acc), mid, tot)
     else:
         el = head(args)
-        if (pairp(el) and al_truthy(xae_proper_list_p(el))):
+        if (pairp(el) and al_truthy(xae_case_proper_p(el))):
             n = xae_proper_list_len_loop(el, 0)
             if (al_num_eq(n, 2) and (not al_truthy(xae_t18_opt_kw_p(head(tail(el)))))):
                 np, m1, t1 = xae_t18_mac_exp_pat(head(tail(el)), mmap, lex, mid, tot, menv)
@@ -1540,7 +1540,7 @@ def xae_t18_mac_exp_pat_list(ps, mmap, lex, mid, tot, menv, acc):
 def xae_t18_mac_exp_some(hd, hn: str, args, mmap, lex, mid, tot, menv):
     bnds = head(args)
     is_if = al_equal(hn, "if-some")
-    if (not (pairp(bnds) and al_truthy(xae_proper_list_p(bnds)))):
+    if (not (pairp(bnds) and al_truthy(xae_case_proper_p(bnds)))):
         na, m1, t1 = xae_mac_exp_list(args, mmap, lex, mid, tot, menv, None)
         return (cons(hd, na), m1, t1)
     elif (symbolp(head(bnds)) and al_num_eq(xae_proper_list_len_loop(bnds, 0), 2)):
@@ -1616,7 +1616,7 @@ def xae_t18_mac_uses_rec_dflts(args, lex, stk):
                 lambda n:
                     (xae_t18_mac_uses_pat_dflts(head(tail(el)), lex, stk) if (al_num_eq(n, 2) and (not al_truthy(xae_t18_opt_kw_p(head(tail(el)))))) else (xae_t18_mac_uses_pat_dflts(nth(2, el), lex, stk) if (al_num_eq(n, 3) and al_truthy(xae_t18_opt_kw_p(head(tail(el))))) else (cons(cons(nth(3, el), lex), stk) if (al_num_eq(n, 4) and al_truthy(xae_t18_opt_kw_p(head(tail(el))))) else stk)))
             )(xae_proper_list_len_loop(el, 0))
-            if (pairp(el) and al_truthy(xae_proper_list_p(el)))
+            if (pairp(el) and al_truthy(xae_case_proper_p(el)))
             else stk
         )
         return xae_t18_mac_uses_rec_dflts(tail(args), lex, s1)
@@ -1633,7 +1633,7 @@ def xae_t18_mac_uses_pats_dflts(ps, lex, stk):
 def xae_t18_mac_uses_some(hn: str, tl, lex, rem):
     bnds = head(tl)
     is_if = al_equal(hn, "if-some")
-    if (not (pairp(bnds) and al_truthy(xae_proper_list_p(bnds)))):
+    if (not (pairp(bnds) and al_truthy(xae_case_proper_p(bnds)))):
         return xae_mac_push_lex(tl, lex, rem)
     elif (symbolp(head(bnds)) and al_num_eq(xae_proper_list_len_loop(bnds, 0), 2)):
         nlex = map_put(lex, string_downcase(str(head(bnds))), True)
@@ -1708,7 +1708,7 @@ def xae_t18_smv_find_or_rec_loop(hd, xs, prev_rev, cur, ctx):
     else:
         el = head(xs)
         rest = tail(xs)
-        if (pairp(el) and al_truthy(xae_proper_list_p(el))):
+        if (pairp(el) and al_truthy(xae_case_proper_p(el))):
             n = xae_proper_list_len_loop(el, 0)
             if (al_num_eq(n, 2) and (not al_truthy(xae_t18_opt_kw_p(head(tail(el)))))):
                 alts = xae_smv_find_or(head(tail(el)), None)
@@ -2013,15 +2013,6 @@ def xae_t18b_chk_zip_pats(ps, ts, arm_idx: int, smap, tpset, ctx) -> bool:
         xae_t18b_chk_pat_opaque(head(ps), (head(ts) if pairp(ts) else None), arm_idx, smap, tpset, ctx)
         return xae_t18b_chk_zip_pats(tail(ps), (tail(ts) if pairp(ts) else None), arm_idx, smap, tpset, ctx)
 
-# Checks every sub-pattern in `ps` against one uniform element type `ety`.
-# local
-def xae_t18b_chk_all_pats(ps, ety, arm_idx: int, smap, tpset, ctx) -> bool:
-    if (not pairp(ps)):
-        return True
-    else:
-        xae_t18b_chk_pat_opaque(head(ps), ety, arm_idx, smap, tpset, ctx)
-        return xae_t18b_chk_all_pats(tail(ps), ety, arm_idx, smap, tpset, ctx)
-
 # Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`.
 # local
 def xae_t18b_chk_vec_subpats(ps, sty, arm_idx: int, smap, tpset, ctx) -> bool:
@@ -2032,11 +2023,11 @@ def xae_t18b_chk_vec_subpats(ps, sty, arm_idx: int, smap, tpset, ctx) -> bool:
         else ""
     )
     if ((al_equal(ch, "vec") or al_equal(ch, "vector")) and pairp(tail(u))):
-        return xae_t18b_chk_all_pats(ps, head(tail(u)), arm_idx, smap, tpset, ctx)
+        return xae_t18b_chk_pats_opaque(ps, head(tail(u)), arm_idx, smap, tpset, ctx)
     elif al_equal(ch, "tuple"):
         return xae_t18b_chk_zip_pats(ps, tail(u), arm_idx, smap, tpset, ctx)
     else:
-        return xae_t18b_chk_all_pats(ps, None, arm_idx, smap, tpset, ctx)
+        return xae_t18b_chk_pats_opaque(ps, None, arm_idx, smap, tpset, ctx)
 
 # Descends into `(record f ...)` field sub-patterns using field types from an expanded record or map `sty`.
 # local
@@ -2062,7 +2053,7 @@ def xae_t18b_chk_rec_fargs(fargs, rfs, mvt, arm_idx: int, smap, tpset, ctx) -> b
     else:
         el = head(fargs)
         if (pairp(el) and
-            al_truthy(xae_proper_list_p(el)) and
+            al_truthy(xae_case_proper_p(el)) and
             symbolp(head(el)) and
             (not (head(el) is None))):
             n = xae_proper_list_len_loop(el, 0)
@@ -2095,9 +2086,9 @@ def xae_t18b_chk_nested_pat(hn: str, args, sty, arm_idx: int, smap, tpset, ctx) 
             xae_t18b_chk_pat_opaque(head(args), head(tail(u)), arm_idx, smap, tpset, ctx)
             return xae_t18b_chk_pat_opaque(head(tail(args)), nth(2, u), arm_idx, smap, tpset, ctx)
         else:
-            return xae_t18b_chk_all_pats(args, None, arm_idx, smap, tpset, ctx)
+            return xae_t18b_chk_pats_opaque(args, None, arm_idx, smap, tpset, ctx)
     elif al_equal(hn, "list"):
-        return xae_t18b_chk_all_pats(args, (head(tail(u)) if (al_equal(ch, "list") and pairp(tail(u))) else None), arm_idx, smap, tpset, ctx)
+        return xae_t18b_chk_pats_opaque(args, (head(tail(u)) if (al_equal(ch, "list") and pairp(tail(u))) else None), arm_idx, smap, tpset, ctx)
     else:
         sctors = al_at(ctx, 2)
         mp = xae_split_mod_prefix(hn)

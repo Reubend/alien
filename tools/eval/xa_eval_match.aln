@@ -20,7 +20,7 @@
 (def xae-smv-decl-loop (forms tbl)
   (if (pairp forms)
     (let* ((f (car forms))
-           (hn (if (and (pairp f) (symbolp (car f)) (pairp (cdr f)) (xae-proper-list-p f)) (string-downcase (str (car f))) ""))
+           (hn (if (and (pairp f) (symbolp (car f)) (pairp (cdr f)) (xae-case-proper-p f)) (string-downcase (str (car f))) ""))
            (hdr (if (equal hn "") nil (xae-smv-type-hdr (cadr f)))))
       (xae-smv-decl-loop (cdr forms)
         (cond
@@ -41,7 +41,7 @@
 ;; Adds one top-level struct or data declaration; a malformed one is skipped (its own validation reports it) and the
 ;; first declaration of a name wins.
 (def xae-smv-table-form (f smap tbl)
-  (if (and (pairp f) (symbolp (car f)) (pairp (cdr f)) (xae-proper-list-p f))
+  (if (and (pairp f) (symbolp (car f)) (pairp (cdr f)) (xae-case-proper-p f))
     (let ((hn (string-downcase (str (car f))))
           (hdr (xae-smv-type-hdr (cadr f))))
       (cond
@@ -55,7 +55,7 @@
 (def xae-smv-type-hdr (hdr)
   (cond
     ((and (symbolp hdr) (not (null hdr))) (cons (string-downcase (str hdr)) nil))
-    ((and (pairp hdr) (symbolp (car hdr)) (not (null (car hdr))) (pairp (cdr hdr)) (xae-proper-list-p hdr))
+    ((and (pairp hdr) (symbolp (car hdr)) (not (null (car hdr))) (pairp (cdr hdr)) (xae-case-proper-p hdr))
      (cons (string-downcase (str (car hdr))) (reverse (xae-collect-sym-strs (cdr hdr) nil))))
     (t nil)))
 
@@ -89,7 +89,7 @@
        (cond
          ((and (symbolp v) (not (null v)))
           (xae-smv-variants (cdr vars) sub tbl (cons (vec (string-downcase (str v)) 0 nil) acc)))
-         ((and (pairp v) (symbolp (car v)) (not (null (car v))) (xae-proper-list-p v))
+         ((and (pairp v) (symbolp (car v)) (not (null (car v))) (xae-case-proper-p v))
           (let ((raws (xae-smv-raw-ftypes (cdr v) sub tbl nil)))
             (if (eq raws 'bad)
               'bad
@@ -157,7 +157,7 @@
          ((null ent) (if (and (fx> (len vis) 0) (equal (get tbl (cat "n:" low)) 0)) (list 'struct te) te))
          ((or (not (null (at ent 0))) (has vis low)) te)
          (t (xae-smv-ta (at ent 1) (map) (put vis low t) tbl (fx- fuel 1))))))
-    ((and (pairp te) (symbolp (car te)) (not (null (car te))) (xae-proper-list-p te))
+    ((and (pairp te) (symbolp (car te)) (not (null (car te))) (xae-case-proper-p te))
      (let* ((hs (string-downcase (str (car te))))
             (ent (get tbl (cat "t:" hs))))
        (cond
@@ -216,7 +216,7 @@
                 (rem (cdr stk))
                 (hn (string-downcase (str (car p)))))
            (cond
-             ((not (xae-proper-list-p (cdr p)))
+             ((not (xae-case-proper-p (cdr p)))
               (xae-raise (if (equal hn "or") "match: invalid or pattern" "match: invalid pattern list")))
              ((equal hn "quote")
               (if (and (pairp (cdr p)) (null (cddr p)))
@@ -298,7 +298,7 @@
 (def xae-smv-check-or-list (ors allow-adt tbl)
   (cond
     ((null ors) t)
-    ((or (null (car ors)) (not (xae-proper-list-p (car ors))))
+    ((or (null (car ors)) (not (xae-case-proper-p (car ors))))
      (xae-raise "Match error: invalid or-pattern"))
     (t
      (let* ((alts (car ors))
@@ -340,7 +340,7 @@
      (let* ((pat (car stk))
             (hn (string-downcase (str (car pat)))))
        (if (equal hn "or")
-         (xae-smv-detect-pat (append (if (xae-proper-list-p (cdr pat)) (cdr pat) nil) (cdr stk)) tbl)
+         (xae-smv-detect-pat (append (if (xae-case-proper-p (cdr pat)) (cdr pat) nil) (cdr stk)) tbl)
          (let ((v (xae-smv-var tbl hn)))
            (if (null v) (xae-smv-detect-pat (cdr stk) tbl) (get tbl (cat "d:" (at v 0))))))))
     ((symbolp (car stk))
@@ -373,7 +373,7 @@
           (let ((it (xae-t18-rec-extract-items (cdr pat) nil nil)))
             (xae-smv-any-adt-pat (append (cdr it) (cdr stk)) tbl)))
          ((not (null (xae-smv-var tbl hn))) t)
-         (t (xae-smv-any-adt-pat (append (if (xae-proper-list-p (cdr pat)) (cdr pat) nil) (cdr stk)) tbl)))))
+         (t (xae-smv-any-adt-pat (append (if (xae-case-proper-p (cdr pat)) (cdr pat) nil) (cdr stk)) tbl)))))
     ((symbolp (car stk))
      (let ((sn (string-downcase (str (car stk)))))
        (cond
@@ -427,7 +427,7 @@
          (let ((hn (string-downcase (str (car p))))
                (fargs (cdr p)))
            (cond
-             ((not (xae-proper-list-p fargs)) (xae-raise "Match error: invalid pattern list in data match"))
+             ((not (xae-case-proper-p fargs)) (xae-raise "Match error: invalid pattern list in data match"))
              ((equal hn "or")
               (if (null fargs)
                 (xae-raise "Match error: empty or-pattern in data match")
@@ -482,7 +482,7 @@
           (let ((hn (string-downcase (str (car pat))))
                 (fargs (cdr pat)))
             (cond
-              ((not (xae-proper-list-p fargs)) (xae-raise "Match error: invalid pattern list in data match"))
+              ((not (xae-case-proper-p fargs)) (xae-raise "Match error: invalid pattern list in data match"))
               ((equal hn "or")
                (if (null fargs)
                  (xae-raise "Match error: empty or-pattern in data match")
@@ -562,7 +562,7 @@
 (def xae-smv-subst (rt tps targs)
   (cond
     ((and (symbolp rt) (not (null rt))) (xae-smv-targ-for (string-downcase (str rt)) rt tps targs))
-    ((and (pairp rt) (pairp (cdr rt)) (xae-proper-list-p rt)) (cons (car rt) (xae-smv-domains (cdr rt) tps targs)))
+    ((and (pairp rt) (pairp (cdr rt)) (xae-case-proper-p rt)) (cons (car rt) (xae-smv-domains (cdr rt) tps targs)))
     (t rt)))
 
 ;; Mirrors xa-mac-mat-field-domains for source declarations: raw field types instantiated with type arguments.
@@ -582,7 +582,7 @@
        (if (or (and (has (get tbl " tp") s) (not (equal (get tbl (cat "n:" s)) 0))) (has fntps s))
          nil
          (let ((d (get tbl (cat "d:" s)))) (if (null d) nil (cons d nil))))))
-    ((and (pairp rt) (symbolp (car rt)) (not (null (car rt))) (xae-proper-list-p rt))
+    ((and (pairp rt) (symbolp (car rt)) (not (null (car rt))) (xae-case-proper-p rt))
      (let ((d (get tbl (cat "d:" (string-downcase (str (car rt)))))))
        (if (null d) nil (cons d (cdr rt)))))
     (t nil)))
@@ -931,7 +931,7 @@
        (xae-raise "recv-match: expected at least one clause")
        (vec (reverse pcls) seen-after after)))
     ((not (pairp cls)) (xae-raise "Malformed recv-match: improper argument list"))
-    ((or (not (pairp (car cls))) (not (xae-proper-list-p (car cls)))) (xae-raise "recv-match: invalid clause"))
+    ((or (not (pairp (car cls))) (not (xae-case-proper-p (car cls)))) (xae-raise "recv-match: invalid clause"))
     (seen-after (xae-raise "recv-match: :after clause must be last"))
     (t
      (let* ((cl (car cls))
@@ -1139,7 +1139,7 @@
             (hn (if (and (symbolp (car e)) (not (null (car e)))) (string-downcase (str (car e))) "")))
        (if (or (equal hn "quote") (equal hn "__xa_vec_lit"))
          (xae-smv-binders (cdr stk) acc)
-         (xae-smv-binders (xae-smv-push-any e (cdr stk))
+         (xae-smv-binders (xae-xat-pat-push e (cdr stk))
            (cond
              ((not (pairp args)) acc)
              ((or (equal hn "let") (equal hn "let*") (equal hn "par-let")) (xae-smv-bnd-names (car args) acc))
@@ -1152,13 +1152,6 @@
              ((or (equal hn "if-some") (equal hn "when-some")) (xae-t18-smv-some-binders args acc))
              ((or (equal hn "if-match") (equal hn "when-match")) (xae-smv-pat-syms (list (car args)) acc))
              (t acc))))))))
-
-;; Pushes every element of a list, an improper tail included, onto a worklist (xa-mod-push-any).
-(def xae-smv-push-any (xs stk)
-  (cond
-    ((null xs) stk)
-    ((pairp xs) (xae-smv-push-any (cdr xs) (cons (car xs) stk)))
-    (t (cons xs stk))))
 
 ;; Adds the names a parameter list binds (bare symbols, `(name T ...)` entries, a dotted rest name) to a set.
 (def xae-smv-param-names (ps acc)
@@ -1231,7 +1224,7 @@
 ;; Walks a top-level definition like xa-mac-expand-top-counted: parameter refinement predicates and a return
 ;; refinement under the definition's type parameters, then the body with its never-rebound typed parameters.
 (def xae-smv-def (f tbl)
-  (if (and (pairp (cdr f)) (pairp (cddr f)) (xae-proper-list-p f))
+  (if (and (pairp (cdr f)) (pairp (cddr f)) (xae-case-proper-p f))
     (let* ((hinfo (if (pairp (cadr f)) (xae-parse-fn-hdr (cadr f)) nil))
            (fntps (if (null hinfo) (map) (at hinfo 2)))
            (params (nth 2 f))
@@ -1281,26 +1274,6 @@
 ;; every top-level form before anything is evaluated.
 (def xae-smv-program (forms smap)
   (xae-smv-top forms (xae-smv-table forms smap)))
-
-;; A closed CLI program can only obtain a raw wrapper by constructing one, by receiving a wire value,
-;; or by evaluating dynamically supplied code. Scan expanded code and its first-class builtin references;
-;; any internal builtin alias is conservatively treated as a possible ingress.
-(def- xae-plain-map-program-p ((stk (list any))) -> bool
-  (if (null stk)
-    t
-    (let ((x (car stk))
-          (rest (cdr stk)))
-      (cond
-        ((pairp x) (xae-plain-map-program-p (cons (car x) (cons (cdr x) rest))))
-        ((vecp x) (xae-plain-map-program-p (xae-push-vec-work x (fx- (len x) 1) rest)))
-        ((symbolp x)
-         (case x
-           ((struct defstruct recv recv-timeout recv-match xa-jit-call) nil)
-           (else
-            (let ((name (str x)))
-              (and (not (and (fx>= (len name) 2) (fx= (at name 0) 95) (fx= (at name 1) 95)))
-                   (xae-plain-map-program-p rest))))))
-        (t (xae-plain-map-program-p rest))))))
 
 ;; Strips an internal `(__xa_mod_top mod form)` ownership wrapper when present, returning the inner form.
 (def xae-unwrap-mod-top (f)
@@ -1459,13 +1432,6 @@
         ((pairp p) (xae-xat-chk-pat (cons (car p) (cons (cdr p) (cdr stk)))))
         (t (xae-xat-chk-pat (cdr stk)))))))
 
-;; Checks the pattern of every clause of a `match` / `recv-match`.
-(def xae-xat-chk-clauses (cls) -> bool
-  (if (not (pairp cls))
-    t
-    (let ((_p (if (pairp (car cls)) (xae-xat-chk-pat (list (car (car cls)))) t)))
-      (xae-xat-chk-clauses (cdr cls)))))
-
 ;; Pushes the initializer expressions of `let`-style bindings onto a worklist.
 (def xae-xat-bnd-inits (bs stk)
   (cond
@@ -1503,7 +1469,7 @@
       (if (not (pairp f))
         (xae-xat-chk-locals rem)
         (let* ((h (xae-top-head f))
-               (args (if (xae-proper-list-p f) (cdr f) nil)))
+               (args (if (xae-case-proper-p f) (cdr f) nil)))
           (cond
             ((or (equal h "quote") (equal h "quasiquote")) (xae-xat-chk-locals rem))
             ((or (equal h "let") (equal h "let*") (equal h "par-let"))
@@ -1521,7 +1487,7 @@
             ((equal h "match")
              (xae-xat-chk-locals (if (pairp args) (cons (car args) (xae-xat-cls-exprs (cdr args) rem)) rem)))
             ((equal h "recv-match") (xae-xat-chk-locals (xae-xat-cls-exprs args rem)))
-            (t (xae-xat-chk-locals (append (if (xae-proper-list-p f) f nil) rem)))))))))
+            (t (xae-xat-chk-locals (append (if (xae-case-proper-p f) f nil) rem)))))))))
 
 ;; Lowercase names of the top-level `defmacro` forms of a program (unwrapping `__xa_mod_top`).
 (def xae-trait-macro-names (forms acc)
@@ -1638,7 +1604,7 @@
              (g2 (if (eq (at genv 17) 'check-maps)
                    (put g1 17 'plain-maps)
                    g1)))
-        (bind (v ng) (xae-eval-forms-loop (xae-trait-order eval-forms) g2 nil)
+        (bind (v ng) (xae-eval-top-progn (xae-trait-order eval-forms) g2 nil)
           (let ((smap2 (xae-genv-structs ng)))
             (progn
               (xae-impl-chk-pending (reverse (get-or smap2 '__xat_pending_sup nil)) smap2)
@@ -1792,15 +1758,6 @@
   (bind (mapped ng1) (xae-apply-task-nt fn (list el) genv)
     (bind (nacc ng2) (xae-apply-task-nt combine (list acc mapped) ng1)
       (values nacc ng2))))
-
-;; Folds a proper list left-to-right with xae-pfold-step under the task barrier.
-(def xae-pfold-list-loop (fn combine xs acc genv) (!io !fs !net !exec !actors !jit !try)
-  (cond
-    ((null xs) (values acc genv))
-    ((pairp xs)
-     (bind (nacc ng) (xae-pfold-step fn combine (car xs) acc genv)
-       (xae-pfold-list-loop fn combine (cdr xs) nacc ng)))
-    (t (xae-raise "pfold expects proper list"))))
 
 ;; Reads element i from a generic or packed typed vector (vec, i64, f64, f32, i32, u8) for pfold.
 (def xae-pfold-elem (coll kind i)

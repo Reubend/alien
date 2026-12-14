@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 332 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 331 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -5283,18 +5283,6 @@ fn xan_t15_chk_default_used(tns: Val, gt: Val) -> Val {
         )
     } else {
         xan_t15_chk_default_used(tail(tns), gt)
-    }
-}
-
-/// True when some method carries a default body.
-// local
-fn xan_t15_has_default(ms: Val) -> bool {
-    if ms.is_none() {
-        None
-    } else if (!((al_at(head(ms), 4)).is_none())) {
-        true
-    } else {
-        xan_t15_has_default(tail(ms))
     }
 }
 

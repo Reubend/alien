@@ -618,7 +618,7 @@ func xarEmitMvlet(vars any, prod any, lvl any, env any, stbl any, lang any) (any
 		return env, xarEmitRetStr(pstr, "void", lvl, lang)
 	} else {
 		nms, tys, env2 := xarMvletBindLoop(vars, env, stbl, lang, nil, nil)
-		hasTy := xarAnyNonnullP(tys)
+		hasTy := xarAnyBoundsP(tys)
 		line := func() any {
 			if alEqual(lang, "py") {
 				if (alTail(nms) == nil) {

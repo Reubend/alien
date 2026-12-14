@@ -629,7 +629,7 @@ fn xae_t21_scan(pending: Val, count: i64, names: Val, expr: Val, signed: bool) -
         let nm = (if al_truthy(&(xae_t12_len_sym_p(node))) { string_downcase(node.to_string()) } else { None });
         if al_truthy(&(xae_t21_f64_lit_p(node))) {
             xae_t21_budget_error(expr)
-        } else if (pairp(node) && al_truthy(&(xae_proper_list_p(node)))) {
+        } else if (pairp(node) && al_truthy(&(xae_case_proper_p(node)))) {
             xae_t21_scan(xae_t21_push_nodes(tail(node), al_wrap((depth + 1)), rem), al_wrap((count + 1)), names, expr, signed)
         } else if (al_truthy(&(xae_t21_int_lit_p(node))) && (!al_truthy(&(signed))) && (node < 0)) {
             xae_t21_negative_error(node)
@@ -700,7 +700,7 @@ fn xae_t21_parse_work(x: Val, expr: Val, signed: bool) -> Val {
         xae_t21_budget_error(expr)
     } else if (!nm.is_none()) {
         vec![0, vec![cons(nm, 1)]]
-    } else if (pairp(x) && al_truthy(&(xae_proper_list_p(x)))) {
+    } else if (pairp(x) && al_truthy(&(xae_case_proper_p(x)))) {
         xae_t21_parse_op(x, expr, signed)
     } else {
         xae_raise(concat("Type error: ", xae_format_sexp(x), " is not a length operator; lengths use +, - and * by an integer literal"))
@@ -723,7 +723,7 @@ pub fn xae_t21_parse_data(expr: Val, signed: bool) -> Val {
 /// Non-raising shape check recognizing compound linear length expressions (`+`, `-`, `*`) for type disambiguation.
 pub fn xae_t21_len_shape_p(x: Val) -> bool {
     if pairp(x) {
-        if al_truthy(&(xae_proper_list_p(x))) {
+        if al_truthy(&(xae_case_proper_p(x))) {
             if symbolp(head(x)) {
                 if (!head(x).is_none()) {
                     {
@@ -986,7 +986,7 @@ fn xae_t21_chk_rec_field_loop(stk: Val) -> bool {
         let rem = tail(stk);
         if ((!pairp(x)) || al_truthy(&(xae_t12_quote_type_p(x)))) {
             xae_t21_chk_rec_field_loop(rem)
-        } else if (symbolp(head(x)) && (!head(x).is_none()) && al_truthy(&(xae_proper_list_p(x)))) {
+        } else if (symbolp(head(x)) && (!head(x).is_none()) && al_truthy(&(xae_case_proper_p(x)))) {
             let hs = xae_unbang_type_str(head(x));
             let args = tail(x);
             let n = xae_proper_list_len_loop(args, 0);
@@ -1027,7 +1027,7 @@ fn xae_t21_roles_len_loop(stk: Val, rem: Val) -> Val {
     } else {
         let x = head(stk);
         let r = tail(stk);
-        if (pairp(x) && al_truthy(&(xae_proper_list_p(x)))) {
+        if (pairp(x) && al_truthy(&(xae_case_proper_p(x)))) {
             xae_t21_roles_len_loop(append(tail(x), r), rem)
         } else if al_truthy(&(xae_t12_len_sym_p(x))) {
             xae_t21_roles_len_loop(r, cons(cons(x, true), rem))
@@ -1121,7 +1121,7 @@ fn xae_t21_rec_field_occs(idx: i64, fields: Val, acc: Val) -> Val {
         let ksym = string_to_symbol(al_at(f, 0));
         let optp = al_at(f, 1);
         let ft = al_at(f, 2);
-        let vn = (if al_truthy(&(optp)) { None } else { (if (pairp(ft) && symbolp(head(ft)) && (!head(ft).is_none()) && al_truthy(&(xae_proper_list_p(ft)))) { {
+        let vn = (if al_truthy(&(optp)) { None } else { (if (pairp(ft) && symbolp(head(ft)) && (!head(ft).is_none()) && al_truthy(&(xae_case_proper_p(ft)))) { {
             let hs = string_downcase(head(ft).to_string());
             let as_ = tail(ft);
             let n = xae_proper_list_len_loop(as_, 0);

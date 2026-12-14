@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 129 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1377,17 +1377,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   );
 }
 
-/// Checks whether a lowercased parameter name already occurs among a function's fixed parameter symbols.
-[[nodiscard]] AlVal xal_param_dup_ci_p(auto ps, auto target_low) {
-  if (al_is_null(ps)) {
-    return nullptr;
-  } else if (al_equal(al_string_downcase(al_str(al_head(ps))), target_low)) {
-    return true;
-  } else {
-    return xal_param_dup_ci_p(al_tail(ps), target_low);
-  }
-}
-
 /// Enforce Lean-extraction purity and type-annotation validity across pre-parsed `defun`, `struct`, `data`, laws, and top-level forms.
 [[nodiscard]] AlVal xal_verify_purity_with_parsed(auto parsed, auto tmap, auto fn_tmap, auto allowed, auto effects, auto vmap) {
   if (al_is_null(parsed)) {
@@ -1412,7 +1401,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
           al_truthy(xal_type_expr_p_with_eff(al_at_c<4>(drec), local_fn_tmap, epset, true, nullptr))))) {
         return al_cons(nullptr, al_cat("invalid type annotation in defun ", al_str(al_at_c<0>(drec))));
       } else if (al_truthy(has_rest) &&
-        al_truthy(xal_param_dup_ci_p(al_at_c<1>(drec), al_string_downcase(al_str(rest_name))))) {
+        al_truthy(xal_tparams_has_name_p(al_at_c<1>(drec), al_string_downcase(al_str(rest_name))))) {
         return al_cons(nullptr, al_cat("Type error: duplicate &rest parameter ", al_str(rest_name), " in defun ", al_str(al_at_c<0>(drec))));
       } else if (al_truthy(has_rest) &&
         (!al_is_null(rest_ty)) &&

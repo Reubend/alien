@@ -72,7 +72,7 @@ fun xanT9cTvsSubsetP(tvs: Any?, allowed: Any?): Any? {
         tvs == null -> {
             return true
         }
-        !((xanT9cStrMemP(tvs.first, allowed)) != null) -> {
+        !((xanTypeMemberP(tvs.first, allowed)) != null) -> {
             return null
         }
         else -> {
@@ -92,7 +92,7 @@ fun xanT9cTvsLc(gtvs: Any?, acc: Any?): Any? {
 
 // True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 fun xanT9cSymMemLcP(s: Any?, gtvs: Any?): Any? {
-    return xanT9cStrMemP(xanT9cLc(s), xanT9cTvsLc(gtvs, null))
+    return xanTypeMemberP(xanT9cLc(s), xanT9cTvsLc(gtvs, null))
 }
 
 // Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.

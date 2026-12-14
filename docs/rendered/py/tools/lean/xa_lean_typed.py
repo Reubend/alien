@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 154 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 150 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -436,10 +436,6 @@ def xal_vec_idx_safe_p(vexpr, iexpr, vt):
         )
     else:
         return None
-
-# Alias delegating typed vector index bounds checking to `xal-vec-idx-safe-p`.
-def xal_i64vec_idx_safe_p(vexpr, iexpr, vt):
-    return xal_vec_idx_safe_p(vexpr, iexpr, vt)
 
 # Proves a `u8-vec-find` start offset satisfies `0 <= start <= len(v)` so it cannot trigger an OOB trap.
 def xal_vec_start_safe_p(vexpr, sexpr, vt):
@@ -884,15 +880,6 @@ def xal_int_arith_term(aop, ks, rs):
         return ("(" + aop + " " + nth(0, rs) + " " + nth(1, rs) + ")")
     else:
         return xal_fold_infix(aop, tail(rs), head(rs))
-
-# Check that every operand kind is 'int or an unvalidated int.
-def xal_int_kinds_loop(ks):
-    if (ks is None):
-        return True
-    elif (al_eq(head(ks), sym("int")) or al_truthy(xal_utd_int_p(head(ks)))):
-        return xal_int_kinds_loop(tail(ks))
-    else:
-        return None
 
 # Checks whether a typed expression result carries either a trusted `'bool` or truthiness-only `'tbool` kind.
 def xal_boolish_p(r):
@@ -2791,17 +2778,10 @@ def xal_typed_or_dep(args, vt, tsigs, tenv):
                     ("(if _h : " + tail(r1) + " then true else " + tail(r2) + ")")
                 )
 
-# Rebinds parallel `let` variables from temporary `__xal_pb_N` names after all initializers have been evaluated.
-def xal_emit_par_let_rebinds(pnames, tnames, bstr):
-    if (pnames is None):
-        return bstr
-    else:
-        return ("(let " + head(pnames) + " := " + head(tnames) + "; " + xal_emit_par_let_rebinds(tail(pnames), tail(tnames), bstr) + ")")
-
 # Evaluates parallel `let` initializers into sequential `__xal_pb_N` temps to preserve non-recursive scoping in Lean.
 def xal_emit_par_let_temps(pnames, vstrs, bstr, idx, tnames):
     if (vstrs is None):
-        return xal_emit_par_let_rebinds(pnames, reverse(tnames), bstr)
+        return xal_typed_let_star_emit(pnames, reverse(tnames), bstr)
     else:
         tn = ("__xal_pb_" + str(idx))
         return ("(let " + tn + " := " + head(vstrs) + "; " + xal_emit_par_let_temps(pnames, tail(vstrs), bstr, al_wrap((idx + 1)), cons(tn, tnames)) + ")")
@@ -3687,21 +3667,4 @@ def xal_typed_expr_core(expr, vt, tsigs, tenv, prop_ctx, expected_k):
                     return None
         else:
             return xal_typed_expr_i64_vectors(hd, args, len_2, vt, tsigs, tenv, prop_ctx, expected_k, vmap, sop, smap, dmap)
-
-# Contract Prop / Term Translator for <name>_spec theorem emission
-# Maps integer arithmetic operators in contract clauses to Lean infix operators or `Int.fdiv`/`Int.fmod`.
-def xal_contract_arith_op(op):
-    __xar_case_k = op
-    if al_equal(__xar_case_k, sym("+")):
-        return "+"
-    elif al_equal(__xar_case_k, sym("-")):
-        return "-"
-    elif al_equal(__xar_case_k, sym("*")):
-        return "*"
-    elif al_equal(__xar_case_k, sym("/")):
-        return "Int.fdiv"
-    elif al_equal(__xar_case_k, sym("mod")):
-        return "Int.fmod"
-    else:
-        return None
 

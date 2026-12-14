@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 114 fns, 0 structs | 10 effectful]
+// [Alien pure view (js) | 113 fns, 0 structs | 10 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -231,7 +231,7 @@ function xaeT18ParseRecLoop(xs, seen, acc, inOr, allowAdt, dvarP) {
 /** Validates and parses `(record fpat ... [&open])` into `#(closed fields)`. */
 /** @param {boolean} inOr @param {boolean} allowAdt */
 function xaeT18ParseRecPat(pat, inOr, allowAdt, dvarP) {
-  if ((!al_truthy(xaeProperListP(tail(pat))))) {
+  if ((!al_truthy(xaeCaseProperP(tail(pat))))) {
     return xaeRaise("match: invalid pattern list");
   } else {
     return xaeT18ParseRecLoop(tail(pat), new Map(), null, inOr, allowAdt, dvarP);
@@ -241,7 +241,7 @@ function xaeT18ParseRecPat(pat, inOr, allowAdt, dvarP) {
 /** Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed. */
 function xaeT18ParseTyPat(pat) {
   if ((pairp(pat) &&
-    al_truthy(xaeProperListP(tail(pat))) &&
+    al_truthy(xaeCaseProperP(tail(pat))) &&
     (xaeProperListLenLoop(tail(pat), 0n) === 2n))) {
     return cons(head(tail(pat)), nth(2n, pat));
   } else {
@@ -857,7 +857,7 @@ function xaeT18ScanTopPats(stk, dtFn, hasNil, firstDt) {
       if ((al_equal(hn, "record") || al_equal(hn, ":"))) {
         return true;
       } else if (al_equal(hn, "or")) {
-        return xaeT18ScanTopPats(append((al_truthy(xaeProperListP(tail(p))) ? tail(p) : null), rem), dtFn, hasNil, firstDt);
+        return xaeT18ScanTopPats(append((al_truthy(xaeCaseProperP(tail(p))) ? tail(p) : null), rem), dtFn, hasNil, firstDt);
       } else {
         const dt = dtFn(hn);
         if ((dt === null)) {
@@ -1083,7 +1083,7 @@ function xaeT18ChkRecNoDfltInOr(args, inOr) {
     return true;
   } else {
     const el = head(args);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
       const n = xaeProperListLenLoop(el, 0n);
       if (((n === 2n) && (!al_truthy(xaeT18OptKwP(head(tail(el))))))) {
         xaeT18ChkNoDfltInOr(head(tail(el)), inOr);
@@ -1208,7 +1208,7 @@ function xaeT18RecExtractItems(args, bindersAcc, subpatsAcc) {
     return cons(reverse(bindersAcc), reverse(subpatsAcc));
   } else {
     const el = head(args);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
       const n = xaeProperListLenLoop(el, 0n);
       const k = head(el);
       if (((n === 1n) &&
@@ -1298,7 +1298,7 @@ function xaeT18WalkRecDfltsLoop(args, walkFn) {
     return true;
   } else {
     const el = head(args);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
       const n = xaeProperListLenLoop(el, 0n);
       if ((n === 2n)) {
         xaeT18WalkPatDflts(head(tail(el)), walkFn);
@@ -1387,7 +1387,7 @@ function xaeT18ParseSome(hn, args) {
     return xaeRaise("if-some: expected at most 1 else expression");
   } else {
     const bnds = head(args);
-    if (((!pairp(bnds)) || (!al_truthy(xaeProperListP(bnds))))) {
+    if (((!pairp(bnds)) || (!al_truthy(xaeCaseProperP(bnds))))) {
       return xaeRaise((hn + ": expected (var expr) or ((var expr) ...) with valid variable symbols"));
     } else {
       const pb = (symbolp(head(bnds)) ? (
@@ -1698,7 +1698,7 @@ function xaeT18ModRwRecPat(args, baseLex, env, pvars, acc) {
     return cons(reverse(acc), pvars);
   } else {
     const el = head(args);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
       const n = xaeProperListLenLoop(el, 0n);
       const k = head(el);
       if (((n === 1n) &&
@@ -1748,7 +1748,7 @@ function xaeT18ModRwRecPat(args, baseLex, env, pvars, acc) {
 function xaeT18ModRwSome(hd, hn, args, lex, env) {
   const bnds = head(args);
   const isIf = al_equal(hn, "if-some");
-  if ((!(pairp(bnds) && al_truthy(xaeProperListP(bnds))))) {
+  if ((!(pairp(bnds) && al_truthy(xaeCaseProperP(bnds))))) {
     return cons(hd, xaeModRwExprs(args, lex, env));
   } else if (symbolp(head(bnds))) {
     if ((xaeProperListLenLoop(bnds, 0n) === 2n)) {
@@ -1836,7 +1836,7 @@ function xaeT18MacExpRecArgs(args, mmap, lex, mid, tot, menv, acc) {
     return [reverse(acc), mid, tot];
   } else {
     const el = head(args);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
       const n = xaeProperListLenLoop(el, 0n);
       if (((n === 2n) && (!al_truthy(xaeT18OptKwP(head(tail(el))))))) {
         const [np, m1, t1] = xaeT18MacExpPat(head(tail(el)), mmap, lex, mid, tot, menv);
@@ -1873,7 +1873,7 @@ function xaeT18MacExpPatList(ps, mmap, lex, mid, tot, menv, acc) {
 function xaeT18MacExpSome(hd, hn, args, mmap, lex, mid, tot, menv) {
   const bnds = head(args);
   const isIf = al_equal(hn, "if-some");
-  if ((!(pairp(bnds) && al_truthy(xaeProperListP(bnds))))) {
+  if ((!(pairp(bnds) && al_truthy(xaeCaseProperP(bnds))))) {
     const [na, m1, t1] = xaeMacExpList(args, mmap, lex, mid, tot, menv, null);
     return [cons(hd, na), m1, t1];
   } else if ((symbolp(head(bnds)) && (xaeProperListLenLoop(bnds, 0n) === 2n))) {
@@ -1957,7 +1957,7 @@ function xaeT18MacUsesRecDflts(args, lex, stk) {
   } else {
     const el = head(args);
     const s1 = (
-      (pairp(el) && al_truthy(xaeProperListP(el)))
+      (pairp(el) && al_truthy(xaeCaseProperP(el)))
         ? (() => {
           const n = xaeProperListLenLoop(el, 0n);
           if (((n === 2n) && (!al_truthy(xaeT18OptKwP(head(tail(el))))))) {
@@ -1991,7 +1991,7 @@ function xaeT18MacUsesPatsDflts(ps, lex, stk) {
 function xaeT18MacUsesSome(hn, tl, lex, rem) {
   const bnds = head(tl);
   const isIf = al_equal(hn, "if-some");
-  if ((!(pairp(bnds) && al_truthy(xaeProperListP(bnds))))) {
+  if ((!(pairp(bnds) && al_truthy(xaeCaseProperP(bnds))))) {
     return xaeMacPushLex(tl, lex, rem);
   } else if ((symbolp(head(bnds)) && (xaeProperListLenLoop(bnds, 0n) === 2n))) {
     const nlex = mapPut(lex, stringDowncase(al_str(head(bnds))), true);
@@ -2083,7 +2083,7 @@ function xaeT18SmvFindOrRecLoop(hd, xs, prevRev, cur, ctx) {
   } else {
     const el = head(xs);
     const rest = tail(xs);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)))) {
       const n = xaeProperListLenLoop(el, 0n);
       if (((n === 2n) && (!al_truthy(xaeT18OptKwP(head(tail(el))))))) {
         const alts = xaeSmvFindOr(head(tail(el)), null);
@@ -2455,18 +2455,6 @@ function xaeT18bChkZipPats(ps, ts, armIdx, smap, tpset, ctx) {
   }
 }
 
-/** Checks every sub-pattern in `ps` against one uniform element type `ety`. */
-// local
-/** @param {bigint} armIdx @returns {boolean} */
-function xaeT18bChkAllPats(ps, ety, armIdx, smap, tpset, ctx) {
-  if ((!pairp(ps))) {
-    return true;
-  } else {
-    xaeT18bChkPatOpaque(head(ps), ety, armIdx, smap, tpset, ctx);
-    return xaeT18bChkAllPats(tail(ps), ety, armIdx, smap, tpset, ctx);
-  }
-}
-
 /** Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`. */
 // local
 /** @param {bigint} armIdx @returns {boolean} */
@@ -2474,11 +2462,11 @@ function xaeT18bChkVecSubpats(ps, sty, armIdx, smap, tpset, ctx) {
   const u = ((sty === null) ? null : xaeExpandType(xaeT12UnwrapOpt(sty), smap, tpset, new Map(), new Map()));
   const ch = ((pairp(u) && symbolp(head(u)) && (!(head(u) === null))) ? xaeUnbangTypeStr(head(u)) : "");
   if (((al_equal(ch, "vec") || al_equal(ch, "vector")) && pairp(tail(u)))) {
-    return xaeT18bChkAllPats(ps, head(tail(u)), armIdx, smap, tpset, ctx);
+    return xaeT18bChkPatsOpaque(ps, head(tail(u)), armIdx, smap, tpset, ctx);
   } else if (al_equal(ch, "tuple")) {
     return xaeT18bChkZipPats(ps, tail(u), armIdx, smap, tpset, ctx);
   } else {
-    return xaeT18bChkAllPats(ps, null, armIdx, smap, tpset, ctx);
+    return xaeT18bChkPatsOpaque(ps, null, armIdx, smap, tpset, ctx);
   }
 }
 
@@ -2505,7 +2493,7 @@ function xaeT18bChkRecFargs(fargs, rfs, mvt, armIdx, smap, tpset, ctx) {
     return true;
   } else {
     const el = head(fargs);
-    if ((pairp(el) && al_truthy(xaeProperListP(el)) && symbolp(head(el)) && (!(head(el) === null)))) {
+    if ((pairp(el) && al_truthy(xaeCaseProperP(el)) && symbolp(head(el)) && (!(head(el) === null)))) {
       const n = xaeProperListLenLoop(el, 0n);
       const kw = stringDowncase(al_str(head(el)));
       const ft0 = ((rfs === null) ? mvt : xaeT18bRecFty(rfs, kw, null));
@@ -2537,10 +2525,10 @@ function xaeT18bChkNestedPat(hn, args, sty, armIdx, smap, tpset, ctx) {
       xaeT18bChkPatOpaque(head(args), head(tail(u)), armIdx, smap, tpset, ctx);
       return xaeT18bChkPatOpaque(head(tail(args)), nth(2n, u), armIdx, smap, tpset, ctx);
     } else {
-      return xaeT18bChkAllPats(args, null, armIdx, smap, tpset, ctx);
+      return xaeT18bChkPatsOpaque(args, null, armIdx, smap, tpset, ctx);
     }
   } else if (al_equal(hn, "list")) {
-    return xaeT18bChkAllPats(args, ((al_equal(ch, "list") && pairp(tail(u))) ? head(tail(u)) : null), armIdx, smap, tpset, ctx);
+    return xaeT18bChkPatsOpaque(args, ((al_equal(ch, "list") && pairp(tail(u))) ? head(tail(u)) : null), armIdx, smap, tpset, ctx);
   } else {
     const sctors = al_at(ctx, 2n);
     const mp = xaeSplitModPrefix(hn);

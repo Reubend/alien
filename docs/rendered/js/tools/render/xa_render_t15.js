@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 347 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 344 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -79,24 +79,6 @@ function xarT15DefHeadP(x) {
       })()
       : null
   );
-}
-
-/** Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers. */
-function xarT15ImplParams(f) {
-  if (al_truthy(xarT15ParamImplP(f))) {
-    return xarMapList(
-      head(tail(f)),
-      ((p) => {
-        if (pairp(p)) {
-          return p;
-        } else {
-          return [p];
-        }
-      })
-    );
-  } else {
-    return null;
-  }
 }
 
 /** Distinguish parameterized headers from ordinary definition and associated-type entries. */
@@ -593,37 +575,6 @@ function xarT15FormalTypes(ps) {
 function xarT15Return(xs) {
   if ((pairp(xs) && al_eq(head(xs), sym("->")) && pairp(tail(xs)))) {
     return head(tail(xs));
-  } else {
-    return null;
-  }
-}
-
-/** Find a declaration header by method's unqualified source name. */
-// local
-/** @param {string} method */
-function xarT15MethodDecl(ds, method) {
-  if ((!pairp(ds))) {
-    return null;
-  } else if (al_equal(xarT15BindKey(caar(ds)), method)) {
-    return head(ds);
-  } else {
-    return xarT15MethodDecl(tail(ds), method);
-  }
-}
-
-/** Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records). */
-function xarT15CallFormalTypes(info, method, env, stbl) {
-  const key = xarResolveTraitKeyEnv(al_str(head(info)), env, stbl);
-  const tf = xarTraitFormOf(key, stbl);
-  const d = xarT15MethodDecl(xarTraitMethods(tf), xarKeyBase(xarT15BindKey(method)));
-  const vars = xarT15ZipBindings(xarT15TraitParams(tf), nth(2n, info), new Map());
-  if (al_truthy(d)) {
-    return xarMapList(
-      xarT15FormalTypes(head(tail(d))),
-      ((ty) => {
-        return xarT15Subst(ty, vars);
-      })
-    );
   } else {
     return null;
   }

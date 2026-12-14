@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 51 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 50 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -184,7 +184,7 @@ pub fn xar_erl_struct_ctor_args(fatoms: Val, used: Val, acc_v: Val, acc_p: Val) 
     } else {
         let fa = head(fatoms);
         let base = xar_erl_var_base(fa);
-        let vn = (if used.contains_key(base) { xar_erl_fresh_var_loop(base, 1, used) } else { base });
+        let vn = (if used.contains_key(base) { xar_ts_fresh_imp_id(base, 1, used) } else { base });
         xar_erl_struct_ctor_args(tail(fatoms), map_put(used, vn, true), cons(vn, acc_v), cons(concat(fa, " = ", vn), acc_p))
     }
 }
@@ -1616,10 +1616,5 @@ pub fn xar_render_erl_program_docs(forms0: Val, annotate: Val, cases: Val, docs:
         vec![out, df, st, ef, xar_count_lines(out)]
     };
     (al_at(r, 0), al_at(r, 1), al_at(r, 2), al_at(r, 3), al_at(r, 4))
-}
-
-/// Render parsed Alien forms to Erlang without raw-source docblocks.
-pub fn xar_render_erl_program(forms: Val, annotate: Val, cases: Val) -> Val {
-    xar_render_erl_program_docs(forms, annotate, cases, HashMap::new())
 }
 

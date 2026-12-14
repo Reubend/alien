@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3310,11 +3310,6 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     al_equal(op, "h.map.put") ||
     al_equal(op, "h.map.put.reuse") ||
     al_equal(op, "h.rev.reuse"));
-}
-
-/// Return the memory base operand: the first argument after an optional leading (type T) form.
-[[nodiscard]] AlVal xav_air_mem_base(auto args) {
-  return xav_air_nth_opnd(xav_air_after_ty(args), int64_t{0});
 }
 
 /// Tests whether an instruction carries a `(type ptr)` operand: a raw pointer stored to and reloaded from memory or

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 196 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5720,30 +5720,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             }
           }
         }
-      }
-    }
-  }
-}
-
-/// Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
-/// argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
-[[nodiscard]] std::tuple<bool, std::string> xav_a64_tier2_check(std::vector<AlVal> fent, auto imap, [[maybe_unused]] auto cfg, auto lmod) {
-  const auto afns = xav_t2_lmod_funcs(lmod);
-  const auto has_lmod = al_is_pair(afns);
-  if (!al_truthy(has_lmod)) {
-    return xav_tier2_verify_bound("a64", fent, imap, nullptr, false, false, AlMap{});
-  } else {
-    const auto [ok_a, msg_a] = xav_t2_check_air_abi_mod(lmod);
-    if (!al_truthy(ok_a)) {
-      return std::make_tuple(false, msg_a);
-    } else {
-      const auto fn_name = al_if((al_is_pair(fent) && al_is_str(al_nth(int64_t{0}, fent))), [&]() { return al_nth(int64_t{0}, fent); }, [&]() { return "?"; });
-      const auto fmap = xav_t2_air_fn_map(afns, AlMap{});
-      const auto [ok_b, msg_b, afn] = xav_t2_bind_one_air_fn(fent, fn_name, fmap, nullptr, true);
-      if (!al_truthy(ok_b)) {
-        return std::make_tuple(false, msg_b);
-      } else {
-        return xav_tier2_verify_bound("a64", fent, imap, afn, false, true, AlMap{});
       }
     }
   }

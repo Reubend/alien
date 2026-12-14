@@ -37,7 +37,7 @@
     (cond
       ((equal nm "!pure") nil)
       ((xae-t12e-cap-name-p nm) (list nm))
-      ((and (pairp x) (xae-proper-list-p x) (xae-t12e-all-caps-p x)) (xae-t12e-cap-names x nil))
+      ((and (pairp x) (xae-case-proper-p x) (xae-t12e-all-caps-p x)) (xae-t12e-cap-names x nil))
       (t 'unk))))
 
 ;; Union of two effect name lists.
@@ -75,7 +75,7 @@
 (def xae-t12e-field-tys (fs acc)
   (cond
     ((null fs) (reverse acc))
-    ((and (pairp fs) (pairp (car fs)) (xae-t12s-nm (car (car fs))) (pairp (cdr (car fs))) (xae-proper-list-p (car fs)))
+    ((and (pairp fs) (pairp (car fs)) (xae-t12s-nm (car (car fs))) (pairp (cdr (car fs))) (xae-case-proper-p (car fs)))
      (xae-t12e-field-tys (cdr fs) (cons (cadr (car fs)) acc)))
     (t 'bad)))
 
@@ -92,7 +92,7 @@
          (fs (xae-t12e-field-tys (cddr f) nil)))
     (cond
       ((null nm) acc)
-      ((or (has acc nm) (eq fs 'bad) (not (xae-proper-list-p f))) (put acc nm 'bad))
+      ((or (has acc nm) (eq fs 'bad) (not (xae-case-proper-p f))) (put acc nm 'bad))
       (t (put acc nm (vec ps fs))))))
 
 ;; Collects every top-level struct declaration (inside `progn`, `module` and `__xa_mod_top` wrappers).
@@ -102,7 +102,7 @@
     (let* ((f (car forms))
            (hn (xae-t12s-hd f)))
       (cond
-        ((and (or (equal hn "progn") (equal hn "module")) (xae-proper-list-p f))
+        ((and (or (equal hn "progn") (equal hn "module")) (xae-case-proper-p f))
          (xae-t12e-collect-structs (cdr forms) (xae-t12e-collect-structs (cdr f) acc)))
         ((and (equal hn "__xa_mod_top") (fx>= (xae-proper-list-len-loop f 0) 3))
          (xae-t12e-collect-structs (cdr forms) (xae-t12e-collect-structs (list (nth 2 f)) acc)))
@@ -159,7 +159,7 @@
 ;; field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 (def xae-t12e-field-effs (fty (ep str) s)
   (cond
-    ((not (and (pairp fty) (xae-proper-list-p fty))) nil)
+    ((not (and (pairp fty) (xae-case-proper-p fty))) nil)
     ((and (or (equal (xae-t12s-hd fty) "fn") (equal (xae-t12s-hd fty) "function"))
           (fx= (xae-proper-list-len-loop fty 0) 4) (equal (xae-t12s-nm (nth 3 fty)) ep) (eq (xae-t12s-tag s) 'fnref))
      (at s 1))
@@ -310,7 +310,7 @@
     (let* ((f (car forms))
            (hn (xae-t12s-hd f)))
       (cond
-        ((and (or (equal hn "progn") (equal hn "module")) (xae-proper-list-p f))
+        ((and (or (equal hn "progn") (equal hn "module")) (xae-case-proper-p f))
          (xae-t12e-top-defs (cdr forms) (xae-t12e-top-defs (cdr f) acc)))
         ((and (equal hn "__xa_mod_top") (fx>= (xae-proper-list-len-loop f 0) 3))
          (xae-t12e-top-defs (cdr forms) (xae-t12e-top-defs (list (nth 2 f)) acc)))
@@ -362,7 +362,7 @@
     (cond
       ((or (fx<= depth 0) (null et)) nil)
       ((symbolp et) (if (has tps (xae-t12s-nm et)) nil (xae-t12e-struct-claim-p (xae-t12s-nm et) cx depth)))
-      ((not (and (pairp et) (xae-proper-list-p et) (xae-t12s-nm (car et)))) nil)
+      ((not (and (pairp et) (xae-case-proper-p et) (xae-t12s-nm (car et)))) nil)
       ((has tps (xae-t12s-hd et)) nil)
       (t (xae-t12e-claim-app-p et (xae-t12s-hd et) tps cx depth)))))
 
@@ -428,7 +428,7 @@
         ((symbolp ty)
          (xae-t12e-occ rem target smap depth
            (if (equal (xae-t12s-nm ty) target) (if pol (cons t (cdr acc)) (cons (car acc) t)) acc)))
-        ((not (and (pairp ty) (xae-proper-list-p ty))) (xae-t12e-occ rem target smap depth acc))
+        ((not (and (pairp ty) (xae-case-proper-p ty))) (xae-t12e-occ rem target smap depth acc))
         ((null hd) (xae-t12e-occ (xae-t12e-push-pol ty pol rem) target smap depth acc))
         ((or (equal hd "fn") (equal hd "function"))
          (xae-t12e-occ (xae-t12e-push-pol (if (pairp (cdr ty)) (cddr ty) nil) pol
@@ -465,7 +465,7 @@
 (def xae-t12e-nom-pure-bad-p (te tps s cx) -> bool
   (let ((et (xae-t12s-resolve te (xae-t12s-cx-smap cx) tps 32)))
     (and (eq (xae-t12s-tag s) 'nom) (not (null (at s 2)))
-         (pairp et) (xae-proper-list-p et) (fx= (xae-proper-list-len-loop et 0) 2)
+         (pairp et) (xae-case-proper-p et) (fx= (xae-proper-list-len-loop et 0) 2)
          (equal (xae-t12s-hd et) (at s 1)) (not (has tps (at s 1))) (null (xae-t12e-eff-of (cadr et)))
          (not (eq (xae-t12e-eff-of (cadr et)) 'unk))
          (car (xae-t12e-param-pol (at s 1) 0 (xae-t12s-cx-smap cx) 6)))))
@@ -473,7 +473,7 @@
 ;; Element type of a resolved `(vec T ...)` / `(list T)` target with head `hd`, or nil.
 (def xae-t12e-elem-of (te tps cx (hd str))
   (let ((et (xae-t12s-resolve te (xae-t12s-cx-smap cx) tps 32)))
-    (if (and (pairp et) (xae-proper-list-p et) (equal (xae-t12s-hd et) hd) (pairp (cdr et))
+    (if (and (pairp et) (xae-case-proper-p et) (equal (xae-t12s-hd et) hd) (pairp (cdr et))
              (or (equal hd "vec") (null (cddr et))))
       (cadr et)
       nil)))
@@ -541,7 +541,7 @@
 ;; or `unk` for every other target.
 (def xae-t12e-fn-eff (te tps cx)
   (let ((et (xae-t12s-resolve te (xae-t12s-cx-smap cx) tps 32)))
-    (if (and (pairp et) (xae-proper-list-p et) (or (equal (xae-t12s-hd et) "fn") (equal (xae-t12s-hd et) "function"))
+    (if (and (pairp et) (xae-case-proper-p et) (or (equal (xae-t12s-hd et) "fn") (equal (xae-t12s-hd et) "function"))
              (fx= (xae-proper-list-len-loop et 0) 4))
       (xae-t12e-eff-of (nth 3 et))
       'unk)))
@@ -617,7 +617,7 @@
 ;; Checks `(apply f a ... (list b ...))` whose spread argument is a literal list, as the call it spreads into.
 (def xae-t12e-chk-apply (f rest env cx)
   (let ((lst (xae-t12s-last rest)))
-    (if (and (equal (xae-t12s-hd lst) "list") (not (has env "list")) (xae-proper-list-p lst))
+    (if (and (equal (xae-t12s-hd lst) "list") (not (has env "list")) (xae-case-proper-p lst))
       (xae-t12e-chk-funcall "apply" f (append (xae-t12e-butlast rest nil) (cdr lst)) env cx)
       t)))
 
@@ -646,7 +646,7 @@
     (cond
       ((pairp ps)
        (cons (if (xae-t12-refine-p rawret smap tpset) (car rawret) rawret) (xae-t12-conj ps)))
-      ((and (pairp rawret) (xae-proper-list-p rawret) (fx= (xae-proper-list-len-loop rawret 0) 2)
+      ((and (pairp rawret) (xae-case-proper-p rawret) (fx= (xae-proper-list-len-loop rawret 0) 2)
             (not (null (car rawret))) (xae-t12-ret-pred-form-p (cadr rawret) smap tpset))
        (let ((ps2 (xae-t12-preds-for (car rawret) smap tpset '__xa_lrr)))
          (if (null ps2)
@@ -687,7 +687,7 @@
 
 ;; Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 (def xae-t12e-ctr-parts (u smap)
-  (if (not (and (pairp u) (xae-proper-list-p u) (symbolp (car u)) (not (null (car u)))))
+  (if (not (and (pairp u) (xae-case-proper-p u) (symbolp (car u)) (not (null (car u)))))
     nil
     (let ((h (string-downcase (str (car u))))
           (n (xae-proper-list-len-loop u 0)))
@@ -855,7 +855,7 @@
 ;; Peels `(progn ... last)` wrappers off a write receiver expression so `(vec-set (progn xs) 0 v)` stays tracked.
 (def- xae-t12e-wr-recv (c)
   (if (and (pairp c) (symbolp (car c)) (not (null (car c)))
-           (equal (string-downcase (str (car c))) "progn") (pairp (cdr c)) (xae-proper-list-p c))
+           (equal (string-downcase (str (car c))) "progn") (pairp (cdr c)) (xae-case-proper-p c))
     (xae-t12e-wr-recv (car (reverse c)))
     c))
 
@@ -940,7 +940,7 @@
   (if (not (pairp its))
     stk
     (let ((it (car its)))
-      (if (not (and (pairp it) (xae-proper-list-p it)))
+      (if (not (and (pairp it) (xae-case-proper-p it)))
         (xae-t12e-pat-rec-items (cdr its) stk)
         (let ((n (xae-proper-list-len-loop it 0)))
           (cond
@@ -956,7 +956,7 @@
   (if (not (pairp stk))
     (reverse acc)
     (let ((p (car stk)) (rem (cdr stk)))
-      (if (not (and (pairp p) (symbolp (car p)) (not (null (car p))) (xae-proper-list-p p)))
+      (if (not (and (pairp p) (symbolp (car p)) (not (null (car p))) (xae-case-proper-p p)))
         (xae-t12e-pat-slots-l rem acc)
         (let ((hs (string-downcase (str (car p)))))
           (cond
@@ -971,7 +971,7 @@
   (if (not (pairp its))
     (xae-t12e-pat-slots-l rem acc)
     (let ((it (car its)))
-      (if (not (and (pairp it) (xae-proper-list-p it)))
+      (if (not (and (pairp it) (xae-case-proper-p it)))
         (xae-t12e-pat-slots-rec (cdr its) rem acc)
         (let ((n (xae-proper-list-len-loop it 0)))
           (cond
@@ -1024,7 +1024,7 @@
        (cond
          ((or (equal hs "quote") (equal hs "__xa_vec_lit")) (xae-t12e-wr-shadow-stk (cdr stk) env))
          ((equal hs "record") (xae-t12e-wr-shadow-stk (xae-t12e-pat-rec-items (cdr p) (cdr stk)) env))
-         ((and (equal hs ":") (xae-proper-list-p p) (fx= (xae-proper-list-len-loop p 0) 3))
+         ((and (equal hs ":") (xae-case-proper-p p) (fx= (xae-proper-list-len-loop p 0) 3))
           (xae-t12e-wr-shadow-stk (cons (nth 1 p) (cdr stk)) env))
          (t (xae-t12e-wr-shadow-stk (cons (car p) (cons (cdr p) (cdr stk))) env)))))
     ((and (symbolp (car stk)) (not (null (car stk))))
@@ -1033,7 +1033,7 @@
 
 ;; Rewrites record default expressions inside a pattern under outer scope `env`.
 (def- xae-t12e-wr-pat (pat env smap tpset)
-  (if (not (and (pairp pat) (symbolp (car pat)) (not (null (car pat))) (xae-proper-list-p pat)))
+  (if (not (and (pairp pat) (symbolp (car pat)) (not (null (car pat))) (xae-case-proper-p pat)))
     pat
     (let ((hs (string-downcase (str (car pat)))))
       (cond
@@ -1054,7 +1054,7 @@
   (if (not (pairp its))
     (xae-rev-onto acc its)
     (let ((it (car its)))
-      (if (not (and (pairp it) (xae-proper-list-p it)))
+      (if (not (and (pairp it) (xae-case-proper-p it)))
         (xae-t12e-wr-pat-rec (cdr its) env smap tpset (cons it acc))
         (let* ((n (xae-proper-list-len-loop it 0))
                (nit (cond
@@ -1112,7 +1112,7 @@
 
 ;; Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 (def- xae-t12e-wr-expr (e env smap tpset)
-  (if (not (and (pairp e) (xae-proper-list-p e)))
+  (if (not (and (pairp e) (xae-case-proper-p e)))
     e
     (let ((hd (car e))
           (args (cdr e))

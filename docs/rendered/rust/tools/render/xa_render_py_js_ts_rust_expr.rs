@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1220,17 +1220,6 @@ pub fn xar_fmt_untyped_params(ps: Val, has_rest: Val, lang: Val, acc: Val) -> Va
     }
 }
 
-/// Return true if a list contains at least one non-nil rendered type string.
-pub fn xar_any_nonnull_p(xs: Val) -> bool {
-    if xs.is_none() {
-        None
-    } else if (!head(xs).is_none()) {
-        true
-    } else {
-        xar_any_nonnull_p(tail(xs))
-    }
-}
-
 /// Format TypeScript typed lambda parameters, defaulting untyped parameters to `any` and handling trailing `&rest`.
 pub fn xar_fmt_ts_lambda_params(pnames: Val, ptypes: Val, has_rest: Val, acc: Val) -> Val {
     if pnames.is_none() {
@@ -1292,7 +1281,7 @@ pub fn xar_render_lambda_expr(params: Val, rest: Val, env: Val, stbl: Val, lang:
         let bstr = xar_render_stmts(b1, "ret", 1, env2, stbl, lang, None);
         concat("((", pstr, ") => {\n", bstr, "})")
     } else if (lang == "ts") {
-        let typed = (if al_truthy(&(has_ret)) { has_ret } else { xar_any_nonnull_p(ptys) });
+        let typed = (if al_truthy(&(has_ret)) { has_ret } else { xar_any_bounds_p(ptys) });
         let pstr = if al_truthy(&(typed)) {
             xar_fmt_ts_lambda_params(ps, ptys, has_rest, None)
         } else {
@@ -1307,7 +1296,7 @@ pub fn xar_render_lambda_expr(params: Val, rest: Val, env: Val, stbl: Val, lang:
         let bstr = xar_render_stmts(b1, "ret", 1, env2, xar_t15_pjtr_lambda_tys(stbl, params, "ts"), lang, None);
         concat("((", pstr, ")", rstr, " => {\n", bstr, "})")
     } else {
-        let typed = (if al_truthy(&(has_ret)) { has_ret } else { xar_any_nonnull_p(ptys) });
+        let typed = (if al_truthy(&(has_ret)) { has_ret } else { xar_any_bounds_p(ptys) });
         let pstr = if al_truthy(&(typed)) {
             xar_fmt_rust_lambda_params(ps, ptys, has_rest, None)
         } else {
@@ -3183,36 +3172,6 @@ pub fn xar_py_pat_is_var_in_p(pat: Val, env: Val, stbl: Val) -> Val {
         }
     } else {
         None
-    }
-}
-
-/// Check whether a pattern binds any variables (used to disallow binding inside Python `or`
-/// sub-patterns).
-pub fn xar_py_pat_has_binds_in_p(pat: Val, env: Val, stbl: Val) -> Val {
-    if (pat.is_none() || al_eq(pat, true) || numberp(pat) || f64p(pat) || stringp(pat)) {
-        None
-    } else if symbolp(pat) {
-        xar_py_pat_is_var_in_p(pat, env, stbl)
-    } else if (!pairp(pat)) {
-        None
-    } else if (symbolp(head(pat)) &&
-        (al_eq(head(pat), sym("quote")) || al_eq(head(pat), sym("__xa_vec_lit")))) {
-        None
-    } else if symbolp(head(pat)) {
-        xar_py_pats_any_bind_in_p(tail(pat), env, stbl)
-    } else {
-        None
-    }
-}
-
-/// Return true if any pattern in a list binds a variable.
-pub fn xar_py_pats_any_bind_in_p(ps: Val, env: Val, stbl: Val) -> Val {
-    if ps.is_none() {
-        None
-    } else if al_truthy(&(xar_py_pat_has_binds_in_p(head(ps), env, stbl))) {
-        true
-    } else {
-        xar_py_pats_any_bind_in_p(tail(ps), env, stbl)
     }
 }
 

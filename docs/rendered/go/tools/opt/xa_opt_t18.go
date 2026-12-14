@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 37 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 36 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -704,12 +704,6 @@ func xaoT18OptPatD(pat any, laws any, maxIters int64, nodeCap int64, impureFns a
 )
 		return alValues(func() any { if alTruthy(chg) { return alCons(alHead(pat), osubs) }; return pat }(), ok, chg, certs)
 	}
-}
-
-// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-func xaoT18OptPat(pat any, laws any, maxIters int64, nodeCap int64, impureFns any, shadow any, intVars any, hasSetq bool, epset any) any {
-	return xaoT18OptPatD(pat, laws, maxIters, nodeCap, impureFns, shadow, intVars, hasSetq, epset, 0)
 }
 
 // Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.

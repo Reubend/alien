@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -605,18 +605,6 @@ fn xav_amir_lrip_lbl_ok_p<V>(lbl: Val, local_lbls: HashMap<String, V>, fn_entrie
     }
 }
 
-/// True when string `s` is an element of the string list `xs`.
-// local
-fn xav_amir_str_in_p(s: String, xs: Vec<Val>) -> bool {
-    if xs.is_none() {
-        None
-    } else if (head(xs) == s) {
-        true
-    } else {
-        xav_amir_str_in_p(s, tail(xs))
-    }
-}
-
 /// O(1) byte-dispatched membership test for the `rt_p*` runtime data globals (split out to stay compact).
 // local
 fn xav_amir_rt_data_global_p_p(lbl: String) -> bool {
@@ -867,12 +855,6 @@ fn xav_amir_rt_data_lbl_p(lbl: Val) -> bool {
             || xav_amir_rt_data_global_p(lbl, c3)
         )
     }
-}
-
-/// True when x86-64 MIR opcode `op` is a D4a privileged ISA instruction (`in`/`out` 227..232, `rdmsr`/`wrmsr` 233..234, `hlt` 237).
-// local
-fn xav_amir_d4a_priv_op_p(op: i64) -> bool {
-    (((op >= 227) && (op <= 234)) || (op == 237))
 }
 
 /// Scan one MIR instruction list `insts` for D4a privileged ISA opcodes (`227..234`, `237`) with zero helper calls.
@@ -2027,18 +2009,6 @@ pub fn xav_cd_join(a: i64, b: i64) -> i64 {
         let mv = ((if (ka > kb) { ka } else { kb }) | ((ma | mb) & 8));
         xav_cd_pack((xav_cd_dead(a) | xav_cd_dead(b)), mv, (a | b))
     }
-}
-
-/// Construct the initial AIR MIR abstract state at function entry: `rsp=0`, `r12` marked alloc-pointer, `rsp`/`rbp`/`r12`/`r13` raw (`2`) and all other GPRs tagged (`1`), and empty raw/saved/fp/ubnd state.
-/// CFI (Section 9d): the parameters are unforged values, rax and r11 (scratch, no parameter) forged, and r10 a guarded
-/// closure (every verified transfer into a function that reads r10 passes one, xav-amir-cfi-env-err).
-pub fn xav_amir_entry_st() -> XaiAmirSt {
-    xav_amir_st_cfi(
-        xav_amir_mk_st(0, 0, 0, 4096, 0, 1515543125, 0, None, 0, 0, HashMap::new(), HashMap::new(), 0, 0),
-        2049,
-        1024,
-        None
-    )
 }
 
 /// Test whether register `r` is marked as holding a loaded heap-object header word in packed provenance mask `aux`.

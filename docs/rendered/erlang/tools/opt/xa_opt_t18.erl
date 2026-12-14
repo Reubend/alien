@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 37 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 36 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_t18_rec_pat_p/1, xao_t18_ty_pat_p/1, xao_t18_opt_kw_p/1, xao_t18_kw_sym_p/1, xao_t18_pun_sym/1, xao_t18_valid_var_sym_p/1, xao_t18_collect_rec_pat_vars/2, xao_t18_collect_pat_dflts/2, xao_t18_parse_some/2, xao_t18_parse_ifmatch/1, xao_t18_improper_push_pat/2, xao_t18_check_thread_pat/2, xao_t18_check_thread_some/2, xao_t18_check_thread_ifmatch/2, xao_t18_push_pat_dflts_sh/3, xao_t18_push_some_sh/4, xao_t18_push_ifmatch_sh/3, xao_t18_pat_walk_rec/4, xao_t18_pat_walk_ty/4, xao_t18_taint_push_pat_dflts/3, xao_t18_taint_push_some/5, xao_t18_taint_push_ifmatch/5, xao_t18_ni_push_some/5, xao_t18_ni_push_ifmatch/5, xao_t18_opt_pat_d/10, xao_t18_opt_pat/9, xao_t18_opt_some/11, xao_t18_opt_ifmatch/11, xao_t18_vstep_pat/9, xao_t18_vstep_some/10, xao_t18_vstep_ifmatch/10]).
+-export([xao_t18_rec_pat_p/1, xao_t18_ty_pat_p/1, xao_t18_opt_kw_p/1, xao_t18_kw_sym_p/1, xao_t18_pun_sym/1, xao_t18_valid_var_sym_p/1, xao_t18_collect_rec_pat_vars/2, xao_t18_collect_pat_dflts/2, xao_t18_parse_some/2, xao_t18_parse_ifmatch/1, xao_t18_improper_push_pat/2, xao_t18_check_thread_pat/2, xao_t18_check_thread_some/2, xao_t18_check_thread_ifmatch/2, xao_t18_push_pat_dflts_sh/3, xao_t18_push_some_sh/4, xao_t18_push_ifmatch_sh/3, xao_t18_pat_walk_rec/4, xao_t18_pat_walk_ty/4, xao_t18_taint_push_pat_dflts/3, xao_t18_taint_push_some/5, xao_t18_taint_push_ifmatch/5, xao_t18_ni_push_some/5, xao_t18_ni_push_ifmatch/5, xao_t18_opt_pat_d/10, xao_t18_opt_some/11, xao_t18_opt_ifmatch/11, xao_t18_vstep_pat/9, xao_t18_vstep_some/10, xao_t18_vstep_ifmatch/10]).
 
 %% True when `pat` is a `(record ...)` pattern form.
 % -spec xao_t18_rec_pat_p(any()) -> boolean().
@@ -590,12 +590,6 @@ end, Ok_2, Chg_2, Certs_2}
             end
         end
     end.
-
-%% Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-%% `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-% -spec xao_t18_opt_pat(any(), any(), integer(), integer(), any(), any(), any(), boolean(), any()) -> any().
-xao_t18_opt_pat(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset) ->
-    xao_t18_opt_pat_d(Pat, Laws, MaxIters, NodeCap, ImpureFns, Shadow, IntVars, HasSetq, Epset, 0).
 
 %% Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.
 % local

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 138 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -354,22 +354,6 @@ func xafSpaces(n int64) string {
 	}
 }
 
-// Scan backward from a byte offset to the preceding newline to find its column.
-func xafLineColLoop(src string, pos int64, i int64) int64 {
-	if (i < 0) {
-		return pos
-	} else if (alAt(src, i) == 10) {
-		return alWrap((pos - alWrap((i + 1))))
-	} else {
-		return xafLineColLoop(src, pos, alWrap((i - 1)))
-	}
-}
-
-// Compute the 0-based source column of a token for span-preserving reindentation.
-func xafLineCol(src string, pos int64) int64 {
-	return xafLineColLoop(src, pos, alWrap((pos - 1)))
-}
-
 // Check whether a rendered fragment spans multiple lines to decide inline vs. block layout.
 func xafHasNl(s string) bool {
 	return (bytesFindByte(s, 0, 10) >= 0)
@@ -392,11 +376,6 @@ func xafTrimRightLoop(s string, i int64) string {
 // Normalize captured comment text by removing trailing spaces, tabs, and CR.
 func xafTrimRight(s string) string {
 	return xafTrimRightLoop(s, alLen(s))
-}
-
-// Locate the first newline byte in a string, or -1 if single-line.
-func xafFirstNlPos(s string) int64 {
-	return bytesFindByte(s, 0, 10)
 }
 
 // Scanner state shared by every raw-text scanner below; it mirrors the builtin reader's tokenizer (parse-lisp) exactly.
@@ -915,36 +894,6 @@ func xafAttachNode(src string, node []any, endPos int64, quotes [][]any, triv []
 		wrapped := []any{alSym("quote"), alAt(q, 0), inner, alAt(q, 1), endPos, alAt(q, 2)}
 		return xafAttachNode(src, wrapped, endPos, alTail(quotes), alAt(q, 3))
 	}
-}
-
-// Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
-// dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
-// `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
-// the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
-// Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
-func xafBareDotItemP(it any) any {
-	nd := xafItemNode(it)
-	return (alEq(alAt(nd, 0), alSym("atom")) && alEqual(alAt(nd, 1), "."))
-}
-
-// Check whether a reversed list's penultimate item is a bare `.` with at least one head element.
-func xafDotPenultP(ritems any) any {
-	return alAnd(
-		pairp(ritems),
-		func() any {
-			return alAnd(
-				pairp(alTail(ritems)),
-				func() any {
-					return alAnd(
-						pairp(alTail(alTail(ritems))),
-						func() any {
-							return xafBareDotItemP(alHead(alTail(ritems)))
-						},
-					)
-				},
-			)
-		},
-	)
 }
 
 // Fold any leading/EOL comments on the `.` separator into the dotted tail item so none are lost.
@@ -1787,18 +1736,6 @@ func xafCollectMacrosWithMods(items any, acc any) (any, any, any) {
 	b2e := func() any { if (alLen(evars) == 0) { return b2 }; return alPut(b2, "__xaf_evars__", evars) }()
 	b3 := xafAttachTypeMaps(items, mexports, b2e)
 	return b3, mmods, mexports
-}
-
-// Convenience wrapper returning the collected macro map and per-module macro table.
-func xafCollectMacrosWithMmods(items any, acc any) (any, any) {
-	b2, mmods, _ := xafCollectMacrosWithMods(items, acc)
-	return b2, mmods
-}
-
-// Convenience wrapper returning only the collected macro/def visibility map.
-func xafCollectMacrosLoop(items any, acc any) any {
-	b2, _, _ := xafCollectMacrosWithMods(items, acc)
-	return b2
 }
 
 // Push the CST nodes of an item list onto an explicit traversal stack.
@@ -2840,19 +2777,6 @@ func xafBindLetBndsMap(bitems any, bmap any) any {
 			tag := func() any { if alTruthy(xafLhsIsUniqP(lhsNd, bmap)) { return alSym("uniq") }; return true }()
 			return xafBindLetBndsMap(alTail(bitems), alPut(bmap, nm, tag))
 		}
-	}
-}
-
-// Record let-binding LHS names as shadowed in the lexical scope map.
-func xafBindBndsMap(bitems any, bmap any) any {
-	if (bitems == nil) {
-		return bmap
-	} else {
-		nm := xafBndLhsSym(xafItemNode(alHead(bitems)))
-		return xafBindBndsMap(
-			alTail(bitems),
-			func() any { if (nm == nil) { return bmap }; return alPut(bmap, nm, true) }(),
-		)
 	}
 }
 

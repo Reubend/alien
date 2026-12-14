@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 217 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -886,11 +886,6 @@ export function xalMnormCont(res: unknown, kstk: unknown): unknown {
   }
 }
 
-/** Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps. */
-export function xalFailVec4(msg: unknown): unknown {
-  return [null, msg, 0n, 0n];
-}
-
 /** Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates. */
 export function xalCollectStkFromDefuns(defuns: unknown, acc: unknown): unknown {
   if ((defuns === null)) {
@@ -1137,11 +1132,6 @@ export function xalTranslateEmitOpts(modName: unknown, defuns: unknown, tdeclsOr
       }
     }
   }
-}
-
-/** Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude. */
-export function xalTranslateEmit(modName: unknown, defuns: unknown, tdeclsOrd: unknown, laws: unknown, defMap: unknown, tenv: unknown): unknown {
-  return xalTranslateEmitOpts(modName, defuns, tdeclsOrd, laws, defMap, tenv, null, "");
 }
 
 /**
@@ -2392,18 +2382,6 @@ function xalT9cFindMethod(ms: readonly unknown[], low: string): unknown {
     return head(ms);
   } else {
     return xalT9cFindMethod(tail(ms), low);
-  }
-}
-
-/** Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel. */
-// local
-function xalT9cMissingMethod(ms: readonly unknown[], got: ReadonlyMap<string, boolean>): string | null {
-  if ((ms === null)) {
-    return null;
-  } else if (got.has(stringDowncase(al_str(al_at(head(ms), 0n))))) {
-    return xalT9cMissingMethod(tail(ms), got);
-  } else {
-    return stringDowncase(al_str(al_at(head(ms), 0n)));
   }
 }
 

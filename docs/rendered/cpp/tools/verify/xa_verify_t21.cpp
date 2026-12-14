@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 282 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 280 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -550,7 +550,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xat21_effs_of(auto xs, auto acc);
 [[nodiscard]] AlVal xat21_add_mnames(auto ms, auto tlc, auto acc);
 [[nodiscard]] AlVal xat21_add_ctors(auto ks, auto nlc, auto acc);
-[[nodiscard]] AlVal xat21_collect_nt(auto forms, auto nts);
 [[nodiscard]] bool xat21_type_head_p(auto h);
 [[nodiscard]] AlVal xat21_norm_list(auto xs, auto st, int64_t fuel, auto acc);
 [[nodiscard]] AlVal xat21_subst_ty(auto ty, auto sm);
@@ -776,15 +775,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return true;
   } else {
     return xat21_smem_p(s, al_tail(xs));
-  }
-}
-
-/// Add a string to a list unless present, keeping first-seen order (the list is built reversed).
-[[nodiscard]] AlVal xat21_sadd(std::string s, auto xs) {
-  if (xat21_smem_p(s, xs)) {
-    return xs;
-  } else {
-    return al_cons(s, xs);
   }
 }
 
@@ -1283,11 +1273,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_if(al_is_null(ir), [&]() { return st; }, [&]() { return al_put(st, int64_t{1}, al_cons(ir, al_at_c<1>(st))); })
     );
   }
-}
-
-/// Declaration table of a flattened program.
-[[nodiscard]] AlVal xat21_collect(auto forms) {
-  return xat21_collect_nt(forms, AlMap{});
 }
 
 /// Declaration table of a flattened program whose 0-arity aliases named in `nts` are nominal newtypes: they keep

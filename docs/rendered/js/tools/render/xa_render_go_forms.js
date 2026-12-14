@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 69 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -766,15 +766,6 @@ function xarGoRenderDefunEnv(form, kindTag, env0, stbl) {
   }
 }
 
-/** Convert generic type parameter names to PascalCase Go type parameter identifiers. */
-function xarGoPascalTparams(tparams, kw, acc) {
-  if ((tparams === null)) {
-    return reverse(acc);
-  } else {
-    return xarGoPascalTparams(tail(tparams), kw, cons(xarGoPascalIdent(head(tparams), kw), acc));
-  }
-}
-
 /** Format Go generic type parameter declarations as `[T any, U any]` when non-empty. */
 function xarGoFmtTparamsDecl(tvars, acc) {
   if ((tvars === null)) {
@@ -803,12 +794,6 @@ function xarGoTraitNameIn(traw, env, stbl, kw) {
   } else {
     return pbase;
   }
-}
-
-/** Exported Go name of a trait without module scope. */
-/** @param {string} traw @returns {string} */
-function xarGoTraitName(traw, stbl, kw) {
-  return xarGoTraitNameIn(traw, null, stbl, kw);
 }
 
 /** Format the `name Type` parameters of a Go trait method or generated forwarder. */
@@ -1368,12 +1353,6 @@ function xarGoImplRecvIn(impl, env, stbl, kw) {
   );
 }
 
-/** Collision-free Go name of an impl's dictionary struct without module scope. */
-/** @returns {string} */
-function xarGoImplRecv(impl, stbl, kw) {
-  return xarGoImplRecvIn(impl, null, stbl, kw);
-}
-
 /** Render the per-impl member functions of an impl with the ordinary Go function renderer. */
 /** @param {XarStrlist} acc @returns {string} */
 function xarGoRenderImplBodies(ds, env, stbl, acc) {
@@ -1444,15 +1423,6 @@ xarCgeMTwin(
   )
 );
 
-/** Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors. */
-function xarGoCtorInits(fnames, pnames, acc) {
-  if ((fnames === null)) {
-    return stringJoin(reverse(acc), ", ");
-  } else {
-    return xarGoCtorInits(tail(fnames), tail(pnames), cons((head(fnames) + ": " + head(pnames)), acc));
-  }
-}
-
 /** Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined. */
 function xarGoRenderDefstructEnv(form, env, stbl) {
   const [_ssym, snameRaw, tparams] = xarSplitTypeHdr(head(tail(form)));
@@ -1482,7 +1452,7 @@ function xarGoRenderDefstructEnv(form, env, stbl) {
   const ctor = (
     al_truthy(userHasMake)
       ? ""
-      : ("func " + makeFn + tdecl + "(" + xarGoCtorParams(pnames, ftypes, null) + ") " + cname + tuse + " {\n" + "\treturn " + cname + tuse + "{" + xarGoCtorInits(fnames, pnames, null) + "}\n" + "}\n\n")
+      : ("func " + makeFn + tdecl + "(" + xarGoCtorParams(pnames, ftypes, null) + ") " + cname + tuse + " {\n" + "\treturn " + cname + tuse + "{" + xarFmtRustClosureParams(fnames, pnames, null) + "}\n" + "}\n\n")
   );
   return (tdef + ctor);
 }
@@ -2303,11 +2273,6 @@ function xarRenderGoProgramFull(forms0, annotate, cases, docs) {
     return [out, al_at(stats, 0n), al_at(stats, 1n), al_at(stats, 2n), xarCountLines(out)];
   })();
   return [al_at(r, 0n), al_at(r, 1n), al_at(r, 2n), al_at(r, 3n), al_at(r, 4n)];
-}
-
-/** Render parsed Alien forms to Go without raw-source docblocks. */
-function xarRenderGoProgram(forms, annotate, cases) {
-  return xarRenderGoProgramFull(forms, annotate, cases, new Map());
 }
 
 /** Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks. */

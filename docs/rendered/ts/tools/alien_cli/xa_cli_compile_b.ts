@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 76 fns, 0 structs | 30 effectful]
+// [Alien pure view (ts) | 75 fns, 0 structs | 29 effectful]
 // effects: sys-exec=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1209,12 +1209,6 @@ function xacDoCompileSt(opts: XacOpts, selfDir: string, t0: bigint, cachedFileSt
       }
     }
   }
-}
-
-/** Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building. */
-/** @caps (!io !fs !net !exec !try) */
-export function xacDoCompile(opts: XacOpts, selfDir: string, t0: bigint): bigint {
-  return xacDoCompileSt(opts, selfDir, t0, null);
 }
 
 /** The limits are spliced unquoted into the daemon request: digits only, positive, no bignums. */

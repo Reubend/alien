@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 36 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 34 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -432,20 +432,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xaf_t18_disc_alpha_pat_list(auto xs, auto rmap, auto used_orig, auto gcnt, auto acc);
 [[nodiscard]] AlVal xaf_t18_rec_dflt_items(auto args, auto acc);
 [[nodiscard]] AlVal xaf_t18_pat_list_dflt_items(auto xs, auto acc);
-
-/// True when CST node `nd` is a `(record ...)` pattern list.
-[[nodiscard]] bool xaf_t18_rec_pat_p(auto nd) {
-  return (al_eq(al_at_c<0>(nd), al_sym("list")) &&
-    al_is_pair(al_at_c<1>(nd)) &&
-    al_equal(xaf_sym_low(xaf_item_node(al_head(al_at_c<1>(nd)))), "record"));
-}
-
-/// True when CST node `nd` is a `(: ...)` type pattern list.
-[[nodiscard]] bool xaf_t18_ty_pat_p(auto nd) {
-  return (al_eq(al_at_c<0>(nd), al_sym("list")) &&
-    al_is_pair(al_at_c<1>(nd)) &&
-    al_equal(xaf_sym_low(xaf_item_node(al_head(al_at_c<1>(nd)))), ":"));
-}
 
 /// True when CST node `nd` is the keyword symbol `:opt`.
 // local

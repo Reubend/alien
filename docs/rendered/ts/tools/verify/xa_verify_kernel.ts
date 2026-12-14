@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 168 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -196,25 +196,6 @@ export function xanLinCoeff(cs: unknown, v: unknown): unknown {
       return 0n;
     } else {
       return xanLinCoeff(tail(cs), v);
-    }
-  }
-}
-
-/** Return the gcd across sparse coefficients, stopping at a unit coefficient. */
-export function xanLinCoeffsGcd(cs: unknown, g: unknown): unknown {
-  if ((cs === null)) {
-    return g;
-  } else {
-    const c = tail(head(cs));
-    if ((al_eq(c, 1n) || al_eq(c, -1n))) {
-      return 1n;
-    } else {
-      const ng = xanGcd(g, c);
-      if ((ng === 1n)) {
-        return 1n;
-      } else {
-        return xanLinCoeffsGcd(tail(cs), ng);
-      }
     }
   }
 }
@@ -2716,22 +2697,6 @@ export function xanSScanPolyStrict(act: unknown, pmap: unknown, dsteps: unknown,
       }
     } else {
       return xanSScanPolyStrict(tail(act), pmap, dsteps, st);
-    }
-  }
-}
-
-/** Collect variables used as operands OR results of mul/fdiv/fmod so unit-eq elim preserves NL structure */
-export function xanSCollectNlVars(tids: unknown, terms: unknown, m: unknown): unknown {
-  if ((tids === null)) {
-    return m;
-  } else {
-    const tid = head(tids);
-    const td = (terms.get(tid) ?? null);
-    const tag = al_at(td, 0n);
-    if ((al_eq(tag, sym("mul")) || al_eq(tag, sym("fdiv")) || al_eq(tag, sym("fmod")))) {
-      return xanSCollectNlVars(tail(tids), terms, mapPut(mapPut(mapPut(m, tid, true), al_at(td, 1n), true), al_at(td, 2n), true));
-    } else {
-      return xanSCollectNlVars(tail(tids), terms, m);
     }
   }
 }

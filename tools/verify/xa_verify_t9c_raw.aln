@@ -42,7 +42,7 @@
 (def xan-t9c-tvs-subset-p (tvs allowed)
   (cond
     ((null tvs) t)
-    ((not (xan-t9c-str-mem-p (car tvs) allowed)) nil)
+    ((not (xan-type-member-p (car tvs) allowed)) nil)
     (t (xan-t9c-tvs-subset-p (cdr tvs) allowed))))
 
 ;; Lowercase name list of type-variable symbols `gtvs`.
@@ -53,7 +53,7 @@
 
 ;; True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 (def xan-t9c-sym-mem-lc-p (s gtvs)
-  (xan-t9c-str-mem-p (xan-t9c-lc s) (xan-t9c-tvs-lc gtvs nil)))
+  (xan-type-member-p (xan-t9c-lc s) (xan-t9c-tvs-lc gtvs nil)))
 
 ;; Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.
 (def xan-t9c-mixed-arms-p (es tvenv gt has-tv has-conc)

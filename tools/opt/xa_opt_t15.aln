@@ -626,12 +626,6 @@
          (let ((r (xao-t15-lg-expr-d v shadow int-vars impure-fns (fx+ depth 1))))
            (cons (car r) (fx+ (cdr r) 1))))))))
 
-;; Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
-;; `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
-;; Returns `(new-expr . count)`.
-(def xao-t15-lg-expr (e shadow int-vars impure-fns)
-  (xao-t15-lg-expr-d e shadow int-vars impure-fns 0))
-
 ;; Shadow map in force for the subforms of `e`: the outer map extended by every binder `e` introduces when it is a
 ;; binding form. The verifier uses it for all subforms; the rewriter never rewrites the subforms outside a binder's
 ;; scope (initializers, producers), so a verified rewrite always lies inside the scope this map describes.

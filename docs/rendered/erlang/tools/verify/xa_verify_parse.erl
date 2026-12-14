@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 201 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 198 fns, 0 structs | 4 effectful]
 -module(alien_mod).
--export([xan_write_stdout/1, xan_write_stderr/1, xan_err/1, xan_rev_append/2, xan_append_fast/2, xan_list_all_p/2, xan_list_any_p/2, xan_list_map_rev/3, xan_list_map/2, xan_proper_list_len_loop/2, xan_proper_list_len/1, xan_proper_list_p/1, xan_all_symbols_p/1, xan_law_form_valid_p/1, xan_abs/1, xan_gcd_loop/2, xan_gcd/2, xan_ceil_div/2, xan_regular_file_p/1, xan_format_ms/1, xan_str_starts_with_p/2, xan_str_contains_p/2, xan_json_esc_loop/4, xan_json_str/1, xan_vec_to_list_loop/3, xan_vec_to_list/1, xan_fx_min/0, xan_fx_max/0, xan_i64_raw_min/0, xan_i64_raw_max/0, xan_vlen_max/0, xan_bigint_lit_p/1, xan_i32_min/0, xan_i32_max/0, xan_i64vec_cap/0, xan_i32vec_cap/0, xan_f32vec_cap/0, xan_u8vec_cap/0, xan_tylen_max/0, xan_has_f64_p/1, xan_parse_lisp/1, xan_bang_base_p/1, xan_packed_vec_base_p/1, xan_tylen_lit_p/1, xan_tylen_len_op/1, xan_unbang_type_str/1, xan_builtin_type_name_p/1, xan_decl_reserved_type_name_p/1, xan_known_prim_type_p/1, xan_name_sym_p/1, xan_arrow_sym_p/1, xan_sym_bang_p/1, xan_cap_name_valid_p/1, xan_eff_var_p/1, xan_cap_form_p/1, xan_parse_one_cap/2, xan_parse_cap_list_loop/4, xan_parse_fn_cap_spec/2, xan_valid_fn_eff_list_p/2, xan_valid_fn_eff_p/2, xan_str_lt_loop/5, xan_insert_str_sorted/2, xan_norm_fn_eff_list/2, xan_when_kw_p/1, xan_split_match_clause/1, xan_special_head_p/1, xan_def_head_p/1, xan_pure_special_p/1, xan_impure_op_p/1, xan_pure_builtin_p/1, xan_reserved_op_p/1, xan_mod_seg_start_p/1, xan_mod_seg_char_p/1, xan_mod_valid_name_loop/5, xan_mod_valid_name_p/1, xan_last_slash_loop/3, xan_has_slash_p/1, xan_mod_qual_sym/2, xan_mod_has_forms_p/1, xan_parse_type_header/1, xan_hdr_params_ok_p/1, xan_parse_def_header/1, xan_mod_where_split/2, xan_mod_parse_where_hdr/1, xan_validate_tparams_loop/3, xan_validate_tparams/2, xan_tparam_epflags_loop/3, xan_tparam_epflags/1, xan_tmap_entry/1, xan_tmap_entry_data/1, xan_tmap_arity/2, xan_tmap_epflags/2, xan_tmap_data_p/2, xan_hdr_param_tv/1, xan_split_def_params_loop/6, xan_split_def_params/2, xan_rest_kw_p/1, xan_rest_type_valid_p/1, xan_parse_bind_specs_loop/6, xan_parse_bind_specs/2, xan_parse_lambda_rest/6, xan_parse_lambda_params_loop/6, xan_split_lambda/2, xan_extract_binder_names/2, xan_mod_add_struct_names/3, xan_mod_add_data_var_fields/3, xan_mod_add_data_vars/4, xan_mod_collect_exps/4, xan_mod_assoc_entry_p/1, xan_mod_assoc_name/2, xan_mod_scan_trait_items/4, xan_mod_tyvar_list_p/1, xan_mod_scan_trait/4, xan_mod_scan_body/8, xan_mod_verify_exports/4, xan_mod_parse_import_opts/4, xan_mod_list_to_str_set/2, xan_mod_check_only_exported/3, xan_mod_is_nullary_orig_p/2, xan_mod_add_unqual_exps/8, xan_mod_build_impenv/8, xan_mod_cycle_dfs/4, xan_mod_cycle_imps/5, xan_mod_rewrite_sym/7, xan_mod_rw_type/6, xan_mod_rw_type_list/7, xan_mod_rw_expr_list/9, xan_let_lhs_parts/1, xan_mod_rw_let_binds/11, xan_mod_rw_typed_specs/7, xan_mod_rw_pat/7, xan_find_last_dunder_loop/4, xan_mod_rw_pat_list/8, xan_mod_rw_match_clauses/9, xan_mod_rw_cond_clauses/9, xan_mod_rw_case_clauses/9, xan_mod_rw_expr/8, xan_mod_bind_syms/2, xan_mod_rw_params/9, xan_mod_rw_struct_fields/7, xan_mod_rw_data_vars/7, xan_mod_is_type_head_p/5, xan_ret_mentions_result_loop/5, xan_ret_mentions_result_p/5, xan_mod_or_members_type_p/6, xan_mod_or_type_p/6, xan_mod_rw_ret_spec/8, xan_mod_rw_clauses_and_body/9, xan_mod_base_name/1, xan_mod_trait_prefix/2, xan_mod_rw_trait_names/6, xan_mod_rw_hdr_params/6, xan_mod_rw_supers/5, xan_mod_rw_supers_list/6, xan_mod_rw_method_spec/7, xan_mod_rw_trait_def/8, xan_mod_rw_trait_items/8, xan_mod_rw_assoc_decl/5, xan_mod_rw_assoc_bind/6, xan_mod_rw_trait/6, xan_mod_rw_impl_defs/9, xan_mod_rw_impl/6, xan_mod_impl_tyvars/2, xan_mod_rw_where_cons/7, xan_mod_rw_def_form/6, xan_mod_rw_def_tail/11, xan_mod_rw_form/6, xan_mod_rw_form_list/7, xan_mod_collect_all/5, xan_mod_trait_method_names/2, xan_mod_expand_trait_exports/4, xan_mod_add_new_exports/3, xan_mod_check_cycles/3, xan_mod_flatten_mods/3, xan_mod_top_assoc_typs/2, xan_mod_collect_top_typs/2, xan_mod_collect_top_defs/2, xan_mod_forged_name_p/2, xan_mod_scan_forged/2, xan_flatten_modules/1, xan_thread_bad_head_p/1, xan_has_thread_loop/1, xan_thread_used_loop/2, xan_thread_fresh/2, xan_thread_apply_step/2, xan_thread_build_letstar/5, xan_thread_pat_bind_list/2, xan_thread_pat_bind/2, xan_thread_expand_list/5, xan_thread_expand_bnds/7, xan_thread_expand_cond/5, xan_thread_expand_case/5, xan_thread_expand_match/5, xan_thread_expand_expr/4, xan_thread_expand_params/5, xan_thread_expand_rest/4, xan_thread_expand_top_loop/4, xan_expand_thread_forms/1]).
+-export([xan_write_stdout/1, xan_write_stderr/1, xan_err/1, xan_rev_append/2, xan_append_fast/2, xan_list_all_p/2, xan_list_any_p/2, xan_list_map_rev/3, xan_list_map/2, xan_proper_list_len_loop/2, xan_proper_list_len/1, xan_proper_list_p/1, xan_all_symbols_p/1, xan_law_form_valid_p/1, xan_abs/1, xan_gcd_loop/2, xan_ceil_div/2, xan_regular_file_p/1, xan_format_ms/1, xan_str_starts_with_p/2, xan_str_contains_p/2, xan_json_esc_loop/4, xan_json_str/1, xan_vec_to_list_loop/3, xan_vec_to_list/1, xan_fx_min/0, xan_fx_max/0, xan_i64_raw_min/0, xan_i64_raw_max/0, xan_vlen_max/0, xan_bigint_lit_p/1, xan_i32_min/0, xan_i32_max/0, xan_i64vec_cap/0, xan_i32vec_cap/0, xan_f32vec_cap/0, xan_u8vec_cap/0, xan_tylen_max/0, xan_has_f64_p/1, xan_parse_lisp/1, xan_bang_base_p/1, xan_packed_vec_base_p/1, xan_tylen_lit_p/1, xan_tylen_len_op/1, xan_unbang_type_str/1, xan_builtin_type_name_p/1, xan_decl_reserved_type_name_p/1, xan_known_prim_type_p/1, xan_name_sym_p/1, xan_arrow_sym_p/1, xan_sym_bang_p/1, xan_cap_name_valid_p/1, xan_eff_var_p/1, xan_cap_form_p/1, xan_parse_one_cap/2, xan_parse_cap_list_loop/4, xan_parse_fn_cap_spec/2, xan_valid_fn_eff_list_p/2, xan_valid_fn_eff_p/2, xan_str_lt_loop/5, xan_insert_str_sorted/2, xan_norm_fn_eff_list/2, xan_when_kw_p/1, xan_split_match_clause/1, xan_special_head_p/1, xan_def_head_p/1, xan_pure_special_p/1, xan_impure_op_p/1, xan_pure_builtin_p/1, xan_reserved_op_p/1, xan_mod_seg_start_p/1, xan_mod_seg_char_p/1, xan_mod_valid_name_loop/5, xan_mod_valid_name_p/1, xan_last_slash_loop/3, xan_has_slash_p/1, xan_mod_qual_sym/2, xan_mod_has_forms_p/1, xan_parse_type_header/1, xan_hdr_params_ok_p/1, xan_parse_def_header/1, xan_mod_where_split/2, xan_mod_parse_where_hdr/1, xan_validate_tparams_loop/3, xan_validate_tparams/2, xan_tparam_epflags_loop/3, xan_tparam_epflags/1, xan_tmap_entry/1, xan_tmap_entry_data/1, xan_tmap_arity/2, xan_tmap_epflags/2, xan_tmap_data_p/2, xan_hdr_param_tv/1, xan_split_def_params_loop/6, xan_split_def_params/2, xan_rest_kw_p/1, xan_rest_type_valid_p/1, xan_parse_bind_specs_loop/6, xan_parse_bind_specs/2, xan_parse_lambda_rest/6, xan_parse_lambda_params_loop/6, xan_split_lambda/2, xan_extract_binder_names/2, xan_mod_add_struct_names/3, xan_mod_add_data_var_fields/3, xan_mod_add_data_vars/4, xan_mod_collect_exps/4, xan_mod_assoc_entry_p/1, xan_mod_assoc_name/2, xan_mod_scan_trait_items/4, xan_mod_tyvar_list_p/1, xan_mod_scan_trait/4, xan_mod_scan_body/8, xan_mod_verify_exports/4, xan_mod_parse_import_opts/4, xan_mod_list_to_str_set/2, xan_mod_check_only_exported/3, xan_mod_is_nullary_orig_p/2, xan_mod_add_unqual_exps/8, xan_mod_build_impenv/8, xan_mod_cycle_dfs/4, xan_mod_cycle_imps/5, xan_mod_rewrite_sym/7, xan_mod_rw_type/6, xan_mod_rw_type_list/7, xan_mod_rw_expr_list/9, xan_let_lhs_parts/1, xan_mod_rw_let_binds/11, xan_mod_rw_typed_specs/7, xan_mod_rw_pat/7, xan_mod_rw_pat_list/8, xan_mod_rw_match_clauses/9, xan_mod_rw_cond_clauses/9, xan_mod_rw_case_clauses/9, xan_mod_rw_expr/8, xan_mod_bind_syms/2, xan_mod_rw_params/9, xan_mod_rw_struct_fields/7, xan_mod_rw_data_vars/7, xan_mod_is_type_head_p/5, xan_ret_mentions_result_loop/5, xan_ret_mentions_result_p/5, xan_mod_or_members_type_p/6, xan_mod_or_type_p/6, xan_mod_rw_ret_spec/8, xan_mod_rw_clauses_and_body/9, xan_mod_base_name/1, xan_mod_trait_prefix/2, xan_mod_rw_trait_names/6, xan_mod_rw_hdr_params/6, xan_mod_rw_supers/5, xan_mod_rw_supers_list/6, xan_mod_rw_method_spec/7, xan_mod_rw_trait_def/8, xan_mod_rw_trait_items/8, xan_mod_rw_assoc_decl/5, xan_mod_rw_assoc_bind/6, xan_mod_rw_trait/6, xan_mod_rw_impl_defs/9, xan_mod_rw_impl/6, xan_mod_impl_tyvars/2, xan_mod_rw_where_cons/7, xan_mod_rw_def_form/6, xan_mod_rw_def_tail/11, xan_mod_rw_form/6, xan_mod_rw_form_list/7, xan_mod_collect_all/5, xan_mod_trait_method_names/2, xan_mod_expand_trait_exports/4, xan_mod_add_new_exports/3, xan_mod_check_cycles/3, xan_mod_flatten_mods/3, xan_mod_top_assoc_typs/2, xan_mod_collect_top_typs/2, xan_mod_collect_top_defs/2, xan_mod_forged_name_p/2, xan_mod_scan_forged/2, xan_flatten_modules/1, xan_thread_bad_head_p/1, xan_has_thread_loop/1, xan_thread_used_loop/2, xan_thread_fresh/2, xan_thread_apply_step/2, xan_thread_build_letstar/5, xan_thread_pat_bind_list/2, xan_thread_pat_bind/2, xan_thread_expand_list/5, xan_thread_expand_bnds/7, xan_thread_expand_cond/5, xan_thread_expand_case/5, xan_thread_expand_match/5, xan_thread_expand_expr/4, xan_thread_expand_params/5, xan_thread_expand_rest/4, xan_thread_expand_top_loop/4, xan_expand_thread_forms/1]).
 -export_type([xan_strlist/0, xan_symlist/0, xan_intlist/0, xan_strmap/0, xan_strset/0, xan_symset/0, xan_intset/0, xan_intuset/0, xan_intanyumap/0, xan_intcntumap/0, xan_anyumap/0, xan_strpair/0, xan_respair/0, xan_res/1, xan_pred/1]).
 
 %% Type aliases for common native verifier container, result, and predicate shapes.
@@ -194,18 +194,6 @@ xan_gcd_loop(A, B) ->
     case (B == 0) of
         true -> A;
         false -> xan_gcd_loop(B, al_mod(A, B))
-    end.
-
-%% Compute the non-negative exact BigInt greatest common divisor of two integers.
-xan_gcd(A, B) ->
-    Aa = xan_abs(A),
-    Bb = xan_abs(B),
-    case (Aa == 0) of
-        true -> Bb;
-        false -> case (Bb == 0) of
-            true -> Aa;
-            false -> xan_gcd_loop(Aa, Bb)
-        end
     end.
 
 %% Exact ceiling division for d > 0 using Alien's exact floor division / and mod
@@ -2598,16 +2586,6 @@ xan_mod_rw_pat(Pat, CurMod, Ldefs, Ltyps, Impenv, Mods, Bnd) ->
         end
     end.
 
-%% Locate the final '__' separator index in a flattened symbol name so names containing '__' split cleanly.
-xan_find_last_dunder_loop(S, I, N, Last) ->
-    case (al_wrap((I + 1)) >= N) of
-        true -> Last;
-        false -> case ((al_at(S, I) =:= 95) andalso (al_at(S, al_wrap((I + 1))) =:= 95)) of
-            true -> xan_find_last_dunder_loop(S, al_wrap((I + 2)), N, I);
-            false -> xan_find_last_dunder_loop(S, al_wrap((I + 1)), N, Last)
-        end
-    end.
-
 %% Rewrite a list of nested match sub-patterns while threading newly bound pattern variables.
 xan_mod_rw_pat_list(Ps, CurMod, Ldefs, Ltyps, Impenv, Mods, Bnd, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
@@ -3738,7 +3716,7 @@ xan_mod_rw_impl(F, CurMod, Ldefs, Ltyps, Impenv, Mods) ->
         ((not al_truthy(Parm)) orelse al_truthy(xan_proper_list_p(ConsPs))))) of
         true -> al_cons(nil, "Module error: malformed impl header, expected (impl (Trait Type ...) def ...)");
         false ->
-            Sw = xan_mod_split_impl_where(ConsPs, nil),
+            Sw = xan_mod_where_split(ConsPs, nil),
             PrePs = al_car(Sw),
             Wtail = al_cdr(Sw),
             Tps = xan_mod_bind_syms(xan_mod_impl_tyvars(PrePs, nil), #{}),
@@ -3774,17 +3752,6 @@ xan_mod_rw_impl(F, CurMod, Ldefs, Ltyps, Impenv, Mods) ->
                 ]]
                 end]
             )
-    end.
-
-%% Split a parameterized impl parameter list at `:where` into `(cons pre-params where-tail-or-nil)`.
-% local
-xan_mod_split_impl_where(Ps, Acc) ->
-    case (not (is_list(Ps) andalso Ps =/= [])) of
-        true -> [lists:reverse(Acc)];
-        false -> case (al_car(Ps) =:= ':where') of
-            true -> al_cons(lists:reverse(Acc), Ps);
-            false -> xan_mod_split_impl_where(al_cdr(Ps), al_cons(al_car(Ps), Acc))
-        end
     end.
 
 %% Type variables a parameterized impl's constraint list binds, which its implemented type may mention.
@@ -4190,8 +4157,8 @@ xan_mod_add_new_exports(Ms, Exps, Acc) ->
             xan_mod_add_new_exports(
                 al_cdr(Ms),
                 Exps,
-                case (al_truthy(xan_t9c_str_mem_p(al_car(Ms), Exps)) orelse
-                    al_truthy(xan_t9c_str_mem_p(al_car(Ms), Acc))) of
+                case (al_truthy(xan_type_member_p(al_car(Ms), Exps)) orelse
+                    al_truthy(xan_type_member_p(al_car(Ms), Acc))) of
                     true -> Acc;
                     false -> al_cons(al_car(Ms), Acc)
                 end

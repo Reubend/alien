@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 63 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 62 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -607,7 +607,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xae_t15r_pair_proj(std::string h, auto cty, auto smap) {
   const auto et = xae_t15r_unalias(cty, smap);
   if (al_is_pair(et) &&
-    al_truthy(xae_proper_list_p(et)) &&
+    al_truthy(xae_case_proper_p(et)) &&
     al_is_sym(al_head(et)) &&
     (!al_is_null(al_head(et))) &&
     al_equal(xae_unbang_type_str(al_head(et)), "pair") &&
@@ -638,7 +638,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto et = xae_t15r_unalias(cty, smap);
     if (al_is_pair(et) &&
-      al_truthy(xae_proper_list_p(et)) &&
+      al_truthy(xae_case_proper_p(et)) &&
       al_is_sym(al_head(et)) &&
       (!al_is_null(al_head(et))) &&
       al_equal(xae_unbang_type_str(al_head(et)), "tuple")) {
@@ -730,7 +730,7 @@ inline std::string al_string_downcase(std::string s) {
         }
       }
     } else if (al_is_pair(cty) &&
-      al_truthy(xae_proper_list_p(cty)) &&
+      al_truthy(xae_case_proper_p(cty)) &&
       al_is_sym(al_head(cty)) &&
       (!al_is_null(al_head(cty))) &&
       al_equal(xae_unbang_type_str(al_head(cty)), "map") &&
@@ -1003,26 +1003,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
-/// skipped here and reported by the impl's own validation.
-// local
-[[nodiscard]] AlVal xae_t15r_ivars(auto xs, auto acc) {
-  if (!al_is_pair(xs)) {
-    return acc;
-  } else if (al_is_sym(al_head(xs)) && (!al_is_null(al_head(xs)))) {
-    return xae_t15r_ivars(al_tail(xs), al_put(acc, al_string_downcase(al_str(al_head(xs))), true));
-  } else if (al_is_pair(al_head(xs)) &&
-    al_is_sym(al_head(al_head(xs))) &&
-    (!al_is_null(al_head(al_head(xs))))) {
-    return xae_t15r_ivars(
-      al_tail(xs),
-      al_put(acc, al_string_downcase(al_str(al_head(al_head(xs)))), true)
-    );
-  } else {
-    return xae_t15r_ivars(al_tail(xs), acc);
-  }
-}
-
 /// Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
 /// variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
 // local
@@ -1031,7 +1011,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_is_sym(ty) && (!al_is_null(ty))) {
       return ty;
     } else if (al_is_pair(ty) &&
-      al_truthy(xae_proper_list_p(ty)) &&
+      al_truthy(xae_case_proper_p(ty)) &&
       al_is_sym(al_head(ty)) &&
       (!al_is_null(al_head(ty)))) {
       return al_head(ty);
@@ -1074,8 +1054,8 @@ inline std::string al_string_downcase(std::string s) {
       return nullptr;
     }
   }();
-  const auto ivs = al_if(al_truthy(isp), [&]() { return xae_t15r_ivars(al_head(args), AlMap{}); }, [&]() { return AlMap{}; });
-  if (al_is_pair(hdr) && al_truthy(xae_proper_list_p(hdr))) {
+  const auto ivs = al_if(al_truthy(isp), [&]() { return xae_t12_hdr_tps(al_head(args), AlMap{}); }, [&]() { return AlMap{}; });
+  if (al_is_pair(hdr) && al_truthy(xae_case_proper_p(hdr))) {
     (void)(xae_t15r_chk_rec_loop(al_tail(hdr), ivs, smap));
     return args;
   } else {
@@ -1107,7 +1087,7 @@ inline std::string al_string_downcase(std::string s) {
       al_at_c<2>(ctx),
       al_at_c<3>(ctx),
       al_at_c<4>(ctx),
-      xae_t15r_ivars(tpdecls, AlMap{}),
+      xae_t12_hdr_tps(tpdecls, AlMap{}),
     };
   }
 }
@@ -1157,7 +1137,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xae_t15r_rigid_tail(auto e, auto renv, auto tpset, auto ctx, int64_t d, auto eb) {
   const auto h = [&]() -> AlVal {
     if (al_is_pair(e) &&
-      al_truthy(xae_proper_list_p(e)) &&
+      al_truthy(xae_case_proper_p(e)) &&
       al_is_sym(al_head(e)) &&
       (!al_is_null(al_head(e)))) {
       return al_string_downcase(al_str(al_head(e)));
@@ -1381,7 +1361,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] bool xae_t15r_chk_binding(auto x, auto whole, auto smap) {
   const auto h = [&]() -> AlVal {
     if (al_is_pair(x) &&
-      al_truthy(xae_proper_list_p(x)) &&
+      al_truthy(xae_case_proper_p(x)) &&
       al_is_sym(al_head(x)) &&
       (!al_is_null(al_head(x)))) {
       return al_string_downcase(al_str(al_head(x)));
@@ -1544,7 +1524,7 @@ inline std::string al_string_downcase(std::string s) {
       return true;
     }
   } else if (al_is_pair(spec) &&
-    al_truthy(xae_proper_list_p(spec)) &&
+    al_truthy(xae_case_proper_p(spec)) &&
     al_is_sym(al_head(spec)) &&
     (!al_is_null(al_head(spec)))) {
     const auto tn = al_string_downcase(al_str(al_head(spec)));
@@ -1566,7 +1546,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto a = al_head(xs);
     if (al_is_pair(a) &&
-      al_truthy(xae_proper_list_p(a)) &&
+      al_truthy(xae_case_proper_p(a)) &&
       (xae_proper_list_len_loop(a, int64_t{0}) == int64_t{3}) &&
       al_is_sym(al_head(a)) &&
       (!al_is_null(al_head(a))) &&
@@ -1634,7 +1614,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto d = al_head(dfs);
     const auto rec = [&]() -> AlVal {
       if (al_is_pair(d) &&
-        al_truthy(xae_proper_list_p(d)) &&
+        al_truthy(xae_case_proper_p(d)) &&
         al_is_pair(al_tail(d)) &&
         al_is_sym(al_head(al_tail(d))) &&
         (!al_is_null(al_head(al_tail(d))))) {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 309 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 302 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -294,23 +294,6 @@ func xalT15Rctx(ralias any, reg any, canon any, refs any, aliases any, defs any)
 // local
 func xalT15Rinfo(sname any, closed any, fields any) any {
 	return []any{sname, closed, fields}
-}
-
-// Value-field name of record field `idx`.
-// local
-func xalT15Kfield(idx int64) string {
-	return alCat("k", alStr(idx))
-}
-
-// Presence-flag field name of optional record field `idx`.
-// local
-func xalT15Hfield(idx int64) string {
-	return alCat("h", alStr(idx))
-}
-
-// Accessor or updater symbol of a synthesized record struct.
-func xalT15RecOp(sname string, op string) any {
-	return alSym(alCat(stringDowncase(sname), "-", op))
 }
 
 // Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`.
@@ -4012,18 +3995,6 @@ func xalT15ChkDefaultUsed(tns any, gt any) any {
 	}
 }
 
-// True when some method carries a default body.
-// local
-func xalT15HasDefault(ms any) bool {
-	if (ms == nil) {
-		return nil
-	} else if (!(alAt(alHead(ms), 4) == nil)) {
-		return true
-	} else {
-		return xalT15HasDefault(alTail(ms))
-	}
-}
-
 // First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 // local
 func xalT15UnusedDefault(ms any, is any) any {
@@ -4578,50 +4549,6 @@ func xalT15RecPredDef(ri any) any {
 	}
 }
 
-// Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
-// literals combined by and/or/not; anything else is `'bad` (fail closed).
-func xalT15RefLean(p any, rd string) any {
-	if (pairp(p) && alTruthy(member(alHead(p), []any{alSym("and"), alSym("or")})) && pairp(alTail(p))) {
-		return xalT15RefLeanJoin(
-			alTail(p),
-			rd,
-			func() any { if alEq(alHead(p), alSym("and")) { return " && " }; return " || " }(),
-			nil,
-		)
-	} else if (pairp(p) && alEq(alHead(p), alSym("not")) && pairp(alTail(p)) && (alTail(alTail(p)) == nil)) {
-		r := xalT15RefLean(alHead(alTail(p)), rd)
-		if alEq(r, alSym("bad")) {
-			return alSym("bad")
-		} else {
-			return alCat("(!", r, ")")
-		}
-	} else if (pairp(p) &&
-		alTruthy(member(alHead(p), []any{alSym("<"), alSym("<="), alSym(">"), alSym(">="), alSym("=")})) &&
-		(xalProperListLen(p) == 3) &&
-		alEq(alHead(alTail(p)), alSym("__xal_fld")) &&
-		numberp(nth(2, p)) &&
-		(!(f64p(nth(2, p))))) {
-		return alCat("(match ", rd, " with | AVal.int x => decide (x ", func() any { if alEq(alHead(p), alSym("=")) { return "=" }; return alStr(alHead(p)) }(), " ", alStr(nth(2, p)), ") | _ => false)")
-	} else {
-		return alSym("bad")
-	}
-}
-
-// Join translated predicates with a Lean connective.
-// local
-func xalT15RefLeanJoin(ps any, rd string, op string, acc any) any {
-	if (ps == nil) {
-		return alCat("(", xalJoin(reverse(acc), op), ")")
-	} else {
-		r := xalT15RefLean(alHead(ps), rd)
-		if alEq(r, alSym("bad")) {
-			return alSym("bad")
-		} else {
-			return xalT15RefLeanJoin(alTail(ps), rd, op, alCons(r, acc))
-		}
-	}
-}
-
 // Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head.
 // local
 func xalT15RefConjs(fs any, acc any) any {
@@ -4641,21 +4568,6 @@ func xalT15RefConjs(fs any, acc any) any {
 			return xalT15RefConjs(alTail(fs), alCons(r, acc))
 		} else {
 			return xalT15RefConjs(alTail(fs), alCons(alCat("(!aMapHasB v ", k, " || ", r, ")"), acc))
-		}
-	}
-}
-
-// Translate every predicate of one field.
-// local
-func xalT15RefList(ps any, rd string, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		r := xalT15RefLean(alHead(ps), rd)
-		if alEq(r, alSym("bad")) {
-			return alSym("bad")
-		} else {
-			return xalT15RefList(alTail(ps), rd, alCons(r, acc))
 		}
 	}
 }

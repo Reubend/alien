@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 309 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 302 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -152,23 +152,6 @@ fn xal_t15_rctx(ralias: Val, reg: Val, canon: Val, refs: Val, aliases: Val, defs
 // local
 fn xal_t15_rinfo(sname: Val, closed: Val, fields: Val) -> Val {
     vec![sname, closed, fields]
-}
-
-/// Value-field name of record field `idx`.
-// local
-fn xal_t15_kfield(idx: i64) -> String {
-    concat("k", idx.to_string())
-}
-
-/// Presence-flag field name of optional record field `idx`.
-// local
-fn xal_t15_hfield(idx: i64) -> String {
-    concat("h", idx.to_string())
-}
-
-/// Accessor or updater symbol of a synthesized record struct.
-pub fn xal_t15_rec_op(sname: String, op: String) -> Val {
-    string_to_symbol(concat(string_downcase(sname), "-", op))
 }
 
 /// Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`.
@@ -3742,18 +3725,6 @@ fn xal_t15_chk_default_used(tns: Val, gt: Val) -> Val {
     }
 }
 
-/// True when some method carries a default body.
-// local
-fn xal_t15_has_default(ms: Val) -> bool {
-    if ms.is_none() {
-        None
-    } else if (!((al_at(head(ms), 4)).is_none())) {
-        true
-    } else {
-        xal_t15_has_default(tail(ms))
-    }
-}
-
 /// First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 // local
 fn xal_t15_unused_default(ms: Val, is: Val) -> Val {
@@ -4284,45 +4255,6 @@ pub fn xal_t15_rec_pred_def(ri: Val) -> Val {
     }
 }
 
-/// Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
-/// literals combined by and/or/not; anything else is `'bad` (fail closed).
-pub fn xal_t15_ref_lean(p: Val, rd: String) -> Val {
-    if (pairp(p) && al_truthy(&(member(head(p), vec![sym("and"), sym("or")]))) && pairp(tail(p))) {
-        xal_t15_ref_lean_join(tail(p), rd, (if al_eq(head(p), sym("and")) { " && " } else { " || " }), None)
-    } else if (pairp(p) && al_eq(head(p), sym("not")) && pairp(tail(p)) && tail(tail(p)).is_none()) {
-        let r = xal_t15_ref_lean(head(tail(p)), rd);
-        if al_eq(r, sym("bad")) {
-            sym("bad")
-        } else {
-            concat("(!", r, ")")
-        }
-    } else if (pairp(p) &&
-        al_truthy(&(member(head(p), vec![sym("<"), sym("<="), sym(">"), sym(">="), sym("=")]))) &&
-        (xal_proper_list_len(p) == 3) &&
-        al_eq(head(tail(p)), sym("__xal_fld")) &&
-        numberp(nth(2, p)) &&
-        (!(f64p(nth(2, p))))) {
-        concat("(match ", rd, " with | AVal.int x => decide (x ", (if al_eq(head(p), sym("=")) { "=" } else { head(p).to_string() }), " ", (nth(2, p)).to_string(), ") | _ => false)")
-    } else {
-        sym("bad")
-    }
-}
-
-/// Join translated predicates with a Lean connective.
-// local
-fn xal_t15_ref_lean_join(ps: Val, rd: String, op: String, acc: Val) -> Val {
-    if ps.is_none() {
-        concat("(", xal_join(reverse(acc), op), ")")
-    } else {
-        let r = xal_t15_ref_lean(head(ps), rd);
-        if al_eq(r, sym("bad")) {
-            sym("bad")
-        } else {
-            xal_t15_ref_lean_join(tail(ps), rd, op, cons(r, acc))
-        }
-    }
-}
-
 /// Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head.
 // local
 fn xal_t15_ref_conjs(fs: Val, acc: Val) -> Val {
@@ -4345,21 +4277,6 @@ fn xal_t15_ref_conjs(fs: Val, acc: Val) -> Val {
             xal_t15_ref_conjs(tail(fs), cons(r, acc))
         } else {
             xal_t15_ref_conjs(tail(fs), cons(concat("(!aMapHasB v ", k, " || ", r, ")"), acc))
-        }
-    }
-}
-
-/// Translate every predicate of one field.
-// local
-fn xal_t15_ref_list(ps: Val, rd: String, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        let r = xal_t15_ref_lean(head(ps), rd);
-        if al_eq(r, sym("bad")) {
-            sym("bad")
-        } else {
-            xal_t15_ref_list(tail(ps), rd, cons(r, acc))
         }
     }
 }

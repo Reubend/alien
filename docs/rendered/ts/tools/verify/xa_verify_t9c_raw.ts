@@ -97,7 +97,7 @@ export function xanT9cDynamicAnnP(ann: unknown): unknown {
 export function xanT9cTvsSubsetP(tvs: unknown, allowed: unknown): unknown {
   if ((tvs === null)) {
     return true;
-  } else if ((!(al_truthy(xanT9cStrMemP(head(tvs), allowed))))) {
+  } else if ((!(al_truthy(xanTypeMemberP(head(tvs), allowed))))) {
     return null;
   } else {
     return xanT9cTvsSubsetP(tail(tvs), allowed);
@@ -115,7 +115,7 @@ export function xanT9cTvsLc(gtvs: unknown, acc: unknown): unknown {
 
 /** True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively). */
 export function xanT9cSymMemLcP(s: unknown, gtvs: unknown): unknown {
-  return xanT9cStrMemP(xanT9cLc(s), xanT9cTvsLc(gtvs, null));
+  return xanTypeMemberP(xanT9cLc(s), xanT9cTvsLc(gtvs, null));
 }
 
 /** Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch. */

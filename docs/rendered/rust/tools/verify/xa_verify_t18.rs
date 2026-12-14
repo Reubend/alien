@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 59 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1740,18 +1740,6 @@ fn xan_t18_rec_ref_preds(ps: Val, head_2: Val, kacc: Val, hacc: Val, req: bool, 
     }
 }
 
-/// Look up a field record by key name in a field list.
-// local
-fn xan_t18_rec_find_field(fs: Val, k: String) -> Val {
-    if fs.is_none() {
-        None
-    } else if (al_at(head(fs), 0) == k) {
-        head(fs)
-    } else {
-        xan_t18_rec_find_field(tail(fs), k)
-    }
-}
-
 /// Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string.
 // local
 fn xan_t18_rec_proj_args(dfs: Val, src_ri: Val, acc: Val) -> Val {
@@ -1765,7 +1753,7 @@ fn xan_t18_rec_proj_args(dfs: Val, src_ri: Val, acc: Val) -> Val {
     } else {
         let df = head(dfs);
         let k = al_at(df, 0);
-        let sf = xan_t18_rec_find_field(al_at(src_ri, 2), k);
+        let sf = xan_t15_field_of_loop(al_at(src_ri, 2), k);
         if sf.is_none() {
             if al_truthy(&(al_at(df, 1))) {
                 concat("Type error: record is missing required key ", k)

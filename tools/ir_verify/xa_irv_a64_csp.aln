@@ -67,14 +67,6 @@
       ((or (equal s "main") (equal s "fast") (equal s "slow")) s)
       (t ""))))
 
-;; True for a fixnum list of length `k`.
-(def- xav-a64-csp-fx-list-p ((xs any) (k i64)) -> bool
-  (cond
-    ((fx= k 0) (null xs))
-    ((not (pairp xs)) nil)
-    ((not (fixnump (car xs))) nil)
-    (t (xav-a64-csp-fx-list-p (cdr xs) (fx- k 1)))))
-
 ;; Diagnostic for a malformed `(BLK IDX PATH START END)` imap entry list, or nil.
 (def- xav-a64-csp-imap-shape-err ((es any)) -> (? str)
   (cond
@@ -1181,10 +1173,6 @@
 ;; Token `x` with the name `nm` added (a weak token of `nm` when `x` names no value).
 (def- xav-a64-csp-tok-add (x nm) -> any
   (if (pairp (xav-a64-csp-tnames x)) (xav-a64-csp-tmk (car x) (cons nm (xav-a64-csp-tnames x))) (cons 'w nm)))
-
-;; True when tokens `a` and `b` share a value name.
-(def- xav-a64-csp-same-val-p (a b) -> bool
-  (pairp (xav-a64-csp-tinter (xav-a64-csp-tnames a) (xav-a64-csp-tnames b))))
 
 ;; `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged.
 (def- xav-a64-csp-st-map-regs ((st vec) (r i64) (f (fn (any) any))) -> vec

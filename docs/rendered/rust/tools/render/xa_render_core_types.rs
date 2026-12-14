@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 206 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1351,16 +1351,6 @@ pub fn xar_is_type_expr_ctx_p(ty: Val, stbl: Val, tpset: Val, mod_ctx: Val) -> V
     }
 }
 
-/// Convenience wrapper validating a type expression with local type parameters and no module context.
-pub fn xar_is_type_expr_in_p(ty: Val, stbl: Val, tpset: Val) -> Val {
-    xar_is_type_expr_ctx_p(ty, stbl, tpset, None)
-}
-
-/// Convenience wrapper validating a type expression against the top-level symbol table.
-pub fn xar_is_type_expr_p(ty: Val, stbl: Val) -> Val {
-    xar_is_type_expr_ctx_p(ty, stbl, None, None)
-}
-
 /// Destructure a parameter or field item into `(values sym has-ty ty has-pred pred)` supporting `(x
 /// T)` and `(x T pred)` refinements.
 pub fn xar_split_typed_param(item: Val) -> Val {
@@ -1674,11 +1664,6 @@ pub fn xar_render_type_list_in(tys: Val, lang: Val, kw: Val, env: Val, stbl: Val
     }
 }
 
-/// Render a list of Alien type expressions without a lexical/module scope environment.
-pub fn xar_render_type_list(tys: Val, lang: Val, kw: Val, stbl: Val, acc: Val) -> Val {
-    xar_render_type_list_in(tys, lang, kw, None, stbl, acc)
-}
-
 /// Synthesize positional TypeScript function-type parameter lists (`a0: T0, a1: T1`).
 pub fn xar_ts_fn_args_loop(tys: Val, idx: Val, acc: Val) -> Val {
     if tys.is_none() {
@@ -1988,11 +1973,6 @@ pub fn xar_render_type_in(ty0: Val, lang: Val, kw: Val, env: Val, stbl: Val) -> 
     }
 }
 
-/// Translate an Alien type expression into target syntax without an active module scope.
-pub fn xar_render_type(ty: Val, lang: Val, kw: Val, stbl: Val) -> Val {
-    xar_render_type_in(ty, lang, kw, None, stbl)
-}
-
 /// Insert a list of generic type-parameter names into a lookup set.
 pub fn xar_tparam_strs_to_set(tps: XarStrlist, m: XarStrset) -> XarStrset {
     if tps.is_none() {
@@ -2226,11 +2206,6 @@ pub fn xar_cap_sym_valid_ev_p(x: Val, evset: Val) -> Val {
     )
 }
 
-/// Validate that every element of a capability list `(!io !fs ...)` is a valid static capability symbol.
-pub fn xar_cap_list_valid_p(xs: Val) -> bool {
-    (if al_truthy(&(xar_proper_list_p(xs))) { xar_all_p(xs, xar_cap_sym_valid_p) } else { None })
-}
-
 /// Validate that every element of a capability/effect list is a static capability or declared effect variable.
 pub fn xar_cap_list_valid_ev_p(xs: Val, evset: Val) -> bool {
     if al_truthy(&(xar_proper_list_p(xs))) {
@@ -2243,18 +2218,6 @@ pub fn xar_cap_list_valid_ev_p(xs: Val, evset: Val) -> bool {
     } else {
         None
     }
-}
-
-/// Check whether a form is a valid static capability spec (`!cap` or non-empty proper list `(!cap ...)`).
-pub fn xar_cap_spec_valid_p(c0: Val) -> Val {
-    al_or(
-        xar_cap_sym_valid_p(c0),
-        || if pairp(c0) {
-            (if al_truthy(&(xar_proper_list_p(c0))) { xar_cap_list_valid_p(c0) } else { None })
-        } else {
-            None
-        }
-    )
 }
 
 /// Check whether a form is a valid `def` capability/effect spec under the function's declared effect-variable set.
@@ -2327,12 +2290,6 @@ pub fn xar_split_defun_cap_ev(rest: Val, evset: Val) -> Val {
     }
 }
 
-/// Peel an optional static capability annotation (`!io` or `(!io !fs)`) from a function's header when
-/// followed by a body.
-pub fn xar_split_defun_cap(rest: Val) -> Val {
-    xar_split_defun_cap_ev(rest, None)
-}
-
 /// Format a multi-capability spec list back into `(!a !b)` text for rendered doc comments.
 pub fn xar_fmt_cap_spec_list(xs: Val, acc: Val) -> Val {
     if xs.is_none() {
@@ -2373,17 +2330,6 @@ pub fn xar_split_ret_refinement_tp(rawret: Val, stbl: Val, tpset: Val, mod_ctx: 
     }
 }
 
-/// Split a refined return type `(T pred)` from a compound type expression (such as `(list i64)`) in
-/// function signatures.
-pub fn xar_split_ret_refinement_ctx(rawret: Val, stbl: Val, mod_ctx: Val) -> Val {
-    xar_split_ret_refinement_tp(rawret, stbl, None, mod_ctx)
-}
-
-/// Top-level wrapper splitting a refined return type `(T pred)` without a module context.
-pub fn xar_split_ret_refinement(rawret: Val, stbl: Val) -> Val {
-    xar_split_ret_refinement_ctx(rawret, stbl, None)
-}
-
 /// Peel an optional `-> RetType` annotation off the start of a function's body forms.
 pub fn xar_split_defun_body(rest: Val) -> Val {
     if (pairp(rest) &&
@@ -2403,18 +2349,6 @@ pub fn xar_split_defun_parts_ev(rest: Val, evset: Val) -> Val {
     let (has_cap, cap_spec, rem) = xar_split_defun_cap_ev(after_ret, evset);
     let (reqs, ens, decs, body) = xar_split_contracts_loop(rem, None, None, None);
     (has_ret, ret_ty, has_cap, cap_spec, reqs, ens, decs, body)
-}
-
-/// Parse a function header's optional return type, static capability spec, contract clauses
-/// (`requires`/`ensures`/`decreases`), and body.
-pub fn xar_split_defun_parts_ex(rest: Val) -> Val {
-    xar_split_defun_parts_ev(rest, None)
-}
-
-/// Parse a function's return type, contracts, and body while ignoring its capability annotation.
-pub fn xar_split_defun_parts(rest: Val) -> Val {
-    let (has_ret, ret_ty, _hc, _cs, reqs, ens, decs, body) = xar_split_defun_parts_ex(rest);
-    (has_ret, ret_ty, reqs, ens, decs, body)
 }
 
 /// Push elements of a (possibly dotted) S-expression onto an explicit worklist stack for
@@ -3520,16 +3454,6 @@ pub fn xar_trait_pascal_in(traw: String, env: Val, stbl: Val, kw: Val, lang: Str
     } else {
         pbase
     }
-}
-
-/// Rendered trait name without module scope (falls back to raw spelling for external traits).
-pub fn xar_trait_pascal(traw: Val, stbl: Val, kw: Val) -> String {
-    let tlow = string_downcase(traw);
-    let hit = (if stbl.is_none() { None } else { stbl.get(concat("__trait_pascal_", tlow)) });
-    xar_fix_ident_head(
-        (if hit.is_none() { xar_pascal_loop(traw, 0, traw.len(), true, None) } else { hit }),
-        kw
-    )
 }
 
 /// First pre-scan pass registering inline modules, exports, defs, `struct`/`data` headers, type

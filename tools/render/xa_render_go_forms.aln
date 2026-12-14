@@ -578,12 +578,6 @@
                         "func " fn-name tdecl "(" pstr ")" ret-sp " {\n"
                         dec-s req-s bstr "}\n\n"))))))))))))))
 
-;; Convert generic type parameter names to PascalCase Go type parameter identifiers.
-(def xar-go-pascal-tparams (tparams kw acc)
-  (if (null tparams)
-    (reverse acc)
-    (xar-go-pascal-tparams (cdr tparams) kw (cons (xar-go-pascal-ident (car tparams) kw) acc))))
-
 ;; Format Go generic type parameter declarations as `[T any, U any]` when non-empty.
 (def xar-go-fmt-tparams-decl (tvars acc)
   (if (null tvars)
@@ -600,10 +594,6 @@
     (if (and (not (null tmod)) (not (xar-go-sole-mod-p tmod stbl)))
       (xar-go-fix-head (cat (xar-go-mod-pascal-pfx tmod kw) "__" pbase) kw)
       pbase)))
-
-;; Exported Go name of a trait without module scope.
-(def xar-go-trait-name ((traw str) stbl kw) -> str
-  (xar-go-trait-name-in traw nil stbl kw))
 
 ;; Format the `name Type` parameters of a Go trait method or generated forwarder.
 (def xar-go-sig-params (params env stbl kw tpset (acc xar-StrList)) -> str
@@ -938,10 +928,6 @@
                          (xar-go-pascal-ident (xar-go-impl-ty-label ty env stbl) kw)) kw)
       stbl)))
 
-;; Collision-free Go name of an impl's dictionary struct without module scope.
-(def xar-go-impl-recv (impl stbl kw) -> str
-  (xar-go-impl-recv-in impl nil stbl kw))
-
 ;; Render the per-impl member functions of an impl with the ordinary Go function renderer.
 (def xar-go-render-impl-bodies (ds env stbl (acc xar-StrList)) -> str
   (if (null ds)
@@ -984,13 +970,6 @@
       (xar-L-ctor-params (cdr pnames) (cdr ftypes)
         (cons (xar-L-pick (cat (car pnames) " " (car ftypes)) (cat (car ftypes) " " (car pnames))) acc)))))
 
-;; Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors.
-(def xar-go-ctor-inits (fnames pnames acc)
-  (if (null fnames)
-    (string-join (reverse acc) ", ")
-    (xar-go-ctor-inits (cdr fnames) (cdr pnames)
-      (cons (cat (car fnames) ": " (car pnames)) acc))))
-
 ;; Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined.
 (def xar-go-render-defstruct-env (form env stbl)
   (bind (_ssym sname-raw tparams) (xar-split-type-hdr (cadr form))
@@ -1019,7 +998,7 @@
                    (ctor (if user-has-make
                            ""
                            (cat "func " make-fn tdecl "(" (xar-go-ctor-params pnames ftypes nil) ") " cname tuse " {\n"
-                             "\treturn " cname tuse "{" (xar-go-ctor-inits fnames pnames nil) "}\n"
+                             "\treturn " cname tuse "{" (xar-fmt-rust-closure-params fnames pnames nil) "}\n"
                              "}\n\n"))))
               (cat tdef ctor))))))))
 
@@ -1706,10 +1685,6 @@
                                prelude numpre body)))))
                (vec out (at stats 0) (at stats 1) (at stats 2) (xar-count-lines out)))))))
     (values (at r 0) (at r 1) (at r 2) (at r 3) (at r 4))))
-
-;; Render parsed Alien forms to Go without raw-source docblocks.
-(def xar-render-go-program (forms annotate cases)
-  (xar-render-go-program-full forms annotate cases (map)))
 
 ;; Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks.
 (def xar-render-go-program-src (src forms annotate)

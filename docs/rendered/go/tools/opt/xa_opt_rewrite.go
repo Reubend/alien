@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 143 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -205,30 +205,6 @@ func alNarrow[T any](x any) T {
 	return x.(T)
 }
 
-// Drop laws referencing any lexically shadowed symbol before proof verification.
-func xaoFilterUnshadowedLawsLoop(laws any, shadow any, acc any) any {
-	if (laws == nil) {
-		return reverse(acc)
-	} else {
-		law := alHead(laws)
-		if (alTruthy(xaoPatUsesShadowP(xaoLawLhs(law), shadow)) ||
-			alTruthy(xaoPatUsesShadowP(xaoLawRhs(law), shadow))) {
-			return xaoFilterUnshadowedLawsLoop(alTail(laws), shadow, acc)
-		} else {
-			return xaoFilterUnshadowedLawsLoop(alTail(laws), shadow, alCons(law, acc))
-		}
-	}
-}
-
-// Filter the law list to only unshadowed laws, short-circuiting when the shadow map is empty.
-func xaoFilterUnshadowedLaws(laws any, shadow any) any {
-	if ((shadow == nil) || (alLen(shadow) == 0)) {
-		return laws
-	} else {
-		return xaoFilterUnshadowedLawsLoop(laws, shadow, nil)
-	}
-}
-
 // Iterative pre-scan checking whether an expression calls any unshadowed law-indexed or constant-foldable operator so irrelevant expressions bypass e-graph building.
 func xaoExprHasRelevantOpLoop(stk any, relOps any, shadow any) any {
 	if (stk == nil) {
@@ -422,12 +398,6 @@ func xaoExtractRoot(rootNid int64, eg []any, impureFns any, shadow XaoShadowSet)
 	}
 }
 
-// Run proof-carrying e-graph saturation on a single expression (with opaque subforms already optimized)
-// Returns (values opt-expr steps verified-p changed-p)
-func xaoEgraphOptimizeSingle(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any) any {
-	return xaoEgraphOptimizeSingleK(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, nil)
-}
-
 // E-graph optimization under root class `k` and effect/alias context `tctx`.
 func xaoEgraphOptimizeSingleKCtx(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, k any, tctx any) (any, any, any, any) {
 	if ((maxIters <= 0) ||
@@ -495,11 +465,6 @@ func xaoEgraphOptimizeSingleKCtx(expr any, laws any, maxIters any, nodeCap any, 
 			}
 		}
 	}
-}
-
-// E-graph optimization where k (nil or the declared return class) marks expr as a def body root for the root exception.
-func xaoEgraphOptimizeSingleK(expr any, laws any, maxIters any, nodeCap any, impureFns any, shadow any, intVars any, k any) any {
-	return xaoEgraphOptimizeSingleKCtx(expr, laws, maxIters, nodeCap, impureFns, shadow, intVars, k, nil)
 }
 
 // Recursive bottom-up optimizer preserving quote, let/let* bindings, lambda params,
@@ -2049,11 +2014,6 @@ func xaoExtractStructFieldsWith(r2 any, tpset XaoStrSet) any {
 	}
 }
 
-// Extract struct field specifications with an empty generic type-parameter set.
-func xaoExtractStructFields(r2 any) any {
-	return xaoExtractStructFieldsWith(r2, map[any]any{})
-}
-
 // Recognize the Traits v2 `:super` header option keyword, whose following element lists supertraits rather than a
 // method spec, so neither contributes a dispatchable method name.
 func xaoTraitSuperKwP(x any) bool {
@@ -2398,11 +2358,6 @@ func xaoCollectModuleTaintsAl(body []any, mpfx string, acc XaoSymAnyMap, aliases
 	return xaoTaintsPrefixAll(mapKeys(sub), sub, mpfx, xaoTaintsMerge(mapKeys(sub), sub, acc))
 }
 
-// Index a module body's declared result positions with no alias scope.
-func xaoCollectModuleTaints(body []any, mpfx string, acc XaoSymAnyMap) XaoSymAnyMap {
-	return xaoCollectModuleTaintsAl(body, mpfx, acc, nil)
-}
-
 // Merge one taint map into another, keeping every entry of both.
 func xaoTaintsMerge(ks []any, src XaoSymAnyMap, dst XaoSymAnyMap) XaoSymAnyMap {
 	if (ks == nil) {
@@ -2605,24 +2560,6 @@ func xaoDefunCertifiablePCtx(params any, allowBig any, origBody any, optBody any
 			)
 		}
 	}
-}
-
-// Check whether a rewritten defun can emit a complete Lean 4 soundness theorem
-func xaoDefunCertifiableP(params any, allowBig any, origBody any, optBody any, bodyCerts any, chg any, ok any, psh any, bmap any) any {
-	return xaoDefunCertifiablePCtx(
-		params,
-		allowBig,
-		origBody,
-		optBody,
-		bodyCerts,
-		chg,
-		ok,
-		psh,
-		nil,
-		nil,
-		bmap,
-		nil,
-	)
 }
 
 // Gather explicitly exported symbol names from (export ...) forms inside a module body.
@@ -3112,11 +3049,6 @@ func xaoUserStructBaseWithP(base any, _tpset any) bool {
 	}
 }
 
-// Check whether an already-split return base type names a user-defined struct, ADT, or type parameter.
-func xaoUserStructBaseP(base any) bool {
-	return xaoUserStructBaseWithP(base, nil)
-}
-
 // Pure per-defun optimizer with `(type ...)` alias map `aliases`, returning (values opt-form dcnt rcnt vcnt crecs-list).
 func xaoOptOneDefunFormA(f any, laws any, maxIters any, nodeCap any, impureFns any, topShadow any, requireLeanCert any, bmap any, aliases any) (any, any, any, any, any) {
 	kw := nth(0, f)
@@ -3271,21 +3203,6 @@ func xaoOptOneDefunFormA(f any, laws any, maxIters any, nodeCap any, impureFns a
 	}
 }
 
-// Pure per-defun optimizer without pre-collected aliases.
-func xaoOptOneDefunForm(f any, laws any, maxIters any, nodeCap any, impureFns any, topShadow any, requireLeanCert any, bmap any) any {
-	return xaoOptOneDefunFormA(
-		f,
-		laws,
-		maxIters,
-		nodeCap,
-		impureFns,
-		topShadow,
-		requireLeanCert,
-		bmap,
-		nil,
-	)
-}
-
 // Optimize the `def` members of an `(impl (Trait Type) ...)` block with the per-defun optimizer, keeping every
 // non-def member verbatim, and accumulate defun/rewrite/verified counts and Lean certificate records in source order.
 func xaoOptImplMembersLoop(ms any, laws any, maxIters any, nodeCap any, impureFns any, topShadow any, requireLeanCert any, bmap any, aliases any, acc any, crecs any, dcnt any, rcnt any, vcnt any) (any, any, any) {
@@ -3432,23 +3349,6 @@ func xaoOptOneTopFormA(f any, laws any, maxIters any, nodeCap any, impureFns any
 	}
 }
 
-// Pure per-form optimizer returning (values opt-form dcnt rcnt vcnt crecs-list)
-func xaoOptOneTopForm(f any, laws any, maxIters any, nodeCap any, impureFns any, topShadow any, modExps any, requireLeanCert any, bmap any, allowPar any) any {
-	return xaoOptOneTopFormA(
-		f,
-		laws,
-		maxIters,
-		nodeCap,
-		impureFns,
-		topShadow,
-		modExps,
-		requireLeanCert,
-		bmap,
-		allowPar,
-		nil,
-	)
-}
-
 // Packed single-form task wrapper returning (vec opt-form dcnt rcnt vcnt crecs-list)
 func xaoOptOneFormTask(f any, laws any, maxIters any, nodeCap any, impureFns any, topShadow any, requireLeanCert any, bmap any) any {
 	nf, dd, dr, dv, fcrecs := xaoOptOneTopFormA(
@@ -3527,28 +3427,6 @@ func xaoOptProgramSeqLoopMA(forms any, laws any, maxIters any, nodeCap any, impu
 			)
 		}
 	}
-}
-
-// Sequential program loop returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs)
-func xaoOptProgramSeqLoopM(forms any, laws any, maxIters any, nodeCap any, impureFns any, topShadow any, modExps any, requireLeanCert any, bmap any, allowPar any, acc any, crecs any, dcnt any, rcnt any, vcnt any) any {
-	return xaoOptProgramSeqLoopMA(
-		forms,
-		laws,
-		maxIters,
-		nodeCap,
-		impureFns,
-		topShadow,
-		modExps,
-		requireLeanCert,
-		bmap,
-		allowPar,
-		nil,
-		acc,
-		crecs,
-		dcnt,
-		rcnt,
-		vcnt,
-	)
 }
 
 // Sequential whole-program optimization driver collecting in-file module exports and type declarations first.
@@ -3656,21 +3534,6 @@ func xaoOptProgramChunkA(pforms any, laws any, maxIters any, nodeCap any, impure
 	0,
 )
 	return []any{oforms, cnts, crecs}
-}
-
-// Worker entrypoint optimizing one AST-weighted chunk of top-level forms without pre-collected aliases.
-func xaoOptProgramChunk(pforms any, laws any, maxIters any, nodeCap any, impureFns any, modExps any, requireLeanCert any, bmap any) any {
-	return xaoOptProgramChunkA(
-		pforms,
-		laws,
-		maxIters,
-		nodeCap,
-		impureFns,
-		modExps,
-		requireLeanCert,
-		bmap,
-		nil,
-	)
 }
 
 // AST-weighted 4-chunk deterministic splitter for balanced 4-core pmap-vec dispatch
@@ -3807,22 +3670,6 @@ func xaoOptFormsChunkUniformA(forms []any, laws any, maxIters int64, nodeCap int
 	return []any{oforms, cnts, crecs}
 }
 
-// Optimize one chunk of top-level forms sharing a uniform `top-shadow` map without pre-collected aliases.
-func xaoOptFormsChunkUniform(forms []any, laws any, maxIters int64, nodeCap int64, impureFns any, topShadow XaoShadowSet, modExps XaoModExports, requireLeanCert bool, bmap XaoSymSet) []any {
-	return xaoOptFormsChunkUniformA(
-		forms,
-		laws,
-		maxIters,
-		nodeCap,
-		impureFns,
-		topShadow,
-		modExps,
-		requireLeanCert,
-		bmap,
-		nil,
-	)
-}
-
 // Partition plain top-level forms into 4 weight-balanced chunks for parallel optimization via `pmap-vec`.
 func xaoSplit4ChunksPlain(forms []any) [][]any {
 	return xaoSplit4ChunksBy(forms, xaoFormOptWeight)
@@ -3891,49 +3738,6 @@ func xaoOptProgramLoopExA(forms []any, laws any, maxIters int64, nodeCap int64, 
 			__th_2,
 		)
 		return xaoMergeChunkResults(__th_3)
-	}
-}
-
-// Whole-program optimizer without pre-collected aliases, returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs).
-func xaoOptProgramLoopEx(forms []any, laws any, maxIters int64, nodeCap int64, impureFns any, topShadow XaoShadowSet, modExps XaoModExports, requireLeanCert bool, bmap XaoSymSet, allowPar bool) any {
-	return xaoOptProgramLoopExA(
-		forms,
-		laws,
-		maxIters,
-		nodeCap,
-		impureFns,
-		topShadow,
-		modExps,
-		requireLeanCert,
-		bmap,
-		allowPar,
-		nil,
-	)
-}
-
-// Top-level program optimization loop with module-export and type-declaration resolution and parallel dispatch enabled.
-func xaoOptProgramLoop(forms []any, laws any, maxIters int64, nodeCap int64, impureFns any, topShadow XaoShadowSet, requireLeanCert bool, bmap XaoSymSet) (any, any, any) {
-	ar := xaoCollectAndValidateAliasesWith(forms, map[any]any{}, map[any]any{})
-	if (alAt(ar, 0) == nil) {
-		return forms, []any{xaoCountDefuns(forms, 0), 0, 0}, nil
-	} else {
-		return xaoOptProgramLoopExA(
-			forms,
-			laws,
-			maxIters,
-			nodeCap,
-			impureFns,
-			topShadow,
-			xaoCollectModExports(forms, map[any]any{}),
-			requireLeanCert,
-			bmap,
-			true,
-			xaoPackTdecls(
-				alAt(ar, 1),
-				alAt(ar, 2),
-				xaoCollectTaintDeclsAl(forms, map[any]any{}, alAt(ar, 1)),
-			),
-		)
 	}
 }
 

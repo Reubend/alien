@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -775,11 +775,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active.
-[[nodiscard]] AlVal xar_stbl_with_bounds(auto stbl, auto tps, auto bounds, auto tpset) {
-  return xar_stbl_with_bounds_in(stbl, nullptr, tps, bounds, tpset);
-}
-
 /// All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order.
 [[nodiscard]] AlVal xar_cur_bound_tvs_in(std::string raw, auto env, auto stbl) {
   if (al_is_null(stbl)) {
@@ -799,11 +794,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// All rendered type parameters in scope whose bound declares a bare trait method, in declaration order.
-[[nodiscard]] AlVal xar_cur_bound_tvs(std::string mlow, auto stbl) {
-  return xar_cur_bound_tvs_in(mlow, nullptr, stbl);
-}
-
 /// Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`.
 [[nodiscard]] AlVal xar_cur_bound_tv_in(std::string raw, auto env, auto stbl) {
   const auto tvs = xar_cur_bound_tvs_in(raw, env, stbl);
@@ -812,11 +802,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else {
     return nullptr;
   }
-}
-
-/// Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`.
-[[nodiscard]] AlVal xar_cur_bound_tv(std::string mlow, auto stbl) {
-  return xar_cur_bound_tv_in(mlow, nullptr, stbl);
 }
 
 /// Record typed parameter raw type expressions into `acc`, clearing untyped names so shadowing stays
@@ -1445,11 +1430,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Pick the Rust type parameter qualifying a bare trait-method call site without module context.
-[[nodiscard]] AlVal xar_rust_call_bound_tv(std::string raw, auto args, auto stbl) {
-  return xar_rust_call_bound_tv_in(raw, args, nullptr, stbl);
-}
-
 /// Prepare arguments for a Rust bound-qualified trait call: borrow `(fn ...)`-typed identifiers with
 /// `&` (since `impl Fn` is not `Clone` and `&F` implements `Fn`), and `.clone()` other identifiers.
 [[nodiscard]] XarStrlist xar_rust_clone_bound_args_typed(auto raw_args, auto vals, auto stbl, XarStrlist acc) {
@@ -2067,11 +2047,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return al_cat(tstem, "-", xar_ty_expr_label(ty));
 }
 
-/// Dashed base name of one impl without module context (`ord-i64`).
-[[nodiscard]] std::string xar_impl_base_raw(auto trait_raw, auto ty) {
-  return al_cat(al_string_downcase(trait_raw), "-", xar_ty_expr_label(ty));
-}
-
 /// Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
 /// ordinary function renderers emit its body and targets without overloading keep distinct names.
 /// A parameterized impl's constraints become the member's constrained generic header.
@@ -2121,18 +2096,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   );
 }
 
-/// All renamed member definitions of an impl without module context.
-[[nodiscard]] AlVal xar_impl_renamed_members(auto f) {
-  const auto [traw, ty] = xar_impl_hdr(f);
-  const auto base = xar_impl_base_raw(traw, ty);
-  return xar_map_list(
-    xar_impl_members(f),
-    [=](auto d) -> AlVal {
-      return xar_impl_member_rename(base, d, xar_impl_cons(f));
-    }
-  );
-}
-
 /// Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
 /// passes straight through.
 [[nodiscard]] AlVal xar_param_syms(auto params, auto acc) {
@@ -2166,18 +2129,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else {
     return al_list(al_sym("def"), al_sym(mlow), params, call);
   }
-}
-
-/// Build a synthesized forwarder definition for a bare impl form without module context.
-[[nodiscard]] AlVal xar_make_forwarder_def(std::string mlow, auto impl) {
-  return xar_make_forwarder_def_in(
-    mlow,
-    [&]() -> AlVal {
-      const auto [traw, _ty] = xar_impl_hdr(impl);
-      return al_string_downcase(traw);
-    }(),
-    std::vector<AlVal>{impl, nullptr, AlMap{}, AlMap{}}
-  );
 }
 
 /// Collect one synthesized forwarder per trait method that exactly one impl provides and that the
@@ -2287,13 +2238,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return std::make_tuple(mems, fwds);
 }
 
-/// Definitions one impl contributes to a target without module context.
-[[nodiscard]] AlVal xar_impl_expansion_defs(auto f, auto stbl) {
-  const auto [traw, _ty] = xar_impl_hdr(f);
-  const auto [mems, fwds] = xar_impl_expansion_parts_in(f, al_string_downcase(traw), nullptr, stbl);
-  return xar_append_fast(mems, fwds);
-}
-
 /// Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
 /// tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
 [[nodiscard]] AlVal xar_expand_impl_forms_ctx(auto forms, auto mod_ctx, auto stbl, auto acc) {
@@ -2331,11 +2275,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 [[nodiscard]] AlVal xar_expand_impl_forms_in(auto forms, auto env, auto stbl, auto acc) {
   const auto mctx = al_if(al_is_null(env), [&]() { return xar_mod_ctx_empty(nullptr); }, [&]() { return xar_env_to_mod_ctx(env); });
   return xar_expand_impl_forms_ctx(forms, mctx, stbl, acc);
-}
-
-/// Replace every `impl` block by the per-impl definitions it expands to without module context.
-[[nodiscard]] AlVal xar_expand_impl_forms(auto forms, auto acc) {
-  return xar_expand_impl_forms_in(forms, nullptr, nullptr, acc);
 }
 
 /// Replace the trait's type variable by `ty` throughout a type expression, so a default method's
@@ -2662,20 +2601,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     al_string_downcase(xar_impl_member_name(d)),
     xar_impl_default_stub_lows(f)
   );
-}
-
-/// True when a top-level form is a shared default function the desugaring synthesized (its name is
-/// registered under `__synth_defs`), which annotations must never present as user source.
-[[nodiscard]] bool xar_synth_def_p(auto f, auto stbl) {
-  return (al_is_pair(f) &&
-    al_is_sym(al_head(f)) &&
-    al_is_pair(al_tail(f)) &&
-    (!al_is_null(stbl)) &&
-    al_has(stbl, "__synth_defs") &&
-    al_truthy([&]() -> AlVal {
-      const auto h = al_head(al_tail(f));
-      return al_has(al_get(stbl, "__synth_defs"), al_string_downcase(al_str(al_if(al_is_pair(h), [&]() { return al_head(h); }, [&]() { return h; }))));
-    }()));
 }
 
 /// Lowercased shared default-function names a marked trait records.

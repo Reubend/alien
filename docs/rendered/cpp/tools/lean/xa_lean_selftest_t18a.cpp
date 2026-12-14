@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 13 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 12 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -233,12 +233,6 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
 }
-template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
-  } else { return AlVal(a) - AlVal(b); }
-}
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -254,27 +248,6 @@ template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
   else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) return static_cast<double>(a) == static_cast<double>(b);
   else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) return std::string_view(a) == std::string_view(b);
-  else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
-  else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
-  else { (void)a; (void)b; return false; }
-}
-template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
-  else if constexpr (std::is_same_v<DA, std::nullptr_t> || std::is_same_v<DB, std::nullptr_t>) {
-    if constexpr (std::is_same_v<DA, bool>) { (void)b; return !a; }
-    else if constexpr (std::is_same_v<DB, bool>) { (void)a; return !b; }
-    else if constexpr (requires { a.is_null(); }) { (void)b; return a.is_null(); }
-    else if constexpr (requires { b.is_null(); }) { (void)a; return b.is_null(); }
-    else if constexpr (requires { a.has_value(); }) { (void)b; return !a.has_value(); }
-    else if constexpr (requires { b.has_value(); }) { (void)a; return !b.has_value(); }
-    else { (void)a; (void)b; return false; }
-  } else if constexpr (std::is_same_v<DA, bool> && std::is_same_v<DB, bool>) return a == b;
-  else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
-    return static_cast<double>(a) == static_cast<double>(b);
-  } else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) {
-    return std::string_view(a) == std::string_view(b);
-  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
   else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
   else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
   else { (void)a; (void)b; return false; }
@@ -353,36 +326,6 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
-template <typename C> inline int64_t al_len(const C& c) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
-  else if constexpr (requires { c.is_str(); requires std::is_same_v<std::decay_t<decltype(c.sv)>, std::string>; }) {
-    if (c.is_str()) return static_cast<int64_t>(c.sv.size());
-    if (const auto* vp = c.template try_as<std::vector<D>>()) return static_cast<int64_t>(vp->size());
-    if (const auto* mp = c.template try_as<std::unordered_map<D, D>>()) return static_cast<int64_t>(mp->size());
-    return 0;
-  }
-  else if constexpr (requires { c.has_value(); *c; }) return c.has_value() ? al_len(*c) : int64_t{0};
-  else if constexpr (requires { std::tuple_size<D>::value; }) { (void)c; return static_cast<int64_t>(std::tuple_size_v<D>); }
-  else if constexpr (std::is_array_v<std::remove_reference_t<C>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<C>>>, char>) return static_cast<int64_t>(std::string_view(c).size());
-  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
-  else { (void)c; return 0; }
-}
-template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
-  using D = std::decay_t<C>;
-  const int64_t lo0 = al_int(a), hi0 = al_int(b);
-  if constexpr (std::is_same_v<D, std::string>) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
-  } else if constexpr (requires { c.begin(); c.size(); }) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return D(c.begin() + lo, c.begin() + hi);
-  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
-}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
@@ -537,18 +480,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Insert theorem text before the namespace's closing `end <mod>` line.
-// local
-[[nodiscard]] std::string xal_st_t18a_insert(std::string code, std::string mod, std::string thms) {
-  const auto tail = al_cat("end ", mod, "\n");
-  if ((al_len(code) >= al_len(tail)) &&
-    al_equal(al_sub(code, al_fx_sub(al_len(code), al_len(tail)), al_len(code)), tail)) {
-    return al_cat(al_sub(code, int64_t{0}, al_fx_sub(al_len(code), al_len(tail))), thms, "\n", tail);
-  } else {
-    return al_cat(code, "\n", thms, "\n");
-  }
-}
-
 /// Write each kernel negative as its own Lean file; returns `(cons jobs keys)`.
 // local
 // effects: !fs
@@ -558,7 +489,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   } else {
     const auto key = al_cat("t18a_neg_", al_str(i));
     const auto p = al_cat(tmp_dir, "/", key, ".lean");
-    (void)(al_write_file(p, xal_st_t18a_insert(code, "T18aTest", al_head(negs))));
+    (void)(al_write_file(p, xal_st_t15_insert(code, "T18aTest", al_head(negs))));
     return xal_st_t18a_write_negs(
       al_tail(negs),
       code,
@@ -591,7 +522,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       };
     } else {
       const auto p = al_cat(tmp_dir, "/t18a_patterns.lean");
-      const auto full = xal_st_t18a_insert(code, "T18aTest", xal_st_t18a_pos_thms());
+      const auto full = xal_st_t15_insert(code, "T18aTest", xal_st_t18a_pos_thms());
       const auto has_model = al_and(
         xal_str_contains_p(code, "aIsFix61 __xal_m"),
         [&]() -> AlVal {

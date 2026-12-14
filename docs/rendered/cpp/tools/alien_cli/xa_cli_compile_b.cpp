@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 76 fns, 0 structs | 30 effectful]
+// [Alien pure view (cpp) | 75 fns, 0 structs | 29 effectful]
 // effects: sys-exec=2
 
 #include <any>
@@ -1775,12 +1775,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       }
     }
   }
-}
-
-/// Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building.
-// effects: (!io !fs !net !exec !try)
-[[nodiscard]] int64_t xac_do_compile(XacOpts opts, std::string self_dir, int64_t t0) {
-  return xac_do_compile_st(opts, self_dir, t0, nullptr);
 }
 
 /// The limits are spliced unquoted into the daemon request: digits only, positive, no bignums.

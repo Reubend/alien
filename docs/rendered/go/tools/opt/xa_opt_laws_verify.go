@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1617,11 +1617,6 @@ func xaoCheckEnvPureCtx(pvars any, env any, impureFns any, shadow any, tctx any)
 	}
 }
 
-// Verify that every matched variable requiring purity bound a pure expression.
-func xaoCheckEnvPure(pvars any, env any, impureFns any, shadow any) any {
-	return xaoCheckEnvPureCtx(pvars, env, impureFns, shadow, nil)
-}
-
 // Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`.
 func xaoCheckEnvReqsCtx(reqs any, env any, shadow any, intVars any, tctx any) any {
 	if (reqs == nil) {
@@ -1638,11 +1633,6 @@ func xaoCheckEnvReqsCtx(reqs any, env any, shadow any, intVars any, tctx any) an
 			return nil
 		}
 	}
-}
-
-// Verify that every matched variable satisfies its law's type and totality guard requirements.
-func xaoCheckEnvReqs(reqs any, env any, shadow any, intVars any) any {
-	return xaoCheckEnvReqsCtx(reqs, env, shadow, intVars, nil)
 }
 
 // Built-in laws whose result is statically narrower than the redex: the compiler types and/or forms, car/cdr of a
@@ -2634,11 +2624,6 @@ func xaoExprHasNonfixTypedP(e any, intVars XaoSymAnyMap) bool {
 	return xaoExprHasNonfixTypedCtxP(e, map[any]any{}, intVars, nil)
 }
 
-// Return true if an expression mentions any value of declared static type `num`/`number`.
-func xaoExprHasNumTypedP(e any, intVars XaoSymAnyMap) bool {
-	return xaoExprHasNumTypedCtxP(e, map[any]any{}, intVars, nil)
-}
-
 // Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions.
 func xaoExprTaintKindCtx(e any, shadow any, intVars XaoSymAnyMap, tctx any) any {
 	if (!(alTruthy(xaoExprHasNonfixTypedCtxP(e, shadow, intVars, tctx)))) {
@@ -2714,21 +2699,10 @@ func xaoEnvHasNonfixTypedCtxP(ks any, env any, shadow any, intVars XaoSymAnyMap,
 	}
 }
 
-// Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value.
-func xaoEnvHasNonfixTypedP(ks any, env any, intVars XaoSymAnyMap) bool {
-	return xaoEnvHasNonfixTypedCtxP(ks, env, map[any]any{}, intVars, nil)
-}
-
 // Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value.
 func xaoLawExactIntBlockedCtxP(rname any, ks any, env any, shadow any, intVars XaoSymAnyMap, tctx any) bool {
 	return ((!alTruthy(xaoExactIntSafeLawP(rname))) &&
 		alTruthy(xaoEnvHasNonfixTypedCtxP(ks, env, shadow, intVars, tctx)))
-}
-
-// Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
-// operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
-func xaoLawExactIntBlockedP(rname any, ks any, env any, intVars XaoSymAnyMap) bool {
-	return xaoLawExactIntBlockedCtxP(rname, ks, env, map[any]any{}, intVars, nil)
 }
 
 // Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist.
@@ -3049,11 +3023,6 @@ func xaoEnvHasNonIntCtxP(ks any, env any, shadow any, intVars XaoSymAnyMap, tctx
 	}
 }
 
-// Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-func xaoEnvHasNonIntP(ks any, env any, shadow any, intVars XaoSymAnyMap) bool {
-	return xaoEnvHasNonIntCtxP(ks, env, shadow, intVars, nil)
-}
-
 // Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
 // `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
 func xaoLawTypeOkKCtxP(rname any, env any, res any, shadow any, intVars XaoSymAnyMap, k any, tctx any) bool {
@@ -3077,11 +3046,6 @@ func xaoLawTypeOkKCtxP(rname any, env any, res any, shadow any, intVars XaoSymAn
 	} else {
 		return true
 	}
-}
-
-// Static-type guard for one law instance (default empty type context).
-func xaoLawTypeOkKP(rname any, env any, res any, shadow any, intVars XaoSymAnyMap, k any) bool {
-	return xaoLawTypeOkKCtxP(rname, env, res, shadow, intVars, k, nil)
 }
 
 // Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards.
@@ -3157,11 +3121,6 @@ func xaoVerifyRootStepKCtx(subFrom any, subTo any, ruleName any, dir any, lawMap
 	}
 }
 
-// Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context.
-func xaoVerifyRootStepK(subFrom any, subTo any, ruleName any, dir any, lawMap any, impureFns any, shadow any, intVars any, k any) any {
-	return xaoVerifyRootStepKCtx(subFrom, subTo, ruleName, dir, lawMap, impureFns, shadow, intVars, k, nil)
-}
-
 // Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
 // or (cons t (cons a b)) if exactly 1 diff.
 func xaoFindSingleDiffLoop(xs any, ys any, found any) any {
@@ -3179,35 +3138,6 @@ func xaoFindSingleDiffLoop(xs any, ys any, found any) any {
 		return nil
 	} else {
 		return xaoFindSingleDiffLoop(alTail(xs), alTail(ys), alCons(alHead(xs), alHead(ys)))
-	}
-}
-
-// Find the unique differing binding RHS between two structurally identical let binding lists.
-func xaoFindSingleBindDiff(b1 any, b2 any, found any) any {
-	if ((b1 == nil) && (b2 == nil)) {
-		if (found == nil) {
-			return nil
-		} else {
-			return alCons(true, found)
-		}
-	} else if ((!pairp(b1)) || (!pairp(b2))) {
-		return nil
-	} else {
-		p1 := alHead(b1)
-		p2 := alHead(b2)
-		if (!(pairp(p1) &&
-			pairp(p2) &&
-			alTruthy(xaoListLenEq(p1, 2)) &&
-			alTruthy(xaoListLenEq(p2, 2)) &&
-			alEqual(alHead(p1), alHead(p2)))) {
-			return nil
-		} else if alEqual(alHead(alTail(p1)), alHead(alTail(p2))) {
-			return xaoFindSingleBindDiff(alTail(b1), alTail(b2), found)
-		} else if (!(found == nil)) {
-			return nil
-		} else {
-			return xaoFindSingleBindDiff(alTail(b1), alTail(b2), alCons(alHead(alTail(p1)), alHead(alTail(p2))))
-		}
 	}
 }
 
@@ -3259,19 +3189,9 @@ func xaoBindUpdateIntvarsIntoCtx(b any, shadow any, evalIv any, targetIv any, tc
 	}
 }
 
-// Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context.
-func xaoBindUpdateIntvarsInto(b any, shadow any, evalIv any, targetIv any) any {
-	return xaoBindUpdateIntvarsIntoCtx(b, shadow, evalIv, targetIv, nil)
-}
-
 // Update an integer/list type environment in place from one let* binding under `tctx`.
 func xaoBindUpdateIntvarsCtx(b any, shadow any, iv any, tctx any) any {
 	return xaoBindUpdateIntvarsIntoCtx(b, shadow, iv, iv, tctx)
-}
-
-// Update an integer/list type environment in place from one let* binding.
-func xaoBindUpdateIntvars(b any, shadow any, iv any) any {
-	return xaoBindUpdateIntvarsIntoCtx(b, shadow, iv, iv, nil)
 }
 
 // Extend shadow and type environments for a parallel let/par-let body under `tctx`.
@@ -3292,28 +3212,6 @@ func xaoLetUpdateEnvsCtx(binds any, shadow any, iv any, bsh any, biv any, tctx a
 				xaoBindUpdateIntvarsIntoCtx(b, shadow, iv, biv, tctx),
 				tctx,
 			)
-		}
-	}
-}
-
-// Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope.
-func xaoLetUpdateEnvs(binds any, shadow any, iv any, bsh any, biv any) any {
-	return xaoLetUpdateEnvsCtx(binds, shadow, iv, bsh, biv, nil)
-}
-
-// Advance shadow and type environments through sequential let* bindings up to a target binding.
-func xaoLetstarStepEnvs(binds any, targetB any, shadow any, iv any) (any, any) {
-	if (binds == nil) {
-		return shadow, iv
-	} else {
-		b := alHead(binds)
-		vs := xaoBindVarSym(b)
-		if alEqual(b, targetB) {
-			return shadow, iv
-		} else {
-			sh1 := func() any { if (vs == nil) { return shadow }; return alPut(shadow, vs, true) }()
-			iv1 := xaoBindUpdateIntvars(b, shadow, iv)
-			return xaoLetstarStepEnvs(alTail(binds), targetB, sh1, iv1)
 		}
 	}
 }
@@ -3407,11 +3305,6 @@ func xaoFindLetstarBindDiffCtx(b1 any, b2 any, shadow any, iv any, muts any, fou
 	}
 }
 
-// Find the single differing let* binding RHS without extra effect/alias context.
-func xaoFindLetstarBindDiff(b1 any, b2 any, shadow any, iv any, muts any, found any) any {
-	return xaoFindLetstarBindDiffCtx(b1, b2, shadow, iv, muts, found, nil)
-}
-
 // Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`.
 func xaoLetstarFinalEnvsCtx(binds any, shadow any, iv any, muts any, tctx any) (any, any) {
 	if (binds == nil) {
@@ -3424,11 +3317,6 @@ func xaoLetstarFinalEnvsCtx(binds any, shadow any, iv any, muts any, tctx any) (
 		iv1 := xaoIntvarsDelMutSyms(muts, xaoBindUpdateIntvarsCtx(b, shadow, iv0, tctx))
 		return xaoLetstarFinalEnvsCtx(alTail(binds), sh1, iv1, muts, tctx)
 	}
-}
-
-// Compute the shadow and type environments active in a let* body after all sequential bindings.
-func xaoLetstarFinalEnvs(binds any, shadow any, iv any, muts any) any {
-	return xaoLetstarFinalEnvsCtx(binds, shadow, iv, muts, nil)
 }
 
 // Collect all variables mutated by setq inside the RHS expressions of a binding list.
@@ -4019,21 +3907,6 @@ func xaoVerifyOneStepCtx(from any, to_2 any, ruleName any, dir any, lawMap any, 
 	return xaoVerifyOneStepCtxEff(from, to_2, ruleName, dir, lawMap, impureFns, shadow, intVars, nil)
 }
 
-// Verify a single equational rewrite step under empty lexical shadow and type environments.
-func xaoVerifyOneStep(from any, to_2 any, ruleName any, dir any, lawMap any, impureFns any) any {
-	return xaoVerifyOneStepCtxEff(
-		from,
-		to_2,
-		ruleName,
-		dir,
-		lawMap,
-		impureFns,
-		map[any]any{},
-		map[any]any{},
-		nil,
-	)
-}
-
 // Replay and verify a sequential chain of proof steps from source expression to target expression.
 func xaoVerifyChainLoop(cur any, target any, steps any, lawMap any, impureFns any, shadow any, intVars any) any {
 	return xaoVerifyChainLoopKCtx(cur, target, steps, lawMap, impureFns, shadow, intVars, nil, nil)
@@ -4074,19 +3947,6 @@ func xaoVerifyRewriteCtx(origExpr any, optExpr any, proofSteps any, laws any, im
 		lawMap := xaoBuildLawMap(laws)
 		return xaoVerifyChainLoop(origExpr, optExpr, proofSteps, lawMap, impureFns, shadow, intVars)
 	}
-}
-
-// Independently verify an equational proof certificate with an interprocedural impure-function map.
-func xaoVerifyRewriteWith(origExpr any, optExpr any, proofSteps any, laws any, impureFns any) any {
-	return xaoVerifyRewriteCtx(
-		origExpr,
-		optExpr,
-		proofSteps,
-		laws,
-		impureFns,
-		map[any]any{},
-		map[any]any{},
-	)
 }
 
 // Independently verify an equational proof certificate under default empty environments.

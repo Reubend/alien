@@ -133,13 +133,6 @@
       ((fx= (at dir (fx- n 1)) 47) (cat dir name))
       (t (cat dir "/" name)))))
 
-;; Check whether a path exists as a regular file via guarded sys-stat (failing closed on EACCES/ELOOP).
-(def xaf-file-exists-p ((path str)) -> bool (!fs-ro !try)
-  (let* ((sr (xa-try (lambda () (sys-stat path))))
-         (st (if (and (vecp sr) (eq (at sr 0) 'ok)) (at sr 1) nil)))
-    (and (not (null st))
-         (fx= (fxand (nth 2 st) 61440) 32768))))
-
 ;; Check that a path is a regular file (S_IFREG) with at least one execute mode bit set, failing closed on stat errors.
 (def xaf-executable-p ((path str)) -> bool (!fs-ro !try)
   (let* ((sr (xa-try (lambda () (sys-stat path))))
@@ -1481,11 +1474,6 @@
                  0))
         (t (values nil (if (xaf-ir-output-has-skip-p out err) 1 0)))))))
 
-;; Run the live alien-ir-verify CFG verifier on a fuzz program and return nil on pass or a diagnostic string.
-(def xaf-verify-ir-case ((cfg xafz-cfg) (case-id str) (lp str)) -> (? str) !exec
-  (bind ((err (? str)) (_sk i64)) (xaf-verify-ir-case-ex cfg case-id lp)
-    err))
-
 ;; Emit AIR-H via the compiler and cross-check fuzz-main execution under alien-air-eval --check-facts.
 (def xaf-verify-air-eval-case ((cfg xafz-cfg) (td str) (case-id str) (lp str) (expected str)) -> (? str) (!fs !exec !try)
   (let ((comp (get cfg "compiler"))
@@ -1637,11 +1625,6 @@
                  (values e-oe 0)
                  (xaf-verify-ir-case-ex cfg case-id lp))))))))))
 
-;; Compile and execute an adversarial !try case across -O1, -O2, GC64K, alien-opt + -O2, alien-eval, and IR verify against exact expected (t ... t).
-(def xaf-verify-adv-case ((cfg xafz-cfg) (td str) (case-id str) (lp str) (src str)) -> (? str) (!fs !exec !try)
-  (bind ((err (? str)) (_sk i64)) (xaf-verify-adv-case-ex cfg td case-id lp src)
-    err))
-
 ;; Run the full differential pipeline on a pure case, returning (values err-or-nil deferred-lean-out ir-skips).
 ;; When defer-lean is set in cfg, runs alien-lean extraction now and returns s1 so live Lean 4 runs in Wave 2 against FuzzPrelude.olean.
 (def- xaf-verify-pure-case-ex ((cfg xafz-cfg) (td str) (case-id str) (mode i64) (lp str)) -> (values (? str) str i64) (!fs !exec !try)
@@ -1688,11 +1671,6 @@
       (bind ((err (? str)) (ir-sk i64)) (xaf-verify-adv-case-ex cfg td case-id lp src)
         (values err "" ir-sk))
       (xaf-verify-pure-case-ex cfg td case-id mode lp))))
-
-;; Materialize a fuzz case source file in the temp workspace and dispatch to either adversarial or pure verification.
-(def xaf-run-case ((cfg xafz-cfg) (td str) (case-id str) (mode i64) (src str)) -> (? str) (!fs !exec !try)
-  (bind ((err (? str)) (_lo str) (_sk i64)) (xaf-run-case-ex cfg td case-id mode src)
-    err))
 
 ;; Advance the (lean ir air) oracle tallies for one case: AIR-eval (and Lean when wanted) cover only the
 ;; integer/ADT generator modes 0 and 1, IR verification covers every case when enabled.
@@ -2049,10 +2027,6 @@
               (if (not (null perr))
                 (values perr checked)
                 (xaf-verify-jit-eval-batched-pfx eval-bin td pfx rem res-map seen2 (fx+ chunk-idx 1) (fx+ checked cn))))))))))
-
-;; Cross-check 100% of JIT-batch cases against standalone alien-eval in module-isolated chunks of 50, tracking seen IDs across all chunks.
-(def xaf-verify-jit-eval-batched ((eval-bin str) (td str) (eval-cases xafz-eval-case-list) (res-map xafz-str-map) (seen xafz-str-map) (chunk-idx i64) (checked i64)) -> (values (? str) i64) (!fs !exec)
-  (xaf-verify-jit-eval-batched-pfx eval-bin td "jit_ev_chunk_" eval-cases res-map seen chunk-idx checked))
 
 ;; Execute one sharded slice [start-i .. end-i) of the JIT batch across Tier-1/Tier-2, GC64K Tier-1, GC64K Tier-2 seccomp-bpf, and alien-eval.
 (def- xaf-run-jit-shard ((cfg xafz-cfg) (td str) (drv-lp str) (shard-id i64) (start-i i64) (end-i i64) (data-src str) (eval-cases xafz-eval-case-list) (t2-cases xafz-eval-case-list)) -> (values (? str) i64 i64) (!fs !exec)

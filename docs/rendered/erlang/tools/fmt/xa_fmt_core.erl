@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 146 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 138 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xaf_ws_p/1, xaf_delim_p/1, xaf_list_len_loop/2, xaf_list_len/1, xaf_rev_append/2, xaf_append/2, xaf_any_p/2, xaf_all_p/2, xaf_spaces_loop/2, xaf_spaces/1, xaf_line_col_loop/3, xaf_line_col/2, xaf_has_nl/1, xaf_trim_right_loop/2, xaf_trim_right/1, xaf_first_nl_pos/1, xaf_lit_p/1, xaf_step_mode/1, xaf_splice_at_p/3, xaf_scan_mode/5, xaf_line_has_cmt_loop/5, xaf_has_trailing_line_cmt/1, xaf_find_last_nl/2, xaf_node_start/1, xaf_node_end/1, xaf_node_col/1, xaf_digits_end/3, xaf_exp_end/3, xaf_atom_is_num_p/1, xaf_bar_name_loop/4, xaf_bar_low/1, xaf_list_head_low/1, xaf_skip_lit_loop/5, xaf_scan_eol_cmt/3, xaf_scan_trivia_loop/6, xaf_bare_dot_item_p/1, xaf_dot_penult_p/1, xaf_merge_dot_tail/2, xaf_shebang_end/1, xaf_parse_cst/1, xaf_thread_bad_head_p/1, xaf_is_kw_sym_p/1, xaf_has_kw_arg_p/1, xaf_is_user_mac_p/2, xaf_is_core_fn_p/1, xaf_add_mac_names/3, xaf_collect_mod_macs/2, xaf_collect_export_syms/2, xaf_collect_mod_exports/2, xaf_collect_top_pass1/4, xaf_collect_imports_pass2/3, xaf_collect_scope_types/3, xaf_collect_mod_raw_types/2, xaf_merge_map_keys/3, xaf_bind_imp_types_loop/7, xaf_apply_type_imports/4, xaf_build_mod_type_maps/5, xaf_collect_hdr_evars/2, xaf_collect_evars_items/2, xaf_attach_type_maps/3, xaf_collect_macros_with_mods/2, xaf_collect_macros_with_mmods/2, xaf_collect_macros_loop/2, xaf_push_item_nodes/2, xaf_push_item_nodes_qq/3, xaf_mentions_push_children/3, xaf_mentions_sym_loop/2, xaf_mentions_sym/2, xaf_mentions_any_loop/2, xaf_mentions_any/2, xaf_has_user_mac_call_loop/2, xaf_has_user_mac_call_p/2, xaf_items_have_user_mac_call_p/2, xaf_has_internal_sym_loop/1, xaf_items_have_internal_sym_p/1, xaf_items_mention_sym/2, xaf_pure_atom_p/1, xaf_all_pure_atoms_p/1, xaf_pure_literal_p/1, xaf_node_struct_eq_list/2, xaf_node_struct_eq/2, xaf_bnd_lhs_sym/1, xaf_bnd_plain_sym/1, xaf_bnd_rhs_item/1, xaf_bnd_valid_p/1, xaf_all_bnds_valid_p/1, xaf_par_let_seq_safe_loop/3, xaf_par_let_seq_safe_p/2, xaf_cap_sym_p/1, xaf_is_builtin_type_name_p/1, xaf_bang_type_sym_p/1, xaf_push_type_items/5, xaf_nominal_entry_p/1, xaf_is_singleton_type_p/1, xaf_items_have_singleton_type_p/1, xaf_is_atomic_base_type_p/1, xaf_is_type_ctor_head_p/1, xaf_is_refinement_base_sym_p/2, xaf_is_refinement_type_p/2, xaf_node_over_col_p/3, xaf_type_alias_arg_top_p/3, xaf_evar_sym_p/2, xaf_node_has_bang_type_loop/5, xaf_lhs_is_uniq_p/2, xaf_bind_params_map/2, xaf_bind_let_bnds_map/2, xaf_bind_bnds_map/2, xaf_strip_blank_triv/2, xaf_prepend_triv_to_item/2, xaf_item_extra_cmts/1, xaf_mk_sym_item/1, xaf_mk_list_node/2, xaf_mk_type_or_node/2, xaf_split_last_loop/2, xaf_item_has_cmts_p/1, xaf_items_have_cmts_p/1, xaf_match_thread_step/4, xaf_pairs_to_step_items/5, xaf_thread_suffix_loop/6, xaf_peel_leaf_safe_sym/2, xaf_maybe_peel_init/4, xaf_match_thread_body/4, xaf_try_thread_letstar/5, xaf_node_depth_gt_p/2, xaf_flatten_let_loop/5, xaf_cond_test_safe_p/1, xaf_collect_elseif_loop/3, xaf_try_elseif_to_cond/2, xaf_and_splice_ok_p/1, xaf_and_parts/1, xaf_try_then_guard/2, xaf_t18c_bor_name_p/1, xaf_t18c_bor_param_p/1, al_toplevel/0]).
+-export([xaf_ws_p/1, xaf_delim_p/1, xaf_list_len_loop/2, xaf_list_len/1, xaf_rev_append/2, xaf_append/2, xaf_any_p/2, xaf_all_p/2, xaf_spaces_loop/2, xaf_spaces/1, xaf_has_nl/1, xaf_trim_right_loop/2, xaf_trim_right/1, xaf_lit_p/1, xaf_step_mode/1, xaf_splice_at_p/3, xaf_scan_mode/5, xaf_line_has_cmt_loop/5, xaf_has_trailing_line_cmt/1, xaf_find_last_nl/2, xaf_node_start/1, xaf_node_end/1, xaf_node_col/1, xaf_digits_end/3, xaf_exp_end/3, xaf_atom_is_num_p/1, xaf_bar_name_loop/4, xaf_bar_low/1, xaf_list_head_low/1, xaf_skip_lit_loop/5, xaf_scan_eol_cmt/3, xaf_scan_trivia_loop/6, xaf_merge_dot_tail/2, xaf_shebang_end/1, xaf_parse_cst/1, xaf_thread_bad_head_p/1, xaf_is_kw_sym_p/1, xaf_has_kw_arg_p/1, xaf_is_user_mac_p/2, xaf_is_core_fn_p/1, xaf_add_mac_names/3, xaf_collect_mod_macs/2, xaf_collect_export_syms/2, xaf_collect_mod_exports/2, xaf_collect_top_pass1/4, xaf_collect_imports_pass2/3, xaf_collect_scope_types/3, xaf_collect_mod_raw_types/2, xaf_merge_map_keys/3, xaf_bind_imp_types_loop/7, xaf_apply_type_imports/4, xaf_build_mod_type_maps/5, xaf_collect_hdr_evars/2, xaf_collect_evars_items/2, xaf_attach_type_maps/3, xaf_collect_macros_with_mods/2, xaf_push_item_nodes/2, xaf_push_item_nodes_qq/3, xaf_mentions_push_children/3, xaf_mentions_sym_loop/2, xaf_mentions_sym/2, xaf_mentions_any_loop/2, xaf_mentions_any/2, xaf_has_user_mac_call_loop/2, xaf_has_user_mac_call_p/2, xaf_items_have_user_mac_call_p/2, xaf_has_internal_sym_loop/1, xaf_items_have_internal_sym_p/1, xaf_items_mention_sym/2, xaf_pure_atom_p/1, xaf_all_pure_atoms_p/1, xaf_pure_literal_p/1, xaf_node_struct_eq_list/2, xaf_node_struct_eq/2, xaf_bnd_lhs_sym/1, xaf_bnd_plain_sym/1, xaf_bnd_rhs_item/1, xaf_bnd_valid_p/1, xaf_all_bnds_valid_p/1, xaf_par_let_seq_safe_loop/3, xaf_par_let_seq_safe_p/2, xaf_cap_sym_p/1, xaf_is_builtin_type_name_p/1, xaf_bang_type_sym_p/1, xaf_push_type_items/5, xaf_nominal_entry_p/1, xaf_is_singleton_type_p/1, xaf_items_have_singleton_type_p/1, xaf_is_atomic_base_type_p/1, xaf_is_type_ctor_head_p/1, xaf_is_refinement_base_sym_p/2, xaf_is_refinement_type_p/2, xaf_node_over_col_p/3, xaf_type_alias_arg_top_p/3, xaf_evar_sym_p/2, xaf_node_has_bang_type_loop/5, xaf_lhs_is_uniq_p/2, xaf_bind_params_map/2, xaf_bind_let_bnds_map/2, xaf_strip_blank_triv/2, xaf_prepend_triv_to_item/2, xaf_item_extra_cmts/1, xaf_mk_sym_item/1, xaf_mk_list_node/2, xaf_mk_type_or_node/2, xaf_split_last_loop/2, xaf_item_has_cmts_p/1, xaf_items_have_cmts_p/1, xaf_match_thread_step/4, xaf_pairs_to_step_items/5, xaf_thread_suffix_loop/6, xaf_peel_leaf_safe_sym/2, xaf_maybe_peel_init/4, xaf_match_thread_body/4, xaf_try_thread_letstar/5, xaf_node_depth_gt_p/2, xaf_flatten_let_loop/5, xaf_cond_test_safe_p/1, xaf_collect_elseif_loop/3, xaf_try_elseif_to_cond/2, xaf_and_splice_ok_p/1, xaf_and_parts/1, xaf_try_then_guard/2, xaf_t18c_bor_name_p/1, xaf_t18c_bor_param_p/1, al_toplevel/0]).
 -export_type([xaf_strlist/0, xaf_strset/0, xaf_strmap/0, xaf_parseres/0, xaf_pred/1, xaf_cmp/1]).
 
 %% Shared type aliases for common formatter containers and pure higher-order callbacks.
@@ -133,22 +133,6 @@ xaf_spaces(N) ->
         false -> xaf_spaces_loop(N, nil)
     end.
 
-%% Scan backward from a byte offset to the preceding newline to find its column.
-% -spec xaf_line_col_loop(string(), integer(), integer()) -> integer().
-xaf_line_col_loop(Src, Pos, I) ->
-    case (I < 0) of
-        true -> Pos;
-        false -> case (al_at(Src, I) =:= 10) of
-            true -> al_wrap((Pos - al_wrap((I + 1))));
-            false -> xaf_line_col_loop(Src, Pos, al_wrap((I - 1)))
-        end
-    end.
-
-%% Compute the 0-based source column of a token for span-preserving reindentation.
-% -spec xaf_line_col(string(), integer()) -> integer().
-xaf_line_col(Src, Pos) ->
-    xaf_line_col_loop(Src, Pos, al_wrap((Pos - 1))).
-
 %% Check whether a rendered fragment spans multiple lines to decide inline vs. block layout.
 % -spec xaf_has_nl(string()) -> boolean().
 xaf_has_nl(S) ->
@@ -171,11 +155,6 @@ xaf_trim_right_loop(S, I) ->
 % -spec xaf_trim_right(string()) -> string().
 xaf_trim_right(S) ->
     xaf_trim_right_loop(S, al_len(S)).
-
-%% Locate the first newline byte in a string, or -1 if single-line.
-% -spec xaf_first_nl_pos(string()) -> integer().
-xaf_first_nl_pos(S) ->
-    bytes_find_byte(S, 0, 10).
 
 %% Scanner state shared by every raw-text scanner below; it mirrors the builtin reader's tokenizer (parse-lisp) exactly.
 %% Mode: nil = at a token start (after whitespace, a delimiter or a closed literal), 1 = inside a plain atom (a `|` there is an
@@ -738,31 +717,6 @@ xaf_attach_node(Src, Node, EndPos, Quotes, Triv) ->
             Inner = xaf_mk_item(Triv, Node, ""),
             Wrapped = al_vec([quote, al_at(Q, 0), Inner, al_at(Q, 1), EndPos, al_at(Q, 2)]),
             xaf_attach_node(Src, Wrapped, EndPos, al_cdr(Quotes), al_at(Q, 3))
-    end.
-
-%% Dotted pairs follow parse-lisp exactly: a bare unquoted `.` token is a normal item until its list closes; it is the
-%% dotted-pair marker only when it is the PENULTIMATE item and at least one item precedes it (so `(. a)`, `(a . b c)` and
-%% `#(. 1)` keep `.` as an ordinary symbol, while `(a . b)` is dotted and `#(a . b)` is rejected). A quoted dot (`'.`) or
-%% the symbol |.| is never a marker (those are quote / bar nodes, not the bare atom ".").
-%% Recognize a bare unquoted `.` atom that may serve as a dotted-pair separator on list close.
-xaf_bare_dot_item_p(It) ->
-    Nd = xaf_item_node(It),
-    ((al_at(Nd, 0) =:= atom) andalso (al_at(Nd, 1) =:= ".")).
-
-%% Check whether a reversed list's penultimate item is a bare `.` with at least one head element.
-xaf_dot_penult_p(Ritems) ->
-    case (is_list(Ritems) andalso Ritems =/= []) of
-        true ->
-            case al_pairp(al_cdr(Ritems)) of
-                true ->
-                    case al_pairp(al_cdr(al_cdr(Ritems))) of
-                        true ->
-                            xaf_bare_dot_item_p(al_car(al_cdr(Ritems)));
-                        false -> nil
-                    end;
-                false -> nil
-            end;
-        false -> nil
     end.
 
 %% Fold any leading/EOL comments on the `.` separator into the dotted tail item so none are lost.
@@ -1586,16 +1540,6 @@ xaf_collect_macros_with_mods(Items, Acc) ->
     end,
     B3 = xaf_attach_type_maps(Items, Mexports, B2e),
     {values, B3, Mmods, Mexports}.
-
-%% Convenience wrapper returning the collected macro map and per-module macro table.
-xaf_collect_macros_with_mmods(Items, Acc) ->
-    {values, B2, Mmods, Mexports} = xaf_collect_macros_with_mods(Items, Acc),
-    {values, B2, Mmods}.
-
-%% Convenience wrapper returning only the collected macro/def visibility map.
-xaf_collect_macros_loop(Items, Acc) ->
-    {values, B2, Mmods, Mexports} = xaf_collect_macros_with_mods(Items, Acc),
-    B2.
 
 %% Push the CST nodes of an item list onto an explicit traversal stack.
 xaf_push_item_nodes(Items, Stk) ->
@@ -2617,21 +2561,6 @@ xaf_bind_let_bnds_map(Bitems, Bmap) ->
                     end,
                     xaf_bind_let_bnds_map(al_cdr(Bitems), al_put(Bmap, Nm, Tag))
             end
-    end.
-
-%% Record let-binding LHS names as shadowed in the lexical scope map.
-xaf_bind_bnds_map(Bitems, Bmap) ->
-    case (Bitems =:= nil orelse Bitems =:= []) of
-        true -> Bmap;
-        false ->
-            Nm = xaf_bnd_lhs_sym(xaf_item_node(al_car(Bitems))),
-            xaf_bind_bnds_map(
-                al_cdr(Bitems),
-                case (Nm =:= nil orelse Nm =:= []) of
-                    true -> Bmap;
-                    false -> al_put(Bmap, Nm, true)
-                end
-            )
     end.
 
 %% Filter blank-line entries out of trivia lists, retaining only actual comment entries.

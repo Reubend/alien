@@ -263,13 +263,6 @@
     ((or (xav-str-starts-with-p lbl "rt_") (xav-str-starts-with-p lbl ".") (xav-amir-rt-reserved-lbl-p lbl)) nil)
     (t (or (xav-env-ext-call-p lbl) (xav-amir-user-ns-p lbl "xjtbl_")))))
 
-;; True when string `s` is an element of the string list `xs`.
-(def- xav-amir-str-in-p ((s str) (xs list)) -> bool
-  (cond
-    ((null xs) nil)
-    ((equal (car xs) s) t)
-    (t (xav-amir-str-in-p s (cdr xs)))))
-
 ;; O(1) byte-dispatched membership test for the `rt_p*` runtime data globals (split out to stay compact).
 (def- xav-amir-rt-data-global-p-p ((lbl str)) -> bool
   (or (equal lbl "rt_perm_lock") (equal lbl "rt_perm_ptr") (equal lbl "rt_perm_end")
@@ -333,10 +326,6 @@
             (118 (or (equal lbl "rt_val_t") (equal lbl "rt_val_empty_str")))
             (else nil))
           (xav-amir-rt-data-global-p lbl c3)))))
-
-;; True when x86-64 MIR opcode `op` is a D4a privileged ISA instruction (`in`/`out` 227..232, `rdmsr`/`wrmsr` 233..234, `hlt` 237).
-(def- xav-amir-d4a-priv-op-p ((op i64)) -> bool
-  (or (and (fx>= op 227) (fx<= op 234)) (fx= op 237)))
 
 ;; Scan one MIR instruction list `insts` for D4a privileged ISA opcodes (`227..234`, `237`) with zero helper calls.
 (def- xav-amir-unpriv-d4a-insts (insts (fn-name str) (idx i64)) -> (? str)
@@ -965,12 +954,6 @@
            (ka (fxand ma 7)) (kb (fxand mb 7))
            (mv (fxor (if (fx> ka kb) ka kb) (fxand (fxor ma mb) 8))))
       (xav-cd-pack (fxor (xav-cd-dead a) (xav-cd-dead b)) mv (fxor a b)))))
-
-;; Construct the initial AIR MIR abstract state at function entry: `rsp=0`, `r12` marked alloc-pointer, `rsp`/`rbp`/`r12`/`r13` raw (`2`) and all other GPRs tagged (`1`), and empty raw/saved/fp/ubnd state.
-;; CFI (Section 9d): the parameters are unforged values, rax and r11 (scratch, no parameter) forged, and r10 a guarded
-;; closure (every verified transfer into a function that reads r10 passes one, xav-amir-cfi-env-err).
-(def xav-amir-entry-st () -> xai-amir-st
-  (xav-amir-st-cfi (xav-amir-mk-st 0 0 0 4096 0 1515543125 0 nil 0 0 (map) (map) 0 0) 2049 1024 nil))
 
 ;; Test whether register `r` is marked as holding a loaded heap-object header word in packed provenance mask `aux`.
 (def xav-amir-hdr-has-p ((aux i64) (r i64)) -> bool

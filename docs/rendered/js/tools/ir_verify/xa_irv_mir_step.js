@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 113 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 111 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3056,22 +3056,6 @@ function xavAmirJtblFindMov(imap, startIdx, curIdx, dstReg, rem) {
   }
 }
 
-/** Collect block IDs for all jump-table arm (`xjta_*`) and default (`xjtd_*`) labels in a function as conservative indirect-jump successors. */
-/** @param {readonly unknown[]} llist @param {XaiStrIntMap} l2b @param {XaiIntList} acc @returns {XaiIntList} */
-function xavAmirCollectXjtaLoop(llist, l2b, acc) {
-  if ((llist === null)) {
-    return acc;
-  } else {
-    const lbl = head(llist);
-    if ((stringp(lbl) &&
-      (al_truthy(xavStrStartsWithP(lbl, "xjta_")) || al_truthy(xavStrStartsWithP(lbl, "xjtd_"))))) {
-      return xavAmirCollectXjtaLoop(tail(llist), l2b, cons((l2b.get(xavLblKey(lbl)) ?? null), acc));
-    } else {
-      return xavAmirCollectXjtaLoop(tail(llist), l2b, acc);
-    }
-  }
-}
-
 /**
  * Resolve one jump table's emitted .data target label strings into deduplicated local block IDs, failing closed
  * if any target is not a defined local label in `l2b`, and recording all claimed target label keys.
@@ -4427,12 +4411,6 @@ function xavVerifyAirFileRt(airPath, rtTbls) {
       }
     }
   }
-}
-
-/** Read, parse, and verify an `.airdump` S-expression file containing AIR-H, AIR-L, and lowered x86-64 MIR. */
-/** @param {string} airPath @caps (!fs-ro !try) @returns {[boolean, string, bigint, bigint, bigint]} */
-function xavVerifyAirFile(airPath) {
-  return xavVerifyAirFileRt(airPath, xavMakeRtTables());
 }
 
 /**

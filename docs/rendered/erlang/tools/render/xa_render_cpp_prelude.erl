@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 33 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 30 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_cpp_prelude_code/1, xar_cpp_ident_byte_p/1, xar_cpp_scan_ident_end/3, xar_cpp_scan_al_loop/5, xar_cpp_scan_altypes_loop/5, xar_cpp_render_prelude/1, xar_cpp_has_in_either/3, xar_cpp_render_includes/2, xar_cpp_render_banner/1, xar_cpp_record_decl_type/3, xar_cpp_extract_field_tys/2, xar_cpp_prescan_struct_accs/6, xar_cpp_put_pred/4, xar_cpp_prescan_scope_types/2, xar_cpp_prescan_data_variants/10, xar_cpp_prescan_extras_loop/7, xar_cpp_prescan_extras/5, xar_render_cpp_program_full/4, xar_render_cpp_program/3, xar_render_cpp_program_src/3]).
+-export([xar_cpp_prelude_code/1, xar_cpp_scan_ident_end/3, xar_cpp_scan_al_loop/5, xar_cpp_scan_altypes_loop/5, xar_cpp_render_prelude/1, xar_cpp_has_in_either/3, xar_cpp_render_includes/2, xar_cpp_render_banner/1, xar_cpp_record_decl_type/3, xar_cpp_extract_field_tys/2, xar_cpp_prescan_struct_accs/6, xar_cpp_put_pred/4, xar_cpp_prescan_scope_types/2, xar_cpp_prescan_data_variants/10, xar_cpp_prescan_extras_loop/7, xar_cpp_prescan_extras/5, xar_render_cpp_program_full/4]).
 
 %% Declare foundational C++20 value types selected by the dependency set.
 % local
@@ -260,16 +260,9 @@ xar_cpp_prelude_variants(Used) ->
 xar_cpp_prelude_code(Used) ->
     (xar_cpp_prelude_base_types(Used) ++ xar_cpp_prelude_dynamic_value(Used) ++ xar_cpp_prelude_value_helpers(Used) ++ xar_cpp_prelude_arithmetic(Used) ++ xar_cpp_prelude_list_and_scalar(Used) ++ xar_cpp_prelude_sequences(Used) ++ xar_cpp_prelude_maps(Used) ++ xar_cpp_prelude_control(Used) ++ xar_cpp_prelude_text_and_bytes(Used) ++ xar_cpp_prelude_runtime(Used) ++ xar_cpp_prelude_variants(Used)).
 
-%% Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`).
-xar_cpp_ident_byte_p(C) ->
-    (((C >= 97) andalso (C =< 122)) orelse
-        ((C >= 65) andalso (C =< 90)) orelse
-        ((C >= 48) andalso (C =< 57)) orelse
-        (C =:= 95)).
-
 %% Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 xar_cpp_scan_ident_end(S, I, N) ->
-    case ((I < N) andalso al_truthy(xar_cpp_ident_byte_p(al_at(S, I)))) of
+    case ((I < N) andalso al_truthy(xar_is_alnum_or_under(al_at(S, I)))) of
         true -> xar_cpp_scan_ident_end(S, al_wrap((I + 1)), N);
         false -> I
     end.
@@ -280,7 +273,7 @@ xar_cpp_scan_al_loop(Body, Pos, N, Hset, Acc) ->
     case (Hit < 0) of
         true -> Acc;
         false ->
-            PrevOk = ((Hit =:= 0) orelse (not al_truthy(xar_cpp_ident_byte_p(al_at(Body, al_wrap((Hit - 1))))))),
+            PrevOk = ((Hit =:= 0) orelse (not al_truthy(xar_is_alnum_or_under(al_at(Body, al_wrap((Hit - 1))))))),
             End = xar_cpp_scan_ident_end(Body, al_wrap((Hit + 3)), N),
             NextOk = case (End < N) of
                 true ->
@@ -308,7 +301,7 @@ xar_cpp_scan_altypes_loop(Body, Pos, N, Tset, Acc) ->
     case (Hit < 0) of
         true -> Acc;
         false ->
-            PrevOk = ((Hit =:= 0) orelse (not al_truthy(xar_cpp_ident_byte_p(al_at(Body, al_wrap((Hit - 1))))))),
+            PrevOk = ((Hit =:= 0) orelse (not al_truthy(xar_is_alnum_or_under(al_at(Body, al_wrap((Hit - 1))))))),
             End = xar_cpp_scan_ident_end(Body, al_wrap((Hit + 2)), N),
             Acc2 = case al_truthy(PrevOk) of
                 true ->
@@ -1022,14 +1015,6 @@ xar_render_cpp_program_full(Forms0, Annotate, Cases, Docs) ->
         al_vec([Out, al_at(Stats, 0), al_at(Stats, 1), al_at(Stats, 2), xar_count_lines(Out)])
     end,
     {values, al_at(R, 0), al_at(R, 1), al_at(R, 2), al_at(R, 3), al_at(R, 4)}.
-
-%% Render parsed Alien forms to C++20 without raw-source docblocks.
-xar_render_cpp_program(Forms, Annotate, Cases) ->
-    xar_render_cpp_program_full(Forms, Annotate, Cases, #{}).
-
-%% Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks.
-xar_render_cpp_program_src(Src, Forms, Annotate) ->
-    xar_render_cpp_program_full(Forms, Annotate, xar_scan_decl_cases(Src), xar_scan_docblocks(Src)).
 
 %% Alien semantics helpers
 

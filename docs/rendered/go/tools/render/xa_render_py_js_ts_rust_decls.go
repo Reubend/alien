@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 139 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -591,12 +591,6 @@ func xarTraitDefaultsCompanion(f any, tname string, env any, stbl any, lang stri
 	}
 }
 
-// Identifier-safe label of an impl's concrete type (`i64`, `point`, `list_i64`), the stem that keeps
-// several impls of one trait distinct in every target namespace.
-func xarImplTyLabel(ty any) string {
-	return xarLabelIdent(xarTyExprLabel(ty))
-}
-
 // Name of the object, class or dictionary one impl renders to (`Ord_i64`, `M__Ord_i64`, `A__Show_m_pt`).
 func xarImplLabelIn(tkey string, tname string, ty any, env any, stbl any, kw any, lang string) string {
 	tmod := xarTraitKeyMod(tkey, stbl)
@@ -785,13 +779,6 @@ func xarImplTpsetLoop(cs any, tvars any, m any) any {
 	}
 }
 
-// Rendered name of one per-impl function in a target, resolved through the active scope so a trait
-// inside an inline module gets the same flattened module prefix its definitions carry.
-func xarImplFnName(raw string, env any, stbl any, lang any, kw any) string {
-	cm := func() any { if (env == nil) { return nil }; return xarEnvCurmod(env) }()
-	return xarImplFnNameFor(raw, cm, cm, lang, kw)
-}
-
 // Pair every impl member with its canonical per-impl function name in `env` for the impl dictionary.
 func xarImplMemberNamesIn(f any, tkey string, env any, lang any, kw any) XarStrlist {
 	_, ty := xarImplHdr(f)
@@ -840,37 +827,12 @@ func xarImplObjEntries(tbl any, acc XarStrlist) string {
 	}
 }
 
-// True when `f` is the last registered impl of its trait, the point at which the monomorphic
-// forwarders covering every impl can be emitted.
-func xarImplIsLastP(f any, impls any) bool {
-	if (impls == nil) {
-		return true
-	} else if (alTail(impls) == nil) {
-		return alEqual(f, alHead(impls))
-	} else {
-		return xarImplIsLastP(f, alTail(impls))
-	}
-}
-
 // True when every byte of a rendered type name is identifier-safe, the condition for using it in a
 // generated `isinstance` or `instanceof` test.
 func xarIdentLikeP(s string) bool {
 	return ((alLen(s) > 0) &&
 		alEqual(s, xarLabelIdent(s)) &&
 		(!((alAt(s, 0) >= 48) && (alAt(s, 0) <= 57))))
-}
-
-// Clone the identifier arguments of a Rust call that goes through a trait bound: an Alien value
-// stays usable after it is passed, while Rust would move it out of the caller.
-func xarRustCloneBoundArgs(vals any, acc XarStrlist) XarStrlist {
-	if (vals == nil) {
-		return reverse(acc)
-	} else {
-		return xarRustCloneBoundArgs(
-			alTail(vals),
-			alCons(func() any { if alTruthy(xarIdentLikeP(alHead(vals))) { return alCat(alHead(vals), ".clone()") }; return alHead(vals) }(), acc),
-		)
-	}
 }
 
 // Head label of a concrete impl type (`i64`, `list`, `point`), the part a runtime test keys on.
@@ -2455,11 +2417,6 @@ func xarEnvSeedTopDefsIn(forms0 any, env any, stbl any, lang any) any {
 	return []any{rm, u1, kw, xarEnvCurmod(env), xarEnvAliases(env), xarEnvUnqual(env)}
 }
 
-// Populate a scope environment's `used` set and builtin-shadowing `rmap` without a symbol table.
-func xarEnvSeedTopDefs(forms0 any, env any, lang any) any {
-	return xarEnvSeedTopDefsIn(forms0, env, nil, lang)
-}
-
 // Decide whether a parsed declaration form accepts an attached docblock (`def*`, `struct`, `defstruct`, `data`, `type`, `module`, `defmacro`).
 func xarDocblockFormP(f any) any {
 	if (pairp(f) && symbolp(alHead(f))) {
@@ -2780,19 +2737,6 @@ func xarTsPrescanImports(forms any, stbl any) any {
 	taken0 := xarTsSeedTopTaken(forms, kw, stbl, map[any]any{})
 	stbl2, _ := xarTsPrescanImportsLoop(forms, kw, stbl, taken0)
 	return stbl2
-}
-
-// Top-level wrapper rendering a `(module ...)` form with an empty scope environment (hoisting
-// external TypeScript ES imports above `export namespace`).
-func xarRenderModule(form any, stbl any, lang any, annotate any) any {
-	stbl1 := func() any { if alEqual(lang, "ts") { return xarTsPrescanImports([]any{form}, stbl) }; return stbl }()
-	body := xarRenderModuleEnv(form, xarEnvEmptyS(lang, stbl1), stbl1, lang, annotate, map[any]any{}, "")
-	if alEqual(lang, "ts") {
-		hoisted, _ := xarTsHoistModImports(alTail(alTail(form)), stbl1, annotate, map[any]any{}, nil)
-		return alCat(hoisted, body)
-	} else {
-		return body
-	}
 }
 
 // Map an Alien FFI boundary type name to its sanitized Rust C-ABI type string.

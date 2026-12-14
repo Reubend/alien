@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 60 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 59 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1590,16 +1590,6 @@ def xan_t18_rec_ref_preds(ps, head_2, kacc, hacc, req: bool, nonnil_opt: bool, s
         ] if al_truthy(nonnil_opt) else [sym("or"), [sym("not"), [hacc, subj]], xan_t15_subst_sym(head(ps), sym("__xan_fld"), [kacc, subj])]))
         return xan_t18_rec_ref_preds(tail(ps), head_2, kacc, hacc, req, nonnil_opt, subj, cons([head_2, g], acc))
 
-# Look up a field record by key name in a field list.
-# local
-def xan_t18_rec_find_field(fs, k: str):
-    if (fs is None):
-        return None
-    elif al_equal(al_at(head(fs), 0), k):
-        return head(fs)
-    else:
-        return xan_t18_rec_find_field(tail(fs), k)
-
 # Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string.
 # local
 def xan_t18_rec_proj_args(dfs, src_ri, acc):
@@ -1613,7 +1603,7 @@ def xan_t18_rec_proj_args(dfs, src_ri, acc):
     else:
         df = head(dfs)
         k = al_at(df, 0)
-        sf = xan_t18_rec_find_field(al_at(src_ri, 2), k)
+        sf = xan_t15_field_of_loop(al_at(src_ri, 2), k)
         if (sf is None):
             if al_truthy(al_at(df, 1)):
                 return ("Type error: record is missing required key " + k)

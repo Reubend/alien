@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 309 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 302 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_t15_kw_p/1, xal_t15_space_sym_p/1, xal_t15_rec_pfx/0, xal_t15_fnv32_hex/1, xal_t15_rec_form_p/1, xal_t15_rec_op/2, xal_t15_subst_sym_list/3, xal_t15_subst_sym/3, xal_t15_str_lt/3, xal_t15_canon_rec/3, xal_t15_refined_rec_p/2, xal_t15_rw_types/2, xal_t15_pat_syms/2, xal_t15_env_none/2, xal_t15_dropn/2, xal_t15_trait_p/1, xal_t15_pimpl_p/1, xal_t15_tsubst/2, xal_t15_match/5, xal_t15_norm/3, xal_t15_find_inst/3, xal_t15_has_impl1/3, xal_t15_subst_def/2, xal_t15_map_annots/2, xal_t15_zip_map/3, xal_t15_impl_name/3, xal_t15_gen_inst_name/2, xal_t15_tw/4, xal_t15_tw_def/2, xal_t15_alias_names/2, xal_t15_trait_names/2, xal_t15_mentions_alias_p/2, xal_t15_alias_targets/3, xal_t15_traits/1, xal_t15_rec_sym_ok_p/1, xal_t15c_def_head_p/1, xal_t15c_zenc/1, xal_t15_field_guard/1, xal_t15_rec_pred_def/1, xal_t15_ref_lean/2, xal_t15_rec_ref_def/1, xal_t15_ty_rec/2, xal_t15_lkind/3, xal_t15_lchk/3, xal_t15_records/1, xal_t15_rec_impl_err/1, xal_t15_desugar/1]).
+-export([xal_t15_kw_p/1, xal_t15_space_sym_p/1, xal_t15_rec_pfx/0, xal_t15_fnv32_hex/1, xal_t15_rec_form_p/1, xal_t15_subst_sym_list/3, xal_t15_subst_sym/3, xal_t15_str_lt/3, xal_t15_canon_rec/3, xal_t15_refined_rec_p/2, xal_t15_rw_types/2, xal_t15_pat_syms/2, xal_t15_env_none/2, xal_t15_dropn/2, xal_t15_trait_p/1, xal_t15_pimpl_p/1, xal_t15_tsubst/2, xal_t15_match/5, xal_t15_norm/3, xal_t15_find_inst/3, xal_t15_has_impl1/3, xal_t15_subst_def/2, xal_t15_map_annots/2, xal_t15_zip_map/3, xal_t15_impl_name/3, xal_t15_gen_inst_name/2, xal_t15_tw/4, xal_t15_tw_def/2, xal_t15_alias_names/2, xal_t15_trait_names/2, xal_t15_mentions_alias_p/2, xal_t15_alias_targets/3, xal_t15_traits/1, xal_t15_rec_sym_ok_p/1, xal_t15c_def_head_p/1, xal_t15c_zenc/1, xal_t15_field_guard/1, xal_t15_rec_pred_def/1, xal_t15_rec_ref_def/1, xal_t15_ty_rec/2, xal_t15_lkind/3, xal_t15_lchk/3, xal_t15_records/1, xal_t15_rec_impl_err/1, xal_t15_desugar/1]).
 
 %% Case-folded name test, the reader's symbol identity.
 % local
@@ -133,23 +133,6 @@ xal_t15_rctx(Ralias, Reg, Canon, Refs, Aliases, Defs) ->
 % local
 xal_t15_rinfo(Sname, Closed, Fields) ->
     al_vec([Sname, Closed, Fields]).
-
-%% Value-field name of record field `idx`.
-% local
-% -spec xal_t15_kfield(integer()) -> string().
-xal_t15_kfield(Idx) ->
-    ("k" ++ al_str(Idx)).
-
-%% Presence-flag field name of optional record field `idx`.
-% local
-% -spec xal_t15_hfield(integer()) -> string().
-xal_t15_hfield(Idx) ->
-    ("h" ++ al_str(Idx)).
-
-%% Accessor or updater symbol of a synthesized record struct.
-% -spec xal_t15_rec_op(string(), string()) -> any().
-xal_t15_rec_op(Sname, Op) ->
-    al_sym((string:lowercase(Sname) ++ "-" ++ Op)).
 
 %% Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`.
 % local
@@ -4060,18 +4043,6 @@ xal_t15_chk_default_used(Tns, Gt) ->
         end
     end.
 
-%% True when some method carries a default body.
-% local
-% -spec xal_t15_has_default(any()) -> boolean().
-xal_t15_has_default(Ms) ->
-    case (Ms =:= nil orelse Ms =:= []) of
-        true -> nil;
-        false -> case (not al_null(al_at(al_car(Ms), 4))) of
-            true -> true;
-            false -> xal_t15_has_default(al_cdr(Ms))
-        end
-    end.
-
 %% First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 % local
 xal_t15_unused_default(Ms, Is) ->
@@ -4644,60 +4615,6 @@ xal_t15_rec_pred_def(Ri) ->
 ) ++ "\n"))
     end.
 
-%% Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
-%% literals combined by and/or/not; anything else is `'bad` (fail closed).
-% -spec xal_t15_ref_lean(any(), string()) -> any().
-xal_t15_ref_lean(P, Rd) ->
-    case ((is_list(P) andalso P =/= []) andalso
-        al_truthy(member(al_car(P), ['and', 'or'])) andalso
-        al_pairp(al_cdr(P))) of
-        true -> xal_t15_ref_lean_join(
-            al_cdr(P),
-            Rd,
-            case (al_car(P) =:= 'and') of
-                true -> " && ";
-                false -> " || "
-            end,
-            nil
-        );
-        false -> case ((is_list(P) andalso P =/= []) andalso
-            (al_car(P) =:= 'not') andalso
-            al_pairp(al_cdr(P)) andalso
-            al_null(al_cdr(al_cdr(P)))) of
-            true -> R = xal_t15_ref_lean(al_car(al_cdr(P)), Rd),
-            case (R =:= bad) of
-                true -> bad;
-                false -> ("(!" ++ R ++ ")")
-            end;
-            false -> case ((is_list(P) andalso P =/= []) andalso
-                al_truthy(member(al_car(P), ['<', '<=', '>', '>=', '='])) andalso
-                (xal_proper_list_len(P) =:= 3) andalso
-                (al_car(al_cdr(P)) =:= '__xal_fld') andalso
-                is_number(al_nth(2, P)) andalso
-                (not is_float(al_nth(2, P)))) of
-                true -> ("(match " ++ Rd ++ " with | AVal.int x => decide (x " ++ case (al_car(P) =:= '=') of
-    true -> "=";
-    false -> al_str(al_car(P))
-end ++ " " ++ al_str(al_nth(2, P)) ++ ") | _ => false)");
-                false -> bad
-            end
-        end
-    end.
-
-%% Join translated predicates with a Lean connective.
-% local
-% -spec xal_t15_ref_lean_join(any(), string(), string(), any()) -> any().
-xal_t15_ref_lean_join(Ps, Rd, Op, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> ("(" ++ xal_join(lists:reverse(Acc), Op) ++ ")");
-        false ->
-            R = xal_t15_ref_lean(al_car(Ps), Rd),
-            case (R =:= bad) of
-                true -> bad;
-                false -> xal_t15_ref_lean_join(al_cdr(Ps), Rd, Op, al_cons(R, Acc))
-            end
-    end.
-
 %% Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head.
 % local
 xal_t15_ref_conjs(Fs, Acc) ->
@@ -4721,20 +4638,6 @@ xal_t15_ref_conjs(Fs, Acc) ->
                         false -> xal_t15_ref_conjs(al_cdr(Fs), al_cons(("(!aMapHasB v " ++ K ++ " || " ++ R ++ ")"), Acc))
                     end
                 end
-            end
-    end.
-
-%% Translate every predicate of one field.
-% local
-% -spec xal_t15_ref_list(any(), string(), any()) -> any().
-xal_t15_ref_list(Ps, Rd, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            R = xal_t15_ref_lean(al_car(Ps), Rd),
-            case (R =:= bad) of
-                true -> bad;
-                false -> xal_t15_ref_list(al_cdr(Ps), Rd, al_cons(R, Acc))
             end
     end.
 

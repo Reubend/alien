@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -2571,10 +2571,6 @@ def xav_air_h_val_op_p(op: str) -> bool:
             )
         )
     )
-
-# Return the memory base operand: the first argument after an optional leading (type T) form.
-def xav_air_mem_base(args) -> Any:
-    return xav_air_nth_opnd(xav_air_after_ty(args), 0)
 
 # Tests whether an instruction carries a `(type ptr)` operand: a raw pointer stored to and reloaded from memory or
 # the TC block leaves SSA, so Rule P1 could not see it cross a safepoint.

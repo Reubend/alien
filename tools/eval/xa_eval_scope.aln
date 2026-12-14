@@ -37,10 +37,6 @@
 (def xae-bind-one (nm (bnd xae-str-set)) -> xae-str-set
   (if (null nm) bnd (put bnd (string-downcase (str nm)) t)))
 
-;; Prepends every element of a possibly improper list onto `acc`.
-(def xae-prepend-elems (xs (acc (list any))) -> (list any)
-  (if (not (pairp xs)) acc (xae-prepend-elems (cdr xs) (cons (car xs) acc))))
-
 ;; Pushes each element of `xs` onto the call-head work stack under binder set `bnd`.
 (def xae-uses-push (xs (bnd xae-str-set) (stk (list any))) -> (list any)
   (if (not (pairp xs))
@@ -340,12 +336,6 @@
                   (xae-trait-macro-hit-ms (cddr f) (string-downcase (str (car (cadr f)))) binds)
                   nil)))
       (if (null hit) (xae-mod-trait-bind-hit (cdr forms) binds) hit))))
-
-;; A top-level trait's method may not be called in a module body under a name an unqualified binding of that body
-;; takes (a definition, a macro or an unqualified import), exactly as at the top level (the compiler's
-;; `xa-mod-chk-scope-traits`): the binding would silently capture the call.
-(def xae-mod-chk-scope-traits (forms (modmap (map str vec))) -> bool
-  (if (fx= (len modmap) 0) t (xae-mod-chk-scope-binds forms (xae-mod-scope-binds-all forms modmap (map)))))
 
 ;; Rejects any top-level trait of `forms`, written or emitted by a macro wave, whose method name a module-scope
 ;; binding of `binds` takes and calls.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 192 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1744,12 +1744,6 @@ inline std::string al_string_downcase(std::string s) {
 /// reason identically; they differ only at a runtime boundary, where only `int` assumes or discharges fix61.
 [[nodiscard]] AlVal xan_int_k_p(auto k) {
   return (al_eq(k, al_sym("int")) || al_eq(k, al_sym("exint")));
-}
-
-/// True for the numeric union kind of the source type `num`, which widens from `i64`, `int` and `f64`. No
-/// arithmetic is modelled over it: a `num` operand may be a float, so every numeric op on one fails closed.
-[[nodiscard]] AlVal xan_num_k_p(auto k) {
-  return al_eq(k, al_sym("num"));
 }
 
 /// Return true if any member kind in a list is 'int or contains 'int as a union/nullable alternative.

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 22 fns, 0 structs | 15 effectful]
+// [Alien pure view (js) | 20 fns, 0 structs | 15 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -67,9 +67,9 @@ function xaoStT15Check(name, src, present, absent, rc, vc, laws, rlc, litget) {
   const pass = (
     al_truthy(al_at(r, 0n))
       ? (
-        al_truthy(xaoStT15AllInP(out, present))
+        al_truthy(xaoStT12AllInP(out, present))
           ? (
-            al_truthy(xaoStT15NoneInP(out, absent))
+            al_truthy(xaoStT12NoneInP(out, absent))
               ? (al_bool((al_at(r, 2n) === rc)) && al_bool((al_at(r, 3n) === vc)))
               : null
           )
@@ -89,32 +89,6 @@ function xaoStT15Check(name, src, present, absent, rc, vc, laws, rlc, litget) {
 /** @param {string} name @param {string} src @param {readonly string[]} present @param {readonly string[]} absent @param {bigint} rc @caps (!io !fs-ro !try) @returns {boolean} */
 function xaoStT15Chk(name, src, present, absent, rc, laws) {
   return xaoStT15Check(name, src, present, absent, rc, rc, laws, null, true);
-}
-
-/** Every needle appears in the text. */
-// local
-/** @param {string} txt @param {readonly string[]} needles @returns {boolean} */
-function xaoStT15AllInP(txt, needles) {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xaoStrContainsP(txt, head(needles)))) {
-    return xaoStT15AllInP(txt, tail(needles));
-  } else {
-    return null;
-  }
-}
-
-/** No needle appears in the text. */
-// local
-/** @param {string} txt @param {readonly string[]} needles @returns {boolean} */
-function xaoStT15NoneInP(txt, needles) {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xaoStrContainsP(txt, head(needles)))) {
-    return null;
-  } else {
-    return xaoStT15NoneInP(txt, tail(needles));
-  }
 }
 
 /**

@@ -1,12 +1,6 @@
-% [Alien pure view (erlang) | 133 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 131 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xav_fp_decode_one/4, xav_fpre_verify_image_form/4, xav_fpre_verify_image_files/4, xav_fpre_decoder_unit_tests/0]).
-
-%% Read unsigned byte at offset `p` in `s`.
-% local
-% -spec xav_fp_u8(string(), integer()) -> integer().
-xav_fp_u8(S, P) ->
-    al_at(S, P).
 
 %% Read signed 8-bit integer at offset `p` in `s`.
 % local
@@ -2809,34 +2803,13 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
             end
     end.
 
-%% Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id).
-% local
-% -spec xav_fp_meet_map(map(), map(), list(), map()) -> map().
-xav_fp_meet_map(A, B, Ks, Acc) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> Acc;
-        false ->
-            K = al_car(Ks),
-            Va = maps:get(K, A, nil),
-            Vb = maps:get(K, B, nil),
-            xav_fp_meet_map(
-                A,
-                B,
-                al_cdr(Ks),
-                case ((not (Va =:= nil orelse Va =:= [])) andalso (Va =:= Vb)) of
-                    true -> al_put(Acc, K, Va);
-                    false -> Acc
-                end
-            )
-    end.
-
 %% Meet two abstract states `#(gmask regs slots cc-flag)` at a CFG merge point.
 % local
 % -spec xav_fp_meet_state(list(), list()) -> list().
 xav_fp_meet_state(A, B) ->
     Gm = (al_at(A, 0) band al_at(B, 0)),
-    Rm = xav_fp_meet_map(al_at(A, 1), al_at(B, 1), maps:keys(al_at(A, 1)), #{}),
-    Sm = xav_fp_meet_map(al_at(A, 2), al_at(B, 2), maps:keys(al_at(A, 2)), #{}),
+    Rm = xav_fpx_sm_meet(al_at(A, 1), al_at(B, 1), maps:keys(al_at(A, 1)), #{}),
+    Sm = xav_fpx_sm_meet(al_at(A, 2), al_at(B, 2), maps:keys(al_at(A, 2)), #{}),
     Cc = case (al_at(A, 3) =:= al_at(B, 3)) of
         true -> al_at(A, 3);
         false -> 0

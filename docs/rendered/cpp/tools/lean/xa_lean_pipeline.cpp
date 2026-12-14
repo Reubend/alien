@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 217 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1399,11 +1399,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps.
-[[nodiscard]] AlVal xal_fail_vec4(auto msg) {
-  return std::vector<AlVal>{nullptr, msg, int64_t{0}, int64_t{0}};
-}
-
 /// Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates.
 [[nodiscard]] AlVal xal_collect_stk_from_defuns(auto defuns, auto acc) {
   if (al_is_null(defuns)) {
@@ -1680,11 +1675,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       }
     }
   }
-}
-
-/// Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude.
-[[nodiscard]] AlVal xal_translate_emit(auto mod_name, auto defuns, auto tdecls_ord, auto laws, auto def_map, auto tenv) {
-  return xal_translate_emit_opts(mod_name, defuns, tdecls_ord, laws, def_map, tenv, nullptr, "");
 }
 
 /// Test for a possible normalizer target before rebuilding ordinary programs. Dotted and quoted data can
@@ -2882,18 +2872,6 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return al_head(ms);
   } else {
     return xal_t9c_find_method(al_tail(ms), low);
-  }
-}
-
-/// Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel.
-// local
-[[nodiscard]] std::optional<std::string> xal_t9c_missing_method(std::vector<AlVal> ms, std::unordered_map<std::string, bool> got) {
-  if (al_list_empty(ms)) {
-    return std::nullopt;
-  } else if (al_has(got, al_string_downcase(al_str(al_at_c<0>(al_head(ms)))))) {
-    return xal_t9c_missing_method(al_tail(ms), got);
-  } else {
-    return al_string_downcase(al_str(al_at_c<0>(al_head(ms))));
   }
 }
 

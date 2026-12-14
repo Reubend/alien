@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 162 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -246,10 +246,6 @@ def xar_stbl_with_bounds_in(stbl, env, tps, bounds, tpset):
     else:
         return map_put(({} if (stbl is None) else stbl), "__cur_bounds", m)
 
-# Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active.
-def xar_stbl_with_bounds(stbl, tps, bounds, tpset):
-    return xar_stbl_with_bounds_in(stbl, None, tps, bounds, tpset)
-
 # All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order.
 def xar_cur_bound_tvs_in(raw: str, env, stbl):
     if (stbl is None):
@@ -265,10 +261,6 @@ def xar_cur_bound_tvs_in(raw: str, env, stbl):
             else:
                 return bm.get(tl)
 
-# All rendered type parameters in scope whose bound declares a bare trait method, in declaration order.
-def xar_cur_bound_tvs(mlow: str, stbl):
-    return xar_cur_bound_tvs_in(mlow, None, stbl)
-
 # Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`.
 def xar_cur_bound_tv_in(raw: str, env, stbl):
     tvs = xar_cur_bound_tvs_in(raw, env, stbl)
@@ -276,10 +268,6 @@ def xar_cur_bound_tv_in(raw: str, env, stbl):
         return head(tvs)
     else:
         return None
-
-# Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`.
-def xar_cur_bound_tv(mlow: str, stbl):
-    return xar_cur_bound_tv_in(mlow, None, stbl)
 
 # Record typed parameter raw type expressions into `acc`, clearing untyped names so shadowing stays
 # accurate when Rust resolves trait dispatch arguments.
@@ -796,10 +784,6 @@ def xar_rust_call_bound_tv_in(raw: str, args, env, stbl):
                 return head(tvs)
         else:
             return xar_rust_pick_tv_from_args(args, tpset, tvs, stbl)
-
-# Pick the Rust type parameter qualifying a bare trait-method call site without module context.
-def xar_rust_call_bound_tv(raw: str, args, stbl):
-    return xar_rust_call_bound_tv_in(raw, args, None, stbl)
 
 # Prepare arguments for a Rust bound-qualified trait call: borrow `(fn ...)`-typed identifiers with
 # `&` (since `impl Fn` is not `Clone` and `&F` implements `Fn`), and `.clone()` other identifiers.
@@ -1349,10 +1333,6 @@ def xar_impl_base_raw_in(tkey: str, impl_mod, ty) -> str:
     tstem = (tbase if ((tmod is None) or al_equal(tmod, impl_mod)) else xar_slash_to_dash(tkey))
     return (tstem + "-" + xar_ty_expr_label(ty))
 
-# Dashed base name of one impl without module context (`ord-i64`).
-def xar_impl_base_raw(trait_raw, ty) -> str:
-    return (string_downcase(trait_raw) + "-" + xar_ty_expr_label(ty))
-
 # Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
 # ordinary function renderers emit its body and targets without overloading keep distinct names.
 # A parameterized impl's constraints become the member's constrained generic header.
@@ -1391,12 +1371,6 @@ def xar_impl_renamed_members_in(f, tkey: str, impl_mod):
     cs = xar_impl_cons(f)
     return xar_map_list(xar_impl_members(f), (lambda d: xar_impl_member_rename(base, d, cs)))
 
-# All renamed member definitions of an impl without module context.
-def xar_impl_renamed_members(f):
-    traw, ty = xar_impl_hdr(f)
-    base = xar_impl_base_raw(traw, ty)
-    return xar_map_list(xar_impl_members(f), (lambda d: xar_impl_member_rename(base, d, xar_impl_cons(f))))
-
 # Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
 # passes straight through.
 def xar_param_syms(params, acc):
@@ -1425,10 +1399,6 @@ def xar_make_forwarder_def_in(mlow: str, tkey: str, rec):
         return [sym("def"), string_to_symbol(mlow), params, string_to_symbol("->"), ret, call]
     else:
         return [sym("def"), string_to_symbol(mlow), params, call]
-
-# Build a synthesized forwarder definition for a bare impl form without module context.
-def xar_make_forwarder_def(mlow: str, impl):
-    return xar_make_forwarder_def_in(mlow, (lambda traw, _ty: string_downcase(traw))(*(xar_impl_hdr(impl))), [impl, None, {}, {}])
 
 # Collect one synthesized forwarder per trait method that exactly one impl provides and that the
 # trait owns in its module.
@@ -1487,12 +1457,6 @@ def xar_impl_expansion_parts_in(f, tkey: str, impl_mod, stbl):
     )
     return (mems, fwds)
 
-# Definitions one impl contributes to a target without module context.
-def xar_impl_expansion_defs(f, stbl):
-    traw, _ty = xar_impl_hdr(f)
-    mems, fwds = xar_impl_expansion_parts_in(f, string_downcase(traw), None, stbl)
-    return xar_append_fast(mems, fwds)
-
 # Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
 # tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
 def xar_expand_impl_forms_ctx(forms, mod_ctx, stbl, acc):
@@ -1514,10 +1478,6 @@ def xar_expand_impl_forms_ctx(forms, mod_ctx, stbl, acc):
 def xar_expand_impl_forms_in(forms, env, stbl, acc):
     mctx = (xar_mod_ctx_empty(None) if (env is None) else xar_env_to_mod_ctx(env))
     return xar_expand_impl_forms_ctx(forms, mctx, stbl, acc)
-
-# Replace every `impl` block by the per-impl definitions it expands to without module context.
-def xar_expand_impl_forms(forms, acc):
-    return xar_expand_impl_forms_in(forms, None, None, acc)
 
 # Replace the trait's type variable by `ty` throughout a type expression, so a default method's
 # signature can be restated for one impl's concrete (or parameterized) type.
@@ -1803,34 +1763,6 @@ def xar_impl_default_stub_lows(f):
 # True when an impl member is a synthesized default stub rather than a user override.
 def xar_impl_member_stub_p(f, d) -> bool:
     return xar_str_in_list_p(string_downcase(xar_impl_member_name(d)), xar_impl_default_stub_lows(f))
-
-# True when a top-level form is a shared default function the desugaring synthesized (its name is
-# registered under `__synth_defs`), which annotations must never present as user source.
-def xar_synth_def_p(f, stbl) -> bool:
-    return (
-        (
-            (
-                (
-                    (
-                        (
-                            lambda h:
-                                al_bool((string_downcase(str((head(h) if pairp(h) else h))) in stbl.get("__synth_defs")))
-                        )(head(tail(f)))
-                        if ("__synth_defs" in stbl)
-                        else None
-                    )
-                    if (not (stbl is None))
-                    else None
-                )
-                if pairp(tail(f))
-                else None
-            )
-            if symbolp(head(f))
-            else None
-        )
-        if pairp(f)
-        else None
-    )
 
 # Lowercased shared default-function names a marked trait records.
 def xar_trait_synth_names(tf):

@@ -493,14 +493,6 @@
   (xae-arity2 args "equal")
   (xae-equal-mode (car args) (cadr args) (xae-genv-plain-maps-p genv)))
 
-;; Validates that all non-final arguments to append are proper lists.
-(def xae-append-check-prefix (xs)
-  (if (null (cdr xs))
-    t
-    (progn
-      (xae-check-proper-list (car xs) "append")
-      (xae-append-check-prefix (cdr xs)))))
-
 ;; Checks prefix arguments for >1030-arg append calls with compiled-runtime type error parity.
 (def xae-append-chk-long-rev (rxs)
   (if (null rxs)
@@ -1457,7 +1449,7 @@
     acc
     (let ((f (car forms)))
       (if (and (pairp f) (symbolp (car f)) (equal (string-downcase (str (car f))) "module")
-               (pairp (cdr f)) (symbolp (cadr f)) (xae-proper-list-p f))
+               (pairp (cdr f)) (symbolp (cadr f)) (xae-case-proper-p f))
         (let ((mname (string-downcase (str (cadr f)))))
           (if (and (xae-mod-valid-name-p mname) (not (has acc mname)))
             (let* ((body (cddr f))
@@ -1482,7 +1474,7 @@
                (xae-mod-scan-imp-opts (cddr opts) t hasonly onlyset)
                (vec t nil (map))))
             ((equal ks ":only")
-             (if (and (pairp (cdr opts)) (xae-proper-list-p (cadr opts)))
+             (if (and (pairp (cdr opts)) (xae-case-proper-p (cadr opts)))
                (xae-mod-scan-imp-opts (cddr opts) hasas t (xae-mod-prescan-exp-syms (cadr opts) onlyset))
                (vec t nil (map))))
             (t (vec t nil (map)))))))))
@@ -1498,7 +1490,7 @@
 
 ;; Updates a module body's field-type map when an unqualified `(import mod ...)` brings exported types in scope.
 (def xae-mod-scan-imp-types (impform mod-exptyps field-types)
-  (if (and (xae-proper-list-p impform) (pairp (cdr impform)) (symbolp (cadr impform)))
+  (if (and (xae-case-proper-p impform) (pairp (cdr impform)) (symbolp (cadr impform)))
     (let ((tname (string-downcase (str (cadr impform)))))
       (if (not (has mod-exptyps tname))
         field-types
@@ -1584,7 +1576,7 @@
                       (_chk (if (fx>= (string-find sname "/" 0) 0)
                               (xae-raise (cat "Module error: struct name cannot contain '/': " sname))
                               t))
-                      (_pchk (if (xae-proper-list-p f) t (xae-raise "Struct error: malformed struct form")))
+                      (_pchk (if (xae-case-proper-p f) t (xae-raise "Struct error: malformed struct form")))
                       (tpset (xae-tparam-set (at hinfo 2) (map)))
                       (fields (xae-mod-raw-struct-fields (cddr f) tpset (map-merge field-types typmap)))
                       (_fchk (xae-mod-chk-no-slash-names fields))
@@ -1732,7 +1724,7 @@
                       (_chk (if (fx>= (string-find sname "/" 0) 0)
                               (xae-raise (cat "Module error: identifier cannot contain '/': " sname))
                               t))
-                      (_pchk (if (xae-proper-list-p f) t (xae-raise "Struct error: malformed struct form"))))
+                      (_pchk (if (xae-case-proper-p f) t (xae-raise "Struct error: malformed struct form"))))
                  (xae-mod-collect-loop outer-types mod-exptyps (cdr forms) modmap topdefs (put toptypes sname ntparams) topadt))))
             ((equal hn "data")
              (if (not (pairp (cdr f)))
@@ -1989,7 +1981,7 @@
            (cond
              ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
               (cons pat pvars))
-             ((not (xae-proper-list-p (cdr pat)))
+             ((not (xae-case-proper-p (cdr pat)))
               (xae-raise (if (equal hn "or") "match: invalid or pattern" "match: invalid pattern list")))
              ((and (equal hn ":") (pairp (cdr pat)) (pairp (cddr pat)))
               (let* ((r1 (xae-mod-subpat-eval (cadr pat) nil env pvars base-lex))
@@ -2088,7 +2080,7 @@
 ;; Extends lexical scope with function parameter names and rewrites parameter type/refinement expressions (a bare-symbol
 ;; or dotted parameter list adds no names and keeps its tail, so the post-expansion validation rejects it like the compiler).
 (def xae-mod-rw-params (ps lex env)
-  (let ((nlex (if (xae-proper-list-p ps) (xae-mod-add-syms-lex (xae-mod-params-binders ps nil) lex) lex)))
+  (let ((nlex (if (xae-case-proper-p ps) (xae-mod-add-syms-lex (xae-mod-params-binders ps nil) lex) lex)))
     (cons (xae-mod-rw-params-loop ps nlex env nil) nlex)))
 
 ;; Drops the &rest marker from a parameter list so only real binders (the typed rest binder included) shadow module names.

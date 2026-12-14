@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 148 fns, 0 structs | 60 effectful]
+# [Alien pure view (python) | 147 fns, 0 structs | 59 effectful]
 # effects: sys-exec=13
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -64,11 +64,6 @@ def xac_build_summary_sized(opts: XacOpts, bin_path: str, backend: str, t0: int,
         else ("backend=" + backend)
     )
     return print(("Built " + bin_path + " (" + str(sz) + " B, " + desc + ") in " + ms + " ms"))
-
-# Print the human-readable build summary line with output size, backend/target, and elapsed ms.
-# !caps: (!io !fs-ro !try)
-def xac_build_summary(opts: XacOpts, bin_path: str, backend: str, t0: int):
-    return xac_build_summary_sized(opts, bin_path, backend, t0, -1)
 
 # Emit compile-stage success output as single-line JSON or stderr diagnostics plus build summary, reusing known-sz when >= 0.
 # local

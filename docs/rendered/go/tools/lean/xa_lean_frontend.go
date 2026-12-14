@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 203 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 189 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1464,11 +1464,6 @@ func xalValidLetBindsEffP(binds any, tmap any, epset any) any {
 	}
 }
 
-// Validates the shape and optional type annotations of all bindings in a let/let*/par-let form.
-func xalValidLetBindsP(binds any, tmap any) any {
-	return xalValidLetBindsEffP(binds, tmap, nil)
-}
-
 // Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T).
 func xalMvBinderSyms(bnds any, acc any) any {
 	if (bnds == nil) {
@@ -2924,11 +2919,6 @@ func xalParseOneCapWith(sym any, epset any) any {
 	}
 }
 
-// Parses and validates one `!cap` annotation without declared effect variables.
-func xalParseOneCap(sym any) any {
-	return xalParseOneCapWith(sym, nil)
-}
-
 // Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears.
 func xalParseCapListLoopWith(xs any, epset any, hasother any, hasConcrete any, acc any) any {
 	if (xs == nil) {
@@ -2995,11 +2985,6 @@ func xalTypeExprListEffP(xs any, tmap any, epset any, allowBang any) any {
 	} else {
 		return nil
 	}
-}
-
-// Validates that every element of a type-argument list is a well-formed Alien type expression.
-func xalTypeExprListP(xs any, tmap any, allowBang any) any {
-	return xalTypeExprListEffP(xs, tmap, nil, allowBang)
 }
 
 // Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types.
@@ -3308,21 +3293,6 @@ func xalRestListTypeP(ty any, tmap any, epset any) any {
 	}
 }
 
-// Recognizes valid Alien type expressions without declared effect variables in scope.
-func xalTypeExprPWith(expr any, tmap any, allowBang any, inArg any) any {
-	return xalTypeExprPWithEff(expr, tmap, nil, allowBang, inArg)
-}
-
-// Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations).
-func xalTypeExprP(expr any, tmap any) any {
-	return xalTypeExprPWith(expr, tmap, true, nil)
-}
-
-// Alias delegating type-expression recognition during signature parsing.
-func xalTypeExprHeadP(expr any, tmap any) any {
-	return xalTypeExprP(expr, tmap)
-}
-
 // Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
 // anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
 func xalRetMentionsResultLoop(stk any) any {
@@ -3478,11 +3448,6 @@ func xalSplitRetRefinementIn(rawret any, tmap any, epset any, resIsTp any) any {
 	}
 }
 
-// Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter.
-func xalSplitRetRefinementWith(rawret any, tmap any) any {
-	return xalSplitRetRefinementIn(rawret, tmap, nil, nil)
-}
-
 // Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body.
 func xalSplitContractsLoop(forms any, reqsRev any, ensRev any, decsRev any) any {
 	if (pairp(forms) && pairp(alTail(forms)) && pairp(alHead(forms)) && symbolp(alHead(alHead(forms)))) {
@@ -3573,27 +3538,6 @@ func xalTparamSymValidP(tp any) any {
 			)
 		},
 	)
-}
-
-// Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`.
-func xalParseTparamsChecked(tps any, nstr any, seen any, acc any) any {
-	if (tps == nil) {
-		return alCons(true, reverse(acc))
-	} else if (!pairp(tps)) {
-		return alCons(nil, alCat("Type error: malformed type parameter list in ", nstr))
-	} else {
-		tp := alHead(tps)
-		if (!alTruthy(xalTparamSymValidP(tp))) {
-			return alCons(nil, alCat("Type error: invalid type parameter ", alStr(tp), " in ", nstr))
-		} else {
-			low := stringDowncase(alStr(tp))
-			if alHas(seen, low) {
-				return alCons(nil, alCat("Type error: duplicate type parameter ", low, " in ", nstr))
-			} else {
-				return xalParseTparamsChecked(alTail(tps), nstr, alPut(seen, low, true), alCons(tp, acc))
-			}
-		}
-	}
 }
 
 // Validates a generic function header parameter list, partitioning value type params from `!e` effect params.
@@ -3818,30 +3762,6 @@ func xalParseDefunFormWith(f any, tmap any) any {
 	}
 }
 
-// Parses a def/defun form without a user-defined type map (builtin types only).
-func xalParseDefunForm(f any) any {
-	return xalParseDefunFormWith(f, nil)
-}
-
-// Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct.
-func xalCheckTparamsLoop(tps any, seen any) any {
-	if (tps == nil) {
-		return true
-	} else {
-		tp := alHead(tps)
-		if alTruthy(xalTparamSymValidP(tp)) {
-			low := stringDowncase(alStr(tp))
-			if (!(alHas(seen, low))) {
-				return xalCheckTparamsLoop(alTail(tps), alPut(seen, low, true))
-			} else {
-				return nil
-			}
-		} else {
-			return nil
-		}
-	}
-}
-
 // Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names.
 func xalTypeDeclNameValidP(nm any) any {
 	return alAnd(
@@ -3981,11 +3901,6 @@ func xalParseDefstructFormWith(f any, tmap any) any {
 	} else {
 		return nil
 	}
-}
-
-// Parses a defstruct/struct declaration without an external user-type map.
-func xalParseDefstructForm(f any) any {
-	return xalParseDefstructFormWith(f, nil)
 }
 
 // Returns nil or (vec vname fields ftypes)
@@ -4220,16 +4135,6 @@ func xalCheckOptTypesValidEffP(tys any, tmap any, epset any, allowBang any, inAr
 	}
 }
 
-// Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations.
-func xalCheckOptTypesValidWithP(tys any, tmap any, allowBang any) any {
-	return xalCheckOptTypesValidEffP(tys, tmap, nil, allowBang, nil)
-}
-
-// Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed).
-func xalCheckOptTypesValidP(tys any, tmap any) any {
-	return xalCheckOptTypesValidWithP(tys, tmap, true)
-}
-
 // Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields).
 func xalCheckVariantsTypesValidEffP(vs any, tmap any, epset any) any {
 	if (vs == nil) {
@@ -4239,11 +4144,6 @@ func xalCheckVariantsTypesValidEffP(vs any, tmap any, epset any) any {
 	} else {
 		return nil
 	}
-}
-
-// Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields).
-func xalCheckVariantsTypesValidP(vs any, tmap any) any {
-	return xalCheckVariantsTypesValidEffP(vs, tmap, nil)
 }
 
 // Collects all type parameters declared by generic structs and data types into tmap for defun signature validation.

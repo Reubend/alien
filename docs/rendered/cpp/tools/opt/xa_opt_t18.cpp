@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 37 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 36 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -984,23 +984,6 @@ inline std::string al_string_downcase(std::string s) {
     );
     return std::make_tuple(al_if(al_truthy(chg), [&]() { return al_cons(al_head(pat), osubs); }, [&]() { return pat; }), ok, chg, certs);
   }
-}
-
-/// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-/// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-[[nodiscard]] AlVal xao_t18_opt_pat(auto pat, auto laws, int64_t max_iters, int64_t node_cap, auto impure_fns, auto shadow, auto int_vars, bool has_setq, auto epset) {
-  return xao_t18_opt_pat_d(
-    pat,
-    laws,
-    max_iters,
-    node_cap,
-    impure_fns,
-    shadow,
-    int_vars,
-    has_setq,
-    epset,
-    int64_t{0}
-  );
 }
 
 /// Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.

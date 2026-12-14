@@ -614,14 +614,6 @@
     ((fx= (map-len a) 0) t)
     (t (xav-rslots-ov-eq-loop (map-keys a) a b))))
 
-;; Merge two overflow HAMT rslots maps keeping `a` pointer-identical when unchanged.
-(def- xav-rslots-ov-merge ((a xai-rslots-ov) (b xai-rslots-ov)) -> xai-rslots-ov
-  (cond
-    ((eq a b) a)
-    ((fx= (map-len a) 0) (xav-rslots-merge-right (map-keys b) a a b))
-    ((fx= (map-len b) 0) (xav-rslots-merge-left (map-keys a) a b))
-    (t (xav-rslots-merge-right (map-keys b) a (xav-rslots-merge-left (map-keys a) a b) b))))
-
 ;; Fast O(1) equality for compact bit-packed `rslots` (1 instruction for <= 19-slot frames).
 (def xav-rslots-eq-p ((a xai-rslots-map) (b xai-rslots-map)) -> bool
   (cond

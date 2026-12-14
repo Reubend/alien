@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 309 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 302 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -349,13 +349,6 @@ template <typename T> inline bool al_is_int(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
   else { (void)x; return false; }
 }
-template <typename T> inline bool al_is_f64(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_floating_point_v<D>) { (void)x; return true; }
-  else if constexpr (requires { x.is_f64(); }) return x.is_f64();
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
-  else { (void)x; return false; }
-}
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -659,7 +652,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] bool xal_t15c_str_op_p(auto s);
 [[nodiscard]] bool xal_t15c_ring_op_p(auto s);
 [[nodiscard]] bool xal_t15c_reserved_p(auto nm);
-[[nodiscard]] AlVal xal_t15_ref_lean_join(auto ps, std::string rd, std::string op, auto acc);
 [[nodiscard]] AlVal xal_t15_rec_preds_loop(auto ks, auto rc, auto done, std::string acc);
 [[nodiscard]] AlVal xal_t15_rec_pred_one(std::string nm, auto rc, auto done, std::string acc);
 [[nodiscard]] AlVal xal_t15_rec_pred_deps(auto fs, auto rc, auto done, std::string acc);
@@ -799,23 +791,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 // local
 [[nodiscard]] AlVal xal_t15_rinfo(auto sname, auto closed, auto fields) {
   return std::vector<AlVal>{sname, closed, fields};
-}
-
-/// Value-field name of record field `idx`.
-// local
-[[nodiscard]] std::string xal_t15_kfield(int64_t idx) {
-  return al_cat("k", al_str(idx));
-}
-
-/// Presence-flag field name of optional record field `idx`.
-// local
-[[nodiscard]] std::string xal_t15_hfield(int64_t idx) {
-  return al_cat("h", al_str(idx));
-}
-
-/// Accessor or updater symbol of a synthesized record struct.
-[[nodiscard]] AlVal xal_t15_rec_op(std::string sname, std::string op) {
-  return al_sym(al_cat(al_string_downcase(sname), "-", op));
 }
 
 /// Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`.
@@ -4722,18 +4697,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// True when some method carries a default body.
-// local
-[[nodiscard]] bool xal_t15_has_default(auto ms) {
-  if (al_is_null(ms)) {
-    return false;
-  } else if (!al_is_null(al_at_c<4>(al_head(ms)))) {
-    return true;
-  } else {
-    return xal_t15_has_default(al_tail(ms));
-  }
-}
-
 /// First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 // local
 [[nodiscard]] AlVal xal_t15_unused_default(auto ms, auto is) {
@@ -5288,55 +5251,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
-/// literals combined by and/or/not; anything else is `'bad` (fail closed).
-[[nodiscard]] AlVal xal_t15_ref_lean(auto p, std::string rd) {
-  if (al_is_pair(p) &&
-    al_truthy(al_member(al_head(p), sexp(al_sym("and"), al_sym("or")))) &&
-    al_is_pair(al_tail(p))) {
-    return xal_t15_ref_lean_join(
-      al_tail(p),
-      rd,
-      (al_eq(al_head(p), al_sym("and")) ? al_str(" && ") : al_str(" || ")),
-      nullptr
-    );
-  } else if (al_is_pair(p) &&
-    al_eq(al_head(p), al_sym("not")) &&
-    al_is_pair(al_tail(p)) &&
-    al_is_null(al_tail(al_tail(p)))) {
-    const auto r = xal_t15_ref_lean(al_head(al_tail(p)), rd);
-    if (al_eq(r, al_sym("bad"))) {
-      return al_sym("bad");
-    } else {
-      return al_cat("(!", r, ")");
-    }
-  } else if (al_is_pair(p) &&
-    al_truthy(al_member(al_head(p), sexp(al_sym("<"), al_sym("<="), al_sym(">"), al_sym(">="), al_sym("=")))) &&
-    (xal_proper_list_len(p) == int64_t{3}) &&
-    al_eq(al_head(al_tail(p)), al_sym("__xal_fld")) &&
-    al_is_int(al_nth(int64_t{2}, p)) &&
-    (!(al_is_f64(al_nth(int64_t{2}, p))))) {
-    return al_cat("(match ", rd, " with | AVal.int x => decide (x ", al_if(al_eq(al_head(p), al_sym("=")), [&]() { return "="; }, [&]() { return al_str(al_head(p)); }), " ", al_str(al_nth(int64_t{2}, p)), ") | _ => false)");
-  } else {
-    return al_sym("bad");
-  }
-}
-
-/// Join translated predicates with a Lean connective.
-// local
-[[nodiscard]] AlVal xal_t15_ref_lean_join(auto ps, std::string rd, std::string op, auto acc) {
-  if (al_is_null(ps)) {
-    return al_cat("(", xal_join(al_reverse(acc), op), ")");
-  } else {
-    const auto r = xal_t15_ref_lean(al_head(ps), rd);
-    if (al_eq(r, al_sym("bad"))) {
-      return al_sym("bad");
-    } else {
-      return xal_t15_ref_lean_join(al_tail(ps), rd, op, al_cons(r, acc));
-    }
-  }
-}
-
 /// Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head.
 // local
 [[nodiscard]] AlVal xal_t15_ref_conjs(auto fs, auto acc) {
@@ -5356,21 +5270,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       return xal_t15_ref_conjs(al_tail(fs), al_cons(r, acc));
     } else {
       return xal_t15_ref_conjs(al_tail(fs), al_cons(al_cat("(!aMapHasB v ", k, " || ", r, ")"), acc));
-    }
-  }
-}
-
-/// Translate every predicate of one field.
-// local
-[[nodiscard]] AlVal xal_t15_ref_list(auto ps, std::string rd, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    const auto r = xal_t15_ref_lean(al_head(ps), rd);
-    if (al_eq(r, al_sym("bad"))) {
-      return al_sym("bad");
-    } else {
-      return xal_t15_ref_list(al_tail(ps), rd, al_cons(r, acc));
     }
   }
 }

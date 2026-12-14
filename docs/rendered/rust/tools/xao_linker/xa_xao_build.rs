@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 146 fns, 0 structs | 51 effectful]
+// [Alien pure view (rust) | 144 fns, 0 structs | 49 effectful]
 // effects: sys-exec=7
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -244,12 +244,6 @@ pub fn xal_any_has_defmacro_loop_with(fstats: Val, src_map: Val) -> Val {
             xal_any_has_defmacro_loop_with(tail(fstats), src_map)
         }
     }
-}
-
-/// Check all TOCTOU-verified manifest sources to see if any unit contains a defmacro.
-// !caps: (!fs-ro !try)
-pub fn xal_any_has_defmacro_loop(fstats: Val) -> Val {
-    xal_any_has_defmacro_loop_with(fstats, None)
 }
 
 /// Read every manifest unit source (reusing in-memory src-map when present, verified against scan-time SHA-256), returning digests and sources in order.
@@ -1159,14 +1153,6 @@ fn xal_upre_load_merge_ex(entries: Val, secret: Val, tmap: Val, mseen: Val, mods
             }
         }
     }
-}
-
-/// Load and merge all cached `.xpu` slices; returns `(values status pre-txt err)` where status is `'priv-only`, `'empty`, `'ok`, or `'full`.
-/// Falls back to `'full` whenever any unit's exported macro references a symbol publicly defined by any manifest unit.
-// !caps: (!fs-ro !try)
-pub fn xal_upre_load_merge(entries: Val, secret: Val, tmap: Val, mseen: Val, mods_rev: Val, macseen: Val, items_rev: Val, pub_set: Val, ext_set: Val, has_exp: Val, need_full: Val) -> Val {
-    let (st, pt, err, _info) = xal_upre_load_merge_ex(entries, secret, tmap, mseen, mods_rev, macseen, items_rev, pub_set, ext_set, has_exp, need_full, None);
-    (st, pt, err)
 }
 
 /// Insert a lowercased token (plus `@t:` and slash-split components for `mod/sym`) into `tok-set`.

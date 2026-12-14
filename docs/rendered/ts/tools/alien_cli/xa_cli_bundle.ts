@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 223 fns, 0 structs | 96 effectful]
+// [Alien pure view (ts) | 214 fns, 0 structs | 89 effectful]
 // effects: sys-exec=5, io=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1332,13 +1332,6 @@ function xacMacroSourceInputSrc(opts: XacOpts, runner: unknown, srcPath: string,
   }
 }
 
-/** Skip expansion when the source has no macro token. Report required reads as tagged errors so callers can clean up. */
-// local
-/** @caps (!fs !exec !try) */
-function xacMacroSourceInput(opts: XacOpts, runner: unknown, srcPath: string, bundle: unknown, required: boolean): XacTagged<unknown> {
-  return xacMacroSourceInputSrc(opts, runner, srcPath, bundle, required, null);
-}
-
 /** Opportunistically expand for compile/JIT using pre-read `pre-src` when available, avoiding env/file I/O on macro-free files. */
 // local
 /** @caps (!fs !exec !try) */
@@ -1788,25 +1781,6 @@ function xacFindImportPos(s: string, start: bigint, n: bigint): bigint {
   }
 }
 
-/** Search only at a candidate i/I. Folding bit 5 matches ASCII case pairs without copying the source. */
-export function xacFindImportCase(s: string, i: bigint, last: bigint, lead: bigint): boolean {
-  const p = bytesFindByte(s, i, lead);
-  return (
-    (p >= 0n)
-      ? (
-        (p <= last)
-          ? (
-            (((bytesU32At(s, p) & 3755991007n) === 1330662729n) &&
-              ((bytesU32At(s, al_wrap((p + 2n))) & 3755991007n) === 1414680400n))
-              ? true
-              : xacFindImportCase(s, al_wrap((p + 1n)), last, lead)
-          )
-          : null
-      )
-      : null
-  );
-}
-
 /** Strictly O(n) string-body skipper retaining the next '"' position across non-quote escapes (\n, \\, etc.). */
 // local
 function xacSkipStrBodyQ(s: string, i: bigint, n: bigint, q: bigint): bigint {
@@ -1947,20 +1921,9 @@ export function xacValidModNameP(name: unknown): boolean {
   }
 }
 
-/** Tail-recursively split a validated dotted module name on '.' into path segments. */
-export function xacSplitModSegsLoop(s: string, i: bigint, n: bigint, start: bigint, acc: XacStrlist): XacStrlist {
-  if ((i >= n)) {
-    return reverse(cons(al_sub(s, start, n), acc));
-  } else if ((al_at(s, i) === 46n)) {
-    return xacSplitModSegsLoop(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), cons(al_sub(s, start, i), acc));
-  } else {
-    return xacSplitModSegsLoop(s, al_wrap((i + 1n)), n, start, acc);
-  }
-}
-
 /** Split a module name like 'a.b.c' into relative directory/file segments. */
 export function xacSplitModSegs(name: string): XacStrlist {
-  return xacSplitModSegsLoop(name, 0n, al_len(name), 0n, null);
+  return xacSplitDotsLoop(name, 0n, al_len(name), 0n, null);
 }
 
 /** Test via sys-lstat whether a path (with trailing slashes stripped) is itself a symbolic link. */
@@ -2325,18 +2288,6 @@ function xacFindModFilePrepped(modName: string, entryR: XacTagged<unknown>, libR
   }
 }
 
-/** Safely resolve a module under a trusted root via native sys-lstat, refusing symlinks at any ancestor or leaf and requiring a regular file. */
-/** @caps (!fs-ro !try) */
-export function xacProbeModInRoot(root: string, segs: XacStrlist): XacTagged<unknown> {
-  return xacProbePreppedRoot(xacPrepModRoot(root), segs);
-}
-
-/** Locate an imported module file by probing the entry directory first and optional --lib-dir second. */
-/** @caps (!fs-ro !try) */
-export function xacFindModFile(modName: string, entryDir: string, libDir: unknown): XacTagged<string> {
-  return xacFindModFilePrepped(modName, xacPrepModRoot(entryDir), xacPrepModRoot(libDir), entryDir, libDir);
-}
-
 /** Format a non-symbol (import ...) argument for security error reporting. */
 export function xacFormatBadModArg(arg: unknown): string {
   if (stringp(arg)) {
@@ -2478,13 +2429,6 @@ function xacMcEnabledBufP(eb: unknown): boolean {
       )
     )
   );
-}
-
-/** Return true when `--mod-cache` is not disabled by global or script cache bypass env vars. */
-// local
-/** @caps (!fs-ro !exec !try) */
-function xacMcEnabledP(): boolean {
-  return xacMcEnabledBufP(xacReadProcEnv());
 }
 
 /** Build private user-owned candidate roots for bare `--mod-cache` (never falling back to world-shared `/tmp`). */
@@ -2770,19 +2714,6 @@ function xacMcPruneFiles(names: XacStrlist, acc: XacStrlist): XacStrlist {
   }
 }
 
-/** Unlink excess `--mod-cache` files beyond the per-directory cap, never removing `keep`. */
-// local
-/** @caps !fs */
-function xacMcPruneLoop(dir: string, files: XacStrlist, keep: string, excess: bigint): unknown {
-  if (((files === null) || (excess <= 0n))) {
-    return null;
-  } else {
-    const p = xacPathJoin(dir, head(files));
-    const rm = (al_equal(p, keep) ? 0n : (al_truthy(sysUnlink(p)) ? 1n : 0n));
-    return xacMcPruneLoop(dir, tail(files), keep, al_wrap((excess - rm)));
-  }
-}
-
 /** Best-effort bounded pruning of `--mod-cache` entries (cap 1024 entries) after publication. */
 /** @caps (!fs !try) */
 export function xacMcPruneDir(dir: string, keep: string): unknown {
@@ -2792,7 +2723,7 @@ export function xacMcPruneDir(dir: string, keep: string): unknown {
       const files = xacMcPruneFiles(names, null);
       const n = al_len(files);
       if ((n > 1024n)) {
-        return xacMcPruneLoop(dir, files, keep, al_wrap((n - 1024n)));
+        return xacMacroPruneCompLoop(dir, files, keep, al_wrap((n - 1024n)));
       } else {
         return null;
       }
@@ -3021,12 +2952,6 @@ function xacResolveDfsPrepped(stack: readonly unknown[], visiting: XacStrset, ac
   }
 }
 
-/** Resolve dependencies in topological order, retaining each file's name, imports and single-module flag for Tier 1. */
-/** @caps (!fs !exec !try) */
-export function xacResolveDfsLoop(stack: readonly unknown[], visiting: XacStrset, active: XacStrlist, visited: XacStrset, cnt: bigint, orderedRev: readonly unknown[], entryDir: string, libDir: unknown, mcCtx: unknown): XacResult<unknown> {
-  return xacResolveDfsPrepped(stack, visiting, active, visited, cnt, orderedRev, entryDir, libDir, xacPrepModRoot(entryDir), xacPrepModRoot(libDir), mcCtx);
-}
-
 /** Tail-recursively check whether output (with precomputed sys-stat tuple out-st) aliases any resolved module path. */
 /** @caps (!fs-ro !exec !try) */
 export function xacModuleOutputAliasLoop(output: unknown, outSt: unknown, modules: unknown): unknown {
@@ -3152,12 +3077,6 @@ function xacResolveEntryDepsEx(opts: XacOpts, entryPath: string, libOk: boolean)
   } else {
     return r;
   }
-}
-
-/** Resolve transitive external imports for an entry file, guarding --lib-dir and output aliasing. */
-/** @caps (!fs !exec !try) */
-export function xacResolveEntryDeps(opts: XacOpts, entryPath: string): XacTagged<unknown> {
-  return xacResolveEntryDepsEx(opts, entryPath, null);
 }
 
 /**

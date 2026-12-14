@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 143 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -366,23 +366,6 @@ function xarHashHex8(s) {
 }
 
 /**
- * Step back from `lim` past UTF-8 continuation bytes so slicing `s` at the returned offset never splits
- * a valid multi-byte UTF-8 sequence.
- */
-function xarUtf8SafeCut(s, lim) {
-  if ((lim <= 0n)) {
-    return 0n;
-  } else {
-    const b = al_at(s, lim);
-    if (((b >= 128n) && (b <= 191n))) {
-      return xarUtf8SafeCut(s, al_wrap((lim - 1n)));
-    } else {
-      return lim;
-    }
-  }
-}
-
-/**
  * Measure the BEAM UTF-8 byte length of an escaped Erlang atom (valid UTF-8 sequences keep their
  * byte length; ill-formed bytes `>= 128` escape to `\x{XX}` which occupies 2 UTF-8 bytes in BEAM).
  */
@@ -730,16 +713,6 @@ function xarErlEnvWithMod(e, curmod, aliases, unqual) {
   return xarErlEnvMake(xarErlEnvRmap(e), xarErlEnvUsed(e), xarErlEnvKw(e), curmod, aliases, unqual, xarErlEnvFuns(e), xarErlEnvVars(e));
 }
 
-/** Probe `Base_1`, `Base_2`, ... until finding an unused Erlang variable name to preserve single-assignment semantics. */
-function xarErlFreshVarLoop(base, k, used) {
-  const cand = (base + "_" + al_str(k));
-  if (used.has(cand)) {
-    return xarErlFreshVarLoop(base, al_wrap((k + 1n)), used);
-  } else {
-    return cand;
-  }
-}
-
 /** Allocate a fresh single-assignment Erlang variable for a binding (keeping `_` blank) and record it in the scope. */
 function xarErlAllocVar(rawSym, env) {
   const raw = (symbolp(rawSym) ? al_str(rawSym) : "_v");
@@ -748,7 +721,7 @@ function xarErlAllocVar(rawSym, env) {
   } else {
     const base = xarErlVarBase(raw);
     const used = xarErlEnvUsed(env);
-    const chosen = (used.has(base) ? xarErlFreshVarLoop(base, 1n, used) : base);
+    const chosen = (used.has(base) ? xarTsFreshImpId(base, 1n, used) : base);
     const nrmap = mapPut(xarErlEnvRmap(env), raw, chosen);
     const nused = mapPut(used, chosen, true);
     return [chosen, xarErlEnvMake(nrmap, nused, xarErlEnvKw(env), xarErlEnvCurmod(env), xarErlEnvAliases(env), xarErlEnvUnqual(env), xarErlEnvFuns(env), xarErlEnvVars(env))];
@@ -758,7 +731,7 @@ function xarErlAllocVar(rawSym, env) {
 /** Allocate a fresh synthetic Erlang temporary variable (e.g. `AlCond_1`, `Result_1`) and mark it used. */
 function xarErlFreshTmp(pfx, env) {
   const used = xarErlEnvUsed(env);
-  const chosen = xarErlFreshVarLoop(pfx, 1n, used);
+  const chosen = xarTsFreshImpId(pfx, 1n, used);
   return [chosen, xarErlEnvWithUsed(env, mapPut(used, chosen, true))];
 }
 
@@ -808,15 +781,6 @@ function xarErlF64Lit(x) {
     return "al_neg_inf";
   } else {
     return xarErlFixFloatStr(t0);
-  }
-}
-
-/** Dispatch numeric literals to Erlang's float normalizer or exact arbitrary-precision integer printing. */
-function xarErlNumLit(x) {
-  if (f64p(x)) {
-    return xarErlF64Lit(x);
-  } else {
-    return al_str(x);
   }
 }
 

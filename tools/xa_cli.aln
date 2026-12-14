@@ -1,4 +1,3 @@
-
 ;; ---------------------------------------------------------------------------
 ;; Compiler Module List & Dispatch / Exported Standalone Entry Point
 ;; ---------------------------------------------------------------------------
@@ -288,10 +287,6 @@
              (xac-dispatch-build-st opts self-dir t0 nil)))
          (xac-dispatch-build-st opts self-dir t0 file-st))))))
 
-;; Top-level mode dispatcher handling --help, --verify-native, optional chained --assemble, and build/tool modes.
-(def xac-dispatch ((opts xac-Opts) (self-dir str) (t0 i64)) -> i64 (!io !fs !net !exec !try)
-  (xac-dispatch-st opts self-dir t0 nil))
-
 ;; Dispatch parsed CLI options with optional cached sys-stat tuple for --file.
 (def- xac-dispatch-build-st ((opts xac-Opts) (self-dir str) (t0 i64) (file-st any)) -> i64 (!io !fs !net !exec !try)
   (cond
@@ -331,10 +326,6 @@
      (xac-do-fmt opts self-dir t0))
     (t
      (xac-do-compile-st opts self-dir t0 file-st))))
-
-;; Dispatch parsed CLI options to the active tool, daemon, verification, JIT, formatting, or compilation handler.
-(def xac-dispatch-build ((opts xac-Opts) (self-dir str) (t0 i64)) -> i64 (!io !fs !net !exec !try)
-  (xac-dispatch-build-st opts self-dir t0 nil))
 
 ;; ---------------------------------------------------------------------------
 ;; Reader-parity self-test (--reader-self-test): every reader this CLI uses for source must agree with the compiler's

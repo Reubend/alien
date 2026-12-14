@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 151 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5982,12 +5982,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] bool xav_a64_gc_reg_nfx_p(int64_t r, int64_t nfx) {
   return ((r >= int64_t{0}) && (r < int64_t{31}) && (!((nfx & xav_bit(r)) == int64_t{0})));
-}
-
-/// True when GPR `r` (0..31) is a fixnum-eligible tagged register (tagged and not marked `nfx`).
-// local
-[[nodiscard]] bool xav_a64_gc_reg_fxcand_p(int64_t r, int64_t rr, int64_t nfx) {
-  return (xav_a64_gc_reg_tag_p(r, rr) && (!(xav_a64_gc_reg_nfx_p(r, nfx))));
 }
 
 /// Set or clear bit `r` (0..30) in bitmask `m`.

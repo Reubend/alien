@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 138 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 124 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1070,7 +1070,7 @@ def xal_contract_term_core(expr, vt, tsigs, tenv, expected_k):
         hd = head(expr)
         args = tail(expr)
         len_2 = xal_proper_list_len(args)
-        aop = xal_contract_arith_op(hd)
+        aop = xal_typed_arith_op(hd)
         fxop = xal_fx_bin_int_fn(hd)
         cop = xal_contract_cmp_prop_op(hd)
         vmap = xal_tenv_vmap(tenv)
@@ -1916,10 +1916,6 @@ def xal_try_emit_typed_defun_c(d, tsigs, tcache, tenv, cg, nf, is_rec, in_mutual
                             else:
                                 return [True, (tdef + vlen_thm + spec_thm + inv_thm), tsigs_out]
 
-# Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-def xal_try_emit_typed_defun(d, tsigs, tenv, cg, nf, is_rec, in_mutual):
-    return xal_try_emit_typed_defun_c(d, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg, nf, is_rec, in_mutual)
-
 # Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 def xal_tenv_with_tparams(tenv, tps):
     if (tenv is None):
@@ -1966,10 +1962,6 @@ def xal_emit_nonfuel_defun_c(d, nf, tsigs, tcache, tenv, cg):
         )
         return [True, (head_2 + ihead + al_at(tres, 1)), al_at(tres, 2)]
 
-# Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-def xal_emit_nonfuel_defun(d, nf, tsigs, tenv, cg):
-    return xal_emit_nonfuel_defun_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg)
-
 # Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 def xal_emit_mutual_defun(d, nf, tenv):
     nm = al_at(d, 0)
@@ -2013,10 +2005,6 @@ def xal_emit_nonfuel_defun_arena_c(d, nf, tsigs, tcache, tenv, cg):
         sig = (cons(nm, ts2.get(nm)) if ((not al_eq(ts2, tsigs)) and (nm in ts2)) else None)
         return [True, al_at(res, 1), sig]
 
-# Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-def xal_emit_nonfuel_defun_arena(d, nf, tsigs, tenv, cg):
-    return xal_emit_nonfuel_defun_arena_c(d, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv, cg)
-
 # Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
 # local
 def xal_emit_nonfuel_defuns_loop_c(defuns, nf, tsigs, tcache, tenv, cg, acc):
@@ -2058,10 +2046,6 @@ def xal_emit_rec_typed_arena_c(d, cyc, cg, nf, tsigs, tcache, tenv):
         ts2 = al_at(res, 2)
         sig = (cons(nm, ts2.get(nm)) if ((not al_eq(ts2, tsigs)) and (nm in ts2)) else None)
         return [True, al_at(res, 1), sig]
-
-# Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-def xal_emit_rec_typed_arena(d, cyc, cg, nf, tsigs, tenv):
-    return xal_emit_rec_typed_arena_c(d, cyc, cg, nf, tsigs, xal_tsigs_make_cache(tsigs), tenv)
 
 # Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
 # local
@@ -2515,131 +2499,6 @@ def xal_match_exhaust_step(cls, has_adt, cov_wild, ung_bt, ung_bf, saw_guard, pr
                 nb = ((is_wc if al_truthy(is_wc) else al_bool((not (bl is None)))) if al_truthy(only_bool) else None)
                 return xal_match_exhaust_step(tail(cls), has_adt, (cov_wild if al_truthy(cov_wild) else is_wc), nbt, nbf, saw_guard, now_prev, nadt, nmixed, nuadts, cons(pat, ung_pats), nb, tenv)
 
-# Proves two patterns can never match the same value (different constructors, literals or vector arities at some
-# common position); nil means they may overlap.
-def xal_pats_disjoint_p(p1, p2, vmap):
-    c1 = xal_pat_ctor_name(p1, vmap)
-    c2 = xal_pat_ctor_name(p2, vmap)
-    if ((not (c1 is None)) and (not (c2 is None))):
-        if al_eq(c1, c2):
-            return (
-                (xal_pats_disjoint_list_p(tail(p1), tail(p2), vmap) if pairp(p2) else None)
-                if pairp(p1)
-                else None
-            )
-        else:
-            return True
-    elif (numberp(p1) and numberp(p2)):
-        return al_bool((not al_equal(p1, p2)))
-    elif (stringp(p1) and stringp(p2)):
-        return al_bool((not al_equal(p1, p2)))
-    elif (((p1 is None) and al_eq(p2, True)) or (al_eq(p1, True) and (p2 is None))):
-        return True
-    elif (pairp(p1) and
-        pairp(p2) and
-        al_eq(head(p1), sym("cons")) and
-        al_eq(head(p2), sym("cons")) and
-        al_num_eq(xal_proper_list_len(p1), 3) and
-        al_num_eq(xal_proper_list_len(p2), 3)):
-        return xal_pats_disjoint_list_p(tail(p1), tail(p2), vmap)
-    elif (pairp(p1) and
-        pairp(p2) and
-        al_eq(head(p1), sym("vec")) and
-        al_eq(head(p2), sym("vec")) and
-        al_truthy(xal_proper_list_p(p1)) and
-        al_truthy(xal_proper_list_p(p2))):
-        if al_num_eq(xal_proper_list_len(p1), xal_proper_list_len(p2)):
-            return xal_pats_disjoint_list_p(tail(p1), tail(p2), vmap)
-        else:
-            return True
-    elif (pairp(p1) and
-        pairp(p2) and
-        al_eq(head(p1), sym("list")) and
-        al_eq(head(p2), sym("list")) and
-        al_truthy(xal_proper_list_p(p1)) and
-        al_truthy(xal_proper_list_p(p2))):
-        if al_num_eq(xal_proper_list_len(p1), xal_proper_list_len(p2)):
-            return xal_pats_disjoint_list_p(tail(p1), tail(p2), vmap)
-        else:
-            return True
-    elif ((al_truthy(xal_pat_seq_kind_p(p1, sym("list"))) and
-            al_truthy(xal_pat_seq_kind_p(p2, sym("vec")))) or
-        (al_truthy(xal_pat_seq_kind_p(p1, sym("vec"))) and
-            al_truthy(xal_pat_seq_kind_p(p2, sym("list"))))):
-        return True
-    else:
-        return None
-
-# Classifies a pattern as matching only lists (`cons`/`list`) or only vectors (`vec`), so the two never overlap.
-def xal_pat_seq_kind_p(p, kind):
-    return (
-        (
-            (
-                al_eq(head(p), sym("vec"))
-                if al_eq(kind, sym("vec"))
-                else (al_eq(head(p), sym("cons")) or al_eq(head(p), sym("list")))
-            )
-            if symbolp(head(p))
-            else None
-        )
-        if pairp(p)
-        else None
-    )
-
-# Tests whether some pair of corresponding sub-patterns is disjoint.
-def xal_pats_disjoint_list_p(ps1, ps2, vmap):
-    if ((not pairp(ps1)) or (not pairp(ps2))):
-        return None
-    elif al_truthy(xal_pats_disjoint_p(head(ps1), head(ps2), vmap)):
-        return True
-    else:
-        return xal_pats_disjoint_list_p(tail(ps1), tail(ps2), vmap)
-
-# Returns the ADT constructor a pattern requires (nullary symbol or constructor head), or nil.
-def xal_pat_ctor_name(pat, vmap):
-    if (vmap is None):
-        return None
-    elif (symbolp(pat) and (not (pat is None)) and (pat in vmap) and (al_at(vmap.get(pat), 2) is None)):
-        return pat
-    elif (pairp(pat) and symbolp(head(pat)) and (head(pat) in vmap)):
-        return head(pat)
-    else:
-        return None
-
-# Tests whether an alternative is disjoint from every alternative in a list.
-def xal_pat_disjoint_all_p(p, ps, vmap):
-    if (ps is None):
-        return True
-    elif al_truthy(xal_pats_disjoint_p(p, head(ps), vmap)):
-        return xal_pat_disjoint_all_p(p, tail(ps), vmap)
-    else:
-        return None
-
-# Tests whether the alternatives of an `or` pattern are pairwise disjoint.
-def xal_or_alts_disjoint_p(alts, vmap):
-    if (alts is None):
-        return True
-    elif al_truthy(xal_pat_disjoint_all_p(head(alts), tail(alts), vmap)):
-        return xal_or_alts_disjoint_p(tail(alts), vmap)
-    else:
-        return None
-
-# A guarded `or` arm tests its guard only with the first matching alternative (the per-alternative expansion would
-# retry later ones), so a variable-binding guarded `or` must have pairwise disjoint alternatives or fail closed.
-def xal_check_guarded_or(pat, hasg, vmap):
-    if (al_truthy(hasg) and
-        pairp(pat) and
-        al_truthy(xal_proper_list_p(pat)) and
-        al_truthy(xaln_tag_p(pat, sym("or"))) and
-        (al_len(xal_or_alt_vars(pat, vmap, {})) > 0) and
-        (not al_truthy(xal_or_alts_disjoint_p(tail(pat), vmap)))):
-        return cons(
-            None,
-            "Lean verify error: guarded or-pattern alternatives that bind variables must be disjoint"
-        )
-    else:
-        return cons(True, None)
-
 # Checks every arm of a `match` for duplicate pattern variables and queues guards and bodies for nested match checks.
 def xal_check_match_dups_clauses(clauses, vmap, smap, stk, tenv):
     if (clauses is None):
@@ -2745,44 +2604,6 @@ def xal_check_match_dups_loop(stk, tenv):
             else:
                 stk1 = (xal_rev_append(tail(expr), rem) if al_truthy(xal_proper_list_p(tail(expr))) else rem)
                 return xal_check_match_dups_loop(stk1, tenv)
-
-# Collects all pure function bodies, contracts, law sides, and top-level expressions into a uniform audit worklist.
-def xal_collect_match_stk_loop(forms, tmap, acc):
-    if (forms is None):
-        return acc
-    else:
-        f = head(forms)
-        drec = xal_parse_defun_form_with(f, tmap)
-        if (not (drec is None)):
-            if al_eq(al_at(drec, 9), sym("effect")):
-                return xal_collect_match_stk_loop(tail(forms), tmap, acc)
-            else:
-                acc1 = xal_rev_append(
-                    al_at(drec, 6),
-                    xal_rev_append(al_at(drec, 7), xal_rev_append(al_at(drec, 8), xal_rev_append(al_at(drec, 2), acc)))
-                )
-                return xal_collect_match_stk_loop(tail(forms), tmap, acc1)
-        elif ((not (xal_parse_defstruct_form_with(f, tmap) is None)) or
-            (not (xal_parse_data_form(f) is None)) or
-            (pairp(f) and
-                (al_truthy(xaln_tag_p(f, sym("export"))) or
-                    al_truthy(xaln_tag_p(f, sym("type"))) or
-                    al_truthy(xaln_tag_p(f, sym("extern-c"))) or
-                    al_truthy(xaln_tag_p(f, sym("export-c")))))):
-            return xal_collect_match_stk_loop(tail(forms), tmap, acc)
-        elif (pairp(f) and
-            (al_truthy(xaln_tag_p(f, sym("law"))) or
-                al_truthy(xaln_tag_p(f, sym("bidi-law"))) or
-                al_truthy(xaln_tag_p(f, sym("verify-theorem")))) and
-            (xal_proper_list_len(f) >= 5) and
-            symbolp(head(tail(f)))):
-            return xal_collect_match_stk_loop(tail(forms), tmap, cons(nth(3, f), cons(nth(4, f), acc)))
-        else:
-            return xal_collect_match_stk_loop(tail(forms), tmap, cons(f, acc))
-
-# Top-level entry running pattern-variable uniqueness and match-exhaustiveness audits across a whole program.
-def xal_check_match_dups_forms(forms, tmap, tenv):
-    return xal_check_match_dups_loop(xal_collect_match_stk_loop(forms, tmap, None), tenv)
 
 # Ensures a list of parameter, field, or law variable symbols remains pairwise distinct after Lean identifier sanitization.
 def xal_check_unique_sanitized_syms(syms, seen, ctx):
@@ -3263,10 +3084,6 @@ def xal_check_div0_loop(stk):
             else:
                 stk1 = (xal_rev_append(tail(expr), rem) if al_truthy(xal_proper_list_p(tail(expr))) else rem)
                 return xal_check_div0_loop(stk1)
-
-# Top-level entry running literal div-by-zero and immediate-`eq` checks across all pure forms and contracts.
-def xal_check_div0_forms(forms, tmap):
-    return xal_check_div0_loop(xal_collect_match_stk_loop(forms, tmap, None))
 
 # Soundness audit for i64-vec-make / i64-vec-ref / i64-vec-set across BOTH typed & untyped defs
 # Seeds `vt` with known parameter types, 61-bit fixnum facts, and length-indexed vector lengths for the standalone typed-vector safety audit.

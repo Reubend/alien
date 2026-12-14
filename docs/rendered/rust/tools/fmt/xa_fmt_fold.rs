@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 153 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3535,17 +3535,6 @@ fn xaf_xform_ret_hdr(hdr: Val, bound: Val, flags: Val) -> Val {
     }
 }
 
-/// Transform field type annotations inside a `struct` or `data` variant field list.
-// local
-fn xaf_xform_struct_fields(fields: Val, bound: Val, flags: Val, acc: Val, any_chg: Val) -> Val {
-    if fields.is_none() {
-        (any_chg, reverse(acc))
-    } else {
-        let (chg, it2) = xaf_xform_typed_binder_item(head(fields), bound, flags);
-        xaf_xform_struct_fields(tail(fields), bound, flags, cons(it2, acc), (if al_truthy(&(any_chg)) { any_chg } else { chg }))
-    }
-}
-
 /// Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names.
 // local
 fn xaf_xform_struct_form(nd: Val, items: Val, bound: Val, flags: Val) -> Val {
@@ -3571,7 +3560,7 @@ fn xaf_xform_struct_form(nd: Val, items: Val, bound: Val, flags: Val) -> Val {
             }))) {
             let f0_it = head(fields);
             let f0_nd = xaf_item_node(head(fields));
-            let (chg, fs2) = xaf_xform_struct_fields(al_at(f0_nd, 1), b1, flags, None, None);
+            let (chg, fs2) = xaf_xform_typed_binders_loop(al_at(f0_nd, 1), b1, flags, None, None);
             xaf_ret_list_if(
                 chg,
                 vec![
@@ -3583,7 +3572,7 @@ fn xaf_xform_struct_form(nd: Val, items: Val, bound: Val, flags: Val) -> Val {
                 nd
             )
         } else {
-            let (chg, fs2) = xaf_xform_struct_fields(fields, b1, flags, None, None);
+            let (chg, fs2) = xaf_xform_typed_binders_loop(fields, b1, flags, None, None);
             xaf_ret_list_if(chg, cons(head(items), cons(head(tail(items)), fs2)), al_at(nd, 2), nd)
         }
     }
@@ -3599,7 +3588,7 @@ fn xaf_xform_data_variants(vars: Val, bound: Val, flags: Val, acc: Val, any_chg:
         let vnd = xaf_item_node(it);
         if (al_eq(al_at(vnd, 0), sym("list")) && pairp(al_at(vnd, 1)) && pairp(tail(al_at(vnd, 1)))) {
             let xs = al_at(vnd, 1);
-            let (chg, fs2) = xaf_xform_struct_fields(tail(xs), bound, flags, None, None);
+            let (chg, fs2) = xaf_xform_typed_binders_loop(tail(xs), bound, flags, None, None);
             let it2 = if al_truthy(&(chg)) {
                 xaf_item_with_node(it, xaf_mk_list_node(cons(head(xs), fs2), al_at(vnd, 2)))
             } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 77 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 75 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -646,23 +646,6 @@ function xafBaseSymName(hn) {
       return hn;
     } else {
       return al_sub(hn, al_wrap((sl + 1n)), al_len(hn));
-    }
-  }
-}
-
-/** Try rendering call arguments onto one line; return nil if any argument has comments or newlines. */
-function xafEmitInlineArgs(src, items, col, acc) {
-  if ((items === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    const it = head(items);
-    const tr = xafItemTriv(it);
-    const eol = xafItemEol(it);
-    const s = xafEmitNode(src, xafItemNode(it), col);
-    if (((!(tr === null)) || (al_len(eol) > 0n) || al_truthy(xafHasNl(s)))) {
-      return null;
-    } else {
-      return xafEmitInlineArgs(src, tail(items), (col + 1n + al_len(s)), cons((" " + s), acc));
     }
   }
 }
@@ -1682,17 +1665,6 @@ function xafFormatParsed(src, flags, items, trail) {
     } else {
       return xafEmitChecked(src, sbPfx, items2, trail);
     }
-  }
-}
-
-/** Parse, collect scope/macro tables, transform, emit, and re-parse-check a source string. */
-/** @param {string} src @param {readonly unknown[]} flags */
-function xafFormatChecked(src, flags) {
-  const [ok, items, trail] = xafParseCst(src);
-  if ((ok === null)) {
-    return [null, ("internal reader disagreement (parse-lisp accepts this source): " + items), null];
-  } else {
-    return xafFormatParsed(src, flags, items, trail);
   }
 }
 

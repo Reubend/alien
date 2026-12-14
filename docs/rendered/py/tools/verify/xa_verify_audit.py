@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 192 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -962,11 +962,6 @@ def xan_kind_list_has_bool_p(ks):
 # reason identically; they differ only at a runtime boundary, where only `int` assumes or discharges fix61.
 def xan_int_k_p(k):
     return (al_eq(k, sym("int")) or al_eq(k, sym("exint")))
-
-# True for the numeric union kind of the source type `num`, which widens from `i64`, `int` and `f64`. No
-# arithmetic is modelled over it: a `num` operand may be a float, so every numeric op on one fails closed.
-def xan_num_k_p(k):
-    return al_eq(k, sym("num"))
 
 # Return true if any member kind in a list is 'int or contains 'int as a union/nullable alternative.
 def xan_kind_list_has_int_p(ks):

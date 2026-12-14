@@ -332,10 +332,6 @@
                   (and (not (null vsym)) (xal-vt-lt-vlen-via-eq-p vt iexpr vsym))))))
       (t nil))))
 
-;; Alias delegating typed vector index bounds checking to `xal-vec-idx-safe-p`.
-(def xal-i64vec-idx-safe-p (vexpr iexpr vt)
-  (xal-vec-idx-safe-p vexpr iexpr vt))
-
 ;; Proves a `u8-vec-find` start offset satisfies `0 <= start <= len(v)` so it cannot trigger an OOB trap.
 (def xal-vec-start-safe-p (vexpr sexpr vt)
   (let* ((sb (xal-expr-ibound sexpr vt))
@@ -634,13 +630,6 @@
     ((xal-utd-p (xal-int-arith-kind ks)) (xal-utd-arith-fold aop (cdr rs) (car rs)))
     ((or (equal aop "Int.fdiv") (equal aop "Int.fmod")) (cat "(" aop " " (nth 0 rs) " " (nth 1 rs) ")"))
     (t (xal-fold-infix aop (cdr rs) (car rs)))))
-
-;; Check that every operand kind is 'int or an unvalidated int.
-(def xal-int-kinds-loop (ks)
-  (cond
-    ((null ks) t)
-    ((or (eq (car ks) 'int) (xal-utd-int-p (car ks))) (xal-int-kinds-loop (cdr ks)))
-    (t nil)))
 
 ;; Checks whether a typed expression result carries either a trusted `'bool` or truthiness-only `'tbool` kind.
 (def xal-boolish-p (r)
@@ -2031,17 +2020,10 @@
              (cons (xal-andor-kind 'or (list (car r1) (car r2)))
                    (cat "(if _h : " (cdr r1) " then true else " (cdr r2) ")")))))))))
 
-;; Rebinds parallel `let` variables from temporary `__xal_pb_N` names after all initializers have been evaluated.
-(def xal-emit-par-let-rebinds (pnames tnames bstr)
-  (if (null pnames)
-    bstr
-    (cat "(let " (car pnames) " := " (car tnames) "; "
-         (xal-emit-par-let-rebinds (cdr pnames) (cdr tnames) bstr) ")")))
-
 ;; Evaluates parallel `let` initializers into sequential `__xal_pb_N` temps to preserve non-recursive scoping in Lean.
 (def xal-emit-par-let-temps (pnames vstrs bstr idx tnames)
   (if (null vstrs)
-    (xal-emit-par-let-rebinds pnames (reverse tnames) bstr)
+    (xal-typed-let-star-emit pnames (reverse tnames) bstr)
     (let ((tn (cat "__xal_pb_" (str idx))))
       (cat "(let " tn " := " (car vstrs) "; "
            (xal-emit-par-let-temps pnames (cdr vstrs) bstr (fx+ idx 1) (cons tn tnames)) ")"))))
@@ -2745,11 +2727,3 @@
                 (cons 'bool (cat "(!" (cdr r) ")"))
                 nil))))
          (t (xal-typed-expr-i64-vectors hd args len vt tsigs tenv prop-ctx expected-k vmap sop smap dmap)))))))
-
-;; Contract Prop / Term Translator for <name>_spec theorem emission
-;; Maps integer arithmetic operators in contract clauses to Lean infix operators or `Int.fdiv`/`Int.fmod`.
-(def xal-contract-arith-op (op)
-  (case op
-    (+ "+") (- "-") (* "*")
-    (/ "Int.fdiv") (mod "Int.fmod")
-    (else nil)))

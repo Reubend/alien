@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 149 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <concepts>
@@ -1423,35 +1423,6 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
   return xar_cpp_fix_head(base, kw);
 }
 
-/// Collect user-defined function, macro, and `defvar` names across top-level and module forms to guard C++ prelude names.
-[[nodiscard]] AlVal xar_cpp_user_defs_loop(auto stk, auto acc) {
-  if (al_is_null(stk)) {
-    return acc;
-  } else {
-    const auto f = al_head(stk);
-    const auto rest = al_tail(stk);
-    if (!(al_is_pair(f) && al_is_sym(al_head(f)))) {
-      return xar_cpp_user_defs_loop(rest, acc);
-    } else if ((al_eq(al_head(f), al_sym("def")) ||
-        al_eq(al_head(f), al_sym("defun")) ||
-        al_eq(al_head(f), al_sym("def-")) ||
-        al_eq(al_head(f), al_sym("defun-local"))) &&
-      al_is_pair(al_tail(f)) &&
-      al_truthy(xar_fn_hdr_p(al_head(al_tail(f))))) {
-      const auto [_fsym, fraw, _tps] = xar_split_fn_hdr(al_head(al_tail(f)));
-      return xar_cpp_user_defs_loop(rest, al_put(acc, fraw, true));
-    } else if ((al_eq(al_head(f), al_sym("defmacro")) || al_eq(al_head(f), al_sym("defvar"))) &&
-      al_is_pair(al_tail(f)) &&
-      al_is_sym(al_head(al_tail(f)))) {
-      return xar_cpp_user_defs_loop(rest, al_put(acc, al_str(al_head(al_tail(f))), true));
-    } else if (al_eq(al_head(f), al_sym("module")) && al_is_pair(al_tail(f))) {
-      return xar_cpp_user_defs_loop(xar_append_fast(al_tail(al_tail(f)), rest), acc);
-    } else {
-      return xar_cpp_user_defs_loop(rest, acc);
-    }
-  }
-}
-
 /// Mark slash-bearing top-level `def`/`defmacro`/`defvar` declarations with `tl:` so they never split as `mod::member`.
 [[nodiscard]] AlVal xar_cpp_top_slash_defs_loop(auto forms, auto stbl, auto kw) {
   if (al_is_null(forms)) {
@@ -1496,7 +1467,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     names0,
     xar_synth_ctor_names(forms, xar_name_set(names0, AlMap{}), nullptr)
   );
-  const auto udefs = xar_cpp_user_defs_loop(forms, AlMap{});
+  const auto udefs = xar_erl_collect_all_udefs(forms, AlMap{});
   const auto inames = xar_cpp_internal_names();
   const auto res0 = al_put(xar_list_to_set(xar_cpp_helper_names()), "_", true);
   const auto taken0 = xar_mark_internal(al_map_keys(inames), res0);
@@ -2371,20 +2342,6 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
   }
 }
 
-/// Prototypes of one impl's members.
-[[nodiscard]] std::string xar_cpp_impl_protos(auto ds, auto env, auto stbl, XarStrlist acc) {
-  if (al_is_null(ds)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    return xar_cpp_impl_protos(
-      al_tail(ds),
-      env,
-      stbl,
-      al_cons(xar_cpp_render_defun_proto(al_head(ds), "pub", env, stbl), acc)
-    );
-  }
-}
-
 /// Render a Wave-T9C trait as a C++20 concept conjoined with its `:super` concepts: the impls provide
 /// plain overloads, so the concept states exactly the call expressions a conforming type must support.
 [[nodiscard]] AlVal xar_cpp_render_trait_env(auto f, auto env, auto stbl) {
@@ -2884,19 +2841,6 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     } else {
       return nullptr;
     }
-  }
-}
-
-/// Check whether every expression in a list statically yields C++20 `bool`.
-[[nodiscard]] AlVal xar_cpp_all_static_bool_p(auto xs, auto env, auto stbl) {
-  if (al_is_null(xs)) {
-    return true;
-  } else if (!al_is_pair(xs)) {
-    return nullptr;
-  } else if (al_truthy(xar_cpp_static_bool_p(al_head(xs), env, stbl))) {
-    return xar_cpp_all_static_bool_p(al_tail(xs), env, stbl);
-  } else {
-    return nullptr;
   }
 }
 

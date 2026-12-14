@@ -651,10 +651,6 @@
                      (t
                       (xac-do-compile-with opts compiler self-dir t0))))))))))))))
 
-;; Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building.
-(def xac-do-compile ((opts xac-Opts) (self-dir str) (t0 i64)) -> i64 (!io !fs !net !exec !try)
-  (xac-do-compile-st opts self-dir t0 nil))
-
 ;; ---------------------------------------------------------------------------
 ;; Mode 4b: --eval-fast <code-str> (Warm AF_UNIX Sandbox Evaluation)
 ;; ---------------------------------------------------------------------------

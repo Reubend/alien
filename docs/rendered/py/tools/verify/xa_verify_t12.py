@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 168 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1316,10 +1316,6 @@ def xan_t12_opt_type_refine_in(ty, norm_amap, tp_set):
     else:
         return None
 
-# Wrapper preserving the 2-argument signature for callers without `tp-set`.
-def xan_t12_opt_type_refine(ty, norm_amap):
-    return xan_t12_opt_type_refine_in(ty, norm_amap, None)
-
 # Wrap instantiated refinement predicates in a null guard `(or (null subj) ...)` for nullable `(? Alias)`.
 def xan_t12_opt_wrap_facts(fs, subj):
     if (fs is None):
@@ -1356,10 +1352,6 @@ def xan_t12_check_refine_pos_in(ty, tmap, norm_amap, tp_set, ctx, allow_top):
             None,
             ("Refinement type alias in " + ctx + " where nothing discharges its predicate: " + str(ty))
         )
-
-# Wrapper preserving the 4-argument signature for callers without `tmap` or `tp-set`.
-def xan_t12_check_refine_pos(ty, norm_amap, ctx, allow_top):
-    return xan_t12_check_refine_pos_in(ty, None, norm_amap, None, ctx, allow_top)
 
 # Expand one direct argument of a top-level generic `data` type, preserving a bare refined alias as an internal
 # `(__xan_ref base binder pred ...)` node so its invariant survives alias expansion into the ADT kind.
@@ -1425,10 +1417,6 @@ def xan_t12_refine_param_facts_in(ps, norm_amap, tp_set, ctx, acc):
         else:
             return xan_t12_refine_param_facts_in(tail(ps), norm_amap, tp_set, ctx, acc)
 
-# Wrapper preserving the 4-argument signature for callers without `tp-set`.
-def xan_t12_refine_param_facts(ps, norm_amap, ctx, acc):
-    return xan_t12_refine_param_facts_in(ps, norm_amap, None, ctx, acc)
-
 # The implicit ensures a refined def return type (or nullable `(? Alias)`) contributes, skipping bound type
 # parameters in `tp-set`, so the result is PROVEN to satisfy the predicate instead of being assumed to.
 def xan_t12_refine_ret_ens_in(ty, norm_amap, tp_set, ctx):
@@ -1443,10 +1431,6 @@ def xan_t12_refine_ret_ens_in(ty, norm_amap, tp_set, ctx):
         )
     else:
         return cons(True, None)
-
-# Wrapper preserving the 3-argument signature for callers without `tp-set`.
-def xan_t12_refine_ret_ens(ty, norm_amap, ctx):
-    return xan_t12_refine_ret_ens_in(ty, norm_amap, None, ctx)
 
 # A raw positional write to a declared struct or ADT value could install a field violating a refinement
 # invariant, so it is named explicitly rather than falling through to the generic unmodelled-op message.
@@ -2098,10 +2082,6 @@ def xan_t12_check_eff_ctors_loop(defuns, sopmap, vmap, inv_adts, inv_fns):
 def xan_t12_check_eff_ctors_in(defuns, sopmap, vmap, smap, dmap, tsigs):
     inv_set = xan_t14_inv_types(smap, dmap)
     return xan_t12_check_eff_ctors_loop(defuns, sopmap, vmap, xan_t12_collect_inv_adts(defuns, smap, dmap, inv_set), xan_t12_collect_inv_fns(tsigs, inv_set))
-
-# Wrapper preserving the 3-argument signature for callers without `smap`, `dmap`, or `tsigs`.
-def xan_t12_check_eff_ctors(defuns, sopmap, vmap):
-    return xan_t12_check_eff_ctors_loop(defuns, sopmap, vmap, {}, {})
 
 # Does a raw alias target mention any refinement alias name anywhere inside it?
 def xan_t12_raw_ref_loop(stk, rawmap):

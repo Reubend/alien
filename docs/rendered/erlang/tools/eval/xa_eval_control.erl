@@ -1550,7 +1550,7 @@ xae_pat_check_dups(Pat, Genv, Seen) ->
                 case (not is_atom(Hd)) of
                     true -> xae_raise("match: invalid pattern");
                     false -> case ((Hd =:= quote) orelse (Hd =:= '__xa_vec_lit')) of
-                        true -> case al_truthy(xae_proper_list_p(Pargs)) of
+                        true -> case al_truthy(xae_case_proper_p(Pargs)) of
                             true -> Seen;
                             false -> xae_raise("match: invalid pattern list")
                         end;

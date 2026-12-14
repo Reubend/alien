@@ -295,24 +295,6 @@
          (base (if (stringp hit2) hit2 (xar-pascal-loop raw 0 (len raw) t nil))))
     (xar-cpp-fix-head base kw)))
 
-;; Collect user-defined function, macro, and `defvar` names across top-level and module forms to guard C++ prelude names.
-(def xar-cpp-user-defs-loop (stk acc)
-  (if (null stk)
-    acc
-    (let ((f (car stk))
-          (rest (cdr stk)))
-      (cond
-        ((not (and (pairp f) (symbolp (car f)))) (xar-cpp-user-defs-loop rest acc))
-        ((and (or (eq (car f) 'def) (eq (car f) 'defun) (eq (car f) 'def-) (eq (car f) 'defun-local))
-              (pairp (cdr f)) (xar-fn-hdr-p (cadr f)))
-         (bind (_fsym fraw _tps) (xar-split-fn-hdr (cadr f))
-           (xar-cpp-user-defs-loop rest (put acc fraw t))))
-        ((and (or (eq (car f) 'defmacro) (eq (car f) 'defvar)) (pairp (cdr f)) (symbolp (cadr f)))
-         (xar-cpp-user-defs-loop rest (put acc (str (cadr f)) t)))
-        ((and (eq (car f) 'module) (pairp (cdr f)))
-         (xar-cpp-user-defs-loop (xar-append-fast (cddr f) rest) acc))
-        (t (xar-cpp-user-defs-loop rest acc))))))
-
 ;; Mark slash-bearing top-level `def`/`defmacro`/`defvar` declarations with `tl:` so they never split as `mod::member`.
 (def xar-cpp-top-slash-defs-loop (forms stbl kw)
   (if (null forms)
@@ -344,7 +326,7 @@
          (kw0 (xar-cpp-top-slash-defs-loop forms stbl kw01))
          (names0 (xar-collect-syms forms nil (map) nil))
          (names (xar-append-fast names0 (xar-synth-ctor-names forms (xar-name-set names0 (map)) nil)))
-         (udefs (xar-cpp-user-defs-loop forms (map)))
+         (udefs (xar-erl-collect-all-udefs forms (map)))
          (inames (xar-cpp-internal-names))
          (res0 (put (xar-list-to-set (xar-cpp-helper-names)) "_" t))
          (taken0 (xar-mark-internal (map-keys inames) res0))
@@ -917,13 +899,6 @@
           (cons (xar-cpp-impl-protos-for rf (xar-impl-members rf) tkey renv stbl nil) acc)
           acc)))))
 
-;; Prototypes of one impl's members.
-(def xar-cpp-impl-protos (ds env stbl (acc xar-StrList)) -> str
-  (if (null ds)
-    (bytes-concat (reverse acc))
-    (xar-cpp-impl-protos (cdr ds) env stbl
-      (cons (xar-cpp-render-defun-proto (car ds) "pub" env stbl) acc))))
-
 ;; Render a Wave-T9C trait as a C++20 concept conjoined with its `:super` concepts: the impls provide
 ;; plain overloads, so the concept states exactly the call expressions a conforming type must support.
 (def xar-cpp-render-trait-env (f env stbl)
@@ -1237,15 +1212,6 @@
             (or (and (not (null cm)) (has bfns (cat cm "/" low)))
                 (has bfns low))))
          (t nil))))))
-
-;; Check whether every expression in a list statically yields C++20 `bool`.
-(def xar-cpp-all-static-bool-p (xs env stbl)
-  (cond
-    ((null xs) t)
-    ((not (pairp xs)) nil)
-    ((xar-cpp-static-bool-p (car xs) env stbl)
-     (xar-cpp-all-static-bool-p (cdr xs) env stbl))
-    (t nil)))
 
 ;; Return true iff an Alien type expression resolves through aliases and optional `?` to a `list` type.
 (def xar-cpp-alien-ty-is-list-p (ty env stbl)

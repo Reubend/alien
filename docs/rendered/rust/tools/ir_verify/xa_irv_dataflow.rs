@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 184 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1291,11 +1291,6 @@ pub fn xav_fpm_eq_p(a: XaiFpMap, b: XaiFpMap) -> bool {
     } else {
         xav_fpm_eq_loop(map_keys(a), a, b)
     }
-}
-
-/// Test whether a bit is set in the abstract state's frame/provenance flags word.
-pub fn xav_flag_p(flags: i64, bit: i64) -> bool {
-    (!((flags & bit) == 0))
 }
 
 /// Set a bit in the abstract state's frame/provenance flags word.

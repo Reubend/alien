@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 78 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 67 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -766,11 +766,6 @@ function xaoCertStepsOkPCtx(steps, vmap, shadow, intVars, lawMap, bmap, tctx) {
   }
 }
 
-/** Verify that every step in a proof chain uses only built-in/const-fold rules and certificateable terms. */
-function xaoCertStepsOkP(steps, vmap, shadow, bmap) {
-  return xaoCertStepsOkPCtx(steps, vmap, shadow, null, null, bmap, null);
-}
-
 /** Verify per-argument proof certificates for a bottom-up optimized operator application under `tctx`. */
 // local
 function xaoCertArgPcertsOkPCtx(origs, opts, pcs, vmap, shadow, intVars, lawMap, bmap, tctx) {
@@ -785,11 +780,6 @@ function xaoCertArgPcertsOkPCtx(origs, opts, pcs, vmap, shadow, intVars, lawMap,
       return null;
     }
   }
-}
-
-/** Verify per-argument proof certificates for a bottom-up optimized operator application. */
-function xaoCertArgPcertsOkP(origs, opts, pcs, vmap, shadow, bmap) {
-  return xaoCertArgPcertsOkPCtx(origs, opts, pcs, vmap, shadow, null, null, bmap, null);
 }
 
 /** Verify binding RHS proof certificates for a let or let* form under `tctx`, tracking `int-vars` for step replay. */
@@ -823,12 +813,6 @@ function xaoCertBcertsOkPCtx(bcerts, vmap, shadow, evalIv, seqP, vmapOut, shadow
       }
     }
   }
-}
-
-/** Verify binding RHS proof certificates for a let or let* form before Lean 4 emission. */
-function xaoCertBcertsOkP(bcerts, vmap, shadow, seqP, vmapOut, shadowOut, bmap) {
-  const [ok, vm2, sh2, _iv2] = xaoCertBcertsOkPCtx(bcerts, vmap, shadow, null, seqP, vmapOut, shadowOut, null, null, bmap, null);
-  return [ok, vm2, sh2];
 }
 
 /** Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof under `tctx`. */
@@ -891,11 +875,6 @@ function xaoCertPcertOkPCtx(orig, opt, pcert, vmap, shadow, intVars, lawMap, bma
       return null;
     }
   }
-}
-
-/** Decide whether a structured proof certificate can be emitted as a complete sorry-free Lean 4 proof. */
-function xaoCertPcertOkP(orig, opt, pcert, vmap, shadow, bmap) {
-  return xaoCertPcertOkPCtx(orig, opt, pcert, vmap, shadow, null, null, bmap, null);
 }
 
 /** Return true if an inferred Lean 4 semantic predicate guarantees trap-free totality. */
@@ -1309,11 +1288,6 @@ function xaoEmitCertOneStepCtx(sfrom, sto, srule, sdir, vmap, shadow, intVars, l
   }
 }
 
-/** Emit a Lean 4 tactic proof for one equational rewrite step, wrapping nested edits in congrArg. */
-function xaoEmitCertOneStep(sfrom, sto, srule, sdir, vmap, shadow, intVars, lawMap, ctr) {
-  return xaoEmitCertOneStepCtx(sfrom, sto, srule, sdir, vmap, shadow, intVars, lawMap, null, ctr);
-}
-
 /** Accumulate Eq.trans prefixes in order under `tctx`, sharing one closing parenthesis per preceding step. */
 // local
 /** @param {XaoStrList} prefix @param {XaoStrList} suffix */
@@ -1341,11 +1315,6 @@ function xaoEmitCertStepChainCtx(steps, vmap, shadow, intVars, lawMap, tctx, ctr
   } else {
     return xaoEmitCertStepChainLoopCtx(steps, vmap, shadow, intVars, lawMap, tctx, ctr, null, null);
   }
-}
-
-/** Chain Lean rewrite steps in one pass without repeatedly copying the remaining proof string. */
-function xaoEmitCertStepChain(steps, vmap, shadow, intVars, lawMap, ctr) {
-  return xaoEmitCertStepChainCtx(steps, vmap, shadow, intVars, lawMap, null, ctr);
 }
 
 /** Replace the nth element of a list (used to step arguments one by one during app congruence proof emission). */
@@ -1387,11 +1356,6 @@ function xaoEmitCertAppArgsCtx(op, curArgs, argOpts, argPcs, idx, vmap, pmap, sh
       }
     }
   }
-}
-
-/** Emit sequential congrArg + Eq.trans proofs for optimized call arguments followed by outer e-graph steps. */
-function xaoEmitCertAppArgs(op, curArgs, argOpts, argPcs, idx, vmap, pmap, shadow, intVars, lawMap, outerSteps, ctr) {
-  return xaoEmitCertAppArgsCtx(op, curArgs, argOpts, argPcs, idx, vmap, pmap, shadow, intVars, lawMap, outerSteps, null, ctr);
 }
 
 /** Unconditional AlienOptRules closure lemma for a partial fix (fx ops) or int (generic + - *) predicate, or nil. */
@@ -1541,11 +1505,6 @@ function xaoEmitCertLetstarProofCtx(bcerts, origBody, optBody, bodyPc, vmap, pma
   }
 }
 
-/** Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a sequential let* expression. */
-function xaoEmitCertLetstarProof(bcerts, origBody, optBody, bodyPc, vmap, pmap, shadow, intVars, lawMap, ctr) {
-  return xaoEmitCertLetstarProofCtx(bcerts, origBody, optBody, bodyPc, vmap, pmap, shadow, intVars, lawMap, null, ctr);
-}
-
 /** Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression under `tctx`. */
 // local
 function xaoEmitCertLetProofCtx(bcerts, origBody, optBody, bodyPc, evalVm, evalPm, evalSh, evalIv, bodyVm, bodyPm, bodySh, bodyIv, lawMap, tctx, ctr) {
@@ -1576,11 +1535,6 @@ function xaoEmitCertLetProofCtx(bcerts, origBody, optBody, bodyPc, evalVm, evalP
   }
 }
 
-/** Emit nested evalLet_congr / evalLet_congr_pred Lean 4 proofs for a parallel let expression. */
-function xaoEmitCertLetProof(bcerts, origBody, optBody, bodyPc, evalVm, evalPm, evalSh, evalIv, bodyVm, bodyPm, bodySh, bodyIv, lawMap, ctr) {
-  return xaoEmitCertLetProofCtx(bcerts, origBody, optBody, bodyPc, evalVm, evalPm, evalSh, evalIv, bodyVm, bodyPm, bodySh, bodyIv, lawMap, null, ctr);
-}
-
 /** Dispatch Lean 4 tactic proof generation over structured proof certificates under `tctx`. */
 // local
 function xaoEmitCertProofCtx(orig, opt, pcert, vmap, pmap, shadow, intVars, lawMap, tctx, ctr) {
@@ -1600,11 +1554,6 @@ function xaoEmitCertProofCtx(orig, opt, pcert, vmap, pmap, shadow, intVars, lawM
       return ["rfl", ctr];
     }
   }
-}
-
-/** Dispatch Lean 4 tactic proof generation over structured proof certificates (steps, let*, let, app). */
-function xaoEmitCertProof(orig, opt, pcert, vmap, pmap, shadow, intVars, lawMap, ctr) {
-  return xaoEmitCertProofCtx(orig, opt, pcert, vmap, pmap, shadow, intVars, lawMap, null, ctr);
 }
 
 /**
@@ -1670,12 +1619,6 @@ function xaoEmitDefunCertBodyCtx(tname, bstr, eOrig, eOpt, pc, vmap, pmap, psh, 
     const [sProof, _c3] = xaoEmitCertProofCtx(eOrig, eOpt, pc, vmap, pmap, psh, piv, lawMap, tctx, 0n);
     return ("theorem " + tname + bstr + " :\n" + "    " + sOrig + " =\n" + "    " + sOpt + " := by\n" + "  " + sProof + "\n" + "#print axioms " + tname + "\n\n");
   }
-}
-
-/** Emit one Lean 4 equivalence theorem and `#print axioms` check inside a scratch arena so temporary string/proof allocations stay bounded. */
-/** @param {string} tname @param {string} bstr @param {XaoSymStrMap} vmap @param {XaoSymAnyMap} pmap @param {XaoShadowSet} psh @param {XaoSymAnyMap} piv @param {XaoLawMap} lawMap @returns {string} */
-function xaoEmitDefunCertBody(tname, bstr, eOrig, eOpt, pc, vmap, pmap, psh, piv, lawMap) {
-  return xaoEmitDefunCertBodyCtx(tname, bstr, eOrig, eOpt, pc, vmap, pmap, psh, piv, lawMap, null);
 }
 
 /** Emit one complete Lean 4 soundness theorem and #print axioms check for a rewritten defun. */

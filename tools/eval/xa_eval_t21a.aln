@@ -131,7 +131,7 @@
      (if (xae-t21a-valid-type-ident-p hdr)
        nil
        (xae-raise (cat "newtype: invalid type name " (xae-format-sexp hdr)))))
-    ((and (pairp hdr) (xae-proper-list-p hdr) (xae-t21a-valid-type-ident-p (car hdr)))
+    ((and (pairp hdr) (xae-case-proper-p hdr) (xae-t21a-valid-type-ident-p (car hdr)))
      (if (pairp (cdr hdr))
        (xae-t21a-check-tparams (cdr hdr) (put (map) (string-downcase (str (car hdr))) t) nil)
        (xae-raise (cat "newtype: generic type header expects at least 1 type parameter " (xae-format-sexp hdr)))))
@@ -151,7 +151,7 @@
 
 ;; Recursively scans a newtype base type for any header type parameter used as a vector length index (message 17).
 (def- xae-t21a-chk-no-len-param (ty tpset) -> bool
-  (if (not (and (pairp ty) (xae-proper-list-p ty) (symbolp (car ty)) (not (null (car ty)))))
+  (if (not (and (pairp ty) (xae-case-proper-p ty) (symbolp (car ty)) (not (null (car ty)))))
     t
     (let* ((hs (xae-unbang-type-str (car ty)))
            (args (cdr ty))
@@ -173,7 +173,7 @@
 
 ;; Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`.
 (def- xae-t21a-desugar-one (f)
-  (if (or (not (xae-proper-list-p f))
+  (if (or (not (xae-case-proper-p f))
           (not (pairp (cdr f)))
           (not (pairp (cddr f))))
     (xae-raise "newtype: expected (newtype Name BaseType [field-name])")
@@ -182,7 +182,7 @@
            (rest (cdr (cddr f)))
            (tps (xae-t21a-check-hdr hdr))
            (_bt (if (or (xae-t21a-valid-type-sym-p base)
-                        (and (pairp base) (xae-proper-list-p base)
+                        (and (pairp base) (xae-case-proper-p base)
                              (xae-t21a-valid-type-sym-p (car base)) (pairp (cdr base))))
                   t
                   (xae-raise (cat "newtype: invalid base type " (xae-format-sexp base)))))
@@ -230,7 +230,7 @@
            (equal (string-downcase (str (car f))) "import")
            (pairp (cdr f)) (symbolp (cadr f)) (not (null (cadr f)))
            (equal (string-downcase (str (cadr f))) "macros")
-           (xae-proper-list-p f))
+           (xae-case-proper-p f))
     (cons t (xae-t21a-find-as-alias (cddr f)))
     (cons nil nil)))
 
@@ -301,7 +301,7 @@
            (cons (xae-t21a-desugar-one f) acc) t))
         ((and (not in-mod) (symbolp (car f)) (not (null (car f)))
               (equal (string-downcase (str (car f))) "module")
-              (pairp (cdr f)) (xae-proper-list-p f))
+              (pairp (cdr f)) (xae-case-proper-p f))
          (bind (mbody mfound) (xae-t21a-desugar-scope (cddr f) (put (map) "macros" t) has-mm t nil nil)
            (let ((mbody2 (if (and mfound (not has-mm)) (xae-t21a-strip-macros-imports mbody nil) mbody)))
              (xae-t21a-desugar-scope (cdr forms) maliases has-mm in-mod
@@ -428,7 +428,7 @@
          ((and (not (null ar)) (null (at ar 0))) (xae-t21a-ta-exp (at ar 1) (map) (map) t smap (fx+ depth 1)))
          ((and inbody (null ar) (equal (xae-lookup-tdecl-arity s smap) 0)) (list 'struct ty))
          (t ty))))
-    ((and (pairp ty) (xae-proper-list-p ty) (symbolp (car ty)) (not (null (car ty))))
+    ((and (pairp ty) (xae-case-proper-p ty) (symbolp (car ty)) (not (null (car ty))))
      (let ((hs (string-downcase (str (car ty)))))
        (if (or (equal hs "struct") (equal hs "quote"))
          ty
@@ -784,7 +784,7 @@
                  "")))
       (cond
         ((and (equal hn "__xa_mod_top") (pairp (cddr f))) (xae-t21a-chk-defs (cons (nth 2 f) (cdr forms)) hm smap))
-        ((and (equal hn "progn") (xae-proper-list-p f)) (xae-t21a-chk-defs (append (cdr f) (cdr forms)) hm smap))
+        ((and (equal hn "progn") (xae-case-proper-p f)) (xae-t21a-chk-defs (append (cdr f) (cdr forms)) hm smap))
         (t (let ((_c (xae-t21a-chk-names (xae-t21a-form-names hn f smap) hm)))
              (xae-t21a-chk-defs (cdr forms) hm smap)))))))
 
@@ -816,7 +816,7 @@
            (hn (if (and (pairp f) (symbolp (car f)) (not (null (car f))) (pairp (cdr f))) (string-downcase (str (car f))) "")))
       (cond
         ((and (equal hn "__xa_mod_top") (pairp (cddr f))) (xae-t21a-top-names (cons (nth 2 f) (cdr forms)) smap acc defs-p))
-        ((and (equal hn "progn") (xae-proper-list-p f)) (xae-t21a-top-names (append (cdr f) (cdr forms)) smap acc defs-p))
+        ((and (equal hn "progn") (xae-case-proper-p f)) (xae-t21a-top-names (append (cdr f) (cdr forms)) smap acc defs-p))
         ((and (equal hn "extern-c") (symbolp (cadr f)) (not (null (cadr f))))
          (xae-t21a-top-names (cdr forms) smap (vec (cons (cadr f) (at acc 0)) (at acc 1)) defs-p))
         ((not defs-p) (xae-t21a-top-names (cdr forms) smap acc defs-p))
@@ -904,7 +904,7 @@
     ((and (symbolp ty) (not (null ty)))
      (let ((a (xae-lookup-alias (string-downcase (str ty)) smap)))
        (if (and (vecp a) (not (pairp (at a 0)))) (xae-t21n-unalias (at a 1) smap (fx+ d 1)) ty)))
-    ((and (pairp ty) (symbolp (car ty)) (not (null (car ty))) (xae-proper-list-p ty))
+    ((and (pairp ty) (symbolp (car ty)) (not (null (car ty))) (xae-case-proper-p ty))
      (let ((a (xae-lookup-alias (string-downcase (str (car ty))) smap)))
        (if (and (vecp a) (pairp (at a 0)) (fx= (xae-proper-list-len-loop (at a 0) 0) (xae-proper-list-len-loop (cdr ty) 0)))
          (xae-t21n-unalias (xae-t15-subst-many (at a 1) (xae-t21n-zip (at a 0) (cdr ty) (map))) smap (fx+ d 1))
@@ -1044,11 +1044,11 @@
   (let ((h (xae-top-head f)))
     (cond
       ((xae-impl-def-head-p (if (pairp f) (car f) nil)) (xae-t21n-def f cx))
-      ((and (equal h "impl") (xae-proper-list-p f) (pairp (cdr f)))
+      ((and (equal h "impl") (xae-case-proper-p f) (pairp (cdr f)))
        (if (xae-t15-impl-par-form-p (cdr f))
          (cons (car f) (cons (cadr f) (cons (nth 2 f) (xae-t21n-items (cdr (cddr f)) (xae-t21n-impl-cx f cx) nil))))
          (cons (car f) (cons (cadr f) (xae-t21n-items (cddr f) cx nil)))))
-      ((and (equal h "__xa_mod_top") (xae-proper-list-p f) (fx= (xae-proper-list-len-loop f 0) 3))
+      ((and (equal h "__xa_mod_top") (xae-case-proper-p f) (fx= (xae-proper-list-len-loop f 0) 3))
        (list (car f) (cadr f) (xae-t21n-top (nth 2 f) cx)))
       ((or (equal h "struct") (equal h "defstruct") (equal h "data") (equal h "type") (equal h "trait")
            (equal h "export") (equal h "extern-c") (equal h "export-c") (equal h "law") (equal h "bidi-law")
@@ -1068,7 +1068,7 @@
 ;; parameters (and, for an unconstrained generic, its open type variables, xae-t21n-open-tvs, or for a template its
 ;; abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
 (def xae-t21n-def (f cx0)
-  (if (not (and (xae-proper-list-p f) (fx>= (xae-proper-list-len-loop f 0) 3)))
+  (if (not (and (xae-case-proper-p f) (fx>= (xae-proper-list-len-loop f 0) 3)))
     f
     (let* ((cx (vec (at cx0 0) (at cx0 1) (at cx0 2) (at cx0 3) (at cx0 4)
                     (if (pairp (cadr f)) (xae-t21n-open-tvs (cdr (cadr f)) (map)) (map))
@@ -1138,9 +1138,9 @@
   (if (not (pairp ws))
     (values bs fs eqs)
     (let* ((w (car ws))
-           (is-eq (and (pairp w) (xae-proper-list-p w) (fx= (xae-proper-list-len-loop w 0) 3)
+           (is-eq (and (pairp w) (xae-case-proper-p w) (fx= (xae-proper-list-len-loop w 0) 3)
                        (symbolp (car w)) (not (null (car w))) (equal (str (car w)) "=")))
-           (ta (if (and (not is-eq) (pairp w) (xae-proper-list-p w) (symbolp (car w)) (not (null (car w))))
+           (ta (if (and (not is-eq) (pairp w) (xae-case-proper-p w) (symbolp (car w)) (not (null (car w))))
                  (xae-t18b-strip-eff-args (cdr w))
                  nil))
            (tn (if (and (pairp ta) (null (cdr ta))) (xae-t21n-tr-name (car w)) ""))
@@ -1224,7 +1224,7 @@
 (def xae-t21n-values-tys (pty)
   (cond
     ((null pty) nil)
-    ((and (pairp pty) (xae-proper-list-p pty) (symbolp (car pty)) (equal (string-downcase (str (car pty))) "values"))
+    ((and (pairp pty) (xae-case-proper-p pty) (symbolp (car pty)) (equal (string-downcase (str (car pty))) "values"))
      (cdr pty))
     (t (list pty))))
 
@@ -1247,7 +1247,7 @@
 ;; Rewrites one expression (see T21A.6).
 (def xae-t21n-ex (e env cx)
   (cond
-    ((not (and (pairp e) (xae-proper-list-p e))) e)
+    ((not (and (pairp e) (xae-case-proper-p e))) e)
     ((and (symbolp (car e)) (not (null (car e))))
      (xae-t21n-form (string-downcase (str (car e))) e (cdr e) env cx))
     (t (xae-t21n-exs e env cx nil))))
@@ -1403,13 +1403,6 @@
          (tr (if (null msig) nil (get (at t15 1) (at msig 0)))))
     (and (not (null tr)) (pairp (at tr 1)) (null (cdr (at tr 1))))))
 
-;; Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1.
-(def xae-t21n-self-idx (ptys (tp str) (i i64)) -> i64
-  (cond
-    ((not (pairp ptys)) -1)
-    ((and (symbolp (car ptys)) (not (null (car ptys))) (equal (string-downcase (str (car ptys))) tp)) i)
-    (t (xae-t21n-self-idx (cdr ptys) tp (fx+ i 1)))))
-
 ;; Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
 ;; parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
 (def xae-t21n-tcall (e args env cx)
@@ -1419,7 +1412,7 @@
          (tp (string-downcase (str (car (at (get (at t15 1) tnm) 1)))))
          (ptys (at msig 2))
          (sargs (xae-t21n-exs args env cx nil))
-         (si (xae-t21n-self-idx ptys tp 0)))
+         (si (xae-t12-find-tparam-idx ptys tp 0)))
     (if (or (fx< si 0) (not (fx= (xae-proper-list-len-loop args 0) (xae-proper-list-len-loop ptys 0))))
       (cons (car e) sargs)
       (let ((hit (xae-t21n-disp tnm (at msig 1) (xae-t21n-ty (nth si args) env cx) cx)))
@@ -1467,7 +1460,7 @@
 ;; nothing, as in the compiler), has a shape the checks judge (xae-t21n-known-ty-p) and is no `dyn` type (a call on one
 ;; dispatches through its vtable).
 (def xae-t21n-chk-p (d (tn str) cx) -> bool
-  (and (not (null d)) (or (xae-t21n-ment-p d (at cx 1)) (xae-t21n-open-p d (at cx 5))) (xae-t21n-known-ty-p d tn cx)
+  (and (not (null d)) (or (xae-t21n-ment-p d (at cx 1)) (xae-t21n-ment-p d (at cx 5))) (xae-t21n-known-ty-p d tn cx)
        (not (and (pairp d) (eq (car d) 'dyn)))))
 
 ;; True when normalized type `ty` is one the static checks for trait `tn` judge as the compiler does: every constructor
@@ -1478,7 +1471,7 @@
 ;; left to run-time dispatch.
 (def xae-t21n-known-ty-p (ty (tn str) cx) -> bool
   (cond
-    ((pairp ty) (and (symbolp (car ty)) (not (null (car ty))) (xae-proper-list-p ty)))
+    ((pairp ty) (and (symbolp (car ty)) (not (null (car ty))) (xae-case-proper-p ty)))
     ((and (symbolp ty) (not (null ty)))
      (let ((h (str ty)))
        (or (has (at cx 1) h) (xae-impl-target-ok-p h (at (at cx 0) 0))
@@ -1516,7 +1509,7 @@
 ;; target shape goes through the pattern matcher. Returns `(values ok binding)`.
 (def xae-t21n-tg-bind (bi ty cx)
   (let ((tg (car (at bi 1))))
-    (if (and (pairp tg) (xae-proper-list-p ty) (xae-t21n-dist-tps-p (cdr tg) (at bi 3) (map))
+    (if (and (pairp tg) (xae-case-proper-p ty) (xae-t21n-dist-tps-p (cdr tg) (at bi 3) (map))
              (fx= (xae-proper-list-len-loop (cdr tg) 0) (xae-proper-list-len-loop (cdr ty) 0)))
       (values t (xae-t21n-zip (cdr tg) (cdr ty) (map)))
       (xae-t15-match-ty-list (at bi 1) (list ty) (at bi 3) (at (at cx 0) 0) (map)))))
@@ -1555,7 +1548,7 @@
   (if (not (pairp ws))
     t
     (let* ((w (car ws))
-           (ta (if (and (pairp w) (xae-proper-list-p w) (symbolp (car w)) (not (null (car w))) (not (equal (str (car w)) "=")))
+           (ta (if (and (pairp w) (xae-case-proper-p w) (symbolp (car w)) (not (null (car w))) (not (equal (str (car w)) "=")))
                  (xae-t18b-strip-eff-args (cdr w))
                  nil)))
       (and (or (not (and (pairp ta) (null (cdr ta))))
@@ -1644,7 +1637,7 @@
 
 ;; True when static type `d` mentions a type variable of the template being rewritten (context slot 6).
 (def xae-t21n-abs-ment-p (d cx) -> bool
-  (and (not (null (at cx 6))) (xae-t21n-open-p d (at (at cx 6) 1))))
+  (and (not (null (at cx 6))) (xae-t21n-ment-p d (at (at cx 6) 1))))
 
 ;; Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
 ;; check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
@@ -1656,7 +1649,7 @@
     (cond
       ((and (pairp d) (eq (car d) 'dyn)) t)
       ((symbolp d) (xae-t21n-ent-trs (list tn) d cx))
-      ((not (and (symbolp (car d)) (not (null (car d))) (xae-proper-list-p d))) t)
+      ((not (and (symbolp (car d)) (not (null (car d))) (xae-case-proper-p d))) t)
       ((xae-t21n-conc-impl-p tn (str (car d)) (get-or (at (at cx 0) 2) tn nil)) t)
       (t
        (let ((bi (get (at cx 3) (cat tn "|" (str (car d))))))
@@ -1690,7 +1683,7 @@
 ;; xae-t21n-ent-trs at a constrained generic's binding `bt` when it mentions a type variable of the template; a closed
 ;; binding is checked when the call runs.
 (def xae-t21n-ent-open (trs bt cx) -> bool
-  (or (not (xae-t21n-open-p bt (at (at cx 6) 1))) (xae-t21n-ent-trs trs bt cx)))
+  (or (not (xae-t21n-ment-p bt (at (at cx 6) 1))) (xae-t21n-ent-trs trs bt cx)))
 
 ;; Checks a `pack-dyn` for trait `tn` at receiver `d` over the template's own type variables, as the compiler's
 ;; `xa-trmp-chk-entailed` does: the constraint `(tn d)` must be entailed (xae-t21n-entailed-p).
@@ -1709,8 +1702,8 @@
       ((fx> d 16) nil)
       ((xae-eff-member-p (xae-t21n-fact-key tn ty) (at (at cx 6) 2)) t)
       ((and (symbolp ty) (not (null ty)) (has bs (str ty))) (xae-eff-member-p tn (get bs (str ty))))
-      ((not (xae-t21n-open-p ty bs)) (xae-t21n-impl-ok-p tn ty cx 0))
-      ((and (pairp ty) (symbolp (car ty)) (not (null (car ty))) (xae-proper-list-p ty))
+      ((not (xae-t21n-ment-p ty bs)) (xae-t21n-impl-ok-p tn ty cx 0))
+      ((and (pairp ty) (symbolp (car ty)) (not (null (car ty))) (xae-case-proper-p ty))
        (let ((bi (get (at cx 3) (cat tn "|" (str (car ty))))))
          (and (not (null bi))
               (bind (ok bm) (xae-t21n-tg-bind bi ty cx)
@@ -1728,7 +1721,7 @@
 ;; of blanket impls (`xa-trdyn-erasable-p`): a constructor application whose constructor has, for the trait and every
 ;; supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
 (def xae-t21n-chk-open-pack (sp d cx) -> bool
-  (if (or (not (xae-t21n-open-p d (at cx 5)))
+  (if (or (not (xae-t21n-ment-p d (at cx 5)))
           (and (null (at sp 2)) (pairp d)
                (xae-t21n-free-impls-p (cons (at sp 0) (xae-t21n-all-sups (at sp 0) cx)) (str (car d)) cx)))
     t
@@ -1749,13 +1742,6 @@
     ((and (symbolp (car cs)) (not (null (car cs))) (equal (string-downcase (str (car cs))) ":where"))
      (not (pairp (cdr cs))))
     ((or (symbolp (car cs)) (and (pairp (car cs)) (null (cdr (car cs))))) (xae-t21n-cs-free-p (cdr cs)))
-    (t nil)))
-
-;; True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic).
-(def xae-t21n-open-p (ty tvs) -> bool
-  (cond
-    ((and (symbolp ty) (not (null ty))) (has tvs (str ty)))
-    ((pairp ty) (or (xae-t21n-open-p (car ty) tvs) (xae-t21n-open-p (cdr ty) tvs)))
     (t nil)))
 
 ;; Bound types of type parameters `tps` (in order) from binding map `b`, or nil when one is unbound.
@@ -1861,7 +1847,7 @@
       ((not (or (xae-t21n-any-p a) (xae-t21n-anyb-p pn b))) (xae-t15-match-ty p a tpset smap b))
       ((and (symbolp pn) (not (null pn)) (has tpset (str pn)))
        (if (has b (str pn)) (values (xae-t21n-gcons-p (get b (str pn)) a smap) b) (values t (put b (str pn) a))))
-      ((and (pairp pn) (pairp a) (xae-proper-list-p pn) (xae-proper-list-p a) (symbolp (car pn)) (not (null (car pn)))
+      ((and (pairp pn) (pairp a) (xae-case-proper-p pn) (xae-case-proper-p a) (symbolp (car pn)) (not (null (car pn)))
             (eq (car pn) (car a)) (fx= (len pn) (len a)) (not (has tpset (str (car pn))))
             (null (xae-t15-lookup-assoc (str (car pn)) smap)) (not (xae-t15-record-form-p pn)))
        (bind (ok1 b1) (xae-t21n-gmatch (cdr pn) (cdr a) tpset smap t b) (values ok1 (if ok1 b1 b))))
@@ -1890,7 +1876,7 @@
 ;; Normalized type `ty` with every `(? any)` inside it read as `any`.
 (def xae-t21n-unopt (ty)
   (cond
-    ((not (and (pairp ty) (xae-proper-list-p ty))) ty)
+    ((not (and (pairp ty) (xae-case-proper-p ty))) ty)
     ((and (symbolp (car ty)) (equal (str (car ty)) "?") (fx= (len ty) 2) (eq (xae-t21n-unopt (cadr ty)) 'any)) 'any)
     (t (xae-t21n-unopt-list ty nil))))
 
@@ -1996,7 +1982,7 @@
                     (if ok (xae-t21n-binds-list (at bi 0) b nil) nil)))))
        (xae-t21n-pack-tr-specs (append (if (null tr) nil (xae-t21n-sup-names (at tr 3) nil)) (cdr trs)) d cx (put vis tn t)
          (if (and (not (null tr)) (not (null bl)) (or (xae-t21n-ment-p bl (at cx 1)) (has (at cx 1) hn))
-                  (or (not (or (xae-t21n-open-p bl (at cx 5)) (and (xae-t21n-abs-ment-p bl cx) (not (xae-t21n-ment-p bl (at cx 1))))))
+                  (or (not (or (xae-t21n-ment-p bl (at cx 5)) (and (xae-t21n-abs-ment-p bl cx) (not (xae-t21n-ment-p bl (at cx 1))))))
                       (xae-t21n-cs-free-p (at bi 4)))
                   (xae-t21n-pack-cs-ok-p (at bi 4) (xae-t21n-zip (at bi 0) bl (map)) cx))
            (let ((ms (xae-t21n-pack-m-specs (at tr 2) bi tn hn bl cx acc))
@@ -2092,7 +2078,7 @@
     (reverse acc)
     (let* ((s (car steps))
            (hd (cond ((and (symbolp s) (not (null s))) s)
-                     ((and (pairp s) (xae-proper-list-p s) (symbolp (car s)) (not (null (car s)))) (car s))
+                     ((and (pairp s) (xae-case-proper-p s) (symbolp (car s)) (not (null (car s)))) (car s))
                      (t nil)))
            (h (if (null hd) "" (string-downcase (str hd))))
            (sargs0 (if (pairp s) (cdr s) nil))
@@ -2117,7 +2103,7 @@
         (env2 (put env (xae-t21n-thr-name) ct)))
     (cond
       ((and (symbolp s) (not (null s))) (xae-t21n-ty (list s v) env2 cx))
-      ((and (pairp s) (xae-proper-list-p s) (symbolp (car s)) (not (null (car s)))) (xae-t21n-ty (append s (list v)) env2 cx))
+      ((and (pairp s) (xae-case-proper-p s) (symbolp (car s)) (not (null (car s)))) (xae-t21n-ty (append s (list v)) env2 cx))
       (t nil))))
 
 ;; Resolution of one trait-method `->>` step `(m a ...)` threaded with a value of type `ct`: `(callee-or-nil . result-type)`.
@@ -2128,7 +2114,7 @@
          (tp (string-downcase (str (car (at (get (at t15 1) tnm) 1)))))
          (ptys (at msig 2))
          (k (xae-proper-list-len-loop sargs0 0))
-         (si (xae-t21n-self-idx ptys tp 0)))
+         (si (xae-t12-find-tparam-idx ptys tp 0)))
     (if (or (fx< si 0) (not (fx= (fx+ k 1) (xae-proper-list-len-loop ptys 0))))
       (cons nil nil)
       (let ((d (if (fx= si k) ct (xae-t21n-ty (nth si sargs0) env cx))))
@@ -2162,17 +2148,10 @@
          (xae-t21n-scan rem (put acc (str x) t)))
         (t (xae-t21n-scan rem acc))))))
 
-;; Names of `ks` not yet in `done`.
-(def xae-t21n-new-keys (ks done acc)
-  (cond
-    ((not (pairp ks)) (reverse acc))
-    ((has done (car ks)) (xae-t21n-new-keys (cdr ks) done acc))
-    (t (xae-t21n-new-keys (cdr ks) done (cons (car ks) acc)))))
-
 ;; Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
 ;; compiler's monomorphization cap (16) fails with its diagnostic.
 (def xae-t21n-specs (todo (d i64) cx done acc)
-  (let ((ks (xae-t21n-new-keys (map-keys todo) done nil)))
+  (let ((ks (xae-t12-missing-set (map-keys todo) done nil)))
     (cond
       ((not (pairp ks)) (reverse acc))
       ((fx> d 16)

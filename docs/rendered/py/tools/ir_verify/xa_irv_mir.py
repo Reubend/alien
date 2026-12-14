@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 182 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -579,16 +579,6 @@ def xav_amir_lrip_lbl_ok_p[V](lbl, local_lbls: dict[str, V], fn_entries: XaiStrS
     else:
         return al_or(xav_env_ext_call_p(lbl), lambda: xav_amir_user_ns_p(lbl, "xjtbl_"))
 
-# True when string `s` is an element of the string list `xs`.
-# local
-def xav_amir_str_in_p(s: str, xs: list[Any]) -> bool:
-    if (xs is None):
-        return None
-    elif al_equal(head(xs), s):
-        return True
-    else:
-        return xav_amir_str_in_p(s, tail(xs))
-
 # O(1) byte-dispatched membership test for the `rt_p*` runtime data globals (split out to stay compact).
 # local
 def xav_amir_rt_data_global_p_p(lbl: str) -> bool:
@@ -825,11 +815,6 @@ def xav_amir_rt_data_lbl_p(lbl) -> bool:
             ) if al_equal(__xar_k, 99) else (string_eq_at(lbl, 0, "rt_d_") if al_equal(__xar_k, 100) else (string_eq_at(lbl, 0, "rt_has_") if al_equal(__xar_k, 104) else (string_eq_at(lbl, 0, "rt_opt_") if al_equal(__xar_k, 111) else (string_eq_at(lbl, 0, "rt_sa_") if al_equal(__xar_k, 115) else ((al_equal(lbl, "rt_val_t") or al_equal(lbl, "rt_val_empty_str")) if al_equal(__xar_k, 118) else None))))))))(c3),
             lambda: xav_amir_rt_data_global_p(lbl, c3)
         )
-
-# True when x86-64 MIR opcode `op` is a D4a privileged ISA instruction (`in`/`out` 227..232, `rdmsr`/`wrmsr` 233..234, `hlt` 237).
-# local
-def xav_amir_d4a_priv_op_p(op: int) -> bool:
-    return ((al_bool((op >= 227)) and al_bool((op <= 234))) or al_bool(al_num_eq(op, 237)))
 
 # Scan one MIR instruction list `insts` for D4a privileged ISA opcodes (`227..234`, `237`) with zero helper calls.
 # local
@@ -1797,17 +1782,6 @@ def xav_cd_join(a: int, b: int) -> int:
         kb = (mb & 7)
         mv = ((ka if (ka > kb) else kb) | ((ma | mb) & 8))
         return xav_cd_pack((xav_cd_dead(a) | xav_cd_dead(b)), mv, (a | b))
-
-# Construct the initial AIR MIR abstract state at function entry: `rsp=0`, `r12` marked alloc-pointer, `rsp`/`rbp`/`r12`/`r13` raw (`2`) and all other GPRs tagged (`1`), and empty raw/saved/fp/ubnd state.
-# CFI (Section 9d): the parameters are unforged values, rax and r11 (scratch, no parameter) forged, and r10 a guarded
-# closure (every verified transfer into a function that reads r10 passes one, xav-amir-cfi-env-err).
-def xav_amir_entry_st() -> XaiAmirSt:
-    return xav_amir_st_cfi(
-        xav_amir_mk_st(0, 0, 0, 4096, 0, 1515543125, 0, None, 0, 0, {}, {}, 0, 0),
-        2049,
-        1024,
-        None
-    )
 
 # Test whether register `r` is marked as holding a loaded heap-object header word in packed provenance mask `aux`.
 def xav_amir_hdr_has_p(aux: int, r: int) -> bool:

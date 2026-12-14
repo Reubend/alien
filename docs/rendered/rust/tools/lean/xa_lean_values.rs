@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 184 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -343,15 +343,6 @@ pub fn xal_match_expand_or_tagged_rev(ralts: Val, rest_cl: Val, rest: Val) -> Va
         rest
     } else {
         xal_match_expand_or_tagged_rev(tail(ralts), rest_cl, cons(vec![cons(head(ralts), rest_cl), true], rest))
-    }
-}
-
-/// Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body.
-pub fn xal_match_expand_or_clauses_rev(ralts: Val, rest_cl: Val, rest: Val) -> Val {
-    if ralts.is_none() {
-        rest
-    } else {
-        xal_match_expand_or_clauses_rev(tail(ralts), rest_cl, cons(cons(head(ralts), rest_cl), rest))
     }
 }
 
@@ -2274,11 +2265,6 @@ pub fn xal_any_aval_field_guarded_p(ftypes: Val, tps: Val, tp_env: Val, smap: Va
     }
 }
 
-/// Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback.
-pub fn xal_field_type_kind(ty: Val, smap: Val, dmap: Val) -> Val {
-    xal_field_type_kind_in(ty, None, smap, dmap)
-}
-
 /// Renders a list of type-argument kinds as parenthesized Lean type argument strings.
 pub fn xal_kind_lean_args(ks: Val, acc: Val) -> Val {
     if ks.is_none() {
@@ -2500,16 +2486,6 @@ pub fn xal_type_to_lean_inner(ty: Val, tpset: Val, smap: Val, dmap: Val, top_p: 
     } else {
         "AVal"
     }
-}
-
-/// Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type.
-pub fn xal_type_to_lean(ty: Val, smap: Val, dmap: Val) -> Val {
-    xal_type_to_lean_inner(ty, None, smap, dmap, None)
-}
-
-/// Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type.
-pub fn xal_type_to_lean_top(ty: Val, smap: Val, dmap: Val) -> Val {
-    xal_type_to_lean_inner(ty, None, smap, dmap, true)
 }
 
 /// Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations.
@@ -3450,11 +3426,6 @@ pub fn xal_vec_base_sym(vexpr: Val, vt: Val) -> Val {
     }
 }
 
-/// Alias delegating base-vector symbol resolution to `xal-vec-base-sym`.
-pub fn xal_i64vec_base_sym(vexpr: Val, vt: Val) -> Val {
-    xal_vec_base_sym(vexpr, vt)
-}
-
 /// Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression.
 pub fn xal_vec_len_expr_sym(expr: Val, vt: Val) -> Val {
     if (pairp(expr) &&
@@ -3467,26 +3438,6 @@ pub fn xal_vec_len_expr_sym(expr: Val, vt: Val) -> Val {
             al_truthy(&(xaln_tag_p(expr, sym("vec-len")))) ||
             al_truthy(&(xaln_tag_p(expr, sym("len")))))) {
         xal_vec_base_sym(nth(1, expr), vt)
-    } else {
-        None
-    }
-}
-
-/// Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`.
-pub fn xal_i64vec_len_expr_sym(expr: Val, vt: Val) -> Val {
-    xal_vec_len_expr_sym(expr, vt)
-}
-
-/// Extracts an integer constant value from a numeric literal or unary `(- n)` literal.
-pub fn xal_const_int_val(e: Val) -> Val {
-    if numberp(e) {
-        e
-    } else if (pairp(e) &&
-        al_truthy(&(xaln_tag_p(e, sym("-")))) &&
-        pairp(tail(e)) &&
-        tail(tail(e)).is_none() &&
-        numberp(head(tail(e)))) {
-        (0 - head(tail(e)))
     } else {
         None
     }
@@ -3703,11 +3654,6 @@ pub fn xal_vec_known_len_range(vexpr: Val, vt: Val) -> Val {
     }
 }
 
-/// Returns the statically guaranteed minimum length of a vector expression.
-pub fn xal_i64vec_known_min_len(vexpr: Val, vt: Val) -> Val {
-    head(xal_vec_known_len_range(vexpr, vt))
-}
-
 /// Recovers a symbolic integer variable known to equal a vector expression's length.
 pub fn xal_vec_expr_len_sym(vexpr: Val, vt: Val) -> Val {
     let bs = xal_vec_base_sym(vexpr, vt);
@@ -3843,10 +3789,5 @@ pub fn xal_vt_bind_i64vec_info_in(vt: Val, sym_2: Val, val_expr: Val, ev_vt: Val
     } else {
         vt5
     }
-}
-
-/// Convenience wrapper propagating vector/interval facts for a single sequential binding.
-pub fn xal_vt_bind_i64vec_info(vt: Val, sym_2: Val, val_expr: Val, ev_vt: Val) -> Val {
-    xal_vt_bind_i64vec_info_in(vt, sym_2, val_expr, ev_vt, None)
 }
 

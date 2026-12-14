@@ -1313,7 +1313,7 @@ def xae_pat_check_dups(pat, genv, seen):
         if (not symbolp(hd)):
             return xae_raise("match: invalid pattern")
         elif (al_eq(hd, sym("quote")) or al_eq(hd, sym("__xa_vec_lit"))):
-            if al_truthy(xae_proper_list_p(pargs)):
+            if al_truthy(xae_case_proper_p(pargs)):
                 return seen
             else:
                 return xae_raise("match: invalid pattern list")

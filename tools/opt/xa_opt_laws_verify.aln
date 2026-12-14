@@ -903,10 +903,6 @@
          (xao-check-env-pure-ctx (cdr pvars) env impure-fns shadow tctx))
         (t nil)))))
 
-;; Verify that every matched variable requiring purity bound a pure expression.
-(def xao-check-env-pure (pvars env impure-fns shadow)
-  (xao-check-env-pure-ctx pvars env impure-fns shadow nil))
-
 ;; Verify that every matched variable satisfies its law's type and totality guard requirements under `tctx`.
 (def xao-check-env-reqs-ctx (reqs env shadow int-vars tctx)
   (if (null reqs)
@@ -919,10 +915,6 @@
         ((xao-expr-satisfies-req-ctx-p (get env v) kind shadow int-vars tctx)
          (xao-check-env-reqs-ctx (cdr reqs) env shadow int-vars tctx))
         (t nil)))))
-
-;; Verify that every matched variable satisfies its law's type and totality guard requirements.
-(def xao-check-env-reqs (reqs env shadow int-vars)
-  (xao-check-env-reqs-ctx reqs env shadow int-vars nil))
 
 ;; Built-in laws whose result is statically narrower than the redex: the compiler types and/or forms, car/cdr of a
 ;; cons, (append nil x) and generic + - * results as `any`, while the result is a typed variable or literal, so the
@@ -1478,10 +1470,6 @@
 (def xao-expr-has-nonfix-typed-p (e (int-vars xao-sym-any-map)) -> bool
   (xao-expr-has-nonfix-typed-ctx-p e (map) int-vars nil))
 
-;; Return true if an expression mentions any value of declared static type `num`/`number`.
-(def xao-expr-has-num-typed-p (e (int-vars xao-sym-any-map)) -> bool
-  (xao-expr-has-num-typed-ctx-p e (map) int-vars nil))
-
 ;; Context-aware taint kind an expression forces on a binder capturing its value, including nested match expressions.
 (def xao-expr-taint-kind-ctx (e shadow (int-vars xao-sym-any-map) tctx)
   (cond
@@ -1533,19 +1521,10 @@
     ((xao-expr-has-nonfix-typed-ctx-p (get env (car ks)) shadow int-vars tctx) t)
     (t (xao-env-has-nonfix-typed-ctx-p (cdr ks) env shadow int-vars tctx))))
 
-;; Return true if any law-matched substitution entry mentions an `int`- or `num`-typed value.
-(def xao-env-has-nonfix-typed-p (ks env (int-vars xao-sym-any-map)) -> bool
-  (xao-env-has-nonfix-typed-ctx-p ks env (map) int-vars nil))
-
 ;; Context-aware T11 guard blocking non-exact-int-safe laws when any matched operand mentions an `int` or `num` value.
 (def xao-law-exact-int-blocked-ctx-p (rname ks env shadow (int-vars xao-sym-any-map) tctx) -> bool
   (and (not (xao-exact-int-safe-law-p rname))
        (xao-env-has-nonfix-typed-ctx-p ks env shadow int-vars tctx)))
-
-;; Fail-closed T11 guard: a rewrite that is not certified sound over exact integers may not fire when any matched
-;; operand mentions an `int` or `num` value, since neither carries the fix61 range those rewrites reason with.
-(def xao-law-exact-int-blocked-p (rname ks env (int-vars xao-sym-any-map)) -> bool
-  (xao-law-exact-int-blocked-ctx-p rname ks env (map) int-vars nil))
 
 ;; Push a list of expressions paired with a shared `(sh, iv)` environment onto the non-int analysis worklist.
 (def xao-push-ni-exprs (xs sh iv stk)
@@ -1743,10 +1722,6 @@
     ((xao-expr-may-be-non-int-ctx-p (get env (car ks)) shadow int-vars tctx) t)
     (t (xao-env-has-non-int-ctx-p (cdr ks) env shadow int-vars tctx))))
 
-;; Return true if any law-matched substitution entry maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-(def xao-env-has-non-int-p (ks env shadow (int-vars xao-sym-any-map)) -> bool
-  (xao-env-has-non-int-ctx-p ks env shadow int-vars nil))
-
 ;; Static-type guard for one law instance under type/effect context `tctx`. The T11 exact-int gate runs first: an
 ;; `int` or `num` operand carries no fix61 range, so every rewrite outside the exact-integer-safe set fails closed.
 (def xao-law-type-ok-k-ctx-p (rname env res shadow (int-vars xao-sym-any-map) k tctx) -> bool
@@ -1758,10 +1733,6 @@
     ((eq rname 'if-true) (and (has env 'a) (has env 'b) (xao-if-drop-ok-p (get env 'a) (get env 'b) shadow int-vars)))
     ((eq rname 'if-false) (and (has env 'a) (has env 'b) (xao-if-drop-ok-p (get env 'b) (get env 'a) shadow int-vars)))
     (t t)))
-
-;; Static-type guard for one law instance (default empty type context).
-(def xao-law-type-ok-k-p (rname env res shadow (int-vars xao-sym-any-map) k) -> bool
-  (xao-law-type-ok-k-ctx-p rname env res shadow int-vars k nil))
 
 ;; Independently verify a single root-level rewrite step (const-fold or forward/backward law) with full guards.
 (def xao-verify-root-step (sub-from sub-to rule-name dir law-map impure-fns shadow int-vars)
@@ -1813,10 +1784,6 @@
                     (and (car inst) (equal (cdr inst) sub-to))))))))
          (t nil))))))
 
-;; Root step verifier under type mode k (see xao-law-type-ok-k-p) without extra effect/alias context.
-(def xao-verify-root-step-k (sub-from sub-to rule-name dir law-map impure-fns shadow int-vars k)
-  (xao-verify-root-step-k-ctx sub-from sub-to rule-name dir law-map impure-fns shadow int-vars k nil))
-
 ;; Find exact single differing pair in two equal-length lists; returns (nil) if 0 or >1 diffs,
 ;; or (cons t (cons a b)) if exactly 1 diff.
 (def xao-find-single-diff-loop (xs ys found)
@@ -1831,30 +1798,6 @@
      nil)
     (t
      (xao-find-single-diff-loop (cdr xs) (cdr ys) (cons (car xs) (car ys))))))
-
-;; Find the unique differing binding RHS between two structurally identical let binding lists.
-(def xao-find-single-bind-diff (b1 b2 found)
-  (cond
-    ((and (null b1) (null b2))
-     (if (null found) nil (cons t found)))
-    ((or (not (pairp b1)) (not (pairp b2)))
-     nil)
-    (t
-     (let ((p1 (car b1))
-           (p2 (car b2)))
-       (cond
-         ((not
-            (and (pairp p1)
-              (pairp p2)
-              (xao-list-len-eq p1 2)
-              (xao-list-len-eq p2 2)
-              (equal (car p1) (car p2))))
-          nil)
-         ((equal (cadr p1) (cadr p2))
-          (xao-find-single-bind-diff (cdr b1) (cdr b2) found))
-         ((not (null found)) nil)
-         (t
-          (xao-find-single-bind-diff (cdr b1) (cdr b2) (cons (cadr p1) (cadr p2)))))))))
 
 ;; Infer fix/int/list/non-int type knowledge for a binding under `tctx`, respecting declared non-int annotations and RHS non-int propagation.
 ;; A declared `int` or `num` binder keeps its fail-closed kind, and an untyped binder inherits the `int`/`num` taint
@@ -1889,17 +1832,9 @@
            (put target-iv vs 'non-int))
           (t (del target-iv vs)))))))
 
-;; Infer fix/int/list/non-int type knowledge for a binding without extra effect/alias context.
-(def xao-bind-update-intvars-into (b shadow eval-iv target-iv)
-  (xao-bind-update-intvars-into-ctx b shadow eval-iv target-iv nil))
-
 ;; Update an integer/list type environment in place from one let* binding under `tctx`.
 (def xao-bind-update-intvars-ctx (b shadow iv tctx)
   (xao-bind-update-intvars-into-ctx b shadow iv iv tctx))
-
-;; Update an integer/list type environment in place from one let* binding.
-(def xao-bind-update-intvars (b shadow iv)
-  (xao-bind-update-intvars-into-ctx b shadow iv iv nil))
 
 ;; Extend shadow and type environments for a parallel let/par-let body under `tctx`.
 (def xao-let-update-envs-ctx (binds shadow iv bsh biv tctx)
@@ -1911,22 +1846,6 @@
         (xao-let-update-envs-ctx (cdr binds) shadow iv bsh biv tctx)
         (xao-let-update-envs-ctx (cdr binds) shadow iv (put bsh vs t)
           (xao-bind-update-intvars-into-ctx b shadow iv biv tctx) tctx)))))
-
-;; Extend shadow and type environments for a parallel let/par-let body using the outer evaluation scope.
-(def xao-let-update-envs (binds shadow iv bsh biv)
-  (xao-let-update-envs-ctx binds shadow iv bsh biv nil))
-
-;; Advance shadow and type environments through sequential let* bindings up to a target binding.
-(def xao-letstar-step-envs (binds target-b shadow iv)
-  (if (null binds)
-    (values shadow iv)
-    (let* ((b (car binds))
-           (vs (xao-bind-var-sym b)))
-      (if (equal b target-b)
-        (values shadow iv)
-        (let ((sh1 (if (null vs) shadow (put shadow vs t)))
-              (iv1 (xao-bind-update-intvars b shadow iv)))
-          (xao-letstar-step-envs (cdr binds) target-b sh1 iv1))))))
 
 ;; Find the single differing expression in two lists while invalidating type facts for preceding setq mutations.
 (def xao-find-single-diff-prefix (xs ys iv found)
@@ -2002,10 +1921,6 @@
           (let ((rec (vec (cadr p1) (cadr p2) shadow iv)))
             (xao-find-letstar-bind-diff-ctx (cdr b1) (cdr b2) shadow iv muts rec tctx))))))))
 
-;; Find the single differing let* binding RHS without extra effect/alias context.
-(def xao-find-letstar-bind-diff (b1 b2 shadow iv muts found)
-  (xao-find-letstar-bind-diff-ctx b1 b2 shadow iv muts found nil))
-
 ;; Compute the shadow and type environments active in a let* body after all sequential bindings under `tctx`.
 (def xao-letstar-final-envs-ctx (binds shadow iv muts tctx)
   (if (null binds)
@@ -2018,10 +1933,6 @@
                   iv))
            (iv1 (xao-intvars-del-mut-syms muts (xao-bind-update-intvars-ctx b shadow iv0 tctx))))
       (xao-letstar-final-envs-ctx (cdr binds) sh1 iv1 muts tctx))))
-
-;; Compute the shadow and type environments active in a let* body after all sequential bindings.
-(def xao-letstar-final-envs (binds shadow iv muts)
-  (xao-letstar-final-envs-ctx binds shadow iv muts nil))
 
 ;; Collect all variables mutated by setq inside the RHS expressions of a binding list.
 (def xao-binds-rhs-setq-syms (binds acc)
@@ -2315,10 +2226,6 @@
 (def xao-verify-one-step-ctx (from to rule-name dir law-map impure-fns shadow int-vars)
   (xao-verify-one-step-ctx-eff from to rule-name dir law-map impure-fns shadow int-vars nil))
 
-;; Verify a single equational rewrite step under empty lexical shadow and type environments.
-(def xao-verify-one-step (from to rule-name dir law-map impure-fns)
-  (xao-verify-one-step-ctx-eff from to rule-name dir law-map impure-fns (map) (map) nil))
-
 ;; Replay and verify a sequential chain of proof steps from source expression to target expression.
 (def xao-verify-chain-loop (cur target steps law-map impure-fns shadow int-vars)
   (xao-verify-chain-loop-k-ctx cur target steps law-map impure-fns shadow int-vars nil nil))
@@ -2351,10 +2258,6 @@
     (equal orig-expr opt-expr)
     (let ((law-map (xao-build-law-map laws)))
       (xao-verify-chain-loop orig-expr opt-expr proof-steps law-map impure-fns shadow int-vars))))
-
-;; Independently verify an equational proof certificate with an interprocedural impure-function map.
-(def xao-verify-rewrite-with (orig-expr opt-expr proof-steps laws impure-fns)
-  (xao-verify-rewrite-ctx orig-expr opt-expr proof-steps laws impure-fns (map) (map)))
 
 ;; Independently verify an equational proof certificate under default empty environments.
 (def xao-verify-rewrite (orig-expr opt-expr proof-steps laws)

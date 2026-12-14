@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -756,10 +756,6 @@ def xal_mnorm_cont(res, kstk):
         else:
             return xal_mnorm_eval(head(todo), cons([done, tail(todo), None], tail(kstk)))
 
-# Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps.
-def xal_fail_vec4(msg):
-    return [None, msg, 0, 0]
-
 # Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates.
 def xal_collect_stk_from_defuns(defuns, acc):
     if (defuns is None):
@@ -965,10 +961,6 @@ def xal_translate_emit_opts(mod_name, defuns, tdecls_ord, laws, def_map, tenv, u
                     dcnt = xal_proper_list_len(defuns)
                     lcnt = xal_count_lines(out)
                     return [True, out, dcnt, lcnt]
-
-# Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude.
-def xal_translate_emit(mod_name, defuns, tdecls_ord, laws, def_map, tenv):
-    return xal_translate_emit_opts(mod_name, defuns, tdecls_ord, laws, def_map, tenv, None, "")
 
 # Test for a possible normalizer target before rebuilding ordinary programs. Dotted and quoted data can
 # trigger the slow path, but no match/recv-match head that the rewriter could visit is missed.
@@ -2043,16 +2035,6 @@ def xal_t9c_find_method(ms: list[Any], low: str) -> Any:
         return head(ms)
     else:
         return xal_t9c_find_method(tail(ms), low)
-
-# Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel.
-# local
-def xal_t9c_missing_method(ms: list[Any], got: dict[str, bool]) -> str | None:
-    if (ms is None):
-        return None
-    elif (string_downcase(str(al_at(head(ms), 0))) in got):
-        return xal_t9c_missing_method(tail(ms), got)
-    else:
-        return string_downcase(str(al_at(head(ms), 0)))
 
 # Splits an impl member def into its name, parameters, return type, own contracts and body forms.
 # local

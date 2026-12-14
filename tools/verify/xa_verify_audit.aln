@@ -628,11 +628,6 @@
 (def xan-int-k-p (k)
   (or (eq k 'int) (eq k 'exint)))
 
-;; True for the numeric union kind of the source type `num`, which widens from `i64`, `int` and `f64`. No
-;; arithmetic is modelled over it: a `num` operand may be a float, so every numeric op on one fails closed.
-(def xan-num-k-p (k)
-  (eq k 'num))
-
 ;; Return true if any member kind in a list is 'int or contains 'int as a union/nullable alternative.
 (def xan-kind-list-has-int-p (ks)
   (cond

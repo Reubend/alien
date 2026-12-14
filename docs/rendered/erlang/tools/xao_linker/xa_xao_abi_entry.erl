@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 55 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 52 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_xao_ae_legacy_pfx_p/1, xa_xao_ae_modrm/3, xa_xao_ae_op1/3, xa_xao_ae_op2/2, xa_xao_ae_finish/6, xa_xao_ae_vex/4, xa_xao_ae_evex/4, xa_xao_ae_decode/3, xa_xao_ae_decode_pfx/7, xa_xao_ae_decode_0f/5, xa_xao_ae_decode_all/4, xa_xao_ae_find/4, xa_xao_ae_boundary_p/2, xa_xao_ae_field_ok_p/2, xa_xao_ae_direct_p/2, xa_xao_ae_sym_idx/5, xa_xao_ae_rels_to/4, xa_xao_ae_all_offs/3, xa_xao_ae_local_text_tgts/3, xa_xao_ae_def_offs/3, xa_xao_ae_off_not_boundary/2, xa_xao_ae_field_bad/2, xa_xao_ae_x64_layout/1, xa_xao_ae_x64_direct/4, xa_xao_ae_a64_direct/4, xa_xao_ae_provider_desc/2, xa_xao_ae_x64_layout_cached/3, xa_xao_ae_rel_diag_cached/5, xa_xao_ae_provider_diag_cached/4, xa_xao_ae_rel_diag/4, xa_xao_ae_provider_diag/3, xa_xao_ae_obj_at/2, xa_xao_abi_entry_check_at/2, xa_xao_ae_line_ok_p/3, xa_xao_ae_any_entry_p/1, xa_xao_ae_field/2, xa_xao_ae_fields_ok_p/2, xa_xao_ae_str1_p/1, xa_xao_ae_reps_p/1, xa_xao_ae_guards_p/1, xa_xao_ae_hex64_p/1, xa_xao_ae_hex_from_p/2, xa_xao_ae_hex/4, xa_xao_ae_no_obj/2, xa_xao_ae_alias/1, xa_xao_abi_entry_form_ok_p/1, xa_xao_abi_entry_check/1, xa_xao_abi_entry_rel_ok_p/6, xa_xao_abi_entry_owners_bin/5, xa_xao_abi_entry_owners/2, xa_xao_abi_entry_obj_rels/7, xa_xao_abi_entry_rels_loop/3, xa_xao_abi_entry_verify_links/2]).
+-export([xa_xao_ae_legacy_pfx_p/1, xa_xao_ae_modrm/3, xa_xao_ae_op1/3, xa_xao_ae_op2/2, xa_xao_ae_finish/6, xa_xao_ae_vex/4, xa_xao_ae_evex/4, xa_xao_ae_decode/3, xa_xao_ae_decode_pfx/7, xa_xao_ae_decode_0f/5, xa_xao_ae_decode_all/4, xa_xao_ae_find/4, xa_xao_ae_boundary_p/2, xa_xao_ae_field_ok_p/2, xa_xao_ae_direct_p/2, xa_xao_ae_sym_idx/5, xa_xao_ae_rels_to/4, xa_xao_ae_all_offs/3, xa_xao_ae_local_text_tgts/3, xa_xao_ae_def_offs/3, xa_xao_ae_off_not_boundary/2, xa_xao_ae_field_bad/2, xa_xao_ae_x64_layout/1, xa_xao_ae_x64_direct/4, xa_xao_ae_a64_direct/4, xa_xao_ae_provider_desc/2, xa_xao_ae_x64_layout_cached/3, xa_xao_ae_rel_diag_cached/5, xa_xao_ae_provider_diag_cached/4, xa_xao_ae_obj_at/2, xa_xao_abi_entry_check_at/2, xa_xao_ae_line_ok_p/3, xa_xao_ae_any_entry_p/1, xa_xao_ae_field/2, xa_xao_ae_fields_ok_p/2, xa_xao_ae_str1_p/1, xa_xao_ae_reps_p/1, xa_xao_ae_guards_p/1, xa_xao_ae_hex64_p/1, xa_xao_ae_hex_from_p/2, xa_xao_ae_hex/4, xa_xao_ae_no_obj/2, xa_xao_ae_alias/1, xa_xao_abi_entry_form_ok_p/1, xa_xao_abi_entry_check/1, xa_xao_abi_entry_owners_bin/5, xa_xao_abi_entry_owners/2, xa_xao_abi_entry_obj_rels/7, xa_xao_abi_entry_rels_loop/3, xa_xao_abi_entry_verify_links/2]).
 
 %% True for an accepted legacy prefix byte (lock, rep, segment and operand size). The address-size prefix `67` is
 %% rejected: no emitter uses it and it changes the length of `moffs` and ModRM forms, so accepting it could desync.
@@ -872,22 +872,6 @@ xa_xao_ae_provider_diag_cached(Sym, Owner, Ctx, Lcache) ->
         end
     end.
 
-%% Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
-%% `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
-%% the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
-% -spec xa_xao_ae_rel_diag(string(), integer(), list(), list()) -> any().
-xa_xao_ae_rel_diag(Sym, Oi, Obj, Ctx) ->
-    {values, Err, _Lc} = xa_xao_ae_rel_diag_cached(Sym, Oi, Obj, Ctx, #{}),
-    Err.
-
-%% Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
-%% its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
-%% it must carry the emitter descriptor of the alias.
-% -spec xa_xao_ae_provider_diag(string(), integer(), list()) -> any().
-xa_xao_ae_provider_diag(Sym, Owner, Ctx) ->
-    {values, Err, _Lc} = xa_xao_ae_provider_diag_cached(Sym, Owner, Ctx, #{}),
-    Err.
-
 %% Linked object with index `oi` among `iobjs`, else nil.
 % -spec xa_xao_ae_obj_at(list(xal_idxobjpair()), integer()) -> any().
 xa_xao_ae_obj_at(Iobjs, Oi) ->
@@ -1269,13 +1253,6 @@ xa_xao_abi_entry_form_ok_p(F) ->
 % -spec xa_xao_abi_entry_check(string()) -> boolean().
 xa_xao_abi_entry_check(Text) ->
     xa_xao_abi_entry_check_at(Text, 0).
-
-%% True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
-%% or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
-%% alias owners `owners` (alias -> defining object index).
-% -spec xa_xao_abi_entry_rel_ok_p(string(), integer(), list(), list(xal_idxobjpair()), boolean(), xal_intmap()) -> boolean().
-xa_xao_abi_entry_rel_ok_p(Sym, Oi, Obj, Iobjs, IsA64, Owners) ->
-    al_null(xa_xao_ae_rel_diag(Sym, Oi, Obj, al_vec([Iobjs, IsA64, Owners]))).
 
 %% `(vec owners err)` after recording every `__air_w_*` definition of the packed `[u32 off, u32 slen, sym]*` table
 %% `bin` of object `oi` in `owners`; `err` names any duplicate definition (same or foreign object), else nil.

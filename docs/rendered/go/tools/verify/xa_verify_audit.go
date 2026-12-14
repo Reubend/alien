@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 192 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1326,12 +1326,6 @@ func xanKindListHasBoolP(ks any) any {
 // reason identically; they differ only at a runtime boundary, where only `int` assumes or discharges fix61.
 func xanIntKP(k any) any {
 	return (alEq(k, alSym("int")) || alEq(k, alSym("exint")))
-}
-
-// True for the numeric union kind of the source type `num`, which widens from `i64`, `int` and `f64`. No
-// arithmetic is modelled over it: a `num` operand may be a float, so every numeric op on one fails closed.
-func xanNumKP(k any) any {
-	return alEq(k, alSym("num"))
 }
 
 // Return true if any member kind in a list is 'int or contains 'int as a union/nullable alternative.

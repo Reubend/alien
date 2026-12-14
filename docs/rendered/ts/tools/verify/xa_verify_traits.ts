@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 229 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -563,11 +563,6 @@ export function xanT9cGtImplset(gt: unknown): unknown {
 /** Lowered record of every impl method, keyed by trait, type, and method. */
 export function xanT9cGtImplmeth(gt: unknown): unknown {
   return al_at(gt, 3n);
-}
-
-/** Concrete types implementing each trait, in declaration order. */
-export function xanT9cGtImpltypes(gt: unknown): unknown {
-  return al_at(gt, 4n);
 }
 
 /** Constrained generic records, keyed by canonical function name. */
@@ -1161,7 +1156,7 @@ export function xanT9cParseSupers(sv: unknown, traits: unknown, tvlc: unknown, t
 export function xanT9cSuperAdd(trlc: unknown, traits: unknown, acc: unknown, fuel: unknown): unknown {
   if ((fuel <= 0n)) {
     return acc;
-  } else if (al_truthy(xanT9cStrMemP(trlc, acc))) {
+  } else if (al_truthy(xanTypeMemberP(trlc, acc))) {
     return acc;
   } else if ((!traits.has(trlc))) {
     return cons(trlc, acc);
@@ -1553,7 +1548,7 @@ export function xanT9cPimplFormP(f: unknown): unknown {
 export function xanT9cTvsAllUsedP(tvs: unknown, tmpl: unknown): unknown {
   if ((tvs === null)) {
     return true;
-  } else if ((!(al_truthy(xanT9cStrMemP(xanT9cLc(head(tvs)), xanT9cTyTvs(tmpl, tvs, null)))))) {
+  } else if ((!(al_truthy(xanTypeMemberP(xanT9cLc(head(tvs)), xanT9cTyTvs(tmpl, tvs, null)))))) {
     return null;
   } else {
     return xanT9cTvsAllUsedP(tail(tvs), tmpl);
@@ -2726,7 +2721,7 @@ export function xanT9cSigRet(sig: unknown, args: unknown, env: unknown, gt: unkn
  */
 export function xanT9cTyTvs(ty: unknown, tvs: unknown, acc: unknown): unknown {
   if (al_truthy(xanNameSymP(ty))) {
-    if ((al_truthy(xanT9cMemberLcP(ty, tvs)) && (!(al_truthy(xanT9cStrMemP(xanT9cLc(ty), acc)))))) {
+    if ((al_truthy(xanT9cMemberLcP(ty, tvs)) && (!(al_truthy(xanTypeMemberP(xanT9cLc(ty), acc)))))) {
       return cons(xanT9cLc(ty), acc);
     } else {
       return acc;
@@ -3053,22 +3048,11 @@ export function xanT9cRwItems(es: unknown, env: unknown, tvenv: unknown, cmap: u
   }
 }
 
-/** String membership check used for trait-bound lists and type-variable tag sets. */
-export function xanT9cStrMemP(s: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xanT9cStrMemP(s, tail(xs));
-  }
-}
-
 /** Deduplicated union of two lowercase type-variable tag lists. */
 export function xanT9cTvsUnion(a: unknown, b: unknown): unknown {
   if ((a === null)) {
     return b;
-  } else if (al_truthy(xanT9cStrMemP(head(a), b))) {
+  } else if (al_truthy(xanTypeMemberP(head(a), b))) {
     return xanT9cTvsUnion(tail(a), b);
   } else {
     return xanT9cTvsUnion(tail(a), cons(head(a), b));
@@ -3342,7 +3326,7 @@ export function xanT9cPolyScalarBuiltinP(hlc: unknown): unknown {
 export function xanT9cTvsHaveTraitP(tvs: unknown, trlc: unknown, cmap: unknown): unknown {
   if ((tvs === null)) {
     return true;
-  } else if ((!(al_truthy(xanT9cStrMemP(trlc, al_map_get_or(cmap, head(tvs), null)))))) {
+  } else if ((!(al_truthy(xanTypeMemberP(trlc, al_map_get_or(cmap, head(tvs), null)))))) {
     return null;
   } else {
     return xanT9cTvsHaveTraitP(tail(tvs), trlc, cmap);
@@ -3968,20 +3952,6 @@ export function xanT9cTupleCount(trs: unknown, impltypes: unknown, acc: unknown,
     return acc;
   } else {
     return xanT9cTupleCount(tail(trs), impltypes, al_wrap((acc * xanProperListLen(xanT9cIntersectTypes(head(trs), impltypes)))), cap);
-  }
-}
-
-/**
- * True when a program declares a module, in which case thread forms are left to the pipeline's own expansion
- * pass so module binder hygiene is still checked against the real parameter scope.
- */
-export function xanT9cHasModuleP(forms: unknown): unknown {
-  if ((forms === null)) {
-    return null;
-  } else if ((pairp(head(forms)) && symbolp(head(head(forms))) && al_eq(head(head(forms)), sym("module")))) {
-    return true;
-  } else {
-    return xanT9cHasModuleP(tail(forms));
   }
 }
 

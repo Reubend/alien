@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 213 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 210 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -582,7 +582,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] bool xae_t21n_ent_all_p(auto trs, auto bt, auto cx, int64_t d);
 [[nodiscard]] bool xae_t21n_free_impls_p(auto trs, std::string hn, auto cx);
 [[nodiscard]] bool xae_t21n_cs_free_p(auto cs);
-[[nodiscard]] bool xae_t21n_open_p(auto ty, auto tvs);
 [[nodiscard]] AlVal xae_t21n_binds_list(auto tps, auto b, auto acc);
 [[nodiscard]] AlVal xae_t21n_bdef(auto bi, std::string tnm, std::string m, auto cx);
 [[nodiscard]] AlVal xae_t21n_item_def(auto items, std::string m);
@@ -853,7 +852,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       return xae_raise(al_cat("newtype: invalid type name ", xae_format_sexp(hdr)));
     }
   } else if (al_is_pair(hdr) &&
-    al_truthy(xae_proper_list_p(hdr)) &&
+    al_truthy(xae_case_proper_p(hdr)) &&
     xae_t21a_valid_type_ident_p(al_head(hdr))) {
     if (al_is_pair(al_tail(hdr))) {
       return xae_t21a_check_tparams(
@@ -891,7 +890,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 // local
 [[nodiscard]] bool xae_t21a_chk_no_len_param(auto ty, auto tpset) {
   if (!(al_is_pair(ty) &&
-    al_truthy(xae_proper_list_p(ty)) &&
+    al_truthy(xae_case_proper_p(ty)) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty))))) {
     return true;
@@ -924,7 +923,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`.
 // local
 [[nodiscard]] AlVal xae_t21a_desugar_one(auto f) {
-  if ((!al_truthy(xae_proper_list_p(f))) ||
+  if ((!al_truthy(xae_case_proper_p(f))) ||
     (!al_is_pair(al_tail(f))) ||
     (!al_is_pair(al_tail(al_tail(f))))) {
     return xae_raise("newtype: expected (newtype Name BaseType [field-name])");
@@ -936,7 +935,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     [[maybe_unused]] const auto _bt = [&]() -> AlVal {
       if (xae_t21a_valid_type_sym_p(base) ||
         (al_is_pair(base) &&
-          al_truthy(xae_proper_list_p(base)) &&
+          al_truthy(xae_case_proper_p(base)) &&
           xae_t21a_valid_type_sym_p(al_head(base)) &&
           al_is_pair(al_tail(base)))) {
         return true;
@@ -1012,7 +1011,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     al_is_sym(al_head(al_tail(f))) &&
     (!al_is_null(al_head(al_tail(f)))) &&
     al_equal(al_string_downcase(al_str(al_head(al_tail(f)))), "macros") &&
-    al_truthy(xae_proper_list_p(f))) {
+    al_truthy(xae_case_proper_p(f))) {
     return al_cons(true, xae_t21a_find_as_alias(al_tail(al_tail(f))));
   } else {
     return al_cons(nullptr, nullptr);
@@ -1132,7 +1131,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       (!al_is_null(al_head(f))) &&
       al_equal(al_string_downcase(al_str(al_head(f))), "module") &&
       al_is_pair(al_tail(f)) &&
-      al_truthy(xae_proper_list_p(f))) {
+      al_truthy(xae_case_proper_p(f))) {
       const auto [mbody, mfound] = xae_t21a_desugar_scope(
         al_tail(al_tail(f)),
         al_put(AlMap{}, "macros", true),
@@ -1370,7 +1369,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       return ty;
     }
   } else if (al_is_pair(ty) &&
-    al_truthy(xae_proper_list_p(ty)) &&
+    al_truthy(xae_case_proper_p(ty)) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty)))) {
     const auto hs = al_string_downcase(al_str(al_head(ty)));
@@ -1980,7 +1979,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     }();
     if (al_equal(hn, "__xa_mod_top") && al_is_pair(al_tail(al_tail(f)))) {
       return xae_t21a_chk_defs(al_cons(al_nth(int64_t{2}, f), al_tail(forms)), hm, smap);
-    } else if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
+    } else if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
       return xae_t21a_chk_defs(al_append(al_tail(f), al_tail(forms)), hm, smap);
     } else {
       [[maybe_unused]] const auto _c = xae_t21a_chk_names(xae_t21a_form_names(hn, f, smap), hm);
@@ -2036,7 +2035,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     }();
     if (al_equal(hn, "__xa_mod_top") && al_is_pair(al_tail(al_tail(f)))) {
       return xae_t21a_top_names(al_cons(al_nth(int64_t{2}, f), al_tail(forms)), smap, acc, defs_p);
-    } else if (al_equal(hn, "progn") && al_truthy(xae_proper_list_p(f))) {
+    } else if (al_equal(hn, "progn") && al_truthy(xae_case_proper_p(f))) {
       return xae_t21a_top_names(al_append(al_tail(f), al_tail(forms)), smap, acc, defs_p);
     } else if (al_equal(hn, "extern-c") &&
       al_is_sym(al_head(al_tail(f))) &&
@@ -2186,7 +2185,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   } else if (al_is_pair(ty) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty))) &&
-    al_truthy(xae_proper_list_p(ty))) {
+    al_truthy(xae_case_proper_p(ty))) {
     const auto a = xae_lookup_alias(al_string_downcase(al_str(al_head(ty))), smap);
     if (al_is_vec(a) &&
       al_is_pair(al_at_c<0>(a)) &&
@@ -2502,14 +2501,14 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   const auto h = xae_top_head(f);
   if (al_truthy(xae_impl_def_head_p(al_if(al_is_pair(f), [&]() { return al_head(f); }, [&]() { return nullptr; })))) {
     return xae_t21n_def(f, cx);
-  } else if (al_equal(h, "impl") && al_truthy(xae_proper_list_p(f)) && al_is_pair(al_tail(f))) {
+  } else if (al_equal(h, "impl") && al_truthy(xae_case_proper_p(f)) && al_is_pair(al_tail(f))) {
     if (al_truthy(xae_t15_impl_par_form_p(al_tail(f)))) {
       return al_cons(al_head(f), al_cons(al_head(al_tail(f)), al_cons(al_nth(int64_t{2}, f), xae_t21n_items(al_tail(al_tail(al_tail(f))), xae_t21n_impl_cx(f, cx), nullptr))));
     } else {
       return al_cons(al_head(f), al_cons(al_head(al_tail(f)), xae_t21n_items(al_tail(al_tail(f)), cx, nullptr)));
     }
   } else if (al_equal(h, "__xa_mod_top") &&
-    al_truthy(xae_proper_list_p(f)) &&
+    al_truthy(xae_case_proper_p(f)) &&
     (xae_proper_list_len_loop(f, int64_t{0}) == int64_t{3})) {
     return al_list(al_head(f), al_head(al_tail(f)), xae_t21n_top(al_nth(int64_t{2}, f), cx));
   } else if (al_equal(h, "struct") ||
@@ -2548,7 +2547,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// parameters (and, for an unconstrained generic, its open type variables, xae-t21n-open-tvs, or for a template its
 /// abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
 [[nodiscard]] AlVal xae_t21n_def(auto f, auto cx0) {
-  if (!(al_truthy(xae_proper_list_p(f)) && (xae_proper_list_len_loop(f, int64_t{0}) >= int64_t{3}))) {
+  if (!(al_truthy(xae_case_proper_p(f)) && (xae_proper_list_len_loop(f, int64_t{0}) >= int64_t{3}))) {
     return f;
   } else {
     const auto cx = std::vector<AlVal>{
@@ -2674,7 +2673,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       al_is_pair(w),
       [&]() -> AlVal {
         return al_and(
-          xae_proper_list_p(w),
+          xae_case_proper_p(w),
           [&]() -> AlVal {
             return ((xae_proper_list_len_loop(w, int64_t{0}) == int64_t{3}) &&
               al_is_sym(al_head(w)) &&
@@ -2687,7 +2686,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     const auto ta = [&]() -> AlVal {
       if ((!al_truthy(is_eq)) &&
         al_is_pair(w) &&
-        al_truthy(xae_proper_list_p(w)) &&
+        al_truthy(xae_case_proper_p(w)) &&
         al_is_sym(al_head(w)) &&
         (!al_is_null(al_head(w)))) {
         return xae_t18b_strip_eff_args(al_tail(w));
@@ -2856,7 +2855,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   if (al_is_null(pty)) {
     return nullptr;
   } else if (al_is_pair(pty) &&
-    al_truthy(xae_proper_list_p(pty)) &&
+    al_truthy(xae_case_proper_p(pty)) &&
     al_is_sym(al_head(pty)) &&
     al_equal(al_string_downcase(al_str(al_head(pty))), "values")) {
     return al_tail(pty);
@@ -2893,7 +2892,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 
 /// Rewrites one expression (see T21A.6).
 [[nodiscard]] AlVal xae_t21n_ex(auto e, auto env, auto cx) {
-  if (!(al_is_pair(e) && al_truthy(xae_proper_list_p(e)))) {
+  if (!(al_is_pair(e) && al_truthy(xae_case_proper_p(e)))) {
     return e;
   } else if (al_is_sym(al_head(e)) && (!al_is_null(al_head(e)))) {
     return xae_t21n_form(al_string_downcase(al_str(al_head(e))), e, al_tail(e), env, cx);
@@ -3163,19 +3162,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   return ((!al_is_null(tr)) && al_is_pair(al_at_c<1>(tr)) && al_is_null(al_tail(al_at_c<1>(tr))));
 }
 
-/// Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1.
-[[nodiscard]] int64_t xae_t21n_self_idx(auto ptys, std::string tp, int64_t i) {
-  if (!al_is_pair(ptys)) {
-    return int64_t{-1};
-  } else if (al_is_sym(al_head(ptys)) &&
-    (!al_is_null(al_head(ptys))) &&
-    al_equal(al_string_downcase(al_str(al_head(ptys))), tp)) {
-    return i;
-  } else {
-    return xae_t21n_self_idx(al_tail(ptys), tp, al_fx_add(i, int64_t{1}));
-  }
-}
-
 /// Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
 /// parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
 [[nodiscard]] AlVal xae_t21n_tcall(auto e, auto args, auto env, auto cx) {
@@ -3185,7 +3171,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   const auto tp = al_string_downcase(al_str(al_head(al_at_c<1>(al_get(al_at_c<1>(t15), tnm)))));
   const auto ptys = al_at_c<2>(msig);
   const auto sargs = xae_t21n_exs(args, env, cx, nullptr);
-  const auto si = xae_t21n_self_idx(ptys, tp, int64_t{0});
+  const auto si = xae_t12_find_tparam_idx(ptys, tp, int64_t{0});
   if ((si < int64_t{0}) ||
     (!(xae_proper_list_len_loop(args, int64_t{0}) == xae_proper_list_len_loop(ptys, int64_t{0})))) {
     return al_cons(al_head(e), sargs);
@@ -3256,7 +3242,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// dispatches through its vtable).
 [[nodiscard]] bool xae_t21n_chk_p(auto d, std::string tn, auto cx) {
   return ((!al_is_null(d)) &&
-    (xae_t21n_ment_p(d, al_at_c<1>(cx)) || xae_t21n_open_p(d, al_at_c<5>(cx))) &&
+    (xae_t21n_ment_p(d, al_at_c<1>(cx)) || xae_t21n_ment_p(d, al_at_c<5>(cx))) &&
     xae_t21n_known_ty_p(d, tn, cx) &&
     (!(al_is_pair(d) && al_eq(al_head(d), al_sym("dyn")))));
 }
@@ -3269,7 +3255,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// left to run-time dispatch.
 [[nodiscard]] bool xae_t21n_known_ty_p(auto ty, std::string tn, auto cx) {
   if (al_is_pair(ty)) {
-    return (al_is_sym(al_head(ty)) && (!al_is_null(al_head(ty))) && al_truthy(xae_proper_list_p(ty)));
+    return (al_is_sym(al_head(ty)) && (!al_is_null(al_head(ty))) && al_truthy(xae_case_proper_p(ty)));
   } else if (al_is_sym(ty) && (!al_is_null(ty))) {
     const auto h = al_str(ty);
     return (al_has(al_at_c<1>(cx), h) ||
@@ -3350,7 +3336,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_t21n_tg_bind(auto bi, auto ty, auto cx) {
   const auto tg = al_head(al_at_c<1>(bi));
   if (al_is_pair(tg) &&
-    al_truthy(xae_proper_list_p(ty)) &&
+    al_truthy(xae_case_proper_p(ty)) &&
     xae_t21n_dist_tps_p(al_tail(tg), al_at_c<3>(bi), AlMap{}) &&
     (xae_proper_list_len_loop(al_tail(tg), int64_t{0}) == xae_proper_list_len_loop(al_tail(ty), int64_t{0}))) {
     return std::make_tuple(true, xae_t21n_zip(al_tail(tg), al_tail(ty), AlMap{}));
@@ -3421,7 +3407,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     const auto w = al_head(ws);
     const auto ta = [&]() -> AlVal {
       if (al_is_pair(w) &&
-        al_truthy(xae_proper_list_p(w)) &&
+        al_truthy(xae_case_proper_p(w)) &&
         al_is_sym(al_head(w)) &&
         (!al_is_null(al_head(w))) &&
         (!(al_equal(al_str(al_head(w)), "=")))) {
@@ -3568,7 +3554,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 
 /// True when static type `d` mentions a type variable of the template being rewritten (context slot 6).
 [[nodiscard]] bool xae_t21n_abs_ment_p(auto d, auto cx) {
-  return ((!al_is_null(al_at_c<6>(cx))) && xae_t21n_open_p(d, al_at_c<1>(al_at_c<6>(cx))));
+  return ((!al_is_null(al_at_c<6>(cx))) && xae_t21n_ment_p(d, al_at_c<1>(al_at_c<6>(cx))));
 }
 
 /// Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
@@ -3582,7 +3568,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     return true;
   } else if (al_is_sym(d)) {
     return xae_t21n_ent_trs(al_list(tn), d, cx);
-  } else if (!(al_is_sym(al_head(d)) && (!al_is_null(al_head(d))) && al_truthy(xae_proper_list_p(d)))) {
+  } else if (!(al_is_sym(al_head(d)) && (!al_is_null(al_head(d))) && al_truthy(xae_case_proper_p(d)))) {
     return true;
   } else if (xae_t21n_conc_impl_p(
     tn,
@@ -3646,7 +3632,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// xae-t21n-ent-trs at a constrained generic's binding `bt` when it mentions a type variable of the template; a closed
 /// binding is checked when the call runs.
 [[nodiscard]] bool xae_t21n_ent_open(auto trs, auto bt, auto cx) {
-  return ((!(xae_t21n_open_p(bt, al_at_c<1>(al_at_c<6>(cx))))) || xae_t21n_ent_trs(trs, bt, cx));
+  return ((!(xae_t21n_ment_p(bt, al_at_c<1>(al_at_c<6>(cx))))) || xae_t21n_ent_trs(trs, bt, cx));
 }
 
 /// Checks a `pack-dyn` for trait `tn` at receiver `d` over the template's own type variables, as the compiler's
@@ -3668,12 +3654,12 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     return true;
   } else if (al_is_sym(ty) && (!al_is_null(ty)) && al_has(bs, al_str(ty))) {
     return al_truthy(xae_eff_member_p(tn, al_get(bs, al_str(ty))));
-  } else if (!(xae_t21n_open_p(ty, bs))) {
+  } else if (!(xae_t21n_ment_p(ty, bs))) {
     return xae_t21n_impl_ok_p(tn, ty, cx, int64_t{0});
   } else if (al_is_pair(ty) &&
     al_is_sym(al_head(ty)) &&
     (!al_is_null(al_head(ty))) &&
-    al_truthy(xae_proper_list_p(ty))) {
+    al_truthy(xae_case_proper_p(ty))) {
     const auto bi = al_get(al_at_c<3>(cx), al_cat(tn, "|", al_str(al_head(ty))));
     return ((!al_is_null(bi)) &&
       al_truthy([&]() -> AlVal {
@@ -3715,7 +3701,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 /// of blanket impls (`xa-trdyn-erasable-p`): a constructor application whose constructor has, for the trait and every
 /// supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
 [[nodiscard]] bool xae_t21n_chk_open_pack(auto sp, auto d, auto cx) {
-  if ((!(xae_t21n_open_p(d, al_at_c<5>(cx)))) ||
+  if ((!(xae_t21n_ment_p(d, al_at_c<5>(cx)))) ||
     (al_is_null(al_at_c<2>(sp)) &&
       al_is_pair(d) &&
       xae_t21n_free_impls_p(
@@ -3751,17 +3737,6 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     return (!al_is_pair(al_tail(cs)));
   } else if (al_is_sym(al_head(cs)) || (al_is_pair(al_head(cs)) && al_is_null(al_tail(al_head(cs))))) {
     return xae_t21n_cs_free_p(al_tail(cs));
-  } else {
-    return false;
-  }
-}
-
-/// True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic).
-[[nodiscard]] bool xae_t21n_open_p(auto ty, auto tvs) {
-  if (al_is_sym(ty) && (!al_is_null(ty))) {
-    return al_has(tvs, al_str(ty));
-  } else if (al_is_pair(ty)) {
-    return (xae_t21n_open_p(al_head(ty), tvs) || xae_t21n_open_p(al_tail(ty), tvs));
   } else {
     return false;
   }
@@ -3942,8 +3917,8 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     }
   } else if (al_is_pair(pn) &&
     al_is_pair(a) &&
-    al_truthy(xae_proper_list_p(pn)) &&
-    al_truthy(xae_proper_list_p(a)) &&
+    al_truthy(xae_case_proper_p(pn)) &&
+    al_truthy(xae_case_proper_p(a)) &&
     al_is_sym(al_head(pn)) &&
     (!al_is_null(al_head(pn))) &&
     al_eq(al_head(pn), al_head(a)) &&
@@ -3998,7 +3973,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 
 /// Normalized type `ty` with every `(? any)` inside it read as `any`.
 [[nodiscard]] AlVal xae_t21n_unopt(auto ty) {
-  if (!(al_is_pair(ty) && al_truthy(xae_proper_list_p(ty)))) {
+  if (!(al_is_pair(ty) && al_truthy(xae_case_proper_p(ty)))) {
     return ty;
   } else if (al_is_sym(al_head(ty)) &&
     al_equal(al_str(al_head(ty)), "?") &&
@@ -4178,7 +4153,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
         if ((!al_is_null(tr)) &&
           (!al_is_null(bl)) &&
           (xae_t21n_ment_p(bl, al_at_c<1>(cx)) || al_has(al_at_c<1>(cx), hn)) &&
-          ((!(xae_t21n_open_p(bl, al_at_c<5>(cx)) ||
+          ((!(xae_t21n_ment_p(bl, al_at_c<5>(cx)) ||
               (xae_t21n_abs_ment_p(bl, cx) && (!(xae_t21n_ment_p(bl, al_at_c<1>(cx))))))) ||
             xae_t21n_cs_free_p(al_at_c<4>(bi))) &&
           xae_t21n_pack_cs_ok_p(al_at_c<4>(bi), xae_t21n_zip(al_at_c<0>(bi), bl, AlMap{}), cx)) {
@@ -4351,7 +4326,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       if (al_is_sym(s) && (!al_is_null(s))) {
         return s;
       } else if (al_is_pair(s) &&
-        al_truthy(xae_proper_list_p(s)) &&
+        al_truthy(xae_case_proper_p(s)) &&
         al_is_sym(al_head(s)) &&
         (!al_is_null(al_head(s)))) {
         return al_head(s);
@@ -4400,7 +4375,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   if (al_is_sym(s) && (!al_is_null(s))) {
     return xae_t21n_ty(al_list(s, v), env2, cx);
   } else if (al_is_pair(s) &&
-    al_truthy(xae_proper_list_p(s)) &&
+    al_truthy(xae_case_proper_p(s)) &&
     al_is_sym(al_head(s)) &&
     (!al_is_null(al_head(s)))) {
     return xae_t21n_ty(al_append(s, al_list(v)), env2, cx);
@@ -4417,7 +4392,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   const auto tp = al_string_downcase(al_str(al_head(al_at_c<1>(al_get(al_at_c<1>(t15), tnm)))));
   const auto ptys = al_at_c<2>(msig);
   const auto k = xae_proper_list_len_loop(sargs0, int64_t{0});
-  const auto si = xae_t21n_self_idx(ptys, tp, int64_t{0});
+  const auto si = xae_t12_find_tparam_idx(ptys, tp, int64_t{0});
   if ((si < int64_t{0}) ||
     (!(al_fx_add(k, int64_t{1}) == xae_proper_list_len_loop(ptys, int64_t{0})))) {
     return al_cons(nullptr, nullptr);
@@ -4468,21 +4443,10 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Names of `ks` not yet in `done`.
-[[nodiscard]] AlVal xae_t21n_new_keys(auto ks, auto done, auto acc) {
-  if (!al_is_pair(ks)) {
-    return al_reverse(acc);
-  } else if (al_has(done, al_head(ks))) {
-    return xae_t21n_new_keys(al_tail(ks), done, acc);
-  } else {
-    return xae_t21n_new_keys(al_tail(ks), done, al_cons(al_head(ks), acc));
-  }
-}
-
 /// Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
 /// compiler's monomorphization cap (16) fails with its diagnostic.
 [[nodiscard]] AlVal xae_t21n_specs(auto todo, int64_t d, auto cx, auto done, auto acc) {
-  const auto ks = xae_t21n_new_keys(al_map_keys(todo), done, nullptr);
+  const auto ks = xae_t12_missing_set(al_map_keys(todo), done, nullptr);
   if (!al_is_pair(ks)) {
     return al_reverse(acc);
   } else if (d > int64_t{16}) {

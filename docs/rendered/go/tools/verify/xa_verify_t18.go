@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 59 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1889,18 +1889,6 @@ func xanT18RecRefPreds(ps any, head any, kacc any, hacc any, req bool, nonnilOpt
 	}
 }
 
-// Look up a field record by key name in a field list.
-// local
-func xanT18RecFindField(fs any, k string) any {
-	if (fs == nil) {
-		return nil
-	} else if alEqual(alAt(alHead(fs), 0), k) {
-		return alHead(fs)
-	} else {
-		return xanT18RecFindField(alTail(fs), k)
-	}
-}
-
 // Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string.
 // local
 func xanT18RecProjArgs(dfs any, srcRi any, acc any) any {
@@ -1910,7 +1898,7 @@ func xanT18RecProjArgs(dfs any, srcRi any, acc any) any {
 	} else {
 		df := alHead(dfs)
 		k := alAt(df, 0)
-		sf := xanT18RecFindField(alAt(srcRi, 2), k)
+		sf := xanT15FieldOfLoop(alAt(srcRi, 2), k)
 		if (sf == nil) {
 			if alTruthy(alAt(df, 1)) {
 				return alCat("Type error: record is missing required key ", k)

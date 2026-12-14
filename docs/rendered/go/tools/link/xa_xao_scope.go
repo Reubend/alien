@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 53 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 52 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -297,15 +297,6 @@ func xalBindOne(nm any, bnd XalStrset) XalStrset {
 		return bnd
 	} else {
 		return alNarrow[XalStrset](alPut(bnd, stringDowncase(alStr(nm)), true))
-	}
-}
-
-// Prepends every element of a possibly improper list onto `acc`.
-func xalPrependElems(xs any, acc []any) []any {
-	if (!pairp(xs)) {
-		return acc
-	} else {
-		return xalPrependElems(alTail(xs), alCons(alHead(xs), acc))
 	}
 }
 

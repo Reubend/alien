@@ -1243,14 +1243,6 @@
      (or (xav-a64-csp-stale-tok-p (nth 1 x) vt raw) (xav-a64-csp-stale-tok-p (nth 2 x) vt raw)))
     (t (xav-a64-csp-val-tok-p x vt raw))))
 
-;; Map of label ids defined inside `v[k, ce)` to their instruction index, so cold-tail exit reachability resolves
-;; internal forward and backward branches.
-(def- xav-a64-csp-cold-lbls ((v vec) (k i64) (ce i64) (m map)) -> map
-  (cond
-    ((fx>= k ce) m)
-    ((eq (car (at v k)) 'lbl) (xav-a64-csp-cold-lbls v (fx+ k 1) ce (put m (xav-i1 (at v k)) k)))
-    (t (xav-a64-csp-cold-lbls v (fx+ k 1) ce m))))
-
 ;; Worklist reachability over cold tail `v[j+1, ce)` after a cold safepoint: attaches an `avail` watch for `res-live`
 ;; at every reachable exiting branch (`b`/`bcond`/`cbz`/`cbnz`/`tbz`/`tbnz` outside `[j+1, ce)`), `ret`, `br`, and on
 ;; fallthrough past `ce - 1`, following internal branches in `il` in either direction.
@@ -1298,7 +1290,7 @@
                          lc res)))
         (if (null res-live)
           w
-          (xav-a64-csp-cold-exits v ce (xav-a64-csp-cold-lbls v (fx+ j 1) ce (map)) (list (fx+ j 1)) (map) res-live w))))))
+          (xav-a64-csp-cold-exits v ce (xav-a64-csp-lbl-map v (fx+ j 1) ce (map)) (list (fx+ j 1)) (map) res-live w))))))
 
 ;; True when canonical root `rt` is read by some AIR instruction in `iv[p, ni)`.
 (def- xav-a64-csp-used-in-blk-p ((iv vec) (p i64) (ni i64) (al map) (rt str)) -> bool
@@ -1363,47 +1355,6 @@
          (pe (at (at cfg 1) p))
          (k (if (and (fx> pe ps) (xav-a64-csp-br-p (at v (fx- pe 1)))) (fx- pe 2) (fx- pe 1))))
     (if (fx>= k ps) (xav-a64-csp-bad-sel-clob-ins o1 r0 (at v k) ch gcs) r0)))
-
-;; Propagate known constant machine words from `cm` to block parameters whose incoming edge arguments all resolve to the
-;; exact same fixnum constant `K` (2 sweeps via prebuilt incoming-edge map).
-(def- xav-a64-csp-const-phis ((af vec) (cm map)) -> map
-  (let ((pm (xav-a64-csp-in-edges-map (at af 7) 0 (at af 6) (map))))
-    (xav-a64-csp-const-phis-sweep af pm (xav-a64-csp-const-phis-sweep af pm cm 0 (at af 6)) 0 (at af 6))))
-
-;; One sweep of xav-a64-csp-const-phis over blocks `[bi, nb)`.
-(def- xav-a64-csp-const-phis-sweep ((af vec) (pm map) (cm map) (bi i64) (nb i64)) -> map
-  (if (fx>= bi nb)
-    cm
-    (let ((ps (at (at (at af 10) bi) 2))
-          (ies (get-or pm bi nil)))
-      (xav-a64-csp-const-phis-sweep af pm
-        (if (or (null ps) (null ies)) cm (xav-a64-csp-const-blk-phis ies cm ps 0))
-        (fx+ bi 1) nb))))
-
-;; Check each block parameter of `ps` at index `pi` against incoming edge-arg lists `ies`: if all non-self incoming args
-;; map to the same fixnum constant `K` in `cm`, bind the parameter to `K` in `cm`.
-(def- xav-a64-csp-const-blk-phis ((ies list) (cm map) (ps list) (pi i64)) -> map
-  (if (null ps)
-    cm
-    (let* ((pnm (car (car ps)))
-           (cm1 (if (has cm pnm)
-                  cm
-                  (let ((kw (xav-list-fold
-                              (lambda (acc as) -> any
-                                (if (eq acc 'bad)
-                                  'bad
-                                  (let* ((a (if (and (pairp as) (fx< pi (xav-list-len as))) (nth pi as) nil))
-                                         (an (if (symbolp a) (str a) ""))
-                                         (v (if (symbolp a) (get-or cm an nil) nil)))
-                                    (cond
-                                      ((equal an pnm) acc)
-                                      ((not (fixnump v)) 'bad)
-                                      ((eq acc 'none) v)
-                                      ((fx= acc v) acc)
-                                      (t 'bad)))))
-                              'none ies)))
-                    (if (fixnump kw) (put cm pnm kw) cm)))))
-      (xav-a64-csp-const-blk-phis ies cm1 (cdr ps) (fx+ pi 1)))))
 
 ;; Exact tagged machine word of a constant AIR instruction `pi` (`(h.const (i N))` -> `N << 3`, `nil` -> `7`, `t` ->
 ;; `15`), or `t` for any other constant.

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 184 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1483,11 +1483,6 @@ func xavFpmEqP(a XaiFpMap, b XaiFpMap) bool {
 	} else {
 		return xavFpmEqLoop(mapKeys(a), a, b)
 	}
-}
-
-// Test whether a bit is set in the abstract state's frame/provenance flags word.
-func xavFlagP(flags int64, bit int64) bool {
-	return (!((flags & bit) == 0))
 }
 
 // Set a bit in the abstract state's frame/provenance flags word.

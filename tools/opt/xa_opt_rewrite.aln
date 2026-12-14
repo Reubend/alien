@@ -5,22 +5,6 @@
 ;;; Section 8: Expression & Whole-Program AST Optimizer
 ;;; ============================================================================
 
-;; Drop laws referencing any lexically shadowed symbol before proof verification.
-(def xao-filter-unshadowed-laws-loop (laws shadow acc)
-  (if (null laws)
-    (reverse acc)
-    (let ((law (car laws)))
-      (if (or (xao-pat-uses-shadow-p (xao-law-lhs law) shadow)
-              (xao-pat-uses-shadow-p (xao-law-rhs law) shadow))
-        (xao-filter-unshadowed-laws-loop (cdr laws) shadow acc)
-        (xao-filter-unshadowed-laws-loop (cdr laws) shadow (cons law acc))))))
-
-;; Filter the law list to only unshadowed laws, short-circuiting when the shadow map is empty.
-(def xao-filter-unshadowed-laws (laws shadow)
-  (if (or (null shadow) (fx= (len shadow) 0))
-    laws
-    (xao-filter-unshadowed-laws-loop laws shadow nil)))
-
 ;; Iterative pre-scan checking whether an expression calls any unshadowed law-indexed or constant-foldable operator so irrelevant expressions bypass e-graph building.
 (def xao-expr-has-relevant-op-loop (stk rel-ops shadow)
   (if (null stk)
@@ -146,11 +130,6 @@
       (values best eg)
       (xao-extract-best cid (xao-compute-costs eg) eg (map) impure-fns shadow))))
 
-;; Run proof-carrying e-graph saturation on a single expression (with opaque subforms already optimized)
-;; Returns (values opt-expr steps verified-p changed-p)
-(def xao-egraph-optimize-single (expr laws max-iters node-cap impure-fns shadow int-vars)
-  (xao-egraph-optimize-single-k expr laws max-iters node-cap impure-fns shadow int-vars nil))
-
 ;; E-graph optimization under root class `k` and effect/alias context `tctx`.
 (def xao-egraph-optimize-single-k-ctx (expr laws max-iters node-cap impure-fns shadow int-vars k tctx)
   (if (or (fx<= max-iters 0) (fx<= node-cap 0)
@@ -190,10 +169,6 @@
             ((null ares) (values expr nil t nil))
             ((vecp ares) (values (at ares 0) (at ares 1) t t))
             (t (values expr nil nil nil))))))))
-
-;; E-graph optimization where k (nil or the declared return class) marks expr as a def body root for the root exception.
-(def xao-egraph-optimize-single-k (expr laws max-iters node-cap impure-fns shadow int-vars k)
-  (xao-egraph-optimize-single-k-ctx expr laws max-iters node-cap impure-fns shadow int-vars k nil))
 
 ;; Recursive bottom-up optimizer preserving quote, let/let* bindings, lambda params,
 ;; mv-let vars, case keys, setq target, etc., while tracking lexical shadowing, types & proof certs.
@@ -812,10 +787,6 @@
          (t f0))))
     (t r2)))
 
-;; Extract struct field specifications with an empty generic type-parameter set.
-(def xao-extract-struct-fields (r2)
-  (xao-extract-struct-fields-with r2 (map)))
-
 ;; Recognize the Traits v2 `:super` header option keyword, whose following element lists supertraits rather than a
 ;; method spec, so neither contributes a dispatchable method name.
 (def xao-trait-super-kw-p (x) -> bool
@@ -1024,10 +995,6 @@
   (let ((sub (xao-collect-taint-decls-al body (map) aliases)))
     (xao-taints-prefix-all (map-keys sub) sub mpfx (xao-taints-merge (map-keys sub) sub acc))))
 
-;; Index a module body's declared result positions with no alias scope.
-(def xao-collect-module-taints ((body (list any)) (mpfx str) (acc xao-sym-any-map)) -> xao-sym-any-map
-  (xao-collect-module-taints-al body mpfx acc nil))
-
 ;; Merge one taint map into another, keeping every entry of both.
 (def xao-taints-merge ((ks (list any)) (src xao-sym-any-map) (dst xao-sym-any-map)) -> xao-sym-any-map
   (if (null ks)
@@ -1183,10 +1150,6 @@
               (pc (car body-certs)))
           (and (not (equal e-orig e-opt))
                (xao-cert-pcert-ok-p-ctx e-orig e-opt pc vmap psh piv law-map bmap tctx)))))))
-
-;; Check whether a rewritten defun can emit a complete Lean 4 soundness theorem
-(def xao-defun-certifiable-p (params allow-big orig-body opt-body body-certs chg ok psh bmap)
-  (xao-defun-certifiable-p-ctx params allow-big orig-body opt-body body-certs chg ok psh nil nil bmap nil))
 
 ;; Gather explicitly exported symbol names from (export ...) forms inside a module body.
 (def xao-collect-mod-body-exps ((body (list any)) (exps xao-shadow-set) (has-exp bool)) -> (pair bool xao-shadow-set)
@@ -1474,10 +1437,6 @@
        (or (equal hs "struct") (not (xao-builtin-type-ctor-p hs)))))
     (t nil)))
 
-;; Check whether an already-split return base type names a user-defined struct, ADT, or type parameter.
-(def xao-user-struct-base-p (base) -> bool
-  (xao-user-struct-base-with-p base nil))
-
 ;; Pure per-defun optimizer with `(type ...)` alias map `aliases`, returning (values opt-form dcnt rcnt vcnt crecs-list).
 (def xao-opt-one-defun-form-a (f laws max-iters node-cap impure-fns top-shadow require-lean-cert bmap aliases)
   (let* ((kw (nth 0 f))
@@ -1544,10 +1503,6 @@
                                       nil)))
                         (values nf 1 nrcnt nvcnt crecs)))))))))))))
 
-;; Pure per-defun optimizer without pre-collected aliases.
-(def xao-opt-one-defun-form (f laws max-iters node-cap impure-fns top-shadow require-lean-cert bmap)
-  (xao-opt-one-defun-form-a f laws max-iters node-cap impure-fns top-shadow require-lean-cert bmap nil))
-
 ;; Optimize the `def` members of an `(impl (Trait Type) ...)` block with the per-defun optimizer, keeping every
 ;; non-def member verbatim, and accumulate defun/rewrite/verified counts and Lean certificate records in source order.
 (def xao-opt-impl-members-loop (ms laws max-iters node-cap impure-fns top-shadow require-lean-cert bmap aliases acc crecs dcnt rcnt vcnt)
@@ -1606,10 +1561,6 @@
     (t
      (values f 0 0 0 nil))))
 
-;; Pure per-form optimizer returning (values opt-form dcnt rcnt vcnt crecs-list)
-(def xao-opt-one-top-form (f laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap allow-par)
-  (xao-opt-one-top-form-a f laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap allow-par nil))
-
 ;; Packed single-form task wrapper returning (vec opt-form dcnt rcnt vcnt crecs-list)
 (def xao-opt-one-form-task (f laws max-iters node-cap impure-fns top-shadow require-lean-cert bmap)
   (bind (nf dd dr dv fcrecs)
@@ -1632,10 +1583,6 @@
                                         (cons nf acc)
                                         (if (null fcrecs) crecs (xao-rev-append fcrecs crecs))
                                         (fx+ dcnt dd) (fx+ rcnt dr) (fx+ vcnt dv)))))))
-
-;; Sequential program loop returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs)
-(def xao-opt-program-seq-loop-m (forms laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap allow-par acc crecs dcnt rcnt vcnt)
-  (xao-opt-program-seq-loop-m-a forms laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap allow-par nil acc crecs dcnt rcnt vcnt))
 
 ;; Sequential whole-program optimization driver collecting in-file module exports and type declarations first.
 (def xao-opt-program-seq-loop (forms laws max-iters node-cap impure-fns top-shadow require-lean-cert bmap allow-par acc crecs dcnt rcnt vcnt)
@@ -1679,10 +1626,6 @@
     (xao-opt-pforms-seq-loop-a pforms laws max-iters node-cap impure-fns mod-exps
                                require-lean-cert bmap aliases nil nil 0 0 0)
     (vec oforms cnts crecs)))
-
-;; Worker entrypoint optimizing one AST-weighted chunk of top-level forms without pre-collected aliases.
-(def xao-opt-program-chunk (pforms laws max-iters node-cap impure-fns mod-exps require-lean-cert bmap)
-  (xao-opt-program-chunk-a pforms laws max-iters node-cap impure-fns mod-exps require-lean-cert bmap nil))
 
 ;; AST-weighted 4-chunk deterministic splitter for balanced 4-core pmap-vec dispatch
 ;; Estimate optimization work weight for a top-level form using its AST size (defuns, modules and impls weighted, others 1).
@@ -1777,10 +1720,6 @@
                                   require-lean-cert bmap nil aliases nil nil 0 0 0)
     (vec oforms cnts crecs)))
 
-;; Optimize one chunk of top-level forms sharing a uniform `top-shadow` map without pre-collected aliases.
-(def xao-opt-forms-chunk-uniform ((forms (list any)) laws (max-iters i64) (node-cap i64) impure-fns (top-shadow xao-shadow-set) (mod-exps xao-mod-exports) (require-lean-cert bool) (bmap xao-sym-set)) -> vec
-  (xao-opt-forms-chunk-uniform-a forms laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap nil))
-
 ;; Partition plain top-level forms into 4 weight-balanced chunks for parallel optimization via `pmap-vec`.
 (def xao-split-4-chunks-plain ((forms (list any))) -> (vec (list any))
   (xao-split-4-chunks-by forms xao-form-opt-weight))
@@ -1806,19 +1745,6 @@
          (lambda (ch)
            (xao-opt-forms-chunk-uniform-a ch laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap aliases)))
        xao-merge-chunk-results))))
-
-;; Whole-program optimizer without pre-collected aliases, returning (values opt-forms (vec dcnt rcnt vcnt) cert-recs).
-(def xao-opt-program-loop-ex ((forms (list any)) laws (max-iters i64) (node-cap i64) impure-fns (top-shadow xao-shadow-set) (mod-exps xao-mod-exports) (require-lean-cert bool) (bmap xao-sym-set) (allow-par bool))
-  (xao-opt-program-loop-ex-a forms laws max-iters node-cap impure-fns top-shadow mod-exps require-lean-cert bmap allow-par nil))
-
-;; Top-level program optimization loop with module-export and type-declaration resolution and parallel dispatch enabled.
-(def xao-opt-program-loop ((forms (list any)) laws (max-iters i64) (node-cap i64) impure-fns (top-shadow xao-shadow-set) (require-lean-cert bool) (bmap xao-sym-set))
-  (let ((ar (xao-collect-and-validate-aliases-with forms (map) (map))))
-    (if (null (at ar 0))
-      (values forms (vec (xao-count-defuns forms 0) 0 0) nil)
-      (xao-opt-program-loop-ex-a forms laws max-iters node-cap impure-fns top-shadow
-                                 (xao-collect-mod-exports forms (map)) require-lean-cert bmap t
-                                 (xao-pack-tdecls (at ar 1) (at ar 2) (xao-collect-taint-decls-al forms (map) (at ar 1)))))))
 
 ;; Optimize a whole program under an initial `top-shadow`, `mod-exps`, and pre-resolved external `mod-tdecls` table.
 ;; Wave-T15: `litget` enables the literal-get law (callers pass nil under `--equiv-orig`; it never runs under

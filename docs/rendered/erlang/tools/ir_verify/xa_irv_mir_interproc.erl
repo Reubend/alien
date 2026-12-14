@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 226 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 223 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_amir_top_entry_lbl_p/1, xav_env_ext_entry_p/1, xav_env_ext_call_p/1, xav_a64_fn_lbl_ok_p/2, xav_env_ungrounded/2, xav_sclo_lbl_p/1, xav_sclo_code_lbls/1, xav_sclo_err/5, xav_sclo_roots/7, xav_amir_compute_interproc/3, xav_env_unbounded/0, xav_env_a_clo_use/5, xav_a64_env_extents/3, xav_a64_blk_reg_src/5, xav_a64_arena_uw_bracket_p/3, xav_a64_cg_order_callers/2, xav_a64_arg_masks/1, xav_a64_alloc_roots_with_am/6, xav_a64_alloc_roots/5, xav_a64_alloc_roots_am/5, xav_a64_arg_mask_for/2, xav_amir_fn_same_unit_p/1, xav_a64_env_cfgs/3, xav_a64_env_roots/3, xav_a64_env_fix_rounds/4, xav_amir_compute_ipra/3, xav_a64_tc_wr_overlap_p/2, xav_a64_tcf_has_sa_p/1, xav_a64_sa_sink_msg/4, xav_a64_tcf_clr_ovr/1, xav_a64_sa_tr_or/2, xav_a64_tcf_hits_rd_p/2, xav_a64_p_get/7, xav_a64_p_put_w/3, xav_a64_p_set/8, xav_a64_p_read_mask/8, xav_a64_p_set_mask/8, xav_a64_fp_get/4, xav_a64_fp_read_mask/5, xav_a64_fp_set/5, xav_a64_fp_set_mask/5, xav_a64_fp_caller_union/3, xav_a64_sa_apply_dep/5, xav_a64_sa_stk_read/4, xav_a64_sa_stk_all/2, xav_a64_sa_stk_put/3, xav_a64_sa_stk_join/2, xav_a64_sa_stk_eq_p/2, xav_a64_sa_acc_gpr/5, xav_a64_sa_acc_fp/5, xav_a64_sa_tc_out/1, xav_a64_sa_tc_rd_bit/2, xav_a64_sa_tc_arg_for/5, xav_a64_sa_tc_read_info/4, xav_a64_sa_tc_put/3, xav_a64_sa_tc_or_unk/2, xav_a64_sa_tc_join/2, xav_a64_sa_tc_eq_p/2, xav_a64_sa_errk_join/2, xav_a64_sa_step_x0k/3]).
+-export([xav_amir_top_entry_lbl_p/1, xav_env_ext_entry_p/1, xav_env_ext_call_p/1, xav_a64_fn_lbl_ok_p/2, xav_env_ungrounded/2, xav_sclo_lbl_p/1, xav_sclo_code_lbls/1, xav_sclo_err/5, xav_sclo_roots/7, xav_amir_compute_interproc/3, xav_env_unbounded/0, xav_env_a_clo_use/5, xav_a64_env_extents/3, xav_a64_blk_reg_src/5, xav_a64_arena_uw_bracket_p/3, xav_a64_cg_order_callers/2, xav_a64_arg_masks/1, xav_a64_alloc_roots_am/5, xav_a64_arg_mask_for/2, xav_amir_fn_same_unit_p/1, xav_a64_env_cfgs/3, xav_a64_env_roots/3, xav_a64_env_fix_rounds/4, xav_amir_compute_ipra/3, xav_a64_tc_wr_overlap_p/2, xav_a64_tcf_has_sa_p/1, xav_a64_sa_sink_msg/4, xav_a64_tcf_clr_ovr/1, xav_a64_sa_tr_or/2, xav_a64_tcf_hits_rd_p/2, xav_a64_p_get/7, xav_a64_p_put_w/3, xav_a64_p_set/8, xav_a64_p_read_mask/8, xav_a64_p_set_mask/8, xav_a64_fp_get/4, xav_a64_fp_read_mask/5, xav_a64_fp_set/5, xav_a64_fp_set_mask/5, xav_a64_fp_caller_union/3, xav_a64_sa_apply_dep/5, xav_a64_sa_stk_read/4, xav_a64_sa_stk_all/2, xav_a64_sa_stk_put/3, xav_a64_sa_stk_join/2, xav_a64_sa_stk_eq_p/2, xav_a64_sa_acc_gpr/5, xav_a64_sa_acc_fp/5, xav_a64_sa_tc_out/1, xav_a64_sa_tc_rd_bit/2, xav_a64_sa_tc_arg_for/5, xav_a64_sa_tc_read_info/4, xav_a64_sa_tc_put/3, xav_a64_sa_tc_or_unk/2, xav_a64_sa_tc_join/2, xav_a64_sa_tc_eq_p/2, xav_a64_sa_errk_join/2, xav_a64_sa_step_x0k/3]).
 
 %% SysV GPR argument mask for a fixed arity `n` (rdi, rsi, rdx, rcx, r8, r9 in order; 6 or more means all six).
 % local
@@ -4005,20 +4005,6 @@ xav_a64_cg_order_callers(Cfgs, Cfgm) ->
     {values, OrdRev, Done} = xav_a64_cg_kahn_loop(Q0, nil, Callers, Outdeg, nil, #{}),
     {values, xav_a64_cg_append_rem(Cfgs, Done, OrdRev), Callers}.
 
-%% Enqueue callers `cs` that exist in `smap` and are not yet in `inq` onto FIFO tail `qb`.
-% local
-% -spec xav_a64_wl_push_names(list(), map(), list(), xai_str_set()) -> {list(), xai_str_set()}.
-xav_a64_wl_push_names(Cs, Smap, Qb, Inq) ->
-    case (Cs =:= nil orelse Cs =:= []) of
-        true -> {values, Qb, Inq};
-        false ->
-            C = al_car(Cs),
-            case (maps:is_key(C, Inq) orelse (not maps:is_key(C, Smap))) of
-                true -> xav_a64_wl_push_names(al_cdr(Cs), Smap, Qb, Inq);
-                false -> xav_a64_wl_push_names(al_cdr(Cs), Smap, al_cons(C, Qb), al_put(Inq, C, true))
-            end
-    end.
-
 %% Amortized-O(1) FIFO worklist computing entry argument masks (x0..x7) in callee-first order; fails closed to 255 on
 %% fuel exhaustion.
 % local
@@ -4039,7 +4025,7 @@ xav_a64_arg_wl(Qf, Qb, Inq, Smap, Callers, Masks, Order, Fuel) ->
                 case (Nv =:= Ov) of
                     true -> xav_a64_arg_wl(Qf1, Qb, Inq1, Smap, Callers, Masks, Order, al_wrap((Fuel - 1)));
                     false ->
-                        {values, Qb1, Inq2} = xav_a64_wl_push_names(al_map_get_or(Callers, Nm_1, nil), Smap, Qb, Inq1),
+                        {values, Qb1, Inq2} = xav_a64_sa_wl_enq(al_map_get_or(Callers, Nm_1, nil), Smap, Qb, Inq1),
                         xav_a64_arg_wl(Qf1, Qb1, Inq2, Smap, Callers, al_put(Masks, Nm_1, Nv), Order, al_wrap((Fuel - 1)))
                 end
             end
@@ -4190,49 +4176,6 @@ xav_a64_alloc_roots_loop(Cfgs, Env, Ext, Am, StrictP, Roots) ->
                 end
             )
     end.
-
-%% Environment roots `roots` (xav-a64-env-roots) plus every function of `cfgs` whose rt_alloc_clo under-declares the
-%% arity or the captured slots of its closure body (xav-a64-alloc-first-err), mapped to the diagnostic suffix; reported
-%% like a root once the function's own body verifies (xav-a64-verify-fns-loop). Reuses precomputed argument masks `am`
-%% when non-nil, else computes them only for a dump with an rt_alloc_clo site.
-% -spec xav_a64_alloc_roots_with_am(list(), xai_str_set(), xai_str_int_map(), any(), boolean(), any()) -> map().
-xav_a64_alloc_roots_with_am(Cfgs, Env, Ext, Am, StrictP, Roots) ->
-    case (not al_truthy(xav_list_fold(
-        fun(Acc, C) -> case Acc of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case al_pairp(al_cdr(C)) of
-                        true ->
-                            xav_list_fold(
-                                fun(A, X) -> case A of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> fixnump(X) end end,
-                                nil,
-                                al_nth(8, al_cdr(C))
-                            );
-                        false -> nil
-                    end
-            end end,
-        nil,
-        Cfgs
-    ))) of
-        true -> Roots;
-        false ->
-            xav_a64_alloc_roots_loop(
-                Cfgs,
-                Env,
-                Ext,
-                case (Am =:= nil orelse Am =:= []) of
-                    true -> xav_a64_arg_masks(Cfgs);
-                    false -> Am
-                end,
-                StrictP,
-                Roots
-            )
-    end.
-
-%% Compatibility wrapper for `xav-a64-alloc-roots-with-am` computing argument masks lazily only when `rt_alloc_clo` is present.
-% -spec xav_a64_alloc_roots(list(), xai_str_set(), xai_str_int_map(), boolean(), any()) -> map().
-xav_a64_alloc_roots(Cfgs, Env, Ext, StrictP, Roots) ->
-    xav_a64_alloc_roots_with_am(Cfgs, Env, Ext, nil, StrictP, Roots).
 
 %% Compute `(values roots am)` where `am` is the dump's entry argument-mask map when `rt_alloc_clo` is present, else nil.
 % -spec xav_a64_alloc_roots_am(list(), xai_str_set(), xai_str_int_map(), boolean(), any()) -> {map(), any()}.

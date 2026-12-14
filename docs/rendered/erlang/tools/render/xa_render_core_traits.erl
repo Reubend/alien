@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 162 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 152 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_ty_is_unique_p/1, xar_tparam_elt_name/1, xar_sym_raw_strs/2, xar_tparam_elt_constraints/1, xar_tparam_strs/2, xar_split_type_hdr/1, xar_all_syms_p/1, xar_tparam_constrained_p/1, xar_fn_hdr_p/1, xar_hdr_constraints_loop/2, xar_hdr_constraints/1, xar_tparam_bounds/3, xar_any_bounds_p/1, xar_split_fn_hdr/1, xar_stbl_with_tpset/2, xar_str_in_list_p/2, xar_bounds_add_traits/5, xar_stbl_bounds_map/6, xar_stbl_with_bounds_in/5, xar_stbl_with_bounds/4, xar_cur_bound_tvs_in/3, xar_cur_bound_tvs/2, xar_cur_bound_tv_in/3, xar_cur_bound_tv/2, xar_stbl_put_param_tys_loop/2, xar_stbl_with_param_tys/2, xar_ty_is_fn_p/1, xar_ty_sized_len/1, xar_list_last/1, xar_infer_arg_ty/2, xar_fpx_helper/3, xar_fpx_builtin_p/1, xar_stbl_let_tys_loop/3, xar_stbl_letstar_tys_loop/2, xar_stbl_let_tys/4, xar_stbl_lambda_tys/3, xar_stbl_mvlet_tys_loop/4, xar_stbl_mvlet_tys/4, xar_stbl_pat_tys_fields/5, xar_stbl_pat_tys_or/5, xar_stbl_pat_tys_loop/5, xar_stbl_clear_match_scrut/1, xar_stbl_pat_tys/4, xar_trait_dispatch_idxs_loop/4, xar_trait_dispatch_idxs/2, xar_ty_match_bound_tv/3, xar_rust_pick_tv_from_idxs/6, xar_rust_pick_tv_from_args/4, xar_rust_arg_is_concrete_p/3, xar_rust_any_idx_concrete_p/5, xar_rust_call_bound_tv_in/4, xar_rust_call_bound_tv/3, xar_rust_clone_bound_args_typed/4, xar_rust_coerce_trait_str_args/4, xar_stbl_with_evset/2, xar_stbl_with_hdr_params/3, xar_cur_evset/1, xar_eff_tpset/2, xar_stbl_rust_dyn/2, xar_tparam_fresh/3, xar_disambig_tparams_loop/6, xar_eff_var_str_p/1, xar_partition_tparams_loop/3, xar_partition_tparams/1, xar_value_tparams/1, xar_trait_form_p/1, xar_trait_hdr/1, xar_trait_default_def_p/1, xar_trait_bodyless_def_p/1, xar_t11_marker_p/1, xar_default_as_decl/1, xar_trait_methods/1, xar_trait_defaults/1, xar_trait_default_lows/1, xar_trait_supers/1, xar_trait_super_raws/1, xar_trait_super_closure/2, xar_strip_rest_marker/2, xar_trait_method_parts/1, xar_impl_form_p/1, xar_impl_cons_shape_p/1, xar_impl_param_p/1, xar_impl_cons/1, xar_impl_hdr/1, xar_impl_members/1, xar_ty_expr_label_in/3, xar_ty_expr_label/1, xar_label_ident_loop/4, xar_label_ident/1, xar_key_mod/1, xar_key_base/1, xar_slash_to_dash_loop/4, xar_slash_to_dash/1, xar_impl_base_raw_in/3, xar_impl_base_raw/2, xar_impl_member_rename/3, xar_impl_member_generic/2, xar_impl_member_name/1, xar_impl_renamed_members_in/3, xar_impl_renamed_members/1, xar_param_syms/2, xar_make_forwarder_def_in/3, xar_make_forwarder_def/2, xar_trait_fwd_defs_loop/5, xar_trait_forwarder_defs/2, xar_trait_disp_defs_loop/5, xar_trait_dispatch_defs/2, xar_impl_expansion_parts_in/4, xar_impl_expansion_defs/2, xar_expand_impl_forms_ctx/4, xar_expand_impl_forms_in/4, xar_expand_impl_forms/2, xar_subst_tyvar/3, xar_name_norm/1, xar_user_norms/1, xar_fresh_name/2, xar_trait_default_fn_sym/2, xar_trait_default_ref/2, xar_default_parts/1, xar_trait_self_bound/3, xar_trait_default_fn_def/3, xar_default_mono_p/2, xar_trait_default_stub/4, xar_impl_mono_stub_lows/1, xar_impl_default_stub_lows/1, xar_impl_member_stub_p/2, xar_synth_def_p/2, xar_trait_synth_names/1, xar_t11_desugar/2, xar_num_kind_of_type/1]).
+-export([xar_ty_is_unique_p/1, xar_tparam_elt_name/1, xar_sym_raw_strs/2, xar_tparam_elt_constraints/1, xar_tparam_strs/2, xar_split_type_hdr/1, xar_all_syms_p/1, xar_tparam_constrained_p/1, xar_fn_hdr_p/1, xar_hdr_constraints_loop/2, xar_hdr_constraints/1, xar_tparam_bounds/3, xar_any_bounds_p/1, xar_split_fn_hdr/1, xar_stbl_with_tpset/2, xar_str_in_list_p/2, xar_bounds_add_traits/5, xar_stbl_bounds_map/6, xar_stbl_with_bounds_in/5, xar_cur_bound_tvs_in/3, xar_cur_bound_tv_in/3, xar_stbl_put_param_tys_loop/2, xar_stbl_with_param_tys/2, xar_ty_is_fn_p/1, xar_ty_sized_len/1, xar_list_last/1, xar_infer_arg_ty/2, xar_fpx_helper/3, xar_fpx_builtin_p/1, xar_stbl_let_tys_loop/3, xar_stbl_letstar_tys_loop/2, xar_stbl_let_tys/4, xar_stbl_lambda_tys/3, xar_stbl_mvlet_tys_loop/4, xar_stbl_mvlet_tys/4, xar_stbl_pat_tys_fields/5, xar_stbl_pat_tys_or/5, xar_stbl_pat_tys_loop/5, xar_stbl_clear_match_scrut/1, xar_stbl_pat_tys/4, xar_trait_dispatch_idxs_loop/4, xar_trait_dispatch_idxs/2, xar_ty_match_bound_tv/3, xar_rust_pick_tv_from_idxs/6, xar_rust_pick_tv_from_args/4, xar_rust_arg_is_concrete_p/3, xar_rust_any_idx_concrete_p/5, xar_rust_call_bound_tv_in/4, xar_rust_clone_bound_args_typed/4, xar_rust_coerce_trait_str_args/4, xar_stbl_with_evset/2, xar_stbl_with_hdr_params/3, xar_cur_evset/1, xar_eff_tpset/2, xar_stbl_rust_dyn/2, xar_tparam_fresh/3, xar_disambig_tparams_loop/6, xar_eff_var_str_p/1, xar_partition_tparams_loop/3, xar_partition_tparams/1, xar_value_tparams/1, xar_trait_form_p/1, xar_trait_hdr/1, xar_trait_default_def_p/1, xar_trait_bodyless_def_p/1, xar_t11_marker_p/1, xar_default_as_decl/1, xar_trait_methods/1, xar_trait_defaults/1, xar_trait_default_lows/1, xar_trait_supers/1, xar_trait_super_raws/1, xar_trait_super_closure/2, xar_strip_rest_marker/2, xar_trait_method_parts/1, xar_impl_form_p/1, xar_impl_cons_shape_p/1, xar_impl_param_p/1, xar_impl_cons/1, xar_impl_hdr/1, xar_impl_members/1, xar_ty_expr_label_in/3, xar_ty_expr_label/1, xar_label_ident_loop/4, xar_label_ident/1, xar_key_mod/1, xar_key_base/1, xar_slash_to_dash_loop/4, xar_slash_to_dash/1, xar_impl_base_raw_in/3, xar_impl_member_rename/3, xar_impl_member_generic/2, xar_impl_member_name/1, xar_impl_renamed_members_in/3, xar_param_syms/2, xar_make_forwarder_def_in/3, xar_trait_fwd_defs_loop/5, xar_trait_forwarder_defs/2, xar_trait_disp_defs_loop/5, xar_trait_dispatch_defs/2, xar_impl_expansion_parts_in/4, xar_expand_impl_forms_ctx/4, xar_expand_impl_forms_in/4, xar_subst_tyvar/3, xar_name_norm/1, xar_user_norms/1, xar_fresh_name/2, xar_trait_default_fn_sym/2, xar_trait_default_ref/2, xar_default_parts/1, xar_trait_self_bound/3, xar_trait_default_fn_def/3, xar_default_mono_p/2, xar_trait_default_stub/4, xar_impl_mono_stub_lows/1, xar_impl_default_stub_lows/1, xar_impl_member_stub_p/2, xar_trait_synth_names/1, xar_t11_desugar/2, xar_num_kind_of_type/1]).
 
 %% Return true when a type symbol or parameterized unique container carries Alien's leading `!` linear/unique ownership sigil.
 xar_ty_is_unique_p(Ty) ->
@@ -281,10 +281,6 @@ xar_stbl_with_bounds_in(Stbl, Env, Tps, Bounds, Tpset) ->
 end, "__cur_bounds", M)
     end.
 
-%% Attach top-level Wave-T9C bounds to a symbol-table copy when no module scope is active.
-xar_stbl_with_bounds(Stbl, Tps, Bounds, Tpset) ->
-    xar_stbl_with_bounds_in(Stbl, nil, Tps, Bounds, Tpset).
-
 %% All rendered type parameters in scope whose bound declares a trait method resolved in `env`, in declaration order.
 % -spec xar_cur_bound_tvs_in(string(), any(), any()) -> any().
 xar_cur_bound_tvs_in(Raw, Env, Stbl) ->
@@ -303,11 +299,6 @@ xar_cur_bound_tvs_in(Raw, Env, Stbl) ->
             end
     end.
 
-%% All rendered type parameters in scope whose bound declares a bare trait method, in declaration order.
-% -spec xar_cur_bound_tvs(string(), any()) -> any().
-xar_cur_bound_tvs(Mlow, Stbl) ->
-    xar_cur_bound_tvs_in(Mlow, nil, Stbl).
-
 %% Unambiguous rendered type parameter whose bound declares a trait method resolved in `env`, or `nil`.
 % -spec xar_cur_bound_tv_in(string(), any(), any()) -> any().
 xar_cur_bound_tv_in(Raw, Env, Stbl) ->
@@ -316,11 +307,6 @@ xar_cur_bound_tv_in(Raw, Env, Stbl) ->
         true -> al_car(Tvs);
         false -> nil
     end.
-
-%% Unambiguous rendered type parameter whose bound declares a bare trait method, or `nil`.
-% -spec xar_cur_bound_tv(string(), any()) -> any().
-xar_cur_bound_tv(Mlow, Stbl) ->
-    xar_cur_bound_tv_in(Mlow, nil, Stbl).
 
 %% Record typed parameter raw type expressions into `acc`, clearing untyped names so shadowing stays
 %% accurate when Rust resolves trait dispatch arguments.
@@ -969,11 +955,6 @@ xar_rust_call_bound_tv_in(Raw, Args, Env, Stbl) ->
                 end
             end
     end.
-
-%% Pick the Rust type parameter qualifying a bare trait-method call site without module context.
-% -spec xar_rust_call_bound_tv(string(), any(), any()) -> any().
-xar_rust_call_bound_tv(Raw, Args, Stbl) ->
-    xar_rust_call_bound_tv_in(Raw, Args, nil, Stbl).
 
 %% Prepare arguments for a Rust bound-qualified trait call: borrow `(fn ...)`-typed identifiers with
 %% `&` (since `impl Fn` is not `Clone` and `&F` implements `Fn`), and `.clone()` other identifiers.
@@ -1642,11 +1623,6 @@ xar_impl_base_raw_in(Tkey, ImplMod, Ty) ->
     end,
     (Tstem ++ "-" ++ xar_ty_expr_label(Ty)).
 
-%% Dashed base name of one impl without module context (`ord-i64`).
-% -spec xar_impl_base_raw(any(), any()) -> string().
-xar_impl_base_raw(TraitRaw, Ty) ->
-    (string:lowercase(TraitRaw) ++ "-" ++ xar_ty_expr_label(Ty)).
-
 %% Rewrite one impl member into a uniquely named top-level `def` (`cmp` -> `ord-i64-cmp`) so the
 %% ordinary function renderers emit its body and targets without overloading keep distinct names.
 %% A parameterized impl's constraints become the member's constrained generic header.
@@ -1703,12 +1679,6 @@ xar_impl_renamed_members_in(F, Tkey, ImplMod) ->
     Cs = xar_impl_cons(F),
     xar_map_list(xar_impl_members(F), fun(D) -> xar_impl_member_rename(Base, D, Cs) end).
 
-%% All renamed member definitions of an impl without module context.
-xar_impl_renamed_members(F) ->
-    {values, Traw, Ty} = xar_impl_hdr(F),
-    Base = xar_impl_base_raw(Traw, Ty),
-    xar_map_list(xar_impl_members(F), fun(D) -> xar_impl_member_rename(Base, D, xar_impl_cons(F)) end).
-
 %% Parameter symbols of a definition's parameter list, the argument names a synthesized forwarder
 %% passes straight through.
 xar_param_syms(Params, Acc) ->
@@ -1742,18 +1712,6 @@ end),
         true -> [def, al_sym(Mlow), Params, al_sym("->"), Ret, Call];
         false -> [def, al_sym(Mlow), Params, Call]
     end.
-
-%% Build a synthesized forwarder definition for a bare impl form without module context.
-% -spec xar_make_forwarder_def(string(), any()) -> any().
-xar_make_forwarder_def(Mlow, Impl) ->
-    xar_make_forwarder_def_in(
-        Mlow,
-        begin
-            {values, Traw, _Ty} = xar_impl_hdr(Impl),
-            string:lowercase(Traw)
-        end,
-        al_vec([Impl, nil, #{}, #{}])
-    ).
 
 %% Collect one synthesized forwarder per trait method that exactly one impl provides and that the
 %% trait owns in its module.
@@ -1838,12 +1796,6 @@ xar_impl_expansion_parts_in(F, Tkey, ImplMod, Stbl) ->
     end,
     {values, Mems, Fwds}.
 
-%% Definitions one impl contributes to a target without module context.
-xar_impl_expansion_defs(F, Stbl) ->
-    {values, Traw, _Ty} = xar_impl_hdr(F),
-    {values, Mems, Fwds} = xar_impl_expansion_parts_in(F, string:lowercase(Traw), nil, Stbl),
-    xar_append_fast(Mems, Fwds).
-
 %% Replace every `impl` block by its canonical per-impl member definitions in `mod-ctx`/`stbl`,
 %% tracking `(import ...)` forms in source order so aliased or unqualified trait impls resolve cleanly.
 xar_expand_impl_forms_ctx(Forms, ModCtx, Stbl, Acc) ->
@@ -1889,10 +1841,6 @@ xar_expand_impl_forms_in(Forms, Env, Stbl, Acc) ->
         false -> xar_env_to_mod_ctx(Env)
     end,
     xar_expand_impl_forms_ctx(Forms, Mctx, Stbl, Acc).
-
-%% Replace every `impl` block by the per-impl definitions it expands to without module context.
-xar_expand_impl_forms(Forms, Acc) ->
-    xar_expand_impl_forms_in(Forms, nil, nil, Acc).
 
 %% Replace the trait's type variable by `ty` throughout a type expression, so a default method's
 %% signature can be restated for one impl's concrete (or parameterized) type.
@@ -2239,38 +2187,6 @@ xar_impl_default_stub_lows(F) ->
 % -spec xar_impl_member_stub_p(any(), any()) -> boolean().
 xar_impl_member_stub_p(F, D) ->
     xar_str_in_list_p(string:lowercase(xar_impl_member_name(D)), xar_impl_default_stub_lows(F)).
-
-%% True when a top-level form is a shared default function the desugaring synthesized (its name is
-%% registered under `__synth_defs`), which annotations must never present as user source.
-% -spec xar_synth_def_p(any(), any()) -> boolean().
-xar_synth_def_p(F, Stbl) ->
-    case (is_list(F) andalso F =/= []) of
-        true ->
-            case is_atom(al_car(F)) of
-                true ->
-                    case al_pairp(al_cdr(F)) of
-                        true ->
-                            case (not (Stbl =:= nil orelse Stbl =:= [])) of
-                                true ->
-                                    case maps:is_key("__synth_defs", Stbl) of
-                                        true ->
-                                            begin
-                                                H = al_car(al_cdr(F)),
-                                                maps:is_key(string:lowercase(al_str(case (is_list(H) andalso H =/= []) of
-    true -> al_car(H);
-    false -> H
-end)), maps:get("__synth_defs", Stbl, nil))
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end;
-                false -> nil
-            end;
-        false -> nil
-    end.
 
 %% Lowercased shared default-function names a marked trait records.
 xar_trait_synth_names(Tf) ->
@@ -2714,8 +2630,6 @@ al_truthy(_) -> true.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
-
-al_vec(Xs) -> {al_vec, Xs}.
 
 al_at(nil, _) -> nil;
 al_at({al_vec, L}, I) ->

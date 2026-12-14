@@ -62,7 +62,7 @@ xan_t9c_dynamic_ann_p(Ann) ->
 xan_t9c_tvs_subset_p(Tvs, Allowed) ->
     case (Tvs =:= nil orelse Tvs =:= []) of
         true -> true;
-        false -> case (not al_truthy(xan_t9c_str_mem_p(al_car(Tvs), Allowed))) of
+        false -> case (not al_truthy(xan_type_member_p(al_car(Tvs), Allowed))) of
             true -> nil;
             false -> xan_t9c_tvs_subset_p(al_cdr(Tvs), Allowed)
         end
@@ -77,7 +77,7 @@ xan_t9c_tvs_lc(Gtvs, Acc) ->
 
 %% True when symbol `s` matches one of the type-variable symbols in `gtvs` (case-insensitively).
 xan_t9c_sym_mem_lc_p(S, Gtvs) ->
-    xan_t9c_str_mem_p(xan_t9c_lc(S), xan_t9c_tvs_lc(Gtvs, nil)).
+    xan_type_member_p(xan_t9c_lc(S), xan_t9c_tvs_lc(Gtvs, nil)).
 
 %% Checks a list of join-branch expressions `es`, returning `t` if they mix a caller-TV branch with a non-nil concrete branch.
 xan_t9c_mixed_arms_p(Es, Tvenv, Gt, HasTv, HasConc) ->

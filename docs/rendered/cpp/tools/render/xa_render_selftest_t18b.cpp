@@ -1,5 +1,5 @@
-// [Alien pure view (cpp) | 20 fns, 0 structs | 12 effectful]
-// effects: sys-exec=7
+// [Alien pure view (cpp) | 14 fns, 0 structs | 8 effectful]
+// effects: sys-exec=3
 
 #include <any>
 #include <cstddef>
@@ -18,14 +18,6 @@
 #include <vector>
 
 // Alien C++20 lightweight runtime declarations
-struct AlSym {
-  std::string name;
-  bool operator==(const AlSym&) const = default;
-};
-template <> struct std::hash<AlSym> {
-  std::size_t operator()(const AlSym& s) const noexcept { return std::hash<std::string>{}(s.name); }
-};
-
 struct AlVal {
   enum class Kind : uint8_t { Nil, Bool, Int, F64, Str, Sym, Other } kind = Kind::Nil;
   int64_t iv = 0;
@@ -72,7 +64,6 @@ struct AlVal {
   operator int64_t() const { return kind == Kind::Int ? iv : (kind == Kind::F64 ? static_cast<int64_t>(fv) : 0); }
   explicit operator double() const { return kind == Kind::F64 ? fv : (kind == Kind::Int ? static_cast<double>(iv) : 0.0); }
   operator std::string() const { return sv; }
-  operator AlSym() const { return AlSym{sv}; }
   template <typename T> operator std::vector<T>() const { if (const auto* p = std::any_cast<std::vector<T>>(&ov)) return *p; return {}; }
   template <typename K, typename V> operator std::unordered_map<K, V>() const { if (const auto* p = std::any_cast<std::unordered_map<K, V>>(&ov)) return *p; return {}; }
   template <typename A, typename B> operator std::pair<A, B>() const { if (const auto* p = std::any_cast<std::pair<A, B>>(&ov)) return *p; return {}; }
@@ -160,9 +151,6 @@ template <> struct std::hash<AlVal> {
   }
 };
 
-using AlMap = std::unordered_map<AlVal, AlVal>;
-
-inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
 template <typename... Args> struct al_list_elem { using type = void; };
 template <typename T, typename... Rest> struct al_list_elem<T, Rest...> { using type = std::conditional_t<(std::is_same_v<al_list_decay_t<T>, al_list_decay_t<Rest>> && ...), al_list_decay_t<T>, void>; };
@@ -183,47 +171,6 @@ template <typename T> inline bool al_is_null(const T& x) {
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
-template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
-  using R1 = std::decay_t<std::invoke_result_t<F1>>;
-  using R2 = std::decay_t<std::invoke_result_t<F2>>;
-  if constexpr (std::is_same_v<R1, R2>) {
-    return c ? a() : b();
-  } else if constexpr ((std::is_same_v<R1, std::string> && !std::is_same_v<R2, std::nullptr_t> && std::is_convertible_v<R2, std::string_view>) ||
-                       (std::is_same_v<R2, std::string> && !std::is_same_v<R1, std::nullptr_t> && std::is_convertible_v<R1, std::string_view>)) {
-    return c ? std::string(a()) : std::string(b());
-  } else if constexpr (std::is_integral_v<R1> && !std::is_same_v<R1, bool> &&
-                       std::is_integral_v<R2> && !std::is_same_v<R2, bool>) {
-    return c ? static_cast<int64_t>(a()) : static_cast<int64_t>(b());
-  } else {
-    return c ? AlVal(a()) : AlVal(b());
-  }
-}
-inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
-template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
-  } else { return AlVal(a) + AlVal(b); }
-}
-template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
-  else if constexpr (std::is_same_v<DA, std::nullptr_t> || std::is_same_v<DB, std::nullptr_t>) {
-    if constexpr (std::is_same_v<DA, bool>) { (void)b; return !a; }
-    else if constexpr (std::is_same_v<DB, bool>) { (void)a; return !b; }
-    else if constexpr (requires { a.is_null(); }) { (void)b; return a.is_null(); }
-    else if constexpr (requires { b.is_null(); }) { (void)a; return b.is_null(); }
-    else if constexpr (requires { a.has_value(); }) { (void)b; return !a.has_value(); }
-    else if constexpr (requires { b.has_value(); }) { (void)a; return !b.has_value(); }
-    else { (void)a; (void)b; return false; }
-  } else if constexpr (std::is_same_v<DA, bool> && std::is_same_v<DB, bool>) return a == b;
-  else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
-  else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) return static_cast<double>(a) == static_cast<double>(b);
-  else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) return std::string_view(a) == std::string_view(b);
-  else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
-  else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
-  else { (void)a; (void)b; return false; }
-}
 template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -261,12 +208,6 @@ template <typename C> inline auto al_tail(const C& xs) {
     auto it = xs.begin(); ++it;
     return D(it, xs.end());
   } else { (void)xs; return AlVal{}; }
-}
-template <typename T> inline bool al_is_vec(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (requires { x.size(); x.data(); } && !std::is_same_v<D, std::string>) { (void)x; return true; }
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_vec(*x);
-  else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
@@ -306,13 +247,6 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
     return c[static_cast<std::size_t>(k)];
   } else { (void)c; (void)raw; return AlVal{}; }
 }
-template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { std::tuple_size<D>::value; }) {
-    if constexpr (I < std::tuple_size_v<D>) return std::get<I>(c);
-    else return AlVal{};
-  } else { return al_at(c, static_cast<int64_t>(I)); }
-}
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
@@ -329,78 +263,14 @@ template <typename C> inline int64_t al_len(const C& c) {
   else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
   else { (void)c; return 0; }
 }
-template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
-  using D = std::decay_t<C>;
-  const int64_t lo0 = al_int(a), hi0 = al_int(b);
-  if constexpr (std::is_same_v<D, std::string>) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
-  } else if constexpr (requires { c.begin(); c.size(); }) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return D(c.begin() + lo, c.begin() + hi);
-  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
-}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
   return out;
 }
-inline int64_t al_string_find(const std::string& s, const std::string& pat, int64_t start) {
-  if (start < 0 || static_cast<std::size_t>(start) > s.size()) return -1;
-  const auto pos = s.find(pat, static_cast<std::size_t>(start));
-  return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
-}
 inline AlVal al_print(const AlVal&) { return nullptr; }
-template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline AlVal al_write_file(const std::string&, const std::string&) { return nullptr; }
 inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
-inline int64_t al_sys_mkdir(const std::string&) { return 0; }
-
-/// Render Alien source to one target, returning the rendered text or empty string on parse error.
-// local
-[[nodiscard]] std::string xar_t18b_test_render(std::string src, std::string lang) {
-  const auto pres = xar_parse_lisp(src);
-  if (al_is_null(al_head(pres))) {
-    return "";
-  } else {
-    const auto forms = al_tail(pres);
-    if (al_equal(lang, "compact-src")) {
-      return xar_st_m_rcmp_src(src, forms, AlMap{});
-    } else if (al_equal(lang, "compact-ast")) {
-      return xar_st_m_rcmp(forms, "", AlMap{});
-    } else {
-      return xar_st_m_rs(src, forms, lang, nullptr);
-    }
-  }
-}
-
-/// Render Alien source inside `xa-try` so diagnostic checks can verify fail-closed errors.
-// local
-// effects: !try
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_t18b_test_try_render(std::string src, std::string lang) {
-  const auto pres = xar_parse_lisp(src);
-  if (al_is_null(al_head(pres))) {
-    return std::make_tuple(nullptr, al_tail(pres));
-  } else {
-    const auto forms = al_tail(pres);
-    const auto tr = al_try([=]() -> AlVal {
-      if (al_equal(lang, "compact")) {
-        return xar_st_m_rcmp_src(src, forms, AlMap{});
-      } else {
-        return xar_st_m_rs(src, forms, lang, nullptr);
-      }
-    });
-    if (al_is_vec(tr) && al_eq(al_at_c<0>(tr), al_sym("ok"))) {
-      return std::make_tuple(true, al_str(al_at_c<1>(tr)));
-    } else {
-      return std::make_tuple(nullptr, al_str(al_if(al_is_vec(tr), [&]() { return al_at_c<1>(tr); }, [&]() { return tr; })));
-    }
-  }
-}
 
 /// Check that no internal T18B markers or leaked `BangE` effect-parameter tokens appear in rendered code.
 // local
@@ -415,18 +285,6 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
       "BangE",
       "bang_e"
     )));
-}
-
-/// Check that every substring in `needles` appears in `hay`.
-// local
-[[nodiscard]] bool xar_t18b_test_has_all(std::string hay, auto needles) {
-  if (al_is_null(needles)) {
-    return true;
-  } else if (al_truthy(xar_str_contains_p(hay, al_head(needles)))) {
-    return xar_t18b_test_has_all(hay, al_tail(needles));
-  } else {
-    return false;
-  }
 }
 
 /// Compile and run a rendered Rust view with a custom `main` tail via `rustc` (`[SKIP]` when absent).
@@ -459,36 +317,6 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   }
 }
 
-/// Build, vet, and execute a rendered Go view alongside a separate `main` driver (`[SKIP]` when absent).
-// local
-// effects: (!io !fs !exec)
-[[nodiscard]] bool xar_t18b_test_run_go(auto td, std::string tag, std::string go_src, std::string driver_body, std::string want) {
-  const auto gob = xar_which_cached("go", al_cat(td, "/x"));
-  if (al_equal(gob, "")) {
-    (void)(xar_skip("go", al_cat(tag, " go build+run"), al_cat(td, "/x")));
-    return true;
-  } else {
-    const auto dir = xar_path_join(td, al_cat(tag, "_go"));
-    [[maybe_unused]] const auto _mk = al_sys_mkdir(dir);
-    const auto pkg_line = "package alien\n";
-    const auto pos = al_string_find(go_src, pkg_line, int64_t{0});
-    const auto view = al_if((pos >= int64_t{0}), [&]() { return al_cat(al_sub(go_src, int64_t{0}, pos), "package main\n", al_sub(go_src, al_fx_add(pos, al_len(pkg_line)), al_len(go_src))); }, [&]() { return go_src; });
-    const auto drv = al_cat("package main\nimport \"fmt\"\nfunc main() {\n", driver_body, "\n}\n");
-    [[maybe_unused]] const auto _m = al_write_file(xar_path_join(dir, "go.mod"), al_cat("module ", tag, "\n\ngo 1.21\n"));
-    [[maybe_unused]] const auto _v = al_write_file(xar_path_join(dir, "view.go"), view);
-    [[maybe_unused]] const auto _d = al_write_file(xar_path_join(dir, "driver_main.go"), drv);
-    const auto sh = "cd \"$2\" && export GOFLAGS=-mod=mod GOTOOLCHAIN=local GOPROXY=off && \"$1\" vet ./... && \"$1\" build -o run_bin ./... && ./run_bin";
-    const auto r = al_sys_exec(al_list("/bin/sh", "-c", sh, "_", gob, dir), "");
-    (void)(al_sys_exec(al_list("/bin/rm", "-rf", "--", dir), ""));
-    if ((al_head(r) == int64_t{0}) && al_equal(xar_trim(al_head(al_tail(r))), want)) {
-      return true;
-    } else {
-      (void)(al_print(al_cat("  ", tag, " go run: rc=", al_str(al_head(r)), " out=", xar_trim(al_head(al_tail(r))), " err=", xar_trim(al_nth(int64_t{2}, r)))));
-      return false;
-    }
-  }
-}
-
 /// Run optional `tsc --noEmit --strict` on rendered TypeScript, emitting `[SKIP]` when `tsc` is absent.
 // local
 // effects: (!io !fs !exec)
@@ -506,55 +334,19 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   }
 }
 
-/// Run optional `swiftc -parse` syntax validation, emitting `[SKIP]` when `swiftc` is absent.
-// local
-// effects: (!io !fs !exec)
-[[nodiscard]] bool xar_t18b_test_swift_tool(auto td, std::string stem, std::string code) {
-  const auto swb = xar_which_cached("swiftc", td);
-  if (al_equal(swb, "")) {
-    (void)(xar_skip("swiftc", al_cat(stem, " swift syntax check"), al_cat(td, "/x")));
-    return true;
-  } else {
-    const auto p = xar_path_join(td, al_cat(stem, ".swift"));
-    [[maybe_unused]] const auto _w = al_write_file(p, code);
-    const auto r = al_sys_exec(al_list(swb, "-parse", p), "");
-    (void)(xar_safe_unlink(p));
-    return (al_head(r) == int64_t{0});
-  }
-}
-
-/// Run optional `kotlinc` syntax validation, emitting `[SKIP]` when `kotlinc` is absent.
-// local
-// effects: (!io !fs !exec)
-[[nodiscard]] bool xar_t18b_test_kotlin_tool(auto td, std::string stem, std::string code) {
-  const auto ktb = xar_which_cached("kotlinc", td);
-  if (al_equal(ktb, "")) {
-    (void)(xar_skip("kotlinc", al_cat(stem, " kotlin syntax check"), al_cat(td, "/x")));
-    return true;
-  } else {
-    const auto p = xar_path_join(td, al_cat(stem, ".kt"));
-    const auto jar = xar_path_join(td, al_cat(stem, ".jar"));
-    [[maybe_unused]] const auto _w = al_write_file(p, code);
-    const auto r = al_sys_exec(al_list(ktb, p, "-d", jar), "");
-    (void)(xar_safe_unlink(p));
-    (void)(xar_safe_unlink(jar));
-    return (al_head(r) == int64_t{0});
-  }
-}
-
 /// Verify Swift and Kotlin balance, determinism, clean markers, needles, and optional compiler checks (`[SKIP]` if absent).
 // local
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18b_test_check_sk(auto td, std::string stem, std::string src, std::string sw, std::string kt) {
-  const auto sw2 = xar_t18b_test_render(src, "swift");
-  const auto kt2 = xar_t18b_test_render(src, "kotlin");
+  const auto sw2 = xar_t15_test_render(src, "swift");
+  const auto kt2 = xar_t15_test_render(src, "kotlin");
   const auto sw_ok = al_and(
     al_equal(sw, sw2),
     [&]() -> AlVal {
       return al_and(
         xar_st_sk_balanced_p(sw),
         [&]() -> AlVal {
-          return xar_t18b_test_swift_tool(td, stem, sw);
+          return xar_t15_test_swift_tool(td, stem, sw);
         }
       );
     }
@@ -565,7 +357,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
       return al_and(
         xar_st_sk_balanced_p(kt),
         [&]() -> AlVal {
-          return xar_t18b_test_kotlin_tool(td, stem, kt);
+          return xar_t15_test_kotlin_tool(td, stem, kt);
         }
       );
     }
@@ -576,14 +368,14 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 /// Verify compact-src and compact-ast both preserve all expected syntax substrings and re-parse cleanly.
 // local
 [[nodiscard]] bool xar_t18b_test_check_compact(std::string src, auto src_needles, auto ast_needles) {
-  const auto csrc = xar_t18b_test_render(src, "compact-src");
-  const auto cast = xar_t18b_test_render(src, "compact-ast");
+  const auto csrc = xar_t15_test_render(src, "compact-src");
+  const auto cast = xar_t15_test_render(src, "compact-ast");
   const auto p1 = xar_parse_lisp(csrc);
   const auto p2 = xar_parse_lisp(cast);
   return ((!al_is_null(al_head(p1))) &&
     (!al_is_null(al_head(p2))) &&
-    xar_t18b_test_has_all(csrc, src_needles) &&
-    xar_t18b_test_has_all(cast, ast_needles));
+    al_truthy(xar_t15_test_has_list(csrc, src_needles)) &&
+    al_truthy(xar_t15_test_has_list(cast, ast_needles)));
 }
 
 /// Executable effect-polymorphic trait fixture covering pure, `!io`, `(!io !fs)`, parameterized `:where`, and default methods.
@@ -654,15 +446,15 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18b_test_eff_run(auto td) {
   const auto src = xar_t18b_test_eff_src();
-  const auto py = xar_t18b_test_render(src, "py");
-  const auto js = xar_t18b_test_render(src, "js");
-  const auto ts = xar_t18b_test_render(src, "ts");
-  const auto rs = xar_t18b_test_render(src, "rust");
-  const auto go = xar_t18b_test_render(src, "go");
-  const auto erl = xar_t18b_test_render(src, "erl");
-  const auto cpp = xar_t18b_test_render(src, "cpp");
-  const auto sw = xar_t18b_test_render(src, "swift");
-  const auto kt = xar_t18b_test_render(src, "kotlin");
+  const auto py = xar_t15_test_render(src, "py");
+  const auto js = xar_t15_test_render(src, "js");
+  const auto ts = xar_t15_test_render(src, "ts");
+  const auto rs = xar_t15_test_render(src, "rust");
+  const auto go = xar_t15_test_render(src, "go");
+  const auto erl = xar_t15_test_render(src, "erl");
+  const auto cpp = xar_t15_test_render(src, "cpp");
+  const auto sw = xar_t15_test_render(src, "swift");
+  const auto kt = xar_t15_test_render(src, "kotlin");
   const auto want = "57";
   const auto py_shim = al_cat("make_fixed = Fixed; fixed_val = lambda x: x.val\n", "make_adder = Adder; adder_bias = lambda x: x.bias\n", "make_mult = Mult; mult_fac = lambda x: x.fac\n", "make_wrap = Wrap; wrap_inner = lambda x: x.inner\n", "print(run_eff())");
   const auto js_shim = al_cat("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n", "const makeAdder=(bias)=>new Adder(bias), adderBias=x=>x.bias;\n", "const makeMult=(fac)=>new Mult(fac), multFac=x=>x.fac;\n", "const makeWrap=(inner)=>new Wrap(inner), wrapInner=x=>x.inner;\n", "console.log(String(runEff()));");
@@ -675,7 +467,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto ok_ts = xar_st_run_ts(td, "t18b-eff-ts", ts, ts_shim, want);
   const auto ok_erl = xar_st_run_erl(td, "t18b-eff-erl", erl, "alien_mod:run_eff()", want);
   const auto ok_rs = xar_t18b_test_run_rust(td, "t18b_eff_rs", rs, rs_tail, want);
-  const auto ok_go = xar_t18b_test_run_go(td, "t18beff", go_with_acc, "fmt.Println(runEff())", want);
+  const auto ok_go = xar_t15_test_run_go(td, "t18beff", go_with_acc, "fmt.Println(runEff())", want);
   const auto ok_cpp = xar_st_run_cpp_one(td, "t18b_eff_cpp", cpp, cpp_tail, want);
   const auto ok_tsc = xar_t18b_test_check_tsc(td, "t18b_eff", ts);
   const auto ok_sk = xar_t18b_test_check_sk(td, "t18b_eff", src, sw, kt);
@@ -842,15 +634,15 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 // effects: (!io !fs !exec)
 [[nodiscard]] bool xar_t18b_test_dyn_run(auto td) {
   const auto src = xar_t18b_test_dyn_src();
-  const auto py = xar_t18b_test_render(src, "py");
-  const auto js = xar_t18b_test_render(src, "js");
-  const auto ts = xar_t18b_test_render(src, "ts");
-  const auto rs = xar_t18b_test_render(src, "rust");
-  const auto go = xar_t18b_test_render(src, "go");
-  const auto erl = xar_t18b_test_render(src, "erl");
-  const auto cpp = xar_t18b_test_render(src, "cpp");
-  const auto sw = xar_t18b_test_render(src, "swift");
-  const auto kt = xar_t18b_test_render(src, "kotlin");
+  const auto py = xar_t15_test_render(src, "py");
+  const auto js = xar_t15_test_render(src, "js");
+  const auto ts = xar_t15_test_render(src, "ts");
+  const auto rs = xar_t15_test_render(src, "rust");
+  const auto go = xar_t15_test_render(src, "go");
+  const auto erl = xar_t15_test_render(src, "erl");
+  const auto cpp = xar_t15_test_render(src, "cpp");
+  const auto sw = xar_t15_test_render(src, "swift");
+  const auto kt = xar_t15_test_render(src, "kotlin");
   const auto want_all = "380|18";
   const auto py_shim = al_cat("make_fixed = Fixed; fixed_val = lambda x: x.val\n", "make_bias = Bias; bias_bias = lambda x: x.bias\n", "make_boxed = Boxed; boxed_n = lambda x: x.n\n", "print(f\"{run_dyn()}|{run_vec()}\")");
   const auto js_shim = al_cat("const makeFixed=(val)=>new Fixed(val), fixedVal=x=>x.val;\n", "const makeBias=(bias)=>new Bias(bias), biasBias=x=>x.bias;\n", "const makeBoxed=(n)=>new Boxed(n), boxedN=x=>x.n;\n", "console.log(String(runDyn()) + '|' + String(runVec()));");
@@ -869,7 +661,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     "{380,18}"
   );
   const auto ok_rs = xar_t18b_test_run_rust(td, "t18b_dyn_rs", rs, rs_tail, want_all);
-  const auto ok_go = xar_t18b_test_run_go(
+  const auto ok_go = xar_t15_test_run_go(
     td,
     "t18bdyn",
     go_with_acc,
@@ -968,7 +760,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   if (al_is_null(langs)) {
     return true;
   } else {
-    const auto [ok, msg] = xar_t18b_test_try_render(src, al_head(langs));
+    const auto [ok, msg] = xar_t15_test_try_render(src, al_head(langs));
     if ((!al_truthy(ok)) && al_truthy(xar_str_contains_p(msg, needle))) {
       return xar_t18b_test_raises_all(src, al_tail(langs), needle);
     } else {
@@ -995,7 +787,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto ok_o2 = xar_t18b_test_raises_all(o2_src, all9, "not object safe");
   const auto ok_o3 = xar_t18b_test_raises_all(o3_src, all9, "not object safe");
   const auto ok_o3_cmp = [&]() -> AlVal {
-    const auto [ok, _o] = xar_t18b_test_try_render(o3_src, "compact");
+    const auto [ok, _o] = xar_t15_test_try_render(o3_src, "compact");
     return ok;
   }();
   const auto ok_assoc = xar_t18b_test_raises_all(assoc_src, all9, "must bind associated type");

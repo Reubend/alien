@@ -597,7 +597,7 @@ xae_t21_scan(Pending, Count, Names, Expr, Signed) ->
             end,
             case al_truthy(xae_t21_f64_lit_p(Node)) of
                 true -> xae_t21_budget_error(Expr);
-                false -> case ((is_list(Node) andalso Node =/= []) andalso al_truthy(xae_proper_list_p(Node))) of
+                false -> case ((is_list(Node) andalso Node =/= []) andalso al_truthy(xae_case_proper_p(Node))) of
                     true -> xae_t21_scan(
                         xae_t21_push_nodes(al_cdr(Node), al_wrap((Depth + 1)), Rem),
                         al_wrap((Count + 1)),
@@ -698,7 +698,7 @@ xae_t21_parse_work(X, Expr, Signed) ->
                 true -> xae_t21_budget_error(Expr);
                 false -> case (not (Nm =:= nil orelse Nm =:= [])) of
                     true -> [0, [al_cons(Nm, 1)]];
-                    false -> case ((is_list(X) andalso X =/= []) andalso al_truthy(xae_proper_list_p(X))) of
+                    false -> case ((is_list(X) andalso X =/= []) andalso al_truthy(xae_case_proper_p(X))) of
                         true -> xae_t21_parse_op(X, Expr, Signed);
                         false -> xae_raise(("Type error: " ++ xae_format_sexp(X) ++ " is not a length operator; lengths use +, - and * by an integer literal"))
                     end
@@ -725,7 +725,7 @@ xae_t21_parse_data(Expr, Signed) ->
 xae_t21_len_shape_p(X) ->
     case (is_list(X) andalso X =/= []) of
         true ->
-            case al_truthy(xae_proper_list_p(X)) of
+            case al_truthy(xae_case_proper_p(X)) of
                 true ->
                     case is_atom(al_car(X)) of
                         true ->
@@ -1015,7 +1015,7 @@ xae_t21_chk_rec_field_loop(Stk) ->
             Rem = al_cdr(Stk),
             case ((not (is_list(X) andalso X =/= [])) orelse al_truthy(xae_t12_quote_type_p(X))) of
                 true -> xae_t21_chk_rec_field_loop(Rem);
-                false -> case (is_atom(al_car(X)) andalso (not al_null(al_car(X))) andalso al_truthy(xae_proper_list_p(X))) of
+                false -> case (is_atom(al_car(X)) andalso (not al_null(al_car(X))) andalso al_truthy(xae_case_proper_p(X))) of
                     true -> Hs = xae_unbang_type_str(al_car(X)),
                     Args = al_cdr(X),
                     N = xae_proper_list_len_loop(Args, 0),
@@ -1053,7 +1053,7 @@ xae_t21_roles_len_loop(Stk, Rem) ->
         false ->
             X = al_car(Stk),
             R = al_cdr(Stk),
-            case ((is_list(X) andalso X =/= []) andalso al_truthy(xae_proper_list_p(X))) of
+            case ((is_list(X) andalso X =/= []) andalso al_truthy(xae_case_proper_p(X))) of
                 true -> xae_t21_roles_len_loop((al_cdr(X) ++ R), Rem);
                 false -> case al_truthy(xae_t12_len_sym_p(X)) of
                     true -> xae_t21_roles_len_loop(R, al_cons(al_cons(X, true), Rem));
@@ -1144,7 +1144,7 @@ xae_t21_rec_field_occs(Idx, Fields, Acc) ->
                 false -> case ((is_list(Ft) andalso Ft =/= []) andalso
                     is_atom(al_car(Ft)) andalso
                     (not al_null(al_car(Ft))) andalso
-                    al_truthy(xae_proper_list_p(Ft))) of
+                    al_truthy(xae_case_proper_p(Ft))) of
                     true -> Hs = string:lowercase(al_str(al_car(Ft))),
                     As = al_cdr(Ft),
                     N = xae_proper_list_len_loop(As, 0),

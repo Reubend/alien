@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 167 fns, 0 structs | 51 effectful]
+# [Alien pure view (python) | 162 fns, 0 structs | 46 effectful]
 # effects: sys-exec=13, spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -195,13 +195,6 @@ def xaf_path_join(dir: str, name: str) -> str:
         return (dir + name)
     else:
         return (dir + "/" + name)
-
-# Check whether a path exists as a regular file via guarded sys-stat (failing closed on EACCES/ELOOP).
-# !caps: (!fs-ro !try)
-def xaf_file_exists_p(path: str) -> bool:
-    sr = xa_try((lambda : sys_stat(path)))
-    st = (al_at(sr, 1) if (vecp(sr) and al_eq(al_at(sr, 0), sym("ok"))) else None)
-    return (al_bool((not (st is None))) and al_bool(al_num_eq((nth(2, st) & 61440), 32768)))
 
 # Check that a path is a regular file (S_IFREG) with at least one execute mode bit set, failing closed on stat errors.
 # !caps: (!fs-ro !try)
@@ -1678,12 +1671,6 @@ def xaf_verify_ir_case_ex(cfg: XafzCfg, case_id: str, lp: str) -> tuple[str | No
         else:
             return (None, (1 if al_truthy(xaf_ir_output_has_skip_p(out, err)) else 0))
 
-# Run the live alien-ir-verify CFG verifier on a fuzz program and return nil on pass or a diagnostic string.
-# !caps: !exec
-def xaf_verify_ir_case(cfg: XafzCfg, case_id: str, lp: str) -> str | None:
-    err, _sk = xaf_verify_ir_case_ex(cfg, case_id, lp)
-    return err
-
 # Emit AIR-H via the compiler and cross-check fuzz-main execution under alien-air-eval --check-facts.
 # !caps: (!fs !exec !try)
 def xaf_verify_air_eval_case(cfg: XafzCfg, td: str, case_id: str, lp: str, expected: str) -> str | None:
@@ -1854,12 +1841,6 @@ def xaf_verify_adv_case_ex(cfg: XafzCfg, td: str, case_id: str, lp: str, src: st
             else:
                 return xaf_verify_ir_case_ex(cfg, case_id, lp)
 
-# Compile and execute an adversarial !try case across -O1, -O2, GC64K, alien-opt + -O2, alien-eval, and IR verify against exact expected (t ... t).
-# !caps: (!fs !exec !try)
-def xaf_verify_adv_case(cfg: XafzCfg, td: str, case_id: str, lp: str, src: str) -> str | None:
-    err, _sk = xaf_verify_adv_case_ex(cfg, td, case_id, lp, src)
-    return err
-
 # Run the full differential pipeline on a pure case, returning (values err-or-nil deferred-lean-out ir-skips).
 # When defer-lean is set in cfg, runs alien-lean extraction now and returns s1 so live Lean 4 runs in Wave 2 against FuzzPrelude.olean.
 # local
@@ -1919,12 +1900,6 @@ def xaf_run_case_ex(cfg: XafzCfg, td: str, case_id: str, mode: int, src: str) ->
         return (err, "", ir_sk)
     else:
         return xaf_verify_pure_case_ex(cfg, td, case_id, mode, lp)
-
-# Materialize a fuzz case source file in the temp workspace and dispatch to either adversarial or pure verification.
-# !caps: (!fs !exec !try)
-def xaf_run_case(cfg: XafzCfg, td: str, case_id: str, mode: int, src: str) -> str | None:
-    err, _lo, _sk = xaf_run_case_ex(cfg, td, case_id, mode, src)
-    return err
 
 # Advance the (lean ir air) oracle tallies for one case: AIR-eval (and Lean when wanted) cover only the
 # integer/ADT generator modes 0 and 1, IR verification covers every case when enabled.
@@ -2316,11 +2291,6 @@ def xaf_verify_jit_eval_batched_pfx(eval_bin: str, td: str, pfx: str, eval_cases
                 return (perr, checked)
             else:
                 return xaf_verify_jit_eval_batched_pfx(eval_bin, td, pfx, rem, res_map, seen2, al_wrap((chunk_idx + 1)), al_wrap((checked + cn)))
-
-# Cross-check 100% of JIT-batch cases against standalone alien-eval in module-isolated chunks of 50, tracking seen IDs across all chunks.
-# !caps: (!fs !exec)
-def xaf_verify_jit_eval_batched(eval_bin: str, td: str, eval_cases: XafzEvalCaseList, res_map: XafzStrMap, seen: XafzStrMap, chunk_idx: int, checked: int) -> tuple[str | None, int]:
-    return xaf_verify_jit_eval_batched_pfx(eval_bin, td, "jit_ev_chunk_", eval_cases, res_map, seen, chunk_idx, checked)
 
 # Execute one sharded slice [start-i .. end-i) of the JIT batch across Tier-1/Tier-2, GC64K Tier-1, GC64K Tier-2 seccomp-bpf, and alien-eval.
 # local

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 203 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 189 fns, 0 structs | 7 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -1556,11 +1556,6 @@ pub fn xal_valid_let_binds_eff_p(binds: Val, tmap: Val, epset: Val) -> Val {
     }
 }
 
-/// Validates the shape and optional type annotations of all bindings in a let/let*/par-let form.
-pub fn xal_valid_let_binds_p(binds: Val, tmap: Val) -> Val {
-    xal_valid_let_binds_eff_p(binds, tmap, None)
-}
-
 /// Extracts bound variable symbols in order from a bind/mv-let binder list supporting bare sym and typed (sym T).
 pub fn xal_mv_binder_syms(bnds: Val, acc: Val) -> Val {
     if bnds.is_none() {
@@ -2955,11 +2950,6 @@ pub fn xal_parse_one_cap_with(sym_2: Val, epset: Val) -> Val {
     }
 }
 
-/// Parses and validates one `!cap` annotation without declared effect variables.
-pub fn xal_parse_one_cap(sym_2: Val) -> Val {
-    xal_parse_one_cap_with(sym_2, None)
-}
-
 /// Validates every capability or effect variable in a parenthesized cap list, marking `'effect` if any concrete cap appears.
 pub fn xal_parse_cap_list_loop_with(xs: Val, epset: Val, hasother: Val, has_concrete: Val, acc: Val) -> Val {
     if xs.is_none() {
@@ -3026,11 +3016,6 @@ pub fn xal_type_expr_list_eff_p(xs: Val, tmap: Val, epset: Val, allow_bang: Val)
     } else {
         None
     }
-}
-
-/// Validates that every element of a type-argument list is a well-formed Alien type expression.
-pub fn xal_type_expr_list_p(xs: Val, tmap: Val, allow_bang: Val) -> Val {
-    xal_type_expr_list_eff_p(xs, tmap, None, allow_bang)
 }
 
 /// Validates union `(or T1 T2 ...)` members: forbids `!unique`, rejects all-nil unions, allows `nil` beside non-nil types.
@@ -3295,21 +3280,6 @@ pub fn xal_rest_list_type_p(ty: Val, tmap: Val, epset: Val) -> Val {
     }
 }
 
-/// Recognizes valid Alien type expressions without declared effect variables in scope.
-pub fn xal_type_expr_p_with(expr: Val, tmap: Val, allow_bang: Val, in_arg: Val) -> Val {
-    xal_type_expr_p_with_eff(expr, tmap, None, allow_bang, in_arg)
-}
-
-/// Recognizes valid top-level Alien type expressions (allowing top-level `!` uniqueness annotations).
-pub fn xal_type_expr_p(expr: Val, tmap: Val) -> Val {
-    xal_type_expr_p_with(expr, tmap, true, None)
-}
-
-/// Alias delegating type-expression recognition during signature parsing.
-pub fn xal_type_expr_head_p(expr: Val, tmap: Val) -> Val {
-    xal_type_expr_p(expr, tmap)
-}
-
 /// Tail-recursive worklist mirror of the compiler's xa-ret-mentions-result-loop: does an unquoted `result` occur
 /// anywhere in a return-refinement candidate, call heads included (V-03: the compiler splits on any mention)?
 pub fn xal_ret_mentions_result_loop(stk: Val) -> Val {
@@ -3514,11 +3484,6 @@ pub fn xal_split_ret_refinement_in(rawret: Val, tmap: Val, epset: Val, res_is_tp
     }
 }
 
-/// Splits a return type `(ty pred)` when `result` is not shadowed by a generic type parameter.
-pub fn xal_split_ret_refinement_with(rawret: Val, tmap: Val) -> Val {
-    xal_split_ret_refinement_in(rawret, tmap, None, None)
-}
-
 /// Strips leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` clauses from a function body.
 pub fn xal_split_contracts_loop(forms: Val, reqs_rev: Val, ens_rev: Val, decs_rev: Val) -> Val {
     if (pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms)))) {
@@ -3612,27 +3577,6 @@ pub fn xal_tparam_sym_valid_p(tp: Val) -> Val {
         }
     } else {
         None
-    }
-}
-
-/// Validates a list of generic type parameters, returning `(t . tps)` or `(nil . "Type error: ...")`.
-pub fn xal_parse_tparams_checked(tps: Val, nstr: Val, seen: Val, acc: Val) -> Val {
-    if tps.is_none() {
-        cons(true, reverse(acc))
-    } else if (!pairp(tps)) {
-        cons(None, concat("Type error: malformed type parameter list in ", nstr))
-    } else {
-        let tp = head(tps);
-        if (!al_truthy(&(xal_tparam_sym_valid_p(tp)))) {
-            cons(None, concat("Type error: invalid type parameter ", tp.to_string(), " in ", nstr))
-        } else {
-            let low = string_downcase(tp.to_string());
-            if seen.contains_key(low) {
-                cons(None, concat("Type error: duplicate type parameter ", low, " in ", nstr))
-            } else {
-                xal_parse_tparams_checked(tail(tps), nstr, map_put(seen, low, true), cons(tp, acc))
-            }
-        }
     }
 }
 
@@ -3838,30 +3782,6 @@ pub fn xal_parse_defun_form_with(f: Val, tmap: Val) -> Val {
     }
 }
 
-/// Parses a def/defun form without a user-defined type map (builtin types only).
-pub fn xal_parse_defun_form(f: Val) -> Val {
-    xal_parse_defun_form_with(f, None)
-}
-
-/// Ensures all generic type parameters on a struct/data declaration are valid and pairwise distinct.
-pub fn xal_check_tparams_loop(tps: Val, seen: Val) -> Val {
-    if tps.is_none() {
-        true
-    } else {
-        let tp = head(tps);
-        if al_truthy(&(xal_tparam_sym_valid_p(tp))) {
-            let low = string_downcase(tp.to_string());
-            if (!seen.contains_key(low)) {
-                xal_check_tparams_loop(tail(tps), map_put(seen, low, true))
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    }
-}
-
 /// Validates a struct or data declaration name, rejecting nil, t, `_`, empty symbols, `!`-prefixed names, and reserved type names.
 pub fn xal_type_decl_name_valid_p(nm: Val) -> Val {
     if symbolp(nm) {
@@ -3990,11 +3910,6 @@ pub fn xal_parse_defstruct_form_with(f: Val, tmap: Val) -> Val {
     } else {
         None
     }
-}
-
-/// Parses a defstruct/struct declaration without an external user-type map.
-pub fn xal_parse_defstruct_form(f: Val) -> Val {
-    xal_parse_defstruct_form_with(f, None)
 }
 
 /// Returns nil or (vec vname fields ftypes)
@@ -4186,16 +4101,6 @@ pub fn xal_check_opt_types_valid_eff_p(tys: Val, tmap: Val, epset: Val, allow_ba
     }
 }
 
-/// Validates a list of optional type expressions with explicit control over top-level `!` uniqueness annotations.
-pub fn xal_check_opt_types_valid_with_p(tys: Val, tmap: Val, allow_bang: Val) -> Val {
-    xal_check_opt_types_valid_eff_p(tys, tmap, None, allow_bang, None)
-}
-
-/// Validates a list of optional type expressions (nil entries are untyped and accepted; top-level `!` allowed).
-pub fn xal_check_opt_types_valid_p(tys: Val, tmap: Val) -> Val {
-    xal_check_opt_types_valid_with_p(tys, tmap, true)
-}
-
 /// Validates all field type annotations across every variant of a parsed data declaration under declared effect vars (rejecting `!` fields).
 pub fn xal_check_variants_types_valid_eff_p(vs: Val, tmap: Val, epset: Val) -> Val {
     if vs.is_none() {
@@ -4205,11 +4110,6 @@ pub fn xal_check_variants_types_valid_eff_p(vs: Val, tmap: Val, epset: Val) -> V
     } else {
         None
     }
-}
-
-/// Validates all field type annotations across every variant of a parsed data declaration (rejecting `!` fields).
-pub fn xal_check_variants_types_valid_p(vs: Val, tmap: Val) -> Val {
-    xal_check_variants_types_valid_eff_p(vs, tmap, None)
 }
 
 /// Collects all type parameters declared by generic structs and data types into tmap for defun signature validation.

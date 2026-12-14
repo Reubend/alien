@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 184 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -325,13 +325,6 @@ def xal_match_expand_or_tagged_rev(ralts, rest_cl, rest):
         return rest
     else:
         return xal_match_expand_or_tagged_rev(tail(ralts), rest_cl, cons([cons(head(ralts), rest_cl), True], rest))
-
-# Expands reversed `(or ...)` pattern alternatives into separate clauses sharing the same guard and body.
-def xal_match_expand_or_clauses_rev(ralts, rest_cl, rest):
-    if (ralts is None):
-        return rest
-    else:
-        return xal_match_expand_or_clauses_rev(tail(ralts), rest_cl, cons(cons(head(ralts), rest_cl), rest))
 
 # Flattens nested top-level `(or ...)` alternatives in order, as the runtime does: `(or (or a b) c)` = `(or a b c)`.
 def xal_or_pat_flat_alts(pats, acc):
@@ -2035,10 +2028,6 @@ def xal_any_aval_field_guarded_p(ftypes, tps, tp_env, smap, dmap):
     else:
         return xal_any_aval_field_guarded_p(tail(ftypes), tps, tp_env, smap, dmap)
 
-# Resolves a monomorphic struct/variant field type into an internal kind with `'aval` fallback.
-def xal_field_type_kind(ty, smap, dmap):
-    return xal_field_type_kind_in(ty, None, smap, dmap)
-
 # Renders a list of type-argument kinds as parenthesized Lean type argument strings.
 def xal_kind_lean_args(ks, acc):
     if (ks is None):
@@ -2229,14 +2218,6 @@ def xal_type_to_lean_inner(ty, tpset, smap, dmap, top_p):
             return "AVal"
     else:
         return "AVal"
-
-# Translates a monomorphic Alien type expression into a parenthesized Lean 4 argument-position type.
-def xal_type_to_lean(ty, smap, dmap):
-    return xal_type_to_lean_inner(ty, None, smap, dmap, None)
-
-# Translates a monomorphic Alien type expression into an unparenthesized top-level Lean 4 type.
-def xal_type_to_lean_top(ty, smap, dmap):
-    return xal_type_to_lean_inner(ty, None, smap, dmap, True)
 
 # Check Lean `DecidableEq` eligibility, threading the memo through recursive declarations.
 def xal_type_decidable_eq_memo(ty, tpset, smap, dmap, depth, memo):
@@ -3032,10 +3013,6 @@ def xal_vec_base_sym(vexpr, vt):
     else:
         return None
 
-# Alias delegating base-vector symbol resolution to `xal-vec-base-sym`.
-def xal_i64vec_base_sym(vexpr, vt):
-    return xal_vec_base_sym(vexpr, vt)
-
 # Extracts the underlying vector symbol from a `(len v)` or `(*-vec-len v)` expression.
 def xal_vec_len_expr_sym(expr, vt):
     if (pairp(expr) and
@@ -3048,23 +3025,6 @@ def xal_vec_len_expr_sym(expr, vt):
             al_truthy(xaln_tag_p(expr, sym("vec-len"))) or
             al_truthy(xaln_tag_p(expr, sym("len"))))):
         return xal_vec_base_sym(nth(1, expr), vt)
-    else:
-        return None
-
-# Alias delegating length-expression vector symbol extraction to `xal-vec-len-expr-sym`.
-def xal_i64vec_len_expr_sym(expr, vt):
-    return xal_vec_len_expr_sym(expr, vt)
-
-# Extracts an integer constant value from a numeric literal or unary `(- n)` literal.
-def xal_const_int_val(e):
-    if numberp(e):
-        return e
-    elif (pairp(e) and
-        al_truthy(xaln_tag_p(e, sym("-"))) and
-        pairp(tail(e)) and
-        (tail(tail(e)) is None) and
-        numberp(head(tail(e)))):
-        return (0 - head(tail(e)))
     else:
         return None
 
@@ -3249,10 +3209,6 @@ def xal_vec_known_len_range(vexpr, vt):
     else:
         return cons(0, None)
 
-# Returns the statically guaranteed minimum length of a vector expression.
-def xal_i64vec_known_min_len(vexpr, vt):
-    return head(xal_vec_known_len_range(vexpr, vt))
-
 # Recovers a symbolic integer variable known to equal a vector expression's length.
 def xal_vec_expr_len_sym(vexpr, vt):
     bs = xal_vec_base_sym(vexpr, vt)
@@ -3376,8 +3332,4 @@ def xal_vt_bind_i64vec_info_in(vt, sym_2, val_expr, ev_vt, bound_set):
         return xal_vt_refine_ibound(vt5, sym_2, head(ib), tail(ib))
     else:
         return vt5
-
-# Convenience wrapper propagating vector/interval facts for a single sequential binding.
-def xal_vt_bind_i64vec_info(vt, sym_2, val_expr, ev_vt):
-    return xal_vt_bind_i64vec_info_in(vt, sym_2, val_expr, ev_vt, None)
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 136 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 135 fns, 0 structs | 4 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -4914,33 +4914,6 @@ fn xav_a64_dup_entry_err(fents: Val, seen: XaiStrSet, s_mode_p: bool) -> Option<
             xav_a64_dup_entry_err(tail(fents), map_put(seen, head(fe), true), s_mode_p)
         }
     }
-}
-
-/// Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`.
-pub fn xav_a64_verify_fn(fent: Vec<Val>, fn_entries: XaiStrSet, strict_p: bool) -> (bool, String, i64) {
-    xav_a64_verify_fn_cfg(fent, fn_entries, strict_p, None, None, vec![
-        None,
-        HashMap::new(),
-        None,
-        None,
-        vec![HashMap::new(), HashMap::new(), HashMap::new()],
-        HashMap::new(),
-        1,
-        None,
-        true,
-        vec![
-            HashMap::new(),
-            0,
-            HashMap::new(),
-            HashMap::new(),
-            0,
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            None
-        ],
-        HashMap::new()
-    ])
 }
 
 /// xav-a64-verify-fn with the function's liveness CFG `cfg` (xav-a64-x9-cfg, nil when absent): a CFG that exists already

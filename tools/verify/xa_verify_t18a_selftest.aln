@@ -150,28 +150,10 @@
       (cons "(def f ((a i64)) -> i64 (->> a (when-some (x 1))))" "Invalid ->> step")
       (cons "(def f ((a i64)) -> i64 (let ((__xt18a_g0_0 a)) 1))" "Reserved verifier name"))))
 
-;; Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`.
-(def- xan-st-t18a-all-bad (cases (n i64)) (!try)
-  (if (null cases)
-    (cons t n)
-    (let ((r (xan-verify-source (car (car cases)))))
-      (cond
-        ((car r) (cons nil (cat "accepted: " (car (car cases)))))
-        ((not (xan-str-contains-p (cdr r) (cdr (car cases))))
-         (cons nil (cat "wrong reason (" (cdr r) ") for: " (car (car cases)))))
-        (t (xan-st-t18a-all-bad (cdr cases) (fx+ n 1)))))))
-
-;; Every positive verifies; returns `(cons ok count-or-detail)`.
-(def- xan-st-t18a-all-good (srcs (n i64)) (!try)
-  (if (null srcs)
-    (cons t n)
-    (let ((r (xan-verify-source (car srcs))))
-      (if (car r) (xan-st-t18a-all-good (cdr srcs) (fx+ n 1)) (cons nil (cat (cdr r) " in: " (car srcs)))))))
-
 ;; Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran.
 (def xan-st-t18a-patterns () (!io !try)
-  (let* ((gr (xan-st-t18a-all-good (xan-st-t18a-good) 0))
-         (br (xan-st-t18a-all-bad (xan-st-t18a-bad) 0))
+  (let* ((gr (xan-st-t15-all-good (xan-st-t18a-good) 0))
+         (br (xan-st-t15-all-bad (xan-st-t18a-bad) 0))
          (cnt (xan-verify-source "(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))"))
          (ok (and (car gr) (car br) (car cnt))))
     (xan-st-report "t18a-record-type-patterns" ok

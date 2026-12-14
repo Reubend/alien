@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 74 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 69 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_go_emit_ret_str/4, xar_go_emit_pass/3, xar_go_emit_let_line/5, xar_go_let_prep_loop/5, xar_go_emit_let_bnds/3, xar_go_letstar_emit_loop/5, xar_go_mvlet_bind_loop/5, xar_go_emit_mvlet/6, xar_go_render_if_chain/10, xar_go_render_cond_chain/8, xar_go_switch_keys_list/2, xar_go_render_switch_clauses/8, xar_go_render_case_stmt/7, xar_go_render_match_stmt/7, xar_go_render_recv_match_stmt/6, xar_go_render_stmts/7, xar_go_record_param_types/3, xar_go_fmt_params/4, xar_go_render_defun_env/4, xar_go_pascal_tparams/3, xar_go_fmt_tparams_decl/2, xar_go_trait_name_in/4, xar_go_trait_name/3, xar_go_sig_params/6, xar_go_sig_args/3, xar_go_trait_methods/6, xar_go_render_trait_env/3, xar_go_default_ref/5, xar_go_defaults_name/2, xar_go_trait_defaults/7, xar_go_mod_fn_name_for/4, xar_go_mod_fn_name/4, xar_go_impl_methods/7, xar_go_any_params/3, xar_go_assert_args/6, xar_go_forwarder_clauses/9, xar_go_any_tparams_stbl/2, xar_go_common_ret_type/6, xar_go_trait_forwarders/8, xar_go_impl_ty_label/3, xar_go_render_impl_env/3, xar_go_impl_embeds/9, xar_go_impl_recv_in/4, xar_go_impl_recv/3, xar_go_render_impl_bodies/4, xar_go_fmt_tparams_use/1, xar_go_prep_struct_fields/10, xar_go_struct_field_lines/3, xar_go_ctor_inits/3, xar_go_render_defstruct_env/3, xar_go_render_data_variants/9, xar_go_render_data_env/3, xar_go_render_type_alias_env/3, xar_go_render_import/2, xar_go_render_module_env/6, xar_go_render_top_form/7, xar_go_render_top_loop/8, xar_go_prelude_code/1, xar_go_render_prelude/1, xar_go_render_banner/2, xar_go_extract_param_tys/3, xar_go_prescan_data_variants/9, xar_go_prescan_extras/4, xar_render_go_program_full/4, xar_render_go_program/3, xar_render_go_program_src/3, al_toplevel/0]).
+-export([xar_go_emit_ret_str/4, xar_go_emit_pass/3, xar_go_emit_let_line/5, xar_go_let_prep_loop/5, xar_go_emit_let_bnds/3, xar_go_letstar_emit_loop/5, xar_go_mvlet_bind_loop/5, xar_go_emit_mvlet/6, xar_go_render_if_chain/10, xar_go_render_cond_chain/8, xar_go_switch_keys_list/2, xar_go_render_switch_clauses/8, xar_go_render_case_stmt/7, xar_go_render_match_stmt/7, xar_go_render_recv_match_stmt/6, xar_go_render_stmts/7, xar_go_record_param_types/3, xar_go_fmt_params/4, xar_go_render_defun_env/4, xar_go_fmt_tparams_decl/2, xar_go_trait_name_in/4, xar_go_sig_params/6, xar_go_sig_args/3, xar_go_trait_methods/6, xar_go_render_trait_env/3, xar_go_default_ref/5, xar_go_defaults_name/2, xar_go_trait_defaults/7, xar_go_mod_fn_name_for/4, xar_go_mod_fn_name/4, xar_go_impl_methods/7, xar_go_any_params/3, xar_go_assert_args/6, xar_go_forwarder_clauses/9, xar_go_any_tparams_stbl/2, xar_go_common_ret_type/6, xar_go_trait_forwarders/8, xar_go_impl_ty_label/3, xar_go_render_impl_env/3, xar_go_impl_embeds/9, xar_go_impl_recv_in/4, xar_go_render_impl_bodies/4, xar_go_fmt_tparams_use/1, xar_go_prep_struct_fields/10, xar_go_struct_field_lines/3, xar_go_render_defstruct_env/3, xar_go_render_data_variants/9, xar_go_render_data_env/3, xar_go_render_type_alias_env/3, xar_go_render_import/2, xar_go_render_module_env/6, xar_go_render_top_form/7, xar_go_render_top_loop/8, xar_go_prelude_code/1, xar_go_render_prelude/1, xar_go_render_banner/2, xar_go_extract_param_tys/3, xar_go_prescan_data_variants/9, xar_go_prescan_extras/4, xar_render_go_program_full/4, xar_render_go_program_src/3, al_toplevel/0]).
 
 %% Emit a rendered Go expression as a `return` statement in return mode or a bare call / `_ =` statement in void mode.
 xar_go_emit_ret_str(S, Mode, Lvl, _MultiRet) ->
@@ -788,13 +788,6 @@ xar_go_render_defun_env(Form, KindTag, Env0, Stbl) ->
             (KindCmt ++ ReqNote ++ CapCmt ++ UniqCmt ++ BorCmt ++ "func " ++ FnName ++ Tdecl ++ "(" ++ Pstr ++ ")" ++ RetSp ++ " {\n" ++ DecS ++ ReqS ++ Bstr ++ "}\n\n")
     end.
 
-%% Convert generic type parameter names to PascalCase Go type parameter identifiers.
-xar_go_pascal_tparams(Tparams, Kw, Acc) ->
-    case (Tparams =:= nil orelse Tparams =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xar_go_pascal_tparams(al_cdr(Tparams), Kw, al_cons(xar_go_pascal_ident(al_car(Tparams), Kw), Acc))
-    end.
-
 %% Format Go generic type parameter declarations as `[T any, U any]` when non-empty.
 xar_go_fmt_tparams_decl(Tvars, Acc) ->
     case (Tvars =:= nil orelse Tvars =:= []) of
@@ -818,11 +811,6 @@ xar_go_trait_name_in(Traw, Env, Stbl, Kw) ->
         true -> xar_go_fix_head((xar_go_mod_pascal_pfx(Tmod, Kw) ++ "__" ++ Pbase), Kw);
         false -> Pbase
     end.
-
-%% Exported Go name of a trait without module scope.
-% -spec xar_go_trait_name(string(), any(), any()) -> string().
-xar_go_trait_name(Traw, Stbl, Kw) ->
-    xar_go_trait_name_in(Traw, nil, Stbl, Kw).
 
 %% Format the `name Type` parameters of a Go trait method or generated forwarder.
 % -spec xar_go_sig_params(any(), any(), any(), any(), any(), xar_strlist()) -> string().
@@ -1374,11 +1362,6 @@ xar_go_impl_recv_in(Impl, Env, Stbl, Kw) ->
         Stbl
     ).
 
-%% Collision-free Go name of an impl's dictionary struct without module scope.
-% -spec xar_go_impl_recv(any(), any(), any()) -> string().
-xar_go_impl_recv(Impl, Stbl, Kw) ->
-    xar_go_impl_recv_in(Impl, nil, Stbl, Kw).
-
 %% Render the per-impl member functions of an impl with the ordinary Go function renderer.
 % -spec xar_go_render_impl_bodies(any(), any(), any(), xar_strlist()) -> string().
 xar_go_render_impl_bodies(Ds, Env, Stbl, Acc) ->
@@ -1455,18 +1438,6 @@ xar_go_struct_field_lines(Fnames, Ftypes, Acc) ->
             )
     end.
 
-%% Format struct literal field initializers as comma-separated `Field: param` pairs for Go constructors.
-xar_go_ctor_inits(Fnames, Pnames, Acc) ->
-    case (Fnames =:= nil orelse Fnames =:= []) of
-        true -> string_join(lists:reverse(Acc), ", ");
-        false ->
-            xar_go_ctor_inits(
-                al_cdr(Fnames),
-                al_cdr(Pnames),
-                al_cons((al_car(Fnames) ++ ": " ++ al_car(Pnames)), Acc)
-            )
-    end.
-
 %% Render `(struct ...)` / `(defstruct ...)` as a Go `type ... struct` declaration plus a `make*` constructor unless user-defined.
 xar_go_render_defstruct_env(Form, Env, Stbl) ->
     {values, _Ssym, SnameRaw, Tparams} = xar_split_type_hdr(al_car(al_cdr(Form))),
@@ -1501,7 +1472,7 @@ xar_go_render_defstruct_env(Form, Env, Stbl) ->
     end,
     Ctor = case al_truthy(UserHasMake) of
         true -> "";
-        false -> ("func " ++ MakeFn ++ Tdecl ++ "(" ++ xar_go_ctor_params(Pnames, Ftypes, nil) ++ ") " ++ Cname ++ Tuse ++ " {\n" ++ "\treturn " ++ Cname ++ Tuse ++ "{" ++ xar_go_ctor_inits(Fnames, Pnames, nil) ++ "}\n" ++ "}\n\n")
+        false -> ("func " ++ MakeFn ++ Tdecl ++ "(" ++ xar_go_ctor_params(Pnames, Ftypes, nil) ++ ") " ++ Cname ++ Tuse ++ " {\n" ++ "\treturn " ++ Cname ++ Tuse ++ "{" ++ xar_fmt_rust_closure_params(Fnames, Pnames, nil) ++ "}\n" ++ "}\n\n")
     end,
     (Tdef ++ Ctor).
 
@@ -2052,10 +2023,6 @@ xar_render_go_program_full(Forms0, Annotate, Cases, Docs) ->
         al_vec([Out, al_at(Stats, 0), al_at(Stats, 1), al_at(Stats, 2), xar_count_lines(Out)])
     end,
     {values, al_at(R, 0), al_at(R, 1), al_at(R, 2), al_at(R, 3), al_at(R, 4)}.
-
-%% Render parsed Alien forms to Go without raw-source docblocks.
-xar_render_go_program(Forms, Annotate, Cases) ->
-    xar_render_go_program_full(Forms, Annotate, Cases, #{}).
 
 %% Render an Alien file to Go using raw source text to preserve declaration casing and `;;` docblocks.
 xar_render_go_program_src(Src, Forms, Annotate) ->

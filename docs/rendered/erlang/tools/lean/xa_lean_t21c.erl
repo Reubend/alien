@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 69 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 66 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_t21c_max_nodes/0, xal_t21c_max_depth/0, xal_t21c_max_vars/0, xal_t21c_max_lit/0, xal_t21c_max_work/0, xal_t21c_lin_shape_p/1, xal_t21c_pred_head_p/1, xal_t21c_c10/2, xal_t21c_parse_lin/2, xal_t21c_lin_slot_ok_p/2, xal_t21c_type_has_lin_p/1, xal_t21c_len_slot_k_p/1, xal_t21c_sig_has_compound_p/2, xal_t21c_vlen_sig_facts/5, xal_emit_prelude_t21c/0, xal_emit_prelude_t21c_exports/0, xal_t21c_checked_body_p/1, xal_t21c_vecx_op_p/1, xal_t21c_typed_expr/7, xal_t21c_audit_vecx_expr/4, xal_t21c_exact_vec_len/4, xal_t21c_vec_known_len_range/3]).
+-export([xal_t21c_max_nodes/0, xal_t21c_max_depth/0, xal_t21c_max_vars/0, xal_t21c_max_lit/0, xal_t21c_max_work/0, xal_t21c_lin_shape_p/1, xal_t21c_c10/2, xal_t21c_parse_lin/2, xal_t21c_lin_slot_ok_p/2, xal_t21c_type_has_lin_p/1, xal_t21c_len_slot_k_p/1, xal_t21c_sig_has_compound_p/2, xal_t21c_vlen_sig_facts/5, xal_emit_prelude_t21c/0, xal_emit_prelude_t21c_exports/0, xal_t21c_checked_body_p/1, xal_t21c_vecx_op_p/1, xal_t21c_typed_expr/7, xal_t21c_audit_vecx_expr/4, xal_t21c_exact_vec_len/4, xal_t21c_vec_known_len_range/3]).
 
 %% Surface parse node cap per linear length expression (Wave-T21 Section 4.2).
 % -spec xal_t21c_max_nodes() -> integer().
@@ -40,34 +40,6 @@ xal_t21c_lin_shape_p(X) ->
         false -> nil
     end.
 
-%% True when a compound form is headed by a boolean predicate rather than a linear length operator.
-% -spec xal_t21c_pred_head_p(any()) -> boolean().
-xal_t21c_pred_head_p(P0) ->
-    case (not ((is_list(P0) andalso P0 =/= []) andalso is_atom(al_car(P0)) andalso (not al_null(al_car(P0))))) of
-        true -> nil;
-        false ->
-            S = string:lowercase(al_str(al_car(P0))),
-            ((S =:= "=") orelse
-                (S =:= "<") orelse
-                (S =:= ">") orelse
-                (S =:= "<=") orelse
-                (S =:= ">=") orelse
-                (S =:= "fx=") orelse
-                (S =:= "fx<") orelse
-                (S =:= "fx>") orelse
-                (S =:= "fx<=") orelse
-                (S =:= "fx>=") orelse
-                (S =:= "and") orelse
-                (S =:= "or") orelse
-                (S =:= "not") orelse
-                (S =:= "eq") orelse
-                (S =:= "equal") orelse
-                (S =:= "null") orelse
-                (S =:= "pairp") orelse
-                (S =:= "vecp") orelse
-                (S =:= "mapp"))
-    end.
-
 %% Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation.
 % -spec xal_t21c_c10(string(), string()) -> {boolean(), any()}.
 xal_t21c_c10(Ctx, Reason) ->
@@ -79,33 +51,13 @@ xal_t21c_c10(Ctx, Reason) ->
 xal_t21c_in_bound_p(V, Lim) ->
     ((V >= (0 - Lim)) andalso (V =< Lim)).
 
-%% Byte-wise < comparison for canonical variable ordering in linear length terms.
-% local
-% -spec xal_t21c_str_lt_loop(string(), string(), integer(), integer(), integer()) -> boolean().
-xal_t21c_str_lt_loop(A, B, I, Na, Nb) ->
-    case (I >= Na) of
-        true -> (Nb > Na);
-        false -> case (I >= Nb) of
-            true -> nil;
-            false -> Ca = al_at(A, I),
-            Cb = al_at(B, I),
-            case (Ca < Cb) of
-                true -> true;
-                false -> case (Ca > Cb) of
-                    true -> nil;
-                    false -> xal_t21c_str_lt_loop(A, B, al_wrap((I + 1)), Na, Nb)
-                end
-            end
-        end
-    end.
-
 %% Compare two symbols by lowercased string name.
 % local
 % -spec xal_t21c_sym_lt_p(atom(), atom()) -> boolean().
 xal_t21c_sym_lt_p(A, B) ->
     Sa = string:lowercase(al_str(A)),
     Sb = string:lowercase(al_str(B)),
-    xal_t21c_str_lt_loop(Sa, Sb, 0, al_len(Sa), al_len(Sb)).
+    xal_t12_str_lt_loop(Sa, Sb, 0, al_len(Sa), al_len(Sb)).
 
 %% Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds.
 % local
@@ -663,21 +615,9 @@ xal_t21c_add_term_vars(Ts, Acc) ->
 xal_t21c_check_lv_clashes(Lvs, Types, Rawret) ->
     case (Lvs =:= nil orelse Lvs =:= []) of
         true -> nil;
-        false -> case al_truthy(xal_t21c_lv_elem_clash_p(Types, al_car(Lvs), Rawret)) of
+        false -> case al_truthy(xal_t12_lenvar_elem_clash(Types, al_car(Lvs), Rawret)) of
             true -> ("Type error: header parameter " ++ al_str(al_car(Lvs)) ++ " is used as both a length variable and an element type variable");
             false -> xal_t21c_check_lv_clashes(al_cdr(Lvs), Types, Rawret)
-        end
-    end.
-
-%% Check whether lv occurs outside top-level length slots in types or rawret.
-% local
-% -spec xal_t21c_lv_elem_clash_p(any(), any(), any()) -> boolean().
-xal_t21c_lv_elem_clash_p(Types, Lv, Rawret) ->
-    case (not (is_list(Types) andalso Types =/= [])) of
-        true -> xal_t12_ty_nonlen_mentions_p(Rawret, Lv);
-        false -> case al_truthy(xal_t12_ty_nonlen_mentions_p(al_car(Types), Lv)) of
-            true -> true;
-            false -> xal_t21c_lv_elem_clash_p(al_cdr(Types), Lv, Rawret)
         end
     end.
 

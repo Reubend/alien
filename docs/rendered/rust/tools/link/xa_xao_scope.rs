@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 53 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 52 fns, 0 structs | 2 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -110,15 +110,6 @@ pub fn xal_bind_one(nm: Val, bnd: XalStrset) -> XalStrset {
         bnd
     } else {
         map_put(bnd, string_downcase(nm.to_string()), true)
-    }
-}
-
-/// Prepends every element of a possibly improper list onto `acc`.
-pub fn xal_prepend_elems(xs: Val, acc: Vec<Val>) -> Vec<Val> {
-    if (!pairp(xs)) {
-        acc
-    } else {
-        xal_prepend_elems(tail(xs), cons(head(xs), acc))
     }
 }
 

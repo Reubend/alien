@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 100 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 99 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -320,7 +320,7 @@ fn xar_kt_plain_var_pat_p(p: Val, env: Val, stbl: Val) -> bool {
             let nm = p.to_string();
             (
                 (!(nm == "nil")) &&
-                ((!(nm == "t")) && (xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)).is_none())
+                ((!(nm == "t")) && (xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)).is_none())
             )
         }
     } else {
@@ -341,7 +341,7 @@ fn xar_kt_when_subj_pat_p(pat: Val, env: Val, stbl: Val) -> bool {
         true
     } else if (symbolp(head(pat)) &&
         al_truthy(&(xar_proper_list_p(tail(pat)))) &&
-        (!((xar_kt_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl)).is_none()))) {
+        (!((xar_sw_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl)).is_none()))) {
         xar_all_p(
             tail(pat),
             (|p| {
@@ -368,7 +368,7 @@ fn xar_kt_collect_pat_adt(pat: Val, env: Val, stbl: Val, owner_key: Val, seen: V
                     xar_kt_plain_var_pat_p(a, env, stbl)
                 })
             )))) { head(pat).to_string() } else { None }) });
-        let vinfo = (if vraw.is_none() { None } else { xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl) });
+        let vinfo = (if vraw.is_none() { None } else { xar_sw_prescan_lookup("__kt_adts", vraw, env, stbl) });
         if vinfo.is_none() {
             (owner_key, seen)
         } else {
@@ -441,7 +441,7 @@ fn xar_kt_adt_exhaustive_p(clauses: Val, env: Val, stbl: Val) -> bool {
 // local
 fn xar_kt_pat_head_key(pat: Val, env: Val, stbl: Val) -> Val {
     let vraw = (if symbolp(pat) { pat.to_string() } else { (if (pairp(pat) && symbolp(head(pat))) { head(pat).to_string() } else { None }) });
-    let vinfo = (if vraw.is_none() { None } else { xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl) });
+    let vinfo = (if vraw.is_none() { None } else { xar_sw_prescan_lookup("__kt_adts", vraw, env, stbl) });
     if vinfo.is_none() {
         None
     } else {
@@ -508,7 +508,7 @@ fn xar_kt_pat_binds(pat: Val, access: String, env: Val, stbl: Val, acc: Val) -> 
         if ((nm == "_") ||
             (nm == "nil") ||
             (nm == "t") ||
-            (!((xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)).is_none()))) {
+            (!((xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)).is_none()))) {
             acc
         } else {
             cons(cons(pat, access), acc)
@@ -522,7 +522,7 @@ fn xar_kt_pat_binds(pat: Val, access: String, env: Val, stbl: Val, acc: Val) -> 
     } else if (symbolp(head(pat)) && (al_eq(head(pat), sym("list")) || al_eq(head(pat), sym("vec")))) {
         xar_kt_pat_idx_binds(tail(pat), 0, access, env, stbl, acc)
     } else if symbolp(head(pat)) {
-        let vinfo = xar_kt_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl);
+        let vinfo = xar_sw_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl);
         if (!vinfo.is_none()) {
             xar_kt_pat_field_binds(al_at(vinfo, 5), tail(pat), access, env, stbl, acc)
         } else if al_truthy(&(xar_stbl_has_in_p(head(pat).to_string(), env, stbl))) {
@@ -568,7 +568,7 @@ fn xar_kt_when_subj_lhs(pat: Val, env: Val, stbl: Val, is_adt: bool) -> String {
         xar_kt_render_expr(pat, env, stbl)
     } else if symbolp(pat) {
         let nm = pat.to_string();
-        let vinfo = xar_kt_prescan_lookup("__kt_adts", nm, env, stbl);
+        let vinfo = xar_sw_prescan_lookup("__kt_adts", nm, env, stbl);
         if (!vinfo.is_none()) {
             concat("is ", xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw), ".", al_at(vinfo, 2))
         } else if (nm == "nil") {
@@ -585,7 +585,7 @@ fn xar_kt_when_subj_lhs(pat: Val, env: Val, stbl: Val, is_adt: bool) -> String {
     } else if (pairp(pat) && symbolp(head(pat)) && al_eq(head(pat), sym("quote"))) {
         xar_kt_render_quote(head(tail(pat)))
     } else if (pairp(pat) && symbolp(head(pat))) {
-        let vinfo = xar_kt_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl);
+        let vinfo = xar_sw_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl);
         if (!vinfo.is_none()) {
             concat("is ", xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw), ".", al_at(vinfo, 2))
         } else {
@@ -678,7 +678,7 @@ fn xar_kt_pat_cond(pat: Val, scrut: String, env: Val, stbl: Val) -> String {
         concat(scrut, " == ", xar_kt_render_expr(pat, env, stbl))
     } else if symbolp(pat) {
         let nm = pat.to_string();
-        let vinfo = xar_kt_prescan_lookup("__kt_adts", nm, env, stbl);
+        let vinfo = xar_sw_prescan_lookup("__kt_adts", nm, env, stbl);
         if (!vinfo.is_none()) {
             concat(scrut, " is ", xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw), ".", al_at(vinfo, 2))
         } else if (nm == "nil") {
@@ -714,7 +714,7 @@ fn xar_kt_pat_cond(pat: Val, scrut: String, env: Val, stbl: Val) -> String {
             xar_kt_pat_idx_conds(tail(pat), 0, scrut, env, stbl, None)
         ))
     } else if symbolp(head(pat)) {
-        let vinfo = xar_kt_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl);
+        let vinfo = xar_sw_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl);
         if (!vinfo.is_none()) {
             xar_kt_join_conds(cons(
                 concat(scrut, " is ", xar_kt_qual_type(al_at(vinfo, 0), al_at(vinfo, 1), env, kw), ".", al_at(vinfo, 2)),
@@ -731,26 +731,6 @@ fn xar_kt_pat_cond(pat: Val, scrut: String, env: Val, stbl: Val) -> String {
         }
     } else {
         "true"
-    }
-}
-
-/// Map pattern variable symbols directly to their `scrut.field` expressions inside a Kotlin `:when` guard.
-// local
-fn xar_kt_guard_env(bnds: Val, env: Val) -> Val {
-    if bnds.is_none() {
-        env
-    } else {
-        let sym_2 = head(head(bnds));
-        let ax = tail(head(bnds));
-        let rm = map_put(xar_env_rmap(env), sym_2.to_string(), ax);
-        xar_kt_guard_env(tail(bnds), vec![
-            rm,
-            xar_env_used(env),
-            xar_env_kw(env),
-            xar_env_curmod(env),
-            xar_env_aliases(env),
-            xar_env_unqual(env)
-        ])
     }
 }
 
@@ -786,7 +766,7 @@ fn xar_kt_render_match_when_clauses(scrut: String, clauses: Val, mode: String, l
                 reverse(xar_kt_pat_binds(pat, scrut, env, stbl, None))
             };
             let is_else = ((!al_truthy(&(has_g))) && (cbase == "true"));
-            let genv = (if al_truthy(&(has_g)) { xar_kt_guard_env(bnds, env) } else { env });
+            let genv = (if al_truthy(&(has_g)) { xar_sw_guard_env(bnds, env) } else { env });
             let gstr = (if al_truthy(&(has_g)) { xar_kt_render_cond(guard, genv, stbl) } else { None });
             let lhs = (if al_truthy(&(is_else)) { "else" } else { (if (!al_truthy(&(has_g))) { cbase } else { (if (cbase == "true") { gstr } else { concat(cbase, " && ", gstr) }) }) });
             let (env2, bs) = xar_kt_emit_pat_binds(bnds, al_wrap((lvl + 1)), env, None);
@@ -817,7 +797,7 @@ fn xar_kt_pat_has_bind_p(pat: Val, env: Val, stbl: Val) -> bool {
             (!(nm == "_")) &&
             (
                 (!(nm == "nil")) &&
-                ((!(nm == "t")) && (xar_kt_prescan_lookup("__kt_adts", nm, env, stbl)).is_none())
+                ((!(nm == "t")) && (xar_sw_prescan_lookup("__kt_adts", nm, env, stbl)).is_none())
             )
         )
     } else if (!pairp(pat)) {

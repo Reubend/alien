@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 143 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -526,21 +526,6 @@ func xarHashHex8(s any) any {
 	return alCat(xarHexNibble((alShr(h, 28) & 15)), xarHexNibble((alShr(h, 24) & 15)), xarHexNibble((alShr(h, 20) & 15)), xarHexNibble((alShr(h, 16) & 15)), xarHexNibble((alShr(h, 12) & 15)), xarHexNibble((alShr(h, 8) & 15)), xarHexNibble((alShr(h, 4) & 15)), xarHexNibble((h & 15)))
 }
 
-// Step back from `lim` past UTF-8 continuation bytes so slicing `s` at the returned offset never splits
-// a valid multi-byte UTF-8 sequence.
-func xarUtf8SafeCut(s any, lim any) any {
-	if (lim <= 0) {
-		return 0
-	} else {
-		b := alAt(s, lim)
-		if ((b >= 128) && (b <= 191)) {
-			return xarUtf8SafeCut(s, alWrap((lim - 1)))
-		} else {
-			return lim
-		}
-	}
-}
-
 // Measure the BEAM UTF-8 byte length of an escaped Erlang atom (valid UTF-8 sequences keep their
 // byte length; ill-formed bytes `>= 128` escape to `\x{XX}` which occupies 2 UTF-8 bytes in BEAM).
 func xarErlAtomUtf8Len(s any, i any, n any, acc any) any {
@@ -919,16 +904,6 @@ func xarErlEnvWithMod(e any, curmod any, aliases any, unqual any) any {
 	)
 }
 
-// Probe `Base_1`, `Base_2`, ... until finding an unused Erlang variable name to preserve single-assignment semantics.
-func xarErlFreshVarLoop(base any, k any, used any) any {
-	cand := alCat(base, "_", alStr(k))
-	if alHas(used, cand) {
-		return xarErlFreshVarLoop(base, alWrap((k + 1)), used)
-	} else {
-		return cand
-	}
-}
-
 // Allocate a fresh single-assignment Erlang variable for a binding (keeping `_` blank) and record it in the scope.
 func xarErlAllocVar(rawSym any, env any) (any, any) {
 	raw := func() any { if symbolp(rawSym) { return alStr(rawSym) }; return "_v" }()
@@ -937,7 +912,7 @@ func xarErlAllocVar(rawSym any, env any) (any, any) {
 	} else {
 		base := xarErlVarBase(raw)
 		used := xarErlEnvUsed(env)
-		chosen := func() any { if alHas(used, base) { return xarErlFreshVarLoop(base, 1, used) }; return base }()
+		chosen := func() any { if alHas(used, base) { return xarTsFreshImpId(base, 1, used) }; return base }()
 		nrmap := alPut(xarErlEnvRmap(env), raw, chosen)
 		nused := alPut(used, chosen, true)
 		return chosen, xarErlEnvMake(
@@ -956,7 +931,7 @@ func xarErlAllocVar(rawSym any, env any) (any, any) {
 // Allocate a fresh synthetic Erlang temporary variable (e.g. `AlCond_1`, `Result_1`) and mark it used.
 func xarErlFreshTmp(pfx any, env any) (any, any) {
 	used := xarErlEnvUsed(env)
-	chosen := xarErlFreshVarLoop(pfx, 1, used)
+	chosen := xarTsFreshImpId(pfx, 1, used)
 	return chosen, xarErlEnvWithUsed(env, alPut(used, chosen, true))
 }
 
@@ -1006,15 +981,6 @@ func xarErlF64Lit(x any) any {
 		return "al_neg_inf"
 	} else {
 		return xarErlFixFloatStr(t0)
-	}
-}
-
-// Dispatch numeric literals to Erlang's float normalizer or exact arbitrary-precision integer printing.
-func xarErlNumLit(x any) any {
-	if f64p(x) {
-		return xarErlF64Lit(x)
-	} else {
-		return alStr(x)
 	}
 }
 

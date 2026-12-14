@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 13 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 12 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -196,18 +196,6 @@ fn xal_st_t18a_rejects(cases: Val, n: i64) -> Val {
     }
 }
 
-/// Insert theorem text before the namespace's closing `end <mod>` line.
-// local
-fn xal_st_t18a_insert(code: String, mod_: String, thms: String) -> String {
-    let tail_2 = concat("end ", mod_, "\n");
-    if ((code.len() >= tail_2.len()) &&
-        ((&code[al_wrap((code.len() - tail_2.len()))..code.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == tail_2)) {
-        concat((&code[0..al_wrap((code.len() - tail_2.len()))] /* approximate: byte-string sub, panics off a UTF-8 boundary */), thms, "\n", tail_2)
-    } else {
-        concat(code, "\n", thms, "\n")
-    }
-}
-
 /// Write each kernel negative as its own Lean file; returns `(cons jobs keys)`.
 // local
 // !caps: !fs
@@ -217,7 +205,7 @@ fn xal_st_t18a_write_negs(negs: Val, code: String, tmp_dir: String, i: i64, jobs
     } else {
         let key = concat("t18a_neg_", i.to_string());
         let p = concat(tmp_dir, "/", key, ".lean");
-        write_file(p, xal_st_t18a_insert(code, "T18aTest", head(negs)));
+        write_file(p, xal_st_t15_insert(code, "T18aTest", head(negs)));
         xal_st_t18a_write_negs(tail(negs), code, tmp_dir, al_wrap((i + 1)), cons(vec![key, p], jobs), cons(cons(key, p), keys))
     }
 }
@@ -239,7 +227,7 @@ pub fn xal_st_prep_t18a(lean_bin: Val, tmp_dir: Val, use_pre: Val) -> Val {
             vec![sym("done"), None, concat("T18A positive suite failed to extract: ", code)]
         } else {
             let p = concat(tmp_dir, "/t18a_patterns.lean");
-            let full = xal_st_t18a_insert(code, "T18aTest", xal_st_t18a_pos_thms());
+            let full = xal_st_t15_insert(code, "T18aTest", xal_st_t18a_pos_thms());
             let has_model = if al_truthy(&(xal_str_contains_p(code, "aIsFix61 __xal_m"))) {
                 if al_truthy(&(xal_str_contains_p(code, "aMapHasB __xal_m (AVal.sym \":timeout\")"))) {
                     if al_truthy(&(xal_str_contains_p(code, "if aIsErr __xal_t18d0 then __xal_t18d0 else"))) {

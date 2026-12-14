@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 282 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 280 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -314,15 +314,6 @@ func xat21SmemP(s string, xs any) bool {
 		return true
 	} else {
 		return xat21SmemP(s, alTail(xs))
-	}
-}
-
-// Add a string to a list unless present, keeping first-seen order (the list is built reversed).
-func xat21Sadd(s string, xs any) any {
-	if alTruthy(xat21SmemP(s, xs)) {
-		return xs
-	} else {
-		return alCons(s, xs)
 	}
 }
 
@@ -805,11 +796,6 @@ func xat21CollectB(forms any, st any) any {
 			func() any { if (ir == nil) { return st }; return alPut(st, 1, alCons(ir, alAt(st, 1))) }(),
 		)
 	}
-}
-
-// Declaration table of a flattened program.
-func xat21Collect(forms any) any {
-	return xat21CollectNt(forms, map[any]any{})
 }
 
 // Declaration table of a flattened program whose 0-arity aliases named in `nts` are nominal newtypes: they keep

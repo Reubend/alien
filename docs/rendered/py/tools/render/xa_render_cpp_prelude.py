@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 33 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 30 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1212,19 +1212,9 @@ def xar_cpp_prelude_variants(used: dict[Any, Any]) -> str:
 def xar_cpp_prelude_code(used):
     return (xar_cpp_prelude_base_types(used) + xar_cpp_prelude_dynamic_value(used) + xar_cpp_prelude_value_helpers(used) + xar_cpp_prelude_arithmetic(used) + xar_cpp_prelude_list_and_scalar(used) + xar_cpp_prelude_sequences(used) + xar_cpp_prelude_maps(used) + xar_cpp_prelude_control(used) + xar_cpp_prelude_text_and_bytes(used) + xar_cpp_prelude_runtime(used) + xar_cpp_prelude_variants(used))
 
-# Test whether byte `c` is a C++ identifier character (`[A-Za-z0-9_]`).
-def xar_cpp_ident_byte_p(c):
-    return (
-        (al_bool((c >= 97)) and al_bool((c <= 122))) or
-        (
-            (al_bool((c >= 65)) and al_bool((c <= 90))) or
-            ((al_bool((c >= 48)) and al_bool((c <= 57))) or al_bool(al_num_eq(c, 95)))
-        )
-    )
-
 # Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 def xar_cpp_scan_ident_end(s, i, n):
-    if ((i < n) and al_truthy(xar_cpp_ident_byte_p(al_at(s, i)))):
+    if ((i < n) and al_truthy(xar_is_alnum_or_under(al_at(s, i)))):
         return xar_cpp_scan_ident_end(s, al_wrap((i + 1)), n)
     else:
         return i
@@ -1237,7 +1227,7 @@ def xar_cpp_scan_al_loop(body, pos, n, hset, acc):
     else:
         prev_ok = (
             al_bool(al_num_eq(hit, 0)) or
-            al_bool((not al_truthy(xar_cpp_ident_byte_p(al_at(body, al_wrap((hit - 1)))))))
+            al_bool((not al_truthy(xar_is_alnum_or_under(al_at(body, al_wrap((hit - 1)))))))
         )
         end = xar_cpp_scan_ident_end(body, al_wrap((hit + 3)), n)
         next_ok = (
@@ -1260,7 +1250,7 @@ def xar_cpp_scan_altypes_loop(body, pos, n, tset, acc):
     else:
         prev_ok = (
             al_bool(al_num_eq(hit, 0)) or
-            al_bool((not al_truthy(xar_cpp_ident_byte_p(al_at(body, al_wrap((hit - 1)))))))
+            al_bool((not al_truthy(xar_is_alnum_or_under(al_at(body, al_wrap((hit - 1)))))))
         )
         end = xar_cpp_scan_ident_end(body, al_wrap((hit + 2)), n)
         acc2 = (
@@ -1972,12 +1962,4 @@ def xar_render_cpp_program_full(forms0, annotate, cases, docs):
             )(xar_prescan_with_cases(forms, cases))
     )(*(xar_t11_prepare(forms0, "cpp")))
     return (al_at(r, 0), al_at(r, 1), al_at(r, 2), al_at(r, 3), al_at(r, 4))
-
-# Render parsed Alien forms to C++20 without raw-source docblocks.
-def xar_render_cpp_program(forms, annotate, cases):
-    return xar_render_cpp_program_full(forms, annotate, cases, {})
-
-# Render an Alien file to C++20 using raw source text to preserve declaration casing and `///` docblocks.
-def xar_render_cpp_program_src(src, forms, annotate):
-    return xar_render_cpp_program_full(forms, annotate, xar_scan_decl_cases(src), xar_scan_docblocks(src))
 

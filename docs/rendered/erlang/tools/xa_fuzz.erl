@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 167 fns, 0 structs | 51 effectful]
+% [Alien pure view (erlang) | 162 fns, 0 structs | 46 effectful]
 % effects: sys-exec=13, spawn=1
 -module(alien_mod).
--export([xaf_is_ws/1, xaf_is_nl/1, xaf_scan_left_while/4, xaf_scan_right_while/4, xaf_trim_left/3, xaf_trim_right/3, xaf_trim/1, xaf_contains/2, xaf_trunc/2, xaf_path_join/2, xaf_file_exists_p/1, xaf_executable_p/1, xaf_ms_since/1, xaf_parse_uint_loop/4, xaf_parse_uint/1, xaf_nth_list_or/3, xaf_nth_list/2, xaf_list_len_loop/2, xaf_list_len/1, xaf_filter_fix_vars/3, xaf_rng_next/1, xaf_rng_range/2, xaf_rng_pick_or/3, xaf_rng_pick/2, xaf_int_boundary_pool/0, xaf_small_int_pool/0, xaf_int_cmp_op/1, xaf_fx_cmp_op/1, xaf_int_bin_op/1, xaf_fx_bin_op/1, xaf_fx_bit_op/1, xaf_shift_amt_pool/0, xaf_gen_int_leaf/3, xaf_gen_int_expr/5, xaf_gen_int_prog/1, xaf_gen_ftree/2, xaf_gen_adt_prog/1, xaf_gen_o2_stress_prog_ex/2, xaf_gen_o2_stress_prog/1, xaf_adv_oob_pool/0, xaf_adv_bad_pool/0, xaf_adv_pick_one/2, xaf_adv_gen_list/3, xaf_gen_adv_prog/1, xaf_big_f64_mul_pool/0, xaf_small_coef_pool/0, xaf_str_key_pool_a/0, xaf_str_key_pool_b/0, xaf_str_key_pool_c/0, xaf_int_key_pool_a/0, xaf_int_key_pool_b/0, xaf_gen_jit_stress_prog/1, xaf_gen_wave2_prog/1, xaf_curated_cases/0, xaf_resolve_lean/1, xaf_run_cmd/2, xaf_format_lean_int/1, xaf_find_nl/3, xaf_allowed_axiom_p/1, xaf_check_axioms_csv/3, xaf_verify_oracle_axioms_loop/4, xaf_verify_lean_oracle/5, xaf_verify_ir_case/3, xaf_verify_air_eval_case/5, xaf_make_t_tokens/2, xaf_make_t_list_str/1, xaf_last_elem/1, xaf_find_fuzz_main/1, xaf_adv_expected_output/1, xaf_verify_adv_case/5, xaf_verify_pure_case/5, xaf_run_case/5, xaf_run_curated_loop/7, xaf_gen_by_mode/2, xaf_run_fuzz_loop/9, xaf_jit_t2_sample_p/1, xaf_gen_jit_batch_by_mode/2, xaf_gen_jit_batch_loop/6, xaf_jit_batch_driver_src/0, xaf_parse_batch_out_loop/8, xaf_diff_res_maps/5, xaf_wire_u32/1, xaf_wire_i64/1, xaf_wire_str/1, xaf_wire_fix/1, xaf_wire_dec_u32/2, xaf_wire_sbw_req/1, xaf_wire_dec_sbw_reply/1, xaf_verify_jit_t2_gc64k_loop/4, xaf_take_chunk/3, xaf_build_eval_chunk_src/4, xaf_parse_eval_chunk_out/8, xaf_verify_jit_eval_batched/7, xaf_run_jit_batch/4, xaf_min2/2, xaf_worker_cfg/14, xaf_exec_pool_job/3, xaf_job_meta/1, xaf_pool_worker_loop/3, xaf_pool_worker/16, xaf_spawn_pool_workers/5, xaf_dispatch_init/4, xaf_fail_queued/3, xaf_pool_loop/5, xaf_build_curated_jobs/8, xaf_build_fuzz_jobs/10, xaf_check_pool_cases/3, xaf_run_serial/5, xaf_run_parallel/6, xaf_print_help/0, xaf_last_slash/2, xaf_self_dir/0, xaf_default_path/2, xaf_fill_default/4, xaf_fill_defaults/1, xaf_default_cfg/0, xaf_parse_args_loop/2, xaf_rstrip_nl_loop/2, xaf_rstrip_nl/1, xaf_mktemp_dir/0, xaf_cleanup_and_exit/4, xa_cli_main/0]).
+-export([xaf_is_ws/1, xaf_is_nl/1, xaf_scan_left_while/4, xaf_scan_right_while/4, xaf_trim_left/3, xaf_trim_right/3, xaf_trim/1, xaf_contains/2, xaf_trunc/2, xaf_path_join/2, xaf_executable_p/1, xaf_ms_since/1, xaf_parse_uint_loop/4, xaf_parse_uint/1, xaf_nth_list_or/3, xaf_nth_list/2, xaf_list_len_loop/2, xaf_list_len/1, xaf_filter_fix_vars/3, xaf_rng_next/1, xaf_rng_range/2, xaf_rng_pick_or/3, xaf_rng_pick/2, xaf_int_boundary_pool/0, xaf_small_int_pool/0, xaf_int_cmp_op/1, xaf_fx_cmp_op/1, xaf_int_bin_op/1, xaf_fx_bin_op/1, xaf_fx_bit_op/1, xaf_shift_amt_pool/0, xaf_gen_int_leaf/3, xaf_gen_int_expr/5, xaf_gen_int_prog/1, xaf_gen_ftree/2, xaf_gen_adt_prog/1, xaf_gen_o2_stress_prog_ex/2, xaf_gen_o2_stress_prog/1, xaf_adv_oob_pool/0, xaf_adv_bad_pool/0, xaf_adv_pick_one/2, xaf_adv_gen_list/3, xaf_gen_adv_prog/1, xaf_big_f64_mul_pool/0, xaf_small_coef_pool/0, xaf_str_key_pool_a/0, xaf_str_key_pool_b/0, xaf_str_key_pool_c/0, xaf_int_key_pool_a/0, xaf_int_key_pool_b/0, xaf_gen_jit_stress_prog/1, xaf_gen_wave2_prog/1, xaf_curated_cases/0, xaf_resolve_lean/1, xaf_run_cmd/2, xaf_format_lean_int/1, xaf_find_nl/3, xaf_allowed_axiom_p/1, xaf_check_axioms_csv/3, xaf_verify_oracle_axioms_loop/4, xaf_verify_lean_oracle/5, xaf_verify_air_eval_case/5, xaf_make_t_tokens/2, xaf_make_t_list_str/1, xaf_last_elem/1, xaf_find_fuzz_main/1, xaf_adv_expected_output/1, xaf_verify_pure_case/5, xaf_run_curated_loop/7, xaf_gen_by_mode/2, xaf_run_fuzz_loop/9, xaf_jit_t2_sample_p/1, xaf_gen_jit_batch_by_mode/2, xaf_gen_jit_batch_loop/6, xaf_jit_batch_driver_src/0, xaf_parse_batch_out_loop/8, xaf_diff_res_maps/5, xaf_wire_u32/1, xaf_wire_i64/1, xaf_wire_str/1, xaf_wire_fix/1, xaf_wire_dec_u32/2, xaf_wire_sbw_req/1, xaf_wire_dec_sbw_reply/1, xaf_verify_jit_t2_gc64k_loop/4, xaf_take_chunk/3, xaf_build_eval_chunk_src/4, xaf_parse_eval_chunk_out/8, xaf_run_jit_batch/4, xaf_min2/2, xaf_worker_cfg/14, xaf_exec_pool_job/3, xaf_job_meta/1, xaf_pool_worker_loop/3, xaf_pool_worker/16, xaf_spawn_pool_workers/5, xaf_dispatch_init/4, xaf_fail_queued/3, xaf_pool_loop/5, xaf_build_curated_jobs/8, xaf_build_fuzz_jobs/10, xaf_check_pool_cases/3, xaf_run_serial/5, xaf_run_parallel/6, xaf_print_help/0, xaf_last_slash/2, xaf_self_dir/0, xaf_default_path/2, xaf_fill_default/4, xaf_fill_defaults/1, xaf_default_cfg/0, xaf_parse_args_loop/2, xaf_rstrip_nl_loop/2, xaf_rstrip_nl/1, xaf_mktemp_dir/0, xaf_cleanup_and_exit/4, xa_cli_main/0]).
 -export_type([xafz_str_list/0, xafz_var_entry/0, xafz_var_list/0, xafz_str_map/0, xafz_cfg/0, xafz_eval_case/0, xafz_eval_case_list/0, xafz_ok_str/0, xafz_ok_any/0, xafz_job_list/0, xafz_curated_case/0, xafz_curated_list/0, xafz_job_meta_t/0, xafz_worker_res/0, xafz_pool_res/0, xafz_pid_list/0, xafz_active_map/0, xafz_pool_res_map/0, xafz_byte_pred/0]).
 
 %% List of string tokens (argument vectors, generator pools, variable names, lines).
@@ -149,17 +149,6 @@ xaf_path_join(Dir, Name) ->
             false -> (Dir ++ "/" ++ Name)
         end
     end.
-
-%% Check whether a path exists as a regular file via guarded sys-stat (failing closed on EACCES/ELOOP).
-% !caps: (!fs-ro !try)
-% -spec xaf_file_exists_p(string()) -> boolean().
-xaf_file_exists_p(Path) ->
-    Sr = al_try(fun() -> sys_stat(Path) end),
-    St = case ((is_tuple(Sr) andalso element(1, Sr) =:= al_vec) andalso (al_at(Sr, 0) =:= ok)) of
-        true -> al_at(Sr, 1);
-        false -> nil
-    end,
-    ((not (St =:= nil orelse St =:= [])) andalso ((al_nth(2, St) band 61440) =:= 32768)).
 
 %% Check that a path is a regular file (S_IFREG) with at least one execute mode bit set, failing closed on stat errors.
 % !caps: (!fs-ro !try)
@@ -1959,13 +1948,6 @@ end}
             end
     end.
 
-%% Run the live alien-ir-verify CFG verifier on a fuzz program and return nil on pass or a diagnostic string.
-% !caps: !exec
-% -spec xaf_verify_ir_case(xafz_cfg(), string(), string()) -> string() | nil.
-xaf_verify_ir_case(Cfg, CaseId, Lp) ->
-    {values, Err, _Sk} = xaf_verify_ir_case_ex(Cfg, CaseId, Lp),
-    Err.
-
 %% Emit AIR-H via the compiler and cross-check fuzz-main execution under alien-air-eval --check-facts.
 % !caps: (!fs !exec !try)
 % -spec xaf_verify_air_eval_case(xafz_cfg(), string(), string(), string(), string()) -> string() | nil.
@@ -2185,13 +2167,6 @@ xaf_verify_adv_case_ex(Cfg, Td, CaseId, Lp, Src) ->
             end
     end.
 
-%% Compile and execute an adversarial !try case across -O1, -O2, GC64K, alien-opt + -O2, alien-eval, and IR verify against exact expected (t ... t).
-% !caps: (!fs !exec !try)
-% -spec xaf_verify_adv_case(xafz_cfg(), string(), string(), string(), string()) -> string() | nil.
-xaf_verify_adv_case(Cfg, Td, CaseId, Lp, Src) ->
-    {values, Err, _Sk} = xaf_verify_adv_case_ex(Cfg, Td, CaseId, Lp, Src),
-    Err.
-
 %% Run the full differential pipeline on a pure case, returning (values err-or-nil deferred-lean-out ir-skips).
 %% When defer-lean is set in cfg, runs alien-lean extraction now and returns s1 so live Lean 4 runs in Wave 2 against FuzzPrelude.olean.
 % local
@@ -2266,13 +2241,6 @@ xaf_run_case_ex(Cfg, Td, CaseId, Mode, Src) ->
             {values, Err, "", IrSk};
         false -> xaf_verify_pure_case_ex(Cfg, Td, CaseId, Mode, Lp)
     end.
-
-%% Materialize a fuzz case source file in the temp workspace and dispatch to either adversarial or pure verification.
-% !caps: (!fs !exec !try)
-% -spec xaf_run_case(xafz_cfg(), string(), string(), integer(), string()) -> string() | nil.
-xaf_run_case(Cfg, Td, CaseId, Mode, Src) ->
-    {values, Err, _Lo, _Sk} = xaf_run_case_ex(Cfg, Td, CaseId, Mode, Src),
-    Err.
 
 %% Advance the (lean ir air) oracle tallies for one case: AIR-eval (and Lean when wanted) cover only the
 %% integer/ADT generator modes 0 and 1, IR verification covers every case when enabled.
@@ -2774,21 +2742,6 @@ xaf_verify_jit_eval_batched_pfx(EvalBin, Td, Pfx, EvalCases, ResMap, Seen, Chunk
                     end
             end
     end.
-
-%% Cross-check 100% of JIT-batch cases against standalone alien-eval in module-isolated chunks of 50, tracking seen IDs across all chunks.
-% !caps: (!fs !exec)
-% -spec xaf_verify_jit_eval_batched(string(), string(), xafz_eval_case_list(), xafz_str_map(), xafz_str_map(), integer(), integer()) -> {string() | nil, integer()}.
-xaf_verify_jit_eval_batched(EvalBin, Td, EvalCases, ResMap, Seen, ChunkIdx, Checked) ->
-    xaf_verify_jit_eval_batched_pfx(
-        EvalBin,
-        Td,
-        "jit_ev_chunk_",
-        EvalCases,
-        ResMap,
-        Seen,
-        ChunkIdx,
-        Checked
-    ).
 
 %% Execute one sharded slice [start-i .. end-i) of the JIT batch across Tier-1/Tier-2, GC64K Tier-1, GC64K Tier-2 seccomp-bpf, and alien-eval.
 % local

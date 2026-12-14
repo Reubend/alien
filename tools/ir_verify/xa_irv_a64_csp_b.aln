@@ -111,28 +111,6 @@
 (def- xav-a64-csp-edge-path ((ax vec) (x i64) (bid i64) (fuel i64)) -> any
   (xav-a64-csp-edge-paths ax x bid))
 
-;; Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
-;; block to `(parent . edge-args)`, `k` blocks visited).
-(def- xav-a64-csp-edge-bfs ((ax vec) (bid i64) (cur list) (nxt list) (par map) (k i64)) -> any
-  (cond
-    ((and (null cur) (null nxt)) 'none)
-    ((null cur) (xav-a64-csp-edge-bfs ax bid (reverse nxt) nil par k))
-    ((fx> k 256) 'none)
-    (t
-     (let* ((af (at ax 0))
-            (u (car cur))
-            (es (at (at af 7) u))
-            (hit (xav-a64-csp-alist bid es)))
-       (if (pairp hit)
-         (xav-a64-csp-edge-chain ax par u (list (xav-a64-csp-edges-ren ax es bid)))
-         (let ((r (xav-list-fold
-                    (lambda (acc e2) -> any
-                      (if (or (has (car acc) (car e2)) (not (xav-a64-csp-codeless-p ax (car e2) 0)))
-                        acc
-                        (cons (put (car acc) (car e2) (cons u (cdr e2))) (cons (car e2) (cdr acc)))))
-                    (cons par nxt) es)))
-           (xav-a64-csp-edge-bfs ax bid (cdr cur) (cdr r) (car r) (fx+ k 1))))))))
-
 ;; True when the hot ranges of block `bid` from position `i` through its terminator hold labels and unconditional
 ;; branches only (`ax` slot 5: the machine vector): a block whose code a pass threaded or fused away, or whose only code
 ;; is the jump a threaded branch skips (no data effect lies on the skipped path).
@@ -689,10 +667,6 @@
 (def- xav-a64-csp-run-start ((v vec) (k i64)) -> i64
   (if (or (fx< k 0) (xav-a64-csp-site-cut-p (at v k))) (fx+ k 1) (xav-a64-csp-run-start v (fx- k 1))))
 
-;; First index at or after `i` ending the site scan (a site cut), or `n`.
-(def- xav-a64-csp-run-end ((v vec) (i i64) (n i64)) -> i64
-  (cond ((fx>= i n) n) ((xav-a64-csp-site-cut-p (at v i)) i) (t (xav-a64-csp-run-end v (fx+ i 1) n))))
-
 ;; True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`.
 (def- xav-a64-csp-span-hits-p (s (off i64) (w-p bool)) -> bool
   (and (pairp s) (fx< (car s) (fx+ off 8)) (fx> (if w-p (fx+ (car s) (cdr s)) (cdr s)) off)))
@@ -1133,16 +1107,6 @@
       (list nil (map) (map))
       ds)))
 
-;; AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`).
-(def- xav-a64-csp-use-pos ((af vec) li (nm str)) -> list
-  (xav-list-fold
-    (lambda ((acc list) b) -> list
-      (let* ((iv (at b 6))
-             (a1 (xav-list-fold (lambda ((a list) i) -> list (if (member nm (xav-a64-csp-uses (at iv i) nil)) (cons (cons (at b 0) i) a) a))
-                   acc (xav-a64-csp-range 0 (vec-len iv) nil))))
-        (if (member nm (xav-a64-csp-term-uses af li (at b 4))) (cons (cons (at b 0) (vec-len iv)) a1) a1)))
-    nil (at af 1)))
-
 ;; Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
 ;; some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
 ;; `L(c)` rooted (xav-a64-csp-r1-err), and every value of `L(c)` held before the call and every result of the call still
@@ -1243,11 +1207,6 @@
     best
     (let ((h (get-or hm (xav-a64-csp-pk bid i) nil)))
       (xav-a64-csp-blk-last-end hm bid (fx- i 1) (if (and (pairp h) (fx< (nth 0 h) (nth 1 h)) (fx> (nth 1 h) best)) (nth 1 h) best)))))
-
-;; AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members).
-(def- xav-a64-csp-use-pos-root ((af vec) li (nm str) (al map)) -> list
-  (map-fold (lambda ((acc list) (k str) ty) -> list (if (equal (xav-a64-csp-root al k 16) nm) (append (xav-a64-csp-use-pos af li k) acc) acc))
-    (xav-a64-csp-use-pos af li nm) (at af 3)))
 
 ;;; ---- Entry point ----
 

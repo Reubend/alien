@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 113 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 111 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3831,21 +3831,6 @@ func xavAmirJtblFindMov(imap XaiInstVec, startIdx int64, curIdx int64, dstReg in
 	}
 }
 
-// Collect block IDs for all jump-table arm (`xjta_*`) and default (`xjtd_*`) labels in a function as conservative indirect-jump successors.
-func xavAmirCollectXjtaLoop(llist []any, l2b XaiStrIntMap, acc XaiIntList) XaiIntList {
-	if (llist == nil) {
-		return acc
-	} else {
-		lbl := alHead(llist)
-		if (stringp(lbl) &&
-			(alTruthy(xavStrStartsWithP(lbl, "xjta_")) || alTruthy(xavStrStartsWithP(lbl, "xjtd_")))) {
-			return xavAmirCollectXjtaLoop(alTail(llist), l2b, alCons(alGet(l2b, xavLblKey(lbl)), acc))
-		} else {
-			return xavAmirCollectXjtaLoop(alTail(llist), l2b, acc)
-		}
-	}
-}
-
 // Resolve one jump table's emitted .data target label strings into deduplicated local block IDs, failing closed
 // if any target is not a defined local label in `l2b`, and recording all claimed target label keys.
 func xavAmirResolveJtblTgts(tgts any, tlbl string, l2b XaiStrIntMap, fnName string, bseen XaiIntSet, bids XaiIntList, claimed XaiStrSet) (any, any, any, any) {
@@ -5329,12 +5314,6 @@ func xavVerifyAirFileRt(airPath string, rtTbls any) (bool, string, int64, int64,
 			}
 		}
 	}
-}
-
-// Read, parse, and verify an `.airdump` S-expression file containing AIR-H, AIR-L, and lowered x86-64 MIR.
-// !caps: (!fs-ro !try)
-func xavVerifyAirFile(airPath string) (bool, string, int64, int64, int64) {
-	return xavVerifyAirFileRt(airPath, xavMakeRtTables())
 }
 
 // Dump `-O2` AIR-H/AIR-L/MIR (running GC slot counts, xa-be-x64-gcd) for one source and verify it with pre-built

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 105 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_t12_symlit_name/1, xal_t12_max_union_arms/0, xal_t12_max_preds/0, xal_t12_symset_kind/1, xal_t12_symset_kind_p/1, xal_t12_symset_members/1, xal_t12_member_p/2, xal_t12_symset_subset_p/2, xal_t12_symset_flow_ok_p/2, xal_t12_symset_join/2, xal_t12_symtype_error/1, xal_t12_nested_symlit_p/2, xal_t12_nested_symlit_top_list/1, xal_t12_nested_symlit_list/1, xal_t12_binder_hygiene_error/3, xal_t12_pred_cap_error/1, xal_t12_builtin_base_p/1, xal_t12_refine_form_p/2, xal_t12_all_pairs_p/1, xal_t12_refine_zero_pred_p/2, xal_t12_syms_loop/2, xal_t12_pred_closed_p/2, xal_t12_pred_closed_list/2, xal_t12_refine_open_error/1, xal_t12_subst/3, xal_t12_subst_list/4, xal_t12_conj/1, xal_t12_vec_family/1, xal_t12_family_lenop/1, xal_t12_vec_type_parts/1, xal_t12_vec_elem_type/1, xal_t12_type_lenvar/2, xal_t12_free_lenvar/2, xal_t12_ty_nonlen_mentions_p/2, xal_t12_ty_nonlen_list/2, xal_t12_len_slot_of/1, xal_t12_len_term/2, xal_t12_len_sym_p/1, xal_t12_vlen_slot_ok_p/2, xal_t12_symish_p/1, xal_t12_sym_cmp_ok_p/2, xal_t12_drop_member/3, xal_t12_vt_narrow_sym_eq/4, xal_t12_case_exhaustive_else/2, xal_t14_ref_type/3, xal_t14_ref_type_p/1, xal_t14_store_symset/1, xal_t14_ref_kind_p/1, xal_t14_ref_kind/4, xal_t14_pack/2, xal_t14_value_kind/1, xal_t14_subpat/4, xal_t14_data_names/2, xal_t14_store_adt_args/3, xal_t14_signature_proof_p/2, xal_t14_proof_ctor_names/2, xal_t14_union_names/2, xal_t14_find_mention/2, xal_t14_check_unextracted/5, xal_t14_with_writes/2, xal_t14_check_untyped_ctors/3]).
+-export([xal_t12_symlit_name/1, xal_t12_max_union_arms/0, xal_t12_max_preds/0, xal_t12_symset_kind/1, xal_t12_symset_kind_p/1, xal_t12_symset_members/1, xal_t12_member_p/2, xal_t12_symset_flow_ok_p/2, xal_t12_symset_join/2, xal_t12_symtype_error/1, xal_t12_nested_symlit_p/2, xal_t12_nested_symlit_top_list/1, xal_t12_nested_symlit_list/1, xal_t12_binder_hygiene_error/3, xal_t12_pred_cap_error/1, xal_t12_refine_form_p/2, xal_t12_all_pairs_p/1, xal_t12_refine_zero_pred_p/2, xal_t12_syms_loop/2, xal_t12_pred_closed_p/2, xal_t12_pred_closed_list/2, xal_t12_refine_open_error/1, xal_t12_subst/3, xal_t12_subst_list/4, xal_t12_conj/1, xal_t12_vec_family/1, xal_t12_family_lenop/1, xal_t12_vec_type_parts/1, xal_t12_type_lenvar/2, xal_t12_free_lenvar/2, xal_t12_ty_nonlen_mentions_p/2, xal_t12_ty_nonlen_list/2, xal_t12_len_slot_of/1, xal_t12_len_term/2, xal_t12_len_sym_p/1, xal_t12_vlen_slot_ok_p/2, xal_t12_symish_p/1, xal_t12_sym_cmp_ok_p/2, xal_t12_drop_member/3, xal_t12_vt_narrow_sym_eq/4, xal_t12_case_exhaustive_else/2, xal_t14_ref_type/3, xal_t14_ref_type_p/1, xal_t14_store_symset/1, xal_t14_ref_kind_p/1, xal_t14_ref_kind/4, xal_t14_pack/2, xal_t14_value_kind/1, xal_t14_subpat/4, xal_t14_data_names/2, xal_t14_store_adt_args/3, xal_t14_signature_proof_p/2, xal_t14_proof_ctor_names/2, xal_t14_union_names/2, xal_t14_find_mention/2, xal_t14_check_unextracted/5, xal_t14_with_writes/2, xal_t14_check_untyped_ctors/3]).
 
 %% Byte-wise `<` on two strings, used to canonicalize symbol-union member lists so
 %% two spellings of one closed union produce the identical internal kind.
@@ -213,17 +213,6 @@ xal_t12_member_p(X, Xs) ->
         end
     end.
 
-%% `(symset A)` flows into `(symset B)` exactly when A is a subset of B; plain `sym` never does.
-% -spec xal_t12_symset_subset_p(list(string()), list(string())) -> boolean().
-xal_t12_symset_subset_p(A, B) ->
-    case (A =:= nil orelse A =:= []) of
-        true -> true;
-        false -> case al_truthy(xal_t12_member_p(al_car(A), B)) of
-            true -> xal_t12_symset_subset_p(al_cdr(A), B);
-            false -> nil
-        end
-    end.
-
 %% Keeps a typed call site that passes a symbol literal (or a branch over several) to a
 %% closed-symbol-union position on the typed lane instead of dropping the caller to the AVal
 %% model. Every receiving position of a closed union carries its membership as a kernel-checked
@@ -433,31 +422,6 @@ xal_t12_pred_cap_error(Ty) ->
     case (xal_proper_list_len(al_cdr(al_cdr(Ty))) =< xal_t12_max_preds()) of
         true -> nil;
         false -> ("Type error: refinement " ++ format_sexp(al_car(Ty)) ++ " exceeds the " ++ al_str(xal_t12_max_preds()) ++ " predicate cap")
-    end.
-
-%% The builtin scalar bases an INLINE refinement may refine.  An inline refinement may not chain on
-%% another refinement alias: `alien-verify` does not model that shape, so both tools require a named
-%% `(type ...)` chain instead and reject the inline spelling fail closed.
-% -spec xal_t12_builtin_base_p(any()) -> boolean().
-xal_t12_builtin_base_p(B) ->
-    case (not (is_atom(B) andalso (not (B =:= nil orelse B =:= [])) andalso (not (B =:= true)))) of
-        true -> nil;
-        false ->
-            S = string:lowercase(al_str(B)),
-            ((S =:= "i64") orelse
-                (S =:= "int") orelse
-                (S =:= "integer") orelse
-                (S =:= "fixnum") orelse
-                (S =:= "f64") orelse
-                (S =:= "float") orelse
-                (S =:= "bool") orelse
-                (S =:= "boolean") orelse
-                (S =:= "str") orelse
-                (S =:= "string") orelse
-                (S =:= "sym") orelse
-                (S =:= "symbol") orelse
-                (S =:= "num") orelse
-                (S =:= "number"))
     end.
 
 %% A refinement base must name an ATOMIC type: a builtin scalar, or a declared 0-arity user type or
@@ -765,18 +729,6 @@ xal_t12_vec_type_parts(Ty) ->
                         false -> al_cons(Fam, al_nth(Slot, Args))
                     end
             end
-    end.
-
-%% The element type of a `(vec T N)`, needed to reject `N` used as length AND element variable.
-% -spec xal_t12_vec_elem_type(any()) -> any().
-xal_t12_vec_elem_type(Ty) ->
-    case ((is_list(Ty) andalso Ty =/= []) andalso
-        al_truthy(xal_proper_list_p(Ty)) andalso
-        is_atom(al_car(Ty)) andalso
-        (xal_t12_vec_family(al_car(Ty)) =:= "vec") andalso
-        (xal_proper_list_len(al_cdr(Ty)) =:= 2)) of
-        true -> al_car(al_cdr(Ty));
-        false -> nil
     end.
 
 %% Length variable carried at the top level of a type, when that symbol is bound by the enclosing

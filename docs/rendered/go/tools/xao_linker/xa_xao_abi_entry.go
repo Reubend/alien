@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 55 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 52 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -872,22 +872,6 @@ func xaXaoAeProviderDiagCached(sym string, owner int64, ctx []any, lcache map[in
 	}
 }
 
-// Diagnostic (or nil) for the relocations against worker alias `sym` in object `obj` (index `oi`) of the link
-// `(vec iobjs is-a64 owners)`: a defining owner other than the importer, no data reference, the direct-call shape on
-// the importer's verified text, the provider's alias on a decoded boundary, and a provider descriptor.
-func xaXaoAeRelDiag(sym string, oi int64, obj []any, ctx []any) any {
-	err, _ := xaXaoAeRelDiagCached(sym, oi, obj, ctx, map[any]any{})
-	return err
-}
-
-// Diagnostic (or nil) for the provider object of worker alias `sym` (index `owner` of the link's objects): on x86-64
-// its own text must decode with the alias on a boundary (xa-xao-ae-x64-layout covers every global definition), and
-// it must carry the emitter descriptor of the alias.
-func xaXaoAeProviderDiag(sym string, owner int64, ctx []any) any {
-	err, _ := xaXaoAeProviderDiagCached(sym, owner, ctx, map[any]any{})
-	return err
-}
-
 // Linked object with index `oi` among `iobjs`, else nil.
 func xaXaoAeObjAt(iobjs []XalIdxobjpair, oi int64) any {
 	if (iobjs == nil) {
@@ -1222,13 +1206,6 @@ func xaXaoAbiEntryFormOkP(f any) bool {
 // Vet the `abi-entry` records of one XIF1 interface text before it is parsed.
 func xaXaoAbiEntryCheck(text string) bool {
 	return xaXaoAbiEntryCheckAt(text, 0)
-}
-
-// True when the relocation against worker alias `sym` in linked object `obj` (index `oi`) is a checked direct call
-// or jump with a pinned provider and descriptor, given every linked object `iobjs`, the target (`is-a64`) and the
-// alias owners `owners` (alias -> defining object index).
-func xaXaoAbiEntryRelOkP(sym string, oi int64, obj []any, iobjs []XalIdxobjpair, isA64 bool, owners XalIntmap) bool {
-	return (xaXaoAeRelDiag(sym, oi, obj, []any{iobjs, isA64, owners}) == nil)
 }
 
 // `(vec owners err)` after recording every `__air_w_*` definition of the packed `[u32 off, u32 slen, sym]*` table

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 347 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 344 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -36,24 +36,6 @@ fn xar_t15_def_head_p(x: Val) -> bool {
             let s = xar_key_base(string_downcase(x.to_string()));
             al_or(xar_str_eq2(s, "def", "def-"), || xar_str_eq2(s, "defun", "defun-local"))
         }
-    } else {
-        None
-    }
-}
-
-/// Normalize bare impl parameters to one-element shorthand groups for unary-era render helpers.
-pub fn xar_t15_impl_params(f: Val) -> Val {
-    if al_truthy(&(xar_t15_param_impl_p(f))) {
-        xar_map_list(
-            head(tail(f)),
-            (|p| {
-                if pairp(p) {
-                    p
-                } else {
-                    vec![p]
-                }
-            })
-        )
     } else {
         None
     }
@@ -538,36 +520,6 @@ fn xar_t15_formal_types(ps: Val) -> Val {
 fn xar_t15_return(xs: Val) -> Val {
     if (pairp(xs) && al_eq(head(xs), sym("->")) && pairp(tail(xs))) {
         head(tail(xs))
-    } else {
-        None
-    }
-}
-
-/// Find a declaration header by method's unqualified source name.
-// local
-fn xar_t15_method_decl(ds: Val, method: String) -> Val {
-    if (!pairp(ds)) {
-        None
-    } else if (xar_t15_bind_key(caar(ds)) == method) {
-        head(ds)
-    } else {
-        xar_t15_method_decl(tail(ds), method)
-    }
-}
-
-/// Instantiate call parameter types for target-specific argument adaptation (pairs, optionals, records).
-pub fn xar_t15_call_formal_types(info: Val, method: Val, env: Val, stbl: Val) -> Val {
-    let key = xar_resolve_trait_key_env(head(info).to_string(), env, stbl);
-    let tf = xar_trait_form_of(key, stbl);
-    let d = xar_t15_method_decl(xar_trait_methods(tf), xar_key_base(xar_t15_bind_key(method)));
-    let vars = xar_t15_zip_bindings(xar_t15_trait_params(tf), nth(2, info), HashMap::new());
-    if al_truthy(&(d)) {
-        xar_map_list(
-            xar_t15_formal_types(head(tail(d))),
-            (|ty| {
-                xar_t15_subst(ty, vars)
-            })
-        )
     } else {
         None
     }

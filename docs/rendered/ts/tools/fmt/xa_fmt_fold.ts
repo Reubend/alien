@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 153 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3565,17 +3565,6 @@ function xafXformRetHdr(hdr: unknown, bound: unknown, flags: unknown): unknown {
   }
 }
 
-/** Transform field type annotations inside a `struct` or `data` variant field list. */
-// local
-function xafXformStructFields(fields: unknown, bound: unknown, flags: unknown, acc: unknown, anyChg: unknown): unknown {
-  if ((fields === null)) {
-    return [anyChg, reverse(acc)];
-  } else {
-    const [chg, it2] = xafXformTypedBinderItem(head(fields), bound, flags);
-    return xafXformStructFields(tail(fields), bound, flags, cons(it2, acc), (al_truthy(anyChg) ? anyChg : chg));
-  }
-}
-
 /** Transform field type annotations inside a `struct`/`defstruct` declaration without touching field names. */
 // local
 function xafXformStructForm(nd: unknown, items: unknown, bound: unknown, flags: unknown): unknown {
@@ -3601,7 +3590,7 @@ function xafXformStructForm(nd: unknown, items: unknown, bound: unknown, flags: 
       })()))) {
       const f0It = head(fields);
       const f0Nd = xafItemNode(head(fields));
-      const [chg, fs2] = xafXformStructFields(al_at(f0Nd, 1n), b1, flags, null, null);
+      const [chg, fs2] = xafXformTypedBindersLoop(al_at(f0Nd, 1n), b1, flags, null, null);
       return xafRetListIf(
         chg,
         [head(items), head(tail(items)), xafItemWithNode(f0It, xafMkListNode(fs2, al_at(f0Nd, 2n)))],
@@ -3609,7 +3598,7 @@ function xafXformStructForm(nd: unknown, items: unknown, bound: unknown, flags: 
         nd
       );
     } else {
-      const [chg, fs2] = xafXformStructFields(fields, b1, flags, null, null);
+      const [chg, fs2] = xafXformTypedBindersLoop(fields, b1, flags, null, null);
       return xafRetListIf(chg, cons(head(items), cons(head(tail(items)), fs2)), al_at(nd, 2n), nd);
     }
   }
@@ -3625,7 +3614,7 @@ function xafXformDataVariants(vars: unknown, bound: unknown, flags: unknown, acc
     const vnd = xafItemNode(it);
     if ((al_eq(al_at(vnd, 0n), sym("list")) && pairp(al_at(vnd, 1n)) && pairp(tail(al_at(vnd, 1n))))) {
       const xs = al_at(vnd, 1n);
-      const [chg, fs2] = xafXformStructFields(tail(xs), bound, flags, null, null);
+      const [chg, fs2] = xafXformTypedBindersLoop(tail(xs), bound, flags, null, null);
       const it2 = (al_truthy(chg) ? xafItemWithNode(it, xafMkListNode(cons(head(xs), fs2), al_at(vnd, 2n))) : it);
       return xafXformDataVariants(tail(vars), bound, flags, cons(it2, acc), (al_truthy(anyChg) ? anyChg : chg));
     } else {

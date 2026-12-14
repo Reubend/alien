@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 65 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -321,19 +321,6 @@ func xarKtKwMap() map[any]any {
 	)
 }
 
-// Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords.
-// local
-func xarKtFixHead(s string, kw any) string {
-	s1 := func() any { if ((alLen(s) == 0) || alTruthy(xarGoAllUnderP(s, 0, alLen(s)))) { return "v_" }; return s }()
-	c0 := alAt(s1, 0)
-	s2 := func() any { if ((c0 >= 48) && (c0 <= 57)) { return alCat("_", s1) }; return s1 }()
-	if alHas(kw, s2) {
-		return alCat("`", s2, "`")
-	} else {
-		return s2
-	}
-}
-
 // Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier.
 // local
 func xarKtModPascalSegs(segs any, kw any, acc any) string {
@@ -371,7 +358,7 @@ func xarKtSanitizeIdentBase(raw string, kw any) string {
 			mem := alSub(raw, alWrap((sl + 1)), n)
 			return alCat(xarKtModNs(stringDowncase(pfx), kw), ".", xarKtSanitizeIdent(mem, kw))
 		} else {
-			return xarKtFixHead(xarGoSanLoop(raw, 0, n, nil, nil), kw)
+			return xarSwFixHead(xarGoSanLoop(raw, 0, n, nil, nil), kw)
 		}
 	}
 }
@@ -398,23 +385,12 @@ func xarKtSanitizeIdent(raw string, kw any) string {
 
 // Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name.
 func xarKtPascalIdent(raw string, kw any) string {
-	return xarKtFixHead(xarPascalLoop(raw, 0, alLen(raw), true, nil), kw)
+	return xarSwFixHead(xarPascalLoop(raw, 0, alLen(raw), true, nil), kw)
 }
 
 // Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name.
 func xarKtFieldIdent(raw string, kw any) string {
-	return xarKtFixHead(xarGoSanLoop(stringDowncase(raw), 0, alLen(raw), nil, nil), kw)
-}
-
-// Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix.
-// local
-func xarKtUnquoteIdent(s string) string {
-	n := alLen(s)
-	if ((n >= 2) && (alAt(s, 0) == 96) && (alAt(s, alWrap((n - 1))) == 96)) {
-		return alSub(s, 1, alWrap((n - 1)))
-	} else {
-		return s
-	}
+	return xarSwFixHead(xarGoSanLoop(stringDowncase(raw), 0, alLen(raw), nil, nil), kw)
 }
 
 // Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment.
@@ -449,7 +425,7 @@ func xarKtMangleAssign(names any, kw any, bases any, bmap any, taken any, ov any
 				func() any { if alTruthy(cacheable) { return alPut(scache, raw, b) }; return scache }(),
 			)
 		} else {
-			stem := xarKtUnquoteIdent(b)
+			stem := xarSwUnquoteIdent(b)
 			cand := xarMangleFresh(stem, 2, taken, bases)
 			return xarKtMangleAssign(
 				alTail(names),
@@ -497,7 +473,7 @@ func xarKtEnvAlloc(rawSym any, env any) (any, any) {
 	base := xarKtSanitizeIdent(raw, kw)
 	rmap := xarEnvRmap(env)
 	used := xarEnvUsed(env)
-	chosen := func() any { if alHas(used, base) { return xarEnvFreshLoop(xarKtUnquoteIdent(base), 2, used, kw) }; return base }()
+	chosen := func() any { if alHas(used, base) { return xarEnvFreshLoop(xarSwUnquoteIdent(base), 2, used, kw) }; return base }()
 	nrmap := alPut(rmap, raw, chosen)
 	nused := alPut(used, chosen, true)
 	return chosen, []any{nrmap, nused, kw, xarEnvCurmod(env), xarEnvAliases(env), xarEnvUnqual(env)}
@@ -604,7 +580,7 @@ func xarKtLookupPascal(raw string, env any, stbl any, kw any) string {
 	if (!(tmod == nil)) {
 		qlow := alCat(tmod, "/", stringDowncase(mem))
 		hit := func() any { if (stbl == nil) { return nil }; return alGet(stbl, alCat("__pascal_", qlow)) }()
-		mbase := xarKtFixHead(
+		mbase := xarSwFixHead(
 			func() any { if (hit == nil) { return xarPascalLoop(mem, 0, alLen(mem), true, nil) }; return hit }(),
 			kw,
 		)
@@ -624,7 +600,7 @@ func xarKtLookupPascal(raw string, env any, stbl any, kw any) string {
 			pfx := alSub(raw, 0, sl)
 			mem_2 := alSub(raw, alWrap((sl + 1)), n)
 			hit := func() any { if (stbl == nil) { return nil }; return alGet(stbl, alCat("__pascal_", stringDowncase(raw))) }()
-			mbase := xarKtFixHead(
+			mbase := xarSwFixHead(
 				func() any { if (hit == nil) { return xarPascalLoop(mem_2, 0, alLen(mem_2), true, nil) }; return hit }(),
 				kw,
 			)
@@ -633,7 +609,7 @@ func xarKtLookupPascal(raw string, env any, stbl any, kw any) string {
 			low := stringDowncase(raw)
 			hit := func() any { if (stbl == nil) { return nil }; return alGet(stbl, alCat("__pascal_", low)) }()
 			base := func() any { if (hit == nil) { return xarPascalLoop(raw, 0, alLen(raw), true, nil) }; return hit }()
-			return xarKtFixHead(base, kw)
+			return xarSwFixHead(base, kw)
 		}
 	}
 }
@@ -1028,9 +1004,9 @@ func xarKtBoolExprP(expr any, env any, stbl any) bool {
 		} else if (alEqual(hn, "if") && (xarProperListLen(args) >= 3)) {
 			return (alTruthy(xarKtBoolExprP(alHead(alTail(args)), env, stbl)) &&
 				alTruthy(xarKtBoolExprP(alHead(alTail(alTail(args))), env, stbl)))
-		} else if ((xarProperListLen(args) == 1) && (!(xarKtPrescanLookup("__kt_preds", hn, env, stbl) == nil))) {
+		} else if ((xarProperListLen(args) == 1) && (!(xarSwPrescanLookup("__kt_preds", hn, env, stbl) == nil))) {
 			return true
-		} else if (!(xarKtPrescanLookup("__kt_bfns", hn, env, stbl) == nil)) {
+		} else if (!(xarSwPrescanLookup("__kt_bfns", hn, env, stbl) == nil)) {
 			return true
 		} else {
 			return nil
@@ -1114,9 +1090,9 @@ func xarKtStrExprP(expr any, env any, stbl any) bool {
 		} else if (alEqual(hn, "if") && (xarProperListLen(args) >= 3)) {
 			return (alTruthy(xarKtStrExprP(alHead(alTail(args)), env, stbl)) &&
 				alTruthy(xarKtStrExprP(alHead(alTail(alTail(args))), env, stbl)))
-		} else if ((xarProperListLen(args) == 1) && (!(xarKtPrescanLookup("__kt_saccs", hn, env, stbl) == nil))) {
+		} else if ((xarProperListLen(args) == 1) && (!(xarSwPrescanLookup("__kt_saccs", hn, env, stbl) == nil))) {
 			return true
-		} else if (!(xarKtPrescanLookup("__kt_sfns", hn, env, stbl) == nil)) {
+		} else if (!(xarSwPrescanLookup("__kt_sfns", hn, env, stbl) == nil)) {
 			return true
 		} else {
 			return nil
@@ -1214,20 +1190,6 @@ func xarKtCmpOpP(op string) bool {
 		alEqual(op, "=="))
 }
 
-// Expand variadic comparisons into pairwise Kotlin `&&` conjunctions.
-// local
-func xarKtRenderCmpChain(op string, vals any, acc any) string {
-	if ((vals == nil) || (alTail(vals) == nil)) {
-		return stringJoin(reverse(acc), " && ")
-	} else {
-		return xarKtRenderCmpChain(
-			op,
-			alTail(vals),
-			alCons(alCat(alHead(vals), " ", op, " ", alHead(alTail(vals))), acc),
-		)
-	}
-}
-
 // Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions.
 // local
 func xarKtRenderInfixArg(arg any, env any, stbl any) string {
@@ -1293,7 +1255,7 @@ func xarKtRenderInfix(hn string, args any, env any, stbl any) string {
 			return alCat(xarKtSanitizeIdent(hn, xarEnvKw(env)), "(", a0, ")")
 		}
 	} else if (alTruthy(xarKtCmpOpP(op)) && (n >= 3)) {
-		return xarKtRenderCmpChain(op, xarKtRenderInfixArgs(args, env, stbl, nil), nil)
+		return xarSwRenderCmpChain(op, xarKtRenderInfixArgs(args, env, stbl, nil), nil)
 	} else {
 		vals := xarKtRenderInfixArgs(args, env, stbl, nil)
 		return stringJoin(vals, alCat(" ", op, " "))
@@ -1330,33 +1292,6 @@ func xarKtRenderMapExpr(args any, env any, stbl any) string {
 	}
 }
 
-// Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys.
-func xarKtPrescanLookup(tbl string, hn string, env any, stbl any) any {
-	if (stbl == nil) {
-		return nil
-	} else {
-		m := alGet(stbl, tbl)
-		if (m == nil) {
-			return nil
-		} else {
-			tmod, mem := xarResolveModSym(hn, nil, env, stbl)
-			k1 := func() any { if (tmod == nil) { return stringDowncase(hn) }; return alCat(tmod, "/", stringDowncase(mem)) }()
-			h1 := alGet(m, k1)
-			if (!(h1 == nil)) {
-				return h1
-			} else {
-				cm := xarEnvCurmod(env)
-				h2 := func() any { if (cm == nil) { return nil }; return alGet(m, alCat(cm, "/", stringDowncase(hn))) }()
-				if (!(h2 == nil)) {
-					return h2
-				} else {
-					return alGet(m, stringDowncase(hn))
-				}
-			}
-		}
-	}
-}
-
 // Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module.
 func xarKtQualType(ownerMod any, tname string, env any, kw any) string {
 	cm := xarEnvCurmod(env)
@@ -1371,11 +1306,11 @@ func xarKtQualType(ownerMod any, tname string, env any, kw any) string {
 // local
 func xarKtTryStructOrAdtCall(hn string, args any, n int64, env any, stbl any) any {
 	kw := xarEnvKw(env)
-	ctor := xarKtPrescanLookup("__kt_ctors", hn, env, stbl)
-	acc := func() any { if ((ctor == nil) && (n == 1)) { return xarKtPrescanLookup("__kt_accs", hn, env, stbl) }; return nil }()
-	upd := func() any { if ((ctor == nil) && (acc == nil) && (n == 2)) { return xarKtPrescanLookup("__kt_upds", hn, env, stbl) }; return nil }()
-	pred := func() any { if ((ctor == nil) && (acc == nil) && (upd == nil) && (n == 1)) { return xarKtPrescanLookup("__kt_preds", hn, env, stbl) }; return nil }()
-	vinfo := func() any { if ((ctor == nil) && (acc == nil) && (upd == nil) && (pred == nil)) { return xarKtPrescanLookup("__kt_adts", hn, env, stbl) }; return nil }()
+	ctor := xarSwPrescanLookup("__kt_ctors", hn, env, stbl)
+	acc := func() any { if ((ctor == nil) && (n == 1)) { return xarSwPrescanLookup("__kt_accs", hn, env, stbl) }; return nil }()
+	upd := func() any { if ((ctor == nil) && (acc == nil) && (n == 2)) { return xarSwPrescanLookup("__kt_upds", hn, env, stbl) }; return nil }()
+	pred := func() any { if ((ctor == nil) && (acc == nil) && (upd == nil) && (n == 1)) { return xarSwPrescanLookup("__kt_preds", hn, env, stbl) }; return nil }()
+	vinfo := func() any { if ((ctor == nil) && (acc == nil) && (upd == nil) && (pred == nil)) { return xarSwPrescanLookup("__kt_adts", hn, env, stbl) }; return nil }()
 	if (!(ctor == nil)) {
 		sname := xarKtQualType(alAt(ctor, 0), alAt(ctor, 1), env, kw)
 		vals := xarKtRenderExprList(args, env, stbl, nil)
@@ -1817,7 +1752,7 @@ func xarKtRenderExpr(expr any, env any, stbl any) string {
 	} else if symbolp(expr) {
 		raw := alStr(expr)
 		if (alGet(xarEnvRmap(env), raw) == nil) {
-			vinfo := xarKtPrescanLookup("__kt_adts", raw, env, stbl)
+			vinfo := xarSwPrescanLookup("__kt_adts", raw, env, stbl)
 			if ((!(vinfo == nil)) && alTruthy(alAt(vinfo, 3))) {
 				owner := xarKtQualType(alAt(vinfo, 0), alAt(vinfo, 1), env, xarEnvKw(env))
 				vcls := alAt(vinfo, 2)

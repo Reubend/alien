@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 76 fns, 0 structs | 30 effectful]
+# [Alien pure view (python) | 75 fns, 0 structs | 29 effectful]
 # effects: sys-exec=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1056,11 +1056,6 @@ def xac_do_compile_st(opts: XacOpts, self_dir: str, t0: int, cached_file_st: Any
                                 )(tail(comp_pair))
                         )(head(comp_pair))
                     )
-
-# Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building.
-# !caps: (!io !fs !net !exec !try)
-def xac_do_compile(opts: XacOpts, self_dir: str, t0: int) -> int:
-    return xac_do_compile_st(opts, self_dir, t0, None)
 
 # The limits are spliced unquoted into the daemon request: digits only, positive, no bignums.
 def xac_eval_limit_ok_p(s: Any) -> bool:

@@ -138,16 +138,6 @@
          (xar-hex-nibble (fxand (fxshr h 4) 15))
          (xar-hex-nibble (fxand h 15)))))
 
-;; Step back from `lim` past UTF-8 continuation bytes so slicing `s` at the returned offset never splits
-;; a valid multi-byte UTF-8 sequence.
-(def xar-utf8-safe-cut (s lim)
-  (if (fx<= lim 0)
-    0
-    (let ((b (at s lim)))
-      (if (and (fx>= b 128) (fx<= b 191))
-        (xar-utf8-safe-cut s (fx- lim 1))
-        lim))))
-
 ;; Measure the BEAM UTF-8 byte length of an escaped Erlang atom (valid UTF-8 sequences keep their
 ;; byte length; ill-formed bytes `>= 128` escape to `\x{XX}` which occupies 2 UTF-8 bytes in BEAM).
 (def xar-erl-atom-utf8-len (s i n acc)
@@ -382,13 +372,6 @@
   (xar-erl-env-make (xar-erl-env-rmap e) (xar-erl-env-used e) (xar-erl-env-kw e)
     curmod aliases unqual (xar-erl-env-funs e) (xar-erl-env-vars e)))
 
-;; Probe `Base_1`, `Base_2`, ... until finding an unused Erlang variable name to preserve single-assignment semantics.
-(def xar-erl-fresh-var-loop (base k used)
-  (let ((cand (cat base "_" (str k))))
-    (if (has used cand)
-      (xar-erl-fresh-var-loop base (fx+ k 1) used)
-      cand)))
-
 ;; Allocate a fresh single-assignment Erlang variable for a binding (keeping `_` blank) and record it in the scope.
 (def xar-erl-alloc-var (raw-sym env)
   (let ((raw (if (symbolp raw-sym) (str raw-sym) "_v")))
@@ -396,7 +379,7 @@
       (values "_" env)
       (let* ((base (xar-erl-var-base raw))
              (used (xar-erl-env-used env))
-             (chosen (if (has used base) (xar-erl-fresh-var-loop base 1 used) base))
+             (chosen (if (has used base) (xar-ts-fresh-imp-id base 1 used) base))
              (nrmap (put (xar-erl-env-rmap env) raw chosen))
              (nused (put used chosen t)))
         (values chosen
@@ -407,7 +390,7 @@
 ;; Allocate a fresh synthetic Erlang temporary variable (e.g. `AlCond_1`, `Result_1`) and mark it used.
 (def xar-erl-fresh-tmp (pfx env)
   (let* ((used (xar-erl-env-used env))
-         (chosen (xar-erl-fresh-var-loop pfx 1 used)))
+         (chosen (xar-ts-fresh-imp-id pfx 1 used)))
     (values chosen (xar-erl-env-with-used env (put used chosen t)))))
 
 ;; Float literal normalizer (Erlang requires digits on both sides of '.', no NaN/Inf literals)
@@ -447,10 +430,6 @@
       ((equal t0 "inf") "al_inf")
       ((equal t0 "-inf") "al_neg_inf")
       (t (xar-erl-fix-float-str t0)))))
-
-;; Dispatch numeric literals to Erlang's float normalizer or exact arbitrary-precision integer printing.
-(def xar-erl-num-lit (x)
-  (if (f64p x) (xar-erl-f64-lit x) (str x)))
 
 ;; Render a compacted single-line `% Alien: (...)` source annotation comment for `--annotate` mode.
 (def xar-erl-annotate-line (form)

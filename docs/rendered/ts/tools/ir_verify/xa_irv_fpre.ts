@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 133 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 131 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -53,12 +53,6 @@ function al_map_get_or(m: any, k: any, d: any): any { // preserves nil values wh
   return m.has(k) ? m.get(k) : d;
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Read unsigned byte at offset `p` in `s`. */
-// local
-function xavFpU8(s: string, p: bigint): bigint {
-  return al_at(s, p);
-}
 
 /** Read signed 8-bit integer at offset `p` in `s`. */
 // local
@@ -2650,25 +2644,12 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
   }
 }
 
-/** Intersect two register/slot flag-holding maps (a key stays only if both maps bind it to the same flag id). */
-// local
-function xavFpMeetMap(a: ReadonlyMap<unknown, unknown>, b: ReadonlyMap<unknown, unknown>, ks: readonly unknown[], acc: ReadonlyMap<unknown, unknown>): ReadonlyMap<unknown, unknown> {
-  if ((ks === null)) {
-    return acc;
-  } else {
-    const k = head(ks);
-    const va = (a.get(k) ?? null);
-    const vb = (b.get(k) ?? null);
-    return xavFpMeetMap(a, b, tail(ks), (((!(va === null)) && al_equal(va, vb)) ? mapPut(acc, k, va) : acc));
-  }
-}
-
 /** Meet two abstract states `#(gmask regs slots cc-flag)` at a CFG merge point. */
 // local
 function xavFpMeetState(a: readonly unknown[], b: readonly unknown[]): readonly unknown[] {
   const gm = (al_at(a, 0n) & al_at(b, 0n));
-  const rm = xavFpMeetMap(al_at(a, 1n), al_at(b, 1n), mapKeys(al_at(a, 1n)), new Map());
-  const sm = xavFpMeetMap(al_at(a, 2n), al_at(b, 2n), mapKeys(al_at(a, 2n)), new Map());
+  const rm = xavFpxSmMeet(al_at(a, 1n), al_at(b, 1n), mapKeys(al_at(a, 1n)), new Map());
+  const sm = xavFpxSmMeet(al_at(a, 2n), al_at(b, 2n), mapKeys(al_at(a, 2n)), new Map());
   const cc = (al_equal(al_at(a, 3n), al_at(b, 3n)) ? al_at(a, 3n) : 0n);
   return [gm, rm, sm, cc];
 }

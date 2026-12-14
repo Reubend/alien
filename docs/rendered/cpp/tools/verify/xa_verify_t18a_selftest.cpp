@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 6 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 4 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -177,13 +177,6 @@ template <typename T> inline bool al_is_null(const T& x) {
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
-inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
-template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
-  } else { return AlVal(a) + AlVal(b); }
-}
 template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
   using DT = std::decay_t<T>;
   if constexpr (requires { t.begin(); t.end(); t.size(); typename DT::value_type; requires !std::is_same_v<DT, std::string>; }) {
@@ -375,45 +368,11 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
   );
 }
 
-/// Every negative is rejected with a message containing its expected substring; returns `(cons ok count-or-detail)`.
-// local
-// effects: (!try)
-[[nodiscard]] AlVal xan_st_t18a_all_bad(auto cases, int64_t n) {
-  if (al_is_null(cases)) {
-    return al_cons(true, n);
-  } else {
-    const auto r = xan_verify_source(al_head(al_head(cases)));
-    if (al_truthy(al_head(r))) {
-      return al_cons(nullptr, al_cat("accepted: ", al_head(al_head(cases))));
-    } else if (!(al_truthy(xan_str_contains_p(al_tail(r), al_tail(al_head(cases)))))) {
-      return al_cons(nullptr, al_cat("wrong reason (", al_tail(r), ") for: ", al_head(al_head(cases))));
-    } else {
-      return xan_st_t18a_all_bad(al_tail(cases), al_fx_add(n, int64_t{1}));
-    }
-  }
-}
-
-/// Every positive verifies; returns `(cons ok count-or-detail)`.
-// local
-// effects: (!try)
-[[nodiscard]] AlVal xan_st_t18a_all_good(auto srcs, int64_t n) {
-  if (al_is_null(srcs)) {
-    return al_cons(true, n);
-  } else {
-    const auto r = xan_verify_source(al_head(srcs));
-    if (al_truthy(al_head(r))) {
-      return xan_st_t18a_all_good(al_tail(srcs), al_fx_add(n, int64_t{1}));
-    } else {
-      return al_cons(nullptr, al_cat(al_tail(r), " in: ", al_head(srcs)));
-    }
-  }
-}
-
 /// Wave-T18A suite: positives verify, negatives fail for their own reason, and a counted proof ran.
 // effects: (!io !try)
 [[nodiscard]] AlVal xan_st_t18a_patterns() {
-  const auto gr = xan_st_t18a_all_good(xan_st_t18a_good(), int64_t{0});
-  const auto br = xan_st_t18a_all_bad(xan_st_t18a_bad(), int64_t{0});
+  const auto gr = xan_st_t15_all_good(xan_st_t18a_good(), int64_t{0});
+  const auto br = xan_st_t15_all_bad(xan_st_t18a_bad(), int64_t{0});
   const auto cnt = xan_verify_source("(def d ((v (? (or i64 str)))) -> i64 (match v (nil 0) ((: n i64) n) ((: s str) (len s))))");
   const auto ok = al_and(
     al_head(gr),

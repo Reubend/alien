@@ -28,16 +28,6 @@
 (def xal-t21c-lin-shape-p ((x any)) -> bool
   (and (pairp x) (xal-proper-list-p x) (symbolp (car x)) (not (null (car x))) (not (eq (car x) t))))
 
-;; True when a compound form is headed by a boolean predicate rather than a linear length operator.
-(def xal-t21c-pred-head-p ((p0 any)) -> bool
-  (if (not (and (pairp p0) (symbolp (car p0)) (not (null (car p0)))))
-    nil
-    (let ((s (string-downcase (str (car p0)))))
-      (or (equal s "=") (equal s "<") (equal s ">") (equal s "<=") (equal s ">=")
-          (equal s "fx=") (equal s "fx<") (equal s "fx>") (equal s "fx<=") (equal s "fx>=")
-          (equal s "and") (equal s "or") (equal s "not") (equal s "eq") (equal s "equal")
-          (equal s "null") (equal s "pairp") (equal s "vecp") (equal s "mapp")))))
-
 ;; Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation.
 (def xal-t21c-c10 ((ctx str) (reason str)) -> (pair bool any)
   (cons nil (cat "Unmodelled length obligation in " ctx ": " reason)))
@@ -46,23 +36,11 @@
 (def- xal-t21c-in-bound-p ((v any) (lim i64)) -> bool
   (and (>= v (- 0 lim)) (<= v lim)))
 
-;; Byte-wise < comparison for canonical variable ordering in linear length terms.
-(def- xal-t21c-str-lt-loop ((a str) (b str) (i i64) (na i64) (nb i64)) -> bool
-  (cond
-    ((fx>= i na) (fx> nb na))
-    ((fx>= i nb) nil)
-    (t
-     (let ((ca (byte a i)) (cb (byte b i)))
-       (cond
-         ((fx< ca cb) t)
-         ((fx> ca cb) nil)
-         (t (xal-t21c-str-lt-loop a b (fx+ i 1) na nb)))))))
-
 ;; Compare two symbols by lowercased string name.
 (def- xal-t21c-sym-lt-p ((a sym) (b sym)) -> bool
   (let ((sa (string-downcase (str a)))
         (sb (string-downcase (str b))))
-    (xal-t21c-str-lt-loop sa sb 0 (len sa) (len sb))))
+    (xal-t12-str-lt-loop sa sb 0 (len sa) (len sb))))
 
 ;; Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds.
 (def- xal-t21c-merge-terms ((as any) (bs any) (acc (list any))) -> (pair bool any)
@@ -398,17 +376,10 @@
 (def- xal-t21c-check-lv-clashes ((lvs any) (types any) (rawret any)) -> (? str)
   (cond
     ((null lvs) nil)
-    ((xal-t21c-lv-elem-clash-p types (car lvs) rawret)
+    ((xal-t12-lenvar-elem-clash types (car lvs) rawret)
      (cat "Type error: header parameter " (str (car lvs))
           " is used as both a length variable and an element type variable"))
     (t (xal-t21c-check-lv-clashes (cdr lvs) types rawret))))
-
-;; Check whether lv occurs outside top-level length slots in types or rawret.
-(def- xal-t21c-lv-elem-clash-p ((types any) (lv any) (rawret any)) -> bool
-  (cond
-    ((not (pairp types)) (xal-t12-ty-nonlen-mentions-p rawret lv))
-    ((xal-t12-ty-nonlen-mentions-p (car types) lv) t)
-    (t (xal-t21c-lv-elem-clash-p (cdr types) lv rawret))))
 
 ;; Count how many parameter length entries mention variable v.
 (def- xal-t21c-count-var-params ((pents any) (v any) (n i64)) -> i64

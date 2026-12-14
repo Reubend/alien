@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 59 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -969,22 +969,6 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
   }
 }
 
-/// Bind parameter names and their declared types into `vmap` (shadowing any outer bindings or builtins).
-// local
-[[nodiscard]] AlVal xar_t21_bind_params(auto ps, auto vmap) {
-  if (!al_is_pair(ps)) {
-    return vmap;
-  } else if (al_is_sym(al_head(ps)) && al_equal(al_string_downcase(al_str(al_head(ps))), "&rest")) {
-    return xar_t21_bind_params(al_tail(ps), vmap);
-  } else {
-    const auto [psym, ht, ty] = xar_split_typed_item(al_head(ps));
-    return xar_t21_bind_params(
-      al_tail(ps),
-      al_put(vmap, al_string_downcase(al_str(psym)), al_if(al_truthy(ht), [&]() { return ty; }, [&]() { return nullptr; }))
-    );
-  }
-}
-
 /// Bind a list of `bind`/`mv-let` variables (possibly typed) into `vmap`.
 // local
 [[nodiscard]] AlVal xar_t21_bind_vars(auto vs, auto vmap) {
@@ -1219,7 +1203,7 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
       );
       return std::make_tuple(al_cons(hd, al_cons(al_head(al_tail(x)), al_cons(rhs, es))), al_if(al_is_null(ts), [&]() { return nullptr; }, [&]() { return al_head(al_reverse(ts)); }));
     } else if (al_equal(hn, "lambda") && al_is_pair(al_tail(x))) {
-      const auto vm2 = xar_t21_bind_params(al_head(al_tail(x)), vmap);
+      const auto vm2 = xar_t18b_bind_params(al_head(al_tail(x)), vmap);
       const auto [es, _ts] = xar_t21_walk_exprs(al_tail(al_tail(x)), vm2, idx, scope, lang, nullptr, nullptr);
       return std::make_tuple(al_cons(hd, al_cons(al_head(al_tail(x)), es)), nullptr);
     } else if (al_equal(hn, "if") && (xar_proper_list_len(x) >= int64_t{3})) {
@@ -1322,7 +1306,7 @@ template <typename E> inline std::vector<E> al_vec_tail(const std::vector<E>& v)
 // local
 [[nodiscard]] AlVal xar_t21_walk_def(auto f, auto idx, std::string scope, std::string lang) {
   const auto params = al_nth(int64_t{2}, f);
-  const auto vmap = xar_t21_bind_params(params, AlMap{});
+  const auto vmap = xar_t18b_bind_params(params, AlMap{});
   const auto rest = al_tail(al_tail(al_tail(f)));
   const auto [pre, body] = xar_t21_split_def_prefix(rest, nullptr);
   const auto [b2, _ts] = xar_t21_walk_exprs(body, vmap, idx, scope, lang, nullptr, nullptr);

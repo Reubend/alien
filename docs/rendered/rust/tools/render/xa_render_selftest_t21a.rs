@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 10 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 9 fns, 0 structs | 5 effectful]
 // effects: sys-exec=5
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -31,18 +31,6 @@ fn xar_t21a_test_render(src: String, lang: String) -> String {
         } else {
             xar_st_m_rs(src, forms, lang, None)
         }
-    }
-}
-
-/// True when every needle in `needles` occurs in `hay`.
-// local
-fn xar_t21a_has_all(hay: String, needles: Val) -> bool {
-    if needles.is_none() {
-        true
-    } else if al_truthy(&(xar_str_contains_p(hay, head(needles)))) {
-        xar_t21a_has_all(hay, tail(needles))
-    } else {
-        None
     }
 }
 
@@ -155,72 +143,96 @@ fn xar_t21a_fixture_src() -> String {
 // local
 fn xar_t21a_text_ok(py: String, js: String, ts: String, rs: String, go: String, cpp: String, sw: String, kt: String, erl: String) -> bool {
     let no_broken = vec!["newtype(", "al_toplevel"];
-    if al_truthy(&(xar_t21a_has_all(py, vec![
-            "from typing import Any, NewType",
-            "UserId = NewType(\"UserId\", int)",
-            "Price = NewType(\"Price\", float)",
-            "UserId("
-        ]))) {
+    if al_truthy(&(xar_t15_test_has_list(
+            py,
+            vec![
+                "from typing import Any, NewType",
+                "UserId = NewType(\"UserId\", int)",
+                "Price = NewType(\"Price\", float)",
+                "UserId("
+            ]
+        ))) {
         if al_truthy(&(xar_t21a_has_none(py, no_broken))) {
-            if al_truthy(&(xar_t21a_has_all(js, vec!["@typedef {bigint} UserId", "@typedef {number} Price"]))) {
+            if al_truthy(&(xar_t15_test_has_list(js, vec!["@typedef {bigint} UserId", "@typedef {number} Price"]))) {
                 if al_truthy(&(xar_t21a_has_none(js, no_broken))) {
-                    if al_truthy(&(xar_t21a_has_all(ts, vec![
-                            "type UserId = bigint & { readonly __brand: \"UserId\" };",
-                            "type Price = number & { readonly __brand: \"Price\" };",
-                            "type Tagged<A> = A & { readonly __brand: \"Tagged\" };",
-                            "as UserId)",
-                            "as bigint)"
-                        ]))) {
+                    if al_truthy(&(xar_t15_test_has_list(
+                            ts,
+                            vec![
+                                "type UserId = bigint & { readonly __brand: \"UserId\" };",
+                                "type Price = number & { readonly __brand: \"Price\" };",
+                                "type Tagged<A> = A & { readonly __brand: \"Tagged\" };",
+                                "as UserId)",
+                                "as bigint)"
+                            ]
+                        ))) {
                         if al_truthy(&(xar_t21a_has_none(ts, no_broken))) {
-                            if al_truthy(&(xar_t21a_has_all(rs, vec![
-                                    "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Scores(pub Vec<i64>);",
-                                    "#[repr(transparent)]\n#[derive(Debug)]\npub struct Buf(pub Vec<i64>);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);",
-                                    "pub fn first_score(s: &Scores) -> i64",
-                                    "UserId(",
-                                    ".0"
-                                ]))) {
+                            if al_truthy(&(xar_t15_test_has_list(
+                                    rs,
+                                    vec![
+                                        "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Scores(pub Vec<i64>);",
+                                        "#[repr(transparent)]\n#[derive(Debug)]\npub struct Buf(pub Vec<i64>);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);",
+                                        "pub fn first_score(s: &Scores) -> i64",
+                                        "UserId(",
+                                        ".0"
+                                    ]
+                                ))) {
                                 if al_truthy(&(xar_t21a_has_none(rs, no_broken))) {
-                                    if al_truthy(&(xar_t21a_has_all(go, vec![
-                                            "type UserId int64",
-                                            "type Price float64",
-                                            "type Tagged[A any] struct{ Val A }",
-                                            "UserId(",
-                                            "int64(",
-                                            ".Val"
-                                        ]))) {
+                                    if al_truthy(&(xar_t15_test_has_list(
+                                            go,
+                                            vec![
+                                                "type UserId int64",
+                                                "type Price float64",
+                                                "type Tagged[A any] struct{ Val A }",
+                                                "UserId(",
+                                                "int64(",
+                                                ".Val"
+                                            ]
+                                        ))) {
                                         if al_truthy(&(xar_t21a_has_none(go, no_broken))) {
-                                            if al_truthy(&(xar_t21a_has_all(cpp, vec![
-                                                    "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
-                                                    "struct Price { double amount; bool operator==(const Price&) const = default; };",
-                                                    "struct Tagged { A val; bool operator==(const Tagged&) const = default; };",
-                                                    "UserId{",
-                                                    ".val",
-                                                    ".amount"
-                                                ]))) {
+                                            if al_truthy(&(xar_t15_test_has_list(
+                                                    cpp,
+                                                    vec![
+                                                        "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
+                                                        "struct Price { double amount; bool operator==(const Price&) const = default; };",
+                                                        "struct Tagged { A val; bool operator==(const Tagged&) const = default; };",
+                                                        "UserId{",
+                                                        ".val",
+                                                        ".amount"
+                                                    ]
+                                                ))) {
                                                 if al_truthy(&(xar_t21a_has_none(cpp, no_broken))) {
-                                                    if al_truthy(&(xar_t21a_has_all(sw, vec![
-                                                            "struct UserId: Hashable { var val: Int64 }",
-                                                            "struct Price: Equatable { var amount: Double }",
-                                                            "struct Tagged<A> { var val: A }",
-                                                            "UserId(val: ",
-                                                            ".val",
-                                                            ".amount"
-                                                        ]))) {
+                                                    if al_truthy(&(xar_t15_test_has_list(
+                                                            sw,
+                                                            vec![
+                                                                "struct UserId: Hashable { var val: Int64 }",
+                                                                "struct Price: Equatable { var amount: Double }",
+                                                                "struct Tagged<A> { var val: A }",
+                                                                "UserId(val: ",
+                                                                ".val",
+                                                                ".amount"
+                                                            ]
+                                                        ))) {
                                                         if al_truthy(&(xar_t21a_has_none(sw, no_broken))) {
-                                                            if al_truthy(&(xar_t21a_has_all(kt, vec![
-                                                                    "@JvmInline value class UserId(val `val`: Long)",
-                                                                    "@JvmInline value class Price(val amount: Double)",
-                                                                    "@JvmInline value class Tagged<A>(val `val`: A)",
-                                                                    "UserId(",
-                                                                    ".`val`",
-                                                                    ".amount"
-                                                                ]))) {
+                                                            if al_truthy(&(xar_t15_test_has_list(
+                                                                    kt,
+                                                                    vec![
+                                                                        "@JvmInline value class UserId(val `val`: Long)",
+                                                                        "@JvmInline value class Price(val amount: Double)",
+                                                                        "@JvmInline value class Tagged<A>(val `val`: A)",
+                                                                        "UserId(",
+                                                                        ".`val`",
+                                                                        ".amount"
+                                                                    ]
+                                                                ))) {
                                                                 if al_truthy(&(xar_t21a_has_none(kt, no_broken))) {
-                                                                    if al_truthy(&(xar_t21a_has_all(erl, vec!["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]))) {
+                                                                    if al_truthy(&(xar_t15_test_has_list(
+                                                                            erl,
+                                                                            vec!["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]
+                                                                        ))) {
                                                                         xar_t21a_has_none(erl, no_broken)
                                                                     } else {
                                                                         None
@@ -291,8 +303,8 @@ pub fn xar_t21a_test_run(td: Val) -> bool {
     let csrc = xar_t21a_test_render(src, "compact-src");
     let cast = xar_t21a_test_render(src, "compact-ast");
     let txt_ok = xar_t21a_text_ok(py, js, ts, rs, go, cpp, sw, kt, erl);
-    let cmp_ok = if al_truthy(&(xar_t21a_has_all(csrc, vec!["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"]))) {
-        xar_t21a_has_all(cast, vec!["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"])
+    let cmp_ok = if al_truthy(&(xar_t15_test_has_list(csrc, vec!["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"]))) {
+        xar_t15_test_has_list(cast, vec!["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"])
     } else {
         None
     };

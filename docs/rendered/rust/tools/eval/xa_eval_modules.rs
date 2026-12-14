@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -711,7 +711,7 @@ pub fn xae_mtp_params_ok(ps: Val) -> Val {
             (pairp(p) &&
                 (symbolp(head(p)) || al_truthy(&(xae_mtp_hole_p(head(p))))) &&
                 pairp(tail(p)) &&
-                al_truthy(&(xae_proper_list_p(p))) &&
+                al_truthy(&(xae_case_proper_p(p))) &&
                 (xae_proper_list_len_loop(p, 0) <= 3))) {
             xae_mtp_params_ok(tail(ps))
         } else {
@@ -742,7 +742,7 @@ pub fn xae_mtp_rw_type(texpr: Val, mlex: Val, env: Val) -> Val {
     } else if (al_truthy(&(xae_t12_refine_shape_p(texpr))) &&
         al_truthy(&(xae_t12_mod_refine_base_p(head(texpr), xae_mod_env_tpset(env), env)))) {
         cons(xae_mtp_rw_type(head(texpr), mlex, env), xae_mtp_opaque(tail(texpr), mlex, env))
-    } else if (pairp(texpr) && al_truthy(&(xae_proper_list_p(texpr)))) {
+    } else if (pairp(texpr) && al_truthy(&(xae_case_proper_p(texpr)))) {
         let hd = head(texpr);
         let args = tail(texpr);
         if (symbolp(hd) &&
@@ -755,7 +755,7 @@ pub fn xae_mtp_rw_type(texpr: Val, mlex: Val, env: Val) -> Val {
             pairp(tail(args)) &&
             (tail(tail(args)).is_none() || tail(tail(tail(args))).is_none())) {
             let ps = head(args);
-            let rps = (if al_truthy(&(xae_mtp_hole_p(ps))) { xae_mtp_hole(ps, mlex, env) } else { (if (pairp(ps) && al_truthy(&(xae_proper_list_p(ps)))) { xae_mtp_rw_type_list(ps, mlex, env, None) } else { xae_mtp_rw_type(ps, mlex, env) }) });
+            let rps = (if al_truthy(&(xae_mtp_hole_p(ps))) { xae_mtp_hole(ps, mlex, env) } else { (if (pairp(ps) && al_truthy(&(xae_case_proper_p(ps)))) { xae_mtp_rw_type_list(ps, mlex, env, None) } else { xae_mtp_rw_type(ps, mlex, env) }) });
             let rret = xae_mtp_rw_type(head(tail(args)), mlex, env);
             if tail(tail(args)).is_none() {
                 vec![hd, rps, rret]
@@ -791,7 +791,7 @@ pub fn xae_mtp_hdr_ok(hdr: Val) -> Val {
         al_or(
             xae_mtp_hole_p(hdr),
             || if pairp(hdr) {
-                if al_truthy(&(xae_proper_list_p(hdr))) {
+                if al_truthy(&(xae_case_proper_p(hdr))) {
                     if pairp(tail(hdr)) {
                         if al_truthy(&((if (symbolp(head(hdr)) && (!head(hdr).is_none())) { true } else { xae_mtp_hole_p(head(hdr)) }))) {
                             xae_mtp_hdr_tps_ok(tail(hdr))
@@ -1003,7 +1003,7 @@ pub fn xae_mtp_pred_call_p(p0: Val, typs: Val, aliases: Val, modmap: Val, tpset:
 /// application of a builtin or parameterized module type, never a predicate call. Mirrors `xa-ret-or-type-union-p`.
 pub fn xae_mtp_or_type_p(p0: Val, typs: Val, aliases: Val, modmap: Val) -> bool {
     if al_truthy(&(xae_or_head_p(p0))) {
-        if al_truthy(&(xae_proper_list_p(p0))) {
+        if al_truthy(&(xae_case_proper_p(p0))) {
             if (xae_proper_list_len_loop(tail(p0), 0) >= 2) {
                 xae_mtp_or_args_p(tail(p0), typs, aliases, modmap)
             } else {
@@ -1249,7 +1249,7 @@ pub fn xae_mtp_bnds_ok(bnds: Val) -> Val {
         if ((symbolp(b) && (!b.is_none())) ||
             al_truthy(&(xae_mtp_hole_p(b))) ||
             (pairp(b) &&
-                al_truthy(&(xae_proper_list_p(b))) &&
+                al_truthy(&(xae_case_proper_p(b))) &&
                 pairp(tail(b)) &&
                 tail(tail(b)).is_none() &&
                 (symbolp(head(b)) ||
@@ -1484,7 +1484,7 @@ pub fn xae_mtp_some_form(f: Val, is_if: Val, sc: Val, mlex: Val, env: Val) -> Va
             cons(head(f), cons(xae_mtp_hole(spec, mlex, env), xae_mtp_list(rest, sc, mlex, env)))
         } else if (pairp(spec) &&
             (symbolp(head(spec)) || al_truthy(&(xae_mtp_hole_p(head(spec))))) &&
-            al_truthy(&(xae_proper_list_p(spec))) &&
+            al_truthy(&(xae_case_proper_p(spec))) &&
             (xae_proper_list_len_loop(spec, 0) == 2)) {
             let br = xae_mtp_bnds_loop(vec![spec], sc, true, sc, mlex, env, None);
             let nspec = head(head(br));
@@ -1558,7 +1558,7 @@ pub fn xae_mtp_expr(f: Val, sc: Val, mlex: Val, env: Val) -> Val {
         }
     } else if al_truthy(&(xae_mtp_hole_p(f))) {
         xae_mtp_hole(f, mlex, env)
-    } else if xae_proper_list_p(f).is_none() {
+    } else if xae_case_proper_p(f).is_none() {
         xae_mtp_opaque(f, mlex, env)
     } else if symbolp(head(f)).is_none() {
         xae_mtp_list(f, sc, mlex, env)
@@ -1754,7 +1754,7 @@ pub fn xae_mod_all_proper_pairs_p(xs: Val) -> Val {
         true
     } else if (!pairp(xs)) {
         None
-    } else if (pairp(head(xs)) && al_truthy(&(xae_proper_list_p(head(xs))))) {
+    } else if (pairp(head(xs)) && al_truthy(&(xae_case_proper_p(head(xs))))) {
         xae_mod_all_proper_pairs_p(tail(xs))
     } else {
         None
@@ -1769,7 +1769,7 @@ pub fn xae_mod_rw_expr(expr: Val, lex: Val, env: Val) -> Val {
         } else {
             expr
         }
-    } else if (!al_truthy(&(xae_proper_list_p(tail(expr))))) {
+    } else if (!al_truthy(&(xae_case_proper_p(tail(expr))))) {
         expr
     } else {
         let hd = head(expr);
@@ -1817,7 +1817,7 @@ pub fn xae_mod_rw_expr(expr: Val, lex: Val, env: Val) -> Val {
             } else if (((hn == "mv-let") || (hn == "bind")) &&
                 pairp(args) &&
                 pairp(tail(args)) &&
-                al_truthy(&(xae_proper_list_p(head(args))))) {
+                al_truthy(&(xae_case_proper_p(head(args))))) {
                 let pr = xae_mod_rw_params(head(args), lex, env);
                 let nbnds = head(pr);
                 let nlex = tail(pr);
@@ -1828,7 +1828,7 @@ pub fn xae_mod_rw_expr(expr: Val, lex: Val, env: Val) -> Val {
                         cons(xae_mod_rw_expr(head(tail(args)), lex, env), xae_mod_rw_exprs(tail(tail(args)), nlex, env))
                     )
                 )
-            } else if ((hn == "lambda") && pairp(args) && al_truthy(&(xae_proper_list_p(head(args))))) {
+            } else if ((hn == "lambda") && pairp(args) && al_truthy(&(xae_case_proper_p(head(args))))) {
                 let pr = xae_mod_rw_params(head(args), lex, env);
                 let nparams = head(pr);
                 let nlex = tail(pr);
@@ -2463,7 +2463,7 @@ pub fn xae_mod_rw_trait_ctrs(cs: Val, lex: Val, env: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         let c = head(cs);
-        if (pairp(c) && symbolp(head(c)) && al_truthy(&(xae_proper_list_p(c)))) {
+        if (pairp(c) && symbolp(head(c)) && al_truthy(&(xae_case_proper_p(c)))) {
             let elex = if (string_downcase(head(c).to_string()) == "ensures") {
                 map_put(lex, "result", true)
             } else {
@@ -2508,7 +2508,7 @@ pub fn xae_mod_rw_trait_method(m: Val, curmod: Val, tpset: Val, env: Val, tdisp:
     } else if (!(pairp(m) &&
         symbolp(head(m)) &&
         (!head(m).is_none()) &&
-        al_truthy(&(xae_proper_list_p(m))) &&
+        al_truthy(&(xae_case_proper_p(m))) &&
         pairp(tail(m)))) {
         m
     } else {
@@ -2524,7 +2524,7 @@ pub fn xae_mod_rw_trait_method(m: Val, curmod: Val, tpset: Val, env: Val, tdisp:
 pub fn xae_mod_rw_super_spec(spec: Val, env: Val) -> Val {
     if (pairp(spec) && symbolp(head(spec)) && (!head(spec).is_none())) {
         cons(xae_mod_rw_sym(head(spec), HashMap::new(), None, env), tail(spec))
-    } else if (pairp(spec) && al_truthy(&(xae_proper_list_p(spec)))) {
+    } else if (pairp(spec) && al_truthy(&(xae_case_proper_p(spec)))) {
         xae_mod_rw_super_list(spec, env, None)
     } else {
         spec
@@ -2562,9 +2562,9 @@ pub fn xae_mod_rw_trait_methods(ms: Val, curmod: Val, tpset: Val, env: Val, tdis
 pub fn xae_mod_rw_trait_form(f: Val, env: Val) -> Val {
     let curmod = al_at(env, 0);
     let hdr = (if pairp(tail(f)) { head(tail(f)) } else { None });
-    if (!(al_truthy(&(xae_proper_list_p(f))) &&
+    if (!(al_truthy(&(xae_case_proper_p(f))) &&
         pairp(hdr) &&
-        al_truthy(&(xae_proper_list_p(hdr))) &&
+        al_truthy(&(xae_case_proper_p(hdr))) &&
         symbolp(head(hdr)) &&
         (!head(hdr).is_none()))) {
         xae_raise("Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
@@ -2609,7 +2609,7 @@ pub fn xae_mod_rw_impl_method(d: Val, curmod: Val, env: Val, tdisp: String) -> V
         xae_t15_mod_rw_assoc_bind(d, env)
     } else if (!(pairp(d) &&
         symbolp(head(d)) &&
-        al_truthy(&(xae_proper_list_p(d))) &&
+        al_truthy(&(xae_case_proper_p(d))) &&
         al_truthy(&(xae_impl_def_head_p(head(d)))) &&
         pairp(tail(d)) &&
         symbolp(head(tail(d))) &&
@@ -2698,7 +2698,7 @@ pub fn xae_mod_rw_impl_par_form(f: Val, env: Val) -> Val {
 pub fn xae_mod_rw_impl_plain_form(f: Val, env: Val) -> Val {
     let curmod = al_at(env, 0);
     let hdr = (if pairp(tail(f)) { head(tail(f)) } else { None });
-    if (!(al_truthy(&(xae_proper_list_p(f))) &&
+    if (!(al_truthy(&(xae_case_proper_p(f))) &&
         pairp(hdr) &&
         (xae_proper_list_len_loop(hdr, 0) >= 2) &&
         symbolp(head(hdr)) &&
@@ -2735,7 +2735,7 @@ pub fn xae_mod_rw_hdr_tnames(ts: Val, env: Val, acc: Val) -> Val {
 /// Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 pub fn xae_mod_rw_hdr_tcon(p: Val, env: Val) -> Val {
     if (pairp(p) &&
-        al_truthy(&(xae_proper_list_p(p))) &&
+        al_truthy(&(xae_case_proper_p(p))) &&
         symbolp(head(p)) &&
         (!head(p).is_none()) &&
         pairp(tail(p))) {
@@ -2763,7 +2763,7 @@ pub fn xae_mod_rw_hdr_tcons(ps: Val, env: Val, acc: Val) -> Val {
 /// Resolves the trait constraints of a definition header before it is qualified.
 pub fn xae_mod_rw_def_hdr_cons(hdr: Val, env: Val) -> Val {
     if (pairp(hdr) &&
-        al_truthy(&(xae_proper_list_p(hdr))) &&
+        al_truthy(&(xae_case_proper_p(hdr))) &&
         symbolp(head(hdr)) &&
         (!head(hdr).is_none())) {
         cons(head(hdr), xae_mod_rw_hdr_tcons(tail(hdr), env, None))
@@ -2843,7 +2843,7 @@ pub fn xae_mod_rw_top_list_u(outer_types: Val, forms: Val, env: Val, stk: Val, a
                     cons(cp, cons(xae_mod_rw_def_form(f, env), acc))
                 })
             } else if (hn == "defmacro") {
-                if ((!al_truthy(&(xae_proper_list_p(f)))) ||
+                if ((!al_truthy(&(xae_case_proper_p(f)))) ||
                     (xae_proper_list_len_loop(f, 0) < 4) ||
                     (!symbolp(head(tail(f))))) {
                     xae_raise("Malformed defmacro")
@@ -2866,7 +2866,7 @@ pub fn xae_mod_rw_top_list_u(outer_types: Val, forms: Val, env: Val, stk: Val, a
                 }
             } else if ((hn == "struct") || (hn == "defstruct")) {
                 let hinfo = xae_parse_type_hdr(head(tail(f)), "Struct error");
-                let _pchk = if al_truthy(&(xae_proper_list_p(f))) {
+                let _pchk = if al_truthy(&(xae_case_proper_p(f))) {
                     true
                 } else {
                     xae_raise("Struct error: malformed struct form")
@@ -3226,7 +3226,7 @@ pub fn xae_mod_gen_units(stk: Vec<Val>, acc: Vec<Val>) -> Vec<Val> {
         let hn = xae_mod_gen_head(f);
         if ((hn == "__xa_mod_top") && pairp(tail(tail(f)))) {
             xae_mod_gen_units(cons(cons(head(tail(f)), nth(2, f)), tail(stk)), acc)
-        } else if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+        } else if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
             xae_mod_gen_units(xae_mod_gen_own_all(head(u), tail(f), tail(stk)), acc)
         } else {
             xae_mod_gen_units(tail(stk), cons(u, acc))
@@ -3362,7 +3362,7 @@ pub fn xae_mod_gen_sure_type_p(x: Val, hdr: Val, decls: Val) -> bool {
         true
     } else if pairp(x) {
         if symbolp(head(x)) {
-            (if (!head(x).is_none()) { xae_proper_list_p(x) } else { None })
+            (if (!head(x).is_none()) { xae_case_proper_p(x) } else { None })
         } else {
             None
         }
@@ -3657,7 +3657,7 @@ pub fn xae_mod_gen_pin_walk(stk: Vec<Val>, acc: Val) -> Val {
         } else if (((hn == "unquote") || (hn == "unquote-splicing")) && numberp(d)) {
             xae_mod_gen_pin_walk(cons(cons(tail(x), (if (d > 1) { al_wrap((d - 1)) } else { None })), rem), acc)
         } else if ((hn == "case") && pairp(tail(x))) {
-            xae_mod_gen_pin_walk(cons(cons(head(tail(x)), d), xae_mod_gen_pin_clauses(tail(tail(x)), d, rem)), acc)
+            xae_mod_gen_pin_walk(cons(cons(head(tail(x)), d), xae_mod_gen_pin_rec(tail(tail(x)), d, rem)), acc)
         } else if ((hn == "record") || (hn == "!record")) {
             xae_mod_gen_pin_walk(xae_mod_gen_pin_rec(tail(x), d, rem), acc)
         } else if pairp(x) {
@@ -3691,17 +3691,6 @@ pub fn xae_mod_gen_pin_vec(v: Val, i: i64, n: i64, rem: Vec<Val>) -> Vec<Val> {
     }
 }
 
-/// Pushes the `case` clauses `cls` onto `rem` for `xae-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-pub fn xae_mod_gen_pin_clauses(cls: Val, d: Val, rem: Vec<Val>) -> Vec<Val> {
-    if (!pairp(cls)) {
-        cons(cons(cls, d), rem)
-    } else if pairp(head(cls)) {
-        xae_mod_gen_pin_clauses(tail(cls), d, cons(cons(head(head(cls)), true), cons(cons(tail(head(cls)), d), rem)))
-    } else {
-        xae_mod_gen_pin_clauses(tail(cls), d, cons(cons(head(cls), d), rem))
-    }
-}
-
 /// Enforces module privacy and authorized qualified declarations across top-level forms, unwrapping `__xa_mod_top` markers
 /// and splicing every proper `progn` body (wrapped bodies stay with their module), whose declarations the evaluator runs
 /// as top-level ones.
@@ -3712,14 +3701,14 @@ pub fn xae_mod_enforce_privs_loop(forms: Vec<Val>, privmap: XaeStrMap, hasauth: 
         let f = head(forms);
         if (pairp(f) && symbolp(head(f))) {
             let hn = string_downcase(head(f).to_string());
-            if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+            if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
                 xae_mod_enforce_privs_loop(append(tail(f), tail(forms)), privmap, hasauth, authcounts, acc)
             } else if ((hn == "__xa_mod_top") &&
                 pairp(tail(f)) &&
                 pairp(tail(tail(f))) &&
                 tail(tail(tail(f))).is_none() &&
                 (xae_mod_gen_head(nth(2, f)) == "progn") &&
-                al_truthy(&(xae_proper_list_p(nth(2, f))))) {
+                al_truthy(&(xae_case_proper_p(nth(2, f))))) {
                 xae_mod_enforce_privs_loop(append(reverse(xae_mac_wrap_mtop_onto(head(tail(f)), tail(nth(2, f)), None)), tail(forms)), privmap, hasauth, authcounts, acc)
             } else if ((hn == "__xa_mod_top") &&
                 pairp(tail(f)) &&
@@ -3960,8 +3949,8 @@ pub fn xae_mres_index(stk: Val, mods: Val) -> Val {
         } else {
             None
         };
-        if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
-            xae_mres_index(xae_mac_push_any(tail(f), rem), mods)
+        if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
+            xae_mres_index(xae_xat_pat_push(tail(f), rem), mods)
         } else if sp.is_none() {
             xae_mres_index(rem, mods)
         } else {
@@ -4552,7 +4541,7 @@ pub fn xae_mod_imp_unqual_opts(opts: Val, hasonly: Val, onlyset: Val) -> Val {
         } else if (ks == ":only") {
             if (al_truthy(&(hasonly)) ||
                 (!pairp(tail(opts))) ||
-                (!al_truthy(&(xae_proper_list_p(head(tail(opts))))))) {
+                (!al_truthy(&(xae_case_proper_p(head(tail(opts))))))) {
                 None
             } else {
                 let os = xae_mod_imp_only_set(head(tail(opts)), HashMap::new());
@@ -4586,7 +4575,7 @@ pub fn xae_mod_imp_add_types(ks: Val, expmap: Val, typmap: Val, hasonly: Val, on
 
 /// Extends top-level type arities with exported types brought into scope by an unqualified top-level (import ...).
 pub fn xae_mod_imp_types_step(impform: Val, modmap: Val, typs: Val) -> Val {
-    if ((!al_truthy(&(xae_proper_list_p(impform)))) ||
+    if ((!al_truthy(&(xae_case_proper_p(impform)))) ||
         (!pairp(tail(impform))) ||
         (!symbolp(head(tail(impform))))) {
         typs
@@ -4622,10 +4611,10 @@ pub fn xae_mod_top_decl_defs(forms: Val, modmap: Val, toptypes: Val, defs: Val) 
                 let hinfo = xae_parse_type_hdr(head(tail(f)), "Struct error");
                 let sname = al_at(hinfo, 0);
                 let d0 = map_put(map_put(map_put(defs, sname, true), concat("make-", sname), true), concat(sname, "-p"), true);
-                let d1 = if al_truthy(&(xae_proper_list_p(f))) {
+                let d1 = if al_truthy(&(xae_case_proper_p(f))) {
                     {
                         let fields = xae_mod_raw_struct_fields(tail(tail(f)), xae_tparam_set(al_at(hinfo, 2), HashMap::new()), toptypes);
-                        if al_truthy(&(xae_proper_list_p(fields))) {
+                        if al_truthy(&(xae_case_proper_p(fields))) {
                             xae_mod_add_struct_defs(sname, fields, d0)
                         } else {
                             d0
@@ -4705,7 +4694,7 @@ pub fn xae_prescan_collect_loop(forms: Val, smap: Val, sd_seen: Val, al_seen: Va
         let f = head(forms);
         if (pairp(f) && symbolp(head(f)) && pairp(tail(f))) {
             let hn = string_downcase(head(f).to_string());
-            if ((hn == "progn") && al_truthy(&(xae_proper_list_p(f)))) {
+            if ((hn == "progn") && al_truthy(&(xae_case_proper_p(f)))) {
                 xae_prescan_collect_loop(append(tail(f), tail(forms)), smap, sd_seen, al_seen, al_names)
             } else if ((hn == "struct") || (hn == "defstruct") || (hn == "data")) {
                 let hdr = head(tail(f));

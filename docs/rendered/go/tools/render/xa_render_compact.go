@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 107 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -798,11 +798,6 @@ func xarCompactTopFormCtxB(f any, topBound any, stbl any, modCtx any) any {
 			return xarCompactExprCtx(f, topBound, stbl, modCtx)
 		}
 	}
-}
-
-// Canonicalize a top-level declaration without pre-seeded top-level shadow bindings.
-func xarCompactTopFormCtx(f any, stbl any, modCtx any) any {
-	return xarCompactTopFormCtxB(f, map[any]any{}, stbl, modCtx)
 }
 
 // Inner loop for `xar-compact-forms-ctx` carrying top-level shadow bindings across forms.

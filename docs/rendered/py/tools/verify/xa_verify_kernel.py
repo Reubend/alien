@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 168 fns, 0 structs | 0 effectful]
 # effects: pmap=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -159,21 +159,6 @@ def xan_lin_coeff(cs, v):
             return 0
         else:
             return xan_lin_coeff(tail(cs), v)
-
-# Return the gcd across sparse coefficients, stopping at a unit coefficient.
-def xan_lin_coeffs_gcd(cs, g):
-    if (cs is None):
-        return g
-    else:
-        c = tail(head(cs))
-        if (al_eq(c, 1) or al_eq(c, -1)):
-            return 1
-        else:
-            ng = xan_gcd(g, c)
-            if al_num_eq(ng, 1):
-                return 1
-            else:
-                return xan_lin_coeffs_gcd(tail(cs), ng)
 
 # Verify that a positive divisor d evenly divides every variable coefficient of a linear form.
 def xan_lin_all_div_p(cs, d):
@@ -2360,19 +2345,6 @@ def xan_s_scan_poly_strict(act, pmap, dsteps, st):
                 return xan_s_scan_poly_strict(tail(act), pmap, dsteps, st)
         else:
             return xan_s_scan_poly_strict(tail(act), pmap, dsteps, st)
-
-# Collect variables used as operands OR results of mul/fdiv/fmod so unit-eq elim preserves NL structure
-def xan_s_collect_nl_vars(tids, terms, m):
-    if (tids is None):
-        return m
-    else:
-        tid = head(tids)
-        td = terms.get(tid)
-        tag = al_at(td, 0)
-        if (al_eq(tag, sym("mul")) or al_eq(tag, sym("fdiv")) or al_eq(tag, sym("fmod"))):
-            return xan_s_collect_nl_vars(tail(tids), terms, map_put(map_put(map_put(m, tid, True), al_at(td, 1), True), al_at(td, 2), True))
-        else:
-            return xan_s_collect_nl_vars(tail(tids), terms, m)
 
 # Unit-coefficient equality substitution pass (prefers largest non-NL unit var)
 def xan_s_find_unit_eq(eqs, nl_vars):

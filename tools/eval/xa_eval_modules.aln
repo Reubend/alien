@@ -393,7 +393,7 @@
      (let ((p (car ps)))
        (if (or (symbolp p)
                (xae-mtp-hole-p p)
-               (and (pairp p) (or (symbolp (car p)) (xae-mtp-hole-p (car p))) (pairp (cdr p)) (xae-proper-list-p p)
+               (and (pairp p) (or (symbolp (car p)) (xae-mtp-hole-p (car p))) (pairp (cdr p)) (xae-case-proper-p p)
                     (<= (xae-proper-list-len-loop p 0) 3)))
          (xae-mtp-params-ok (cdr ps))
          nil)))))
@@ -414,7 +414,7 @@
     ((and (xae-t12-refine-shape-p texpr)
           (xae-t12-mod-refine-base-p (car texpr) (xae-mod-env-tpset env) env))
      (cons (xae-mtp-rw-type (car texpr) mlex env) (xae-mtp-opaque (cdr texpr) mlex env)))
-    ((and (pairp texpr) (xae-proper-list-p texpr))
+    ((and (pairp texpr) (xae-case-proper-p texpr))
      (let ((hd (car texpr))
            (args (cdr texpr)))
        (if (and (symbolp hd) (not (null hd))
@@ -425,7 +425,7 @@
          (let* ((ps (car args))
                 (rps (cond
                        ((xae-mtp-hole-p ps) (xae-mtp-hole ps mlex env))
-                       ((and (pairp ps) (xae-proper-list-p ps)) (xae-mtp-rw-type-list ps mlex env nil))
+                       ((and (pairp ps) (xae-case-proper-p ps)) (xae-mtp-rw-type-list ps mlex env nil))
                        (t (xae-mtp-rw-type ps mlex env))))
                 (rret (xae-mtp-rw-type (cadr args) mlex env)))
            (if (null (cddr args))
@@ -447,7 +447,7 @@
 (def xae-mtp-hdr-ok (hdr)
   (or (and (symbolp hdr) (not (null hdr)))
       (xae-mtp-hole-p hdr)
-      (and (pairp hdr) (xae-proper-list-p hdr) (pairp (cdr hdr))
+      (and (pairp hdr) (xae-case-proper-p hdr) (pairp (cdr hdr))
            (or (and (symbolp (car hdr)) (not (null (car hdr)))) (xae-mtp-hole-p (car hdr)))
            (xae-mtp-hdr-tps-ok (cdr hdr)))))
 
@@ -568,7 +568,7 @@
 ;; True for an `(or T1 T2 ...)` union of types: every member `nil`, a symbol, a quoted singleton, a nested union or an
 ;; application of a builtin or parameterized module type, never a predicate call. Mirrors `xa-ret-or-type-union-p`.
 (def xae-mtp-or-type-p (p0 typs aliases modmap) -> bool
-  (and (xae-or-head-p p0) (xae-proper-list-p p0) (fx>= (xae-proper-list-len-loop (cdr p0) 0) 2)
+  (and (xae-or-head-p p0) (xae-case-proper-p p0) (fx>= (xae-proper-list-len-loop (cdr p0) 0) 2)
        (xae-mtp-or-args-p (cdr p0) typs aliases modmap)))
 
 ;; Member loop of `xae-mtp-or-type-p`.
@@ -697,7 +697,7 @@
      (let ((b (car bnds)))
        (if (or (and (symbolp b) (not (null b)))
                (xae-mtp-hole-p b)
-               (and (pairp b) (xae-proper-list-p b) (pairp (cdr b)) (null (cdr (cdr b)))
+               (and (pairp b) (xae-case-proper-p b) (pairp (cdr b)) (null (cdr (cdr b)))
                     (or (symbolp (car b)) (xae-mtp-hole-p (car b))
                         (and (pairp (car b)) (or (symbolp (car (car b))) (xae-mtp-hole-p (car (car b))))
                              (pairp (cdr (car b))) (null (cdr (cdr (car b))))))))
@@ -867,7 +867,7 @@
         ((xae-mtp-hole-p spec)
          (cons (car f) (cons (xae-mtp-hole spec mlex env) (xae-mtp-list rest sc mlex env))))
         ((and (pairp spec) (or (symbolp (car spec)) (xae-mtp-hole-p (car spec)))
-              (xae-proper-list-p spec) (fx= (xae-proper-list-len-loop spec 0) 2))
+              (xae-case-proper-p spec) (fx= (xae-proper-list-len-loop spec 0) 2))
          (let* ((br (xae-mtp-bnds-loop (list spec) sc t sc mlex env nil))
                 (nspec (car (car br)))
                 (bsc (cdr br)))
@@ -910,7 +910,7 @@
        (xae-mtp-sym f sc env)
        f))
     ((xae-mtp-hole-p f) (xae-mtp-hole f mlex env))
-    ((null (xae-proper-list-p f)) (xae-mtp-opaque f mlex env))
+    ((null (xae-case-proper-p f)) (xae-mtp-opaque f mlex env))
     ((null (symbolp (car f))) (xae-mtp-list f sc mlex env))
     (t
      (let ((hn (string-downcase (str (car f)))))
@@ -1029,7 +1029,7 @@
   (cond
     ((null xs) t)
     ((not (pairp xs)) nil)
-    ((and (pairp (car xs)) (xae-proper-list-p (car xs)))
+    ((and (pairp (car xs)) (xae-case-proper-p (car xs)))
      (xae-mod-all-proper-pairs-p (cdr xs)))
     (t nil)))
 
@@ -1037,7 +1037,7 @@
 (def xae-mod-rw-expr (expr lex env)
   (cond
     ((not (pairp expr)) (if (symbolp expr) (xae-mod-rw-csym expr lex env t) expr))
-    ((not (xae-proper-list-p (cdr expr))) expr)
+    ((not (xae-case-proper-p (cdr expr))) expr)
     (t
      (let ((hd (car expr))
            (args (cdr expr)))
@@ -1065,13 +1065,13 @@
                      (blex (cdr br)))
                 (cons hd (cons rbnds (xae-mod-rw-exprs (cdr args) blex env)))))
              ((and (or (equal hn "mv-let") (equal hn "bind"))
-                   (pairp args) (pairp (cdr args)) (xae-proper-list-p (car args)))
+                   (pairp args) (pairp (cdr args)) (xae-case-proper-p (car args)))
               (let* ((pr (xae-mod-rw-params (car args) lex env))
                      (nbnds (car pr))
                      (nlex (cdr pr)))
                 (cons hd (cons nbnds (cons (xae-mod-rw-expr (cadr args) lex env)
                                            (xae-mod-rw-exprs (cddr args) nlex env))))))
-             ((and (equal hn "lambda") (pairp args) (xae-proper-list-p (car args)))
+             ((and (equal hn "lambda") (pairp args) (xae-case-proper-p (car args)))
               (let* ((pr (xae-mod-rw-params (car args) lex env))
                      (nparams (car pr))
                      (nlex (cdr pr))
@@ -1453,7 +1453,7 @@
   (if (not (pairp cs))
     (reverse acc)
     (let ((c (car cs)))
-      (if (and (pairp c) (symbolp (car c)) (xae-proper-list-p c))
+      (if (and (pairp c) (symbolp (car c)) (xae-case-proper-p c))
         (let ((elex (if (equal (string-downcase (str (car c))) "ensures") (put lex "result" t) lex)))
           (xae-mod-rw-trait-ctrs (cdr cs) lex env (cons (cons (car c) (xae-mod-rw-exprs (cdr c) elex env)) acc)))
         (xae-mod-rw-trait-ctrs (cdr cs) lex env (cons c acc))))))
@@ -1482,7 +1482,7 @@
      (xae-t15-mod-rw-assoc-decl m curmod env tdisp))
     ((and (pairp m) (xae-impl-def-head-p (car m)))
      (xae-mod-rw-impl-method m curmod (xae-mod-env-with-tpset env tpset) tdisp))
-    ((not (and (pairp m) (symbolp (car m)) (not (null (car m))) (xae-proper-list-p m) (pairp (cdr m))))
+    ((not (and (pairp m) (symbolp (car m)) (not (null (car m))) (xae-case-proper-p m) (pairp (cdr m))))
      m)
     (t
      (let* ((nm (xae-mod-qualify-trait-binder (car m) curmod tdisp))
@@ -1496,7 +1496,7 @@
   (cond
     ((and (pairp spec) (symbolp (car spec)) (not (null (car spec))))
      (cons (xae-mod-rw-sym (car spec) (map) nil env) (cdr spec)))
-    ((and (pairp spec) (xae-proper-list-p spec)) (xae-mod-rw-super-list spec env nil))
+    ((and (pairp spec) (xae-case-proper-p spec)) (xae-mod-rw-super-list spec env nil))
     (t spec)))
 
 ;; Resolves each entry of a supertrait list.
@@ -1522,7 +1522,7 @@
 (def xae-mod-rw-trait-form (f env)
   (let ((curmod (at env 0))
         (hdr (if (pairp (cdr f)) (cadr f) nil)))
-    (if (not (and (xae-proper-list-p f) (pairp hdr) (xae-proper-list-p hdr)
+    (if (not (and (xae-case-proper-p f) (pairp hdr) (xae-case-proper-p hdr)
                (symbolp (car hdr)) (not (null (car hdr)))))
       (xae-raise "Trait error: expected (trait (Name a) (method ((x a) ...) -> T) ...)")
       (let* ((tdisp (string-downcase (str (car hdr))))
@@ -1547,7 +1547,7 @@
 (def xae-mod-rw-impl-method (d curmod env (tdisp str))
   (cond
     ((xae-t15-assoc-form-p d) (xae-t15-mod-rw-assoc-bind d env))
-    ((not (and (pairp d) (symbolp (car d)) (xae-proper-list-p d) (xae-impl-def-head-p (car d))
+    ((not (and (pairp d) (symbolp (car d)) (xae-case-proper-p d) (xae-impl-def-head-p (car d))
           (pairp (cdr d)) (symbolp (cadr d)) (not (null (cadr d))) (pairp (cddr d))))
      d)
     (t
@@ -1615,7 +1615,7 @@
 (def xae-mod-rw-impl-plain-form (f env)
   (let ((curmod (at env 0))
         (hdr (if (pairp (cdr f)) (cadr f) nil)))
-    (if (not (and (xae-proper-list-p f) (pairp hdr) (fx>= (xae-proper-list-len-loop hdr 0) 2)
+    (if (not (and (xae-case-proper-p f) (pairp hdr) (fx>= (xae-proper-list-len-loop hdr 0) 2)
                (symbolp (car hdr)) (not (null (car hdr)))))
       (xae-raise "Impl error: expected (impl (Trait Type) (def method ((x Type) ...) -> R body ...) ...)")
       (let* ((tdisp (string-downcase (str (car hdr))))
@@ -1638,7 +1638,7 @@
 
 ;; Resolves the trait constraints of one header type parameter, leaving a plain or malformed one untouched.
 (def xae-mod-rw-hdr-tcon (p env)
-  (if (and (pairp p) (xae-proper-list-p p) (symbolp (car p)) (not (null (car p))) (pairp (cdr p)))
+  (if (and (pairp p) (xae-case-proper-p p) (symbolp (car p)) (not (null (car p))) (pairp (cdr p)))
     (cons (car p) (xae-mod-rw-hdr-tnames (cdr p) env nil))
     p))
 
@@ -1654,7 +1654,7 @@
 
 ;; Resolves the trait constraints of a definition header before it is qualified.
 (def xae-mod-rw-def-hdr-cons (hdr env)
-  (if (and (pairp hdr) (xae-proper-list-p hdr) (symbolp (car hdr)) (not (null (car hdr))))
+  (if (and (pairp hdr) (xae-case-proper-p hdr) (symbolp (car hdr)) (not (null (car hdr))))
     (cons (car hdr) (xae-mod-rw-hdr-tcons (cdr hdr) env nil))
     hdr))
 
@@ -1695,7 +1695,7 @@
                    (cons (xae-mod-rw-def-form f env) acc)
                    (cons cp (cons (xae-mod-rw-def-form f env) acc))))))
             ((equal hn "defmacro")
-             (if (or (not (xae-proper-list-p f)) (fx< (xae-proper-list-len-loop f 0) 4) (not (symbolp (cadr f))))
+             (if (or (not (xae-case-proper-p f)) (fx< (xae-proper-list-len-loop f 0) 4) (not (symbolp (cadr f))))
                (xae-raise "Malformed defmacro")
                (let* ((fnm (cadr f))
                       (nfnm (if (null curmod) fnm (sym (cat curmod "/" (string-downcase (str fnm))))))
@@ -1710,7 +1710,7 @@
                  (xae-mod-rw-top-list-u outer-types (cdr forms) env stk (cons (cons 'defmacro (cons nfnm (cons ps nbody))) acc)))))
             ((or (equal hn "struct") (equal hn "defstruct"))
              (let* ((hinfo (xae-parse-type-hdr (cadr f) "Struct error"))
-                    (_pchk (if (xae-proper-list-p f) t (xae-raise "Struct error: malformed struct form")))
+                    (_pchk (if (xae-case-proper-p f) t (xae-raise "Struct error: malformed struct form")))
                     (tpset (xae-tparam-set (at hinfo 2) (map)))
                     (typs (map-merge outer-types (xae-mod-all-types-map env)))
                     (fields0 (xae-mod-raw-struct-fields (cddr f) tpset typs))
@@ -1979,7 +1979,7 @@
       (cond
         ((and (equal hn "__xa_mod_top") (pairp (cddr f)))
          (xae-mod-gen-units (cons (cons (cadr f) (nth 2 f)) (cdr stk)) acc))
-        ((and (equal hn "progn") (xae-proper-list-p f))
+        ((and (equal hn "progn") (xae-case-proper-p f))
          (xae-mod-gen-units (xae-mod-gen-own-all (car u) (cdr f) (cdr stk)) acc))
         (t (xae-mod-gen-units (cdr stk) (cons u acc)))))))
 
@@ -2070,7 +2070,7 @@
 (def xae-mod-gen-sure-type-p (x hdr decls) -> bool
   (cond
     ((xae-t21a-ntbase-p x) t)
-    ((pairp x) (and (symbolp (car x)) (not (null (car x))) (xae-proper-list-p x)))
+    ((pairp x) (and (symbolp (car x)) (not (null (car x))) (xae-case-proper-p x)))
     ((and (symbolp x) (not (null x)))
      (let ((s (string-downcase (str x))))
        (or (fx>= (string-find s "/" 0) 0)
@@ -2264,7 +2264,7 @@
         ((and (or (equal hn "unquote") (equal hn "unquote-splicing")) (numberp d))
          (xae-mod-gen-pin-walk (cons (cons (cdr x) (if (fx> d 1) (fx- d 1) nil)) rem) acc))
         ((and (equal hn "case") (pairp (cdr x)))
-         (xae-mod-gen-pin-walk (cons (cons (cadr x) d) (xae-mod-gen-pin-clauses (cddr x) d rem)) acc))
+         (xae-mod-gen-pin-walk (cons (cons (cadr x) d) (xae-mod-gen-pin-rec (cddr x) d rem)) acc))
         ((or (equal hn "record") (equal hn "!record")) (xae-mod-gen-pin-walk (xae-mod-gen-pin-rec (cdr x) d rem) acc))
         ((pairp x) (xae-mod-gen-pin-walk (cons (cons (car x) d) (cons (cons (cdr x) d) rem)) acc))
         ((vecp x) (xae-mod-gen-pin-walk (xae-mod-gen-pin-vec x 0 (len x) rem) acc))
@@ -2285,14 +2285,6 @@
     rem
     (xae-mod-gen-pin-vec v (fx+ i 1) n (cons (cons (at v i) t) rem))))
 
-;; Pushes the `case` clauses `cls` onto `rem` for `xae-mod-gen-pin-walk`: each clause's keys as data, its body as `d`.
-(def xae-mod-gen-pin-clauses (cls d (rem (list any))) -> (list any)
-  (cond
-    ((not (pairp cls)) (cons (cons cls d) rem))
-    ((pairp (car cls))
-     (xae-mod-gen-pin-clauses (cdr cls) d (cons (cons (car (car cls)) t) (cons (cons (cdr (car cls)) d) rem))))
-    (t (xae-mod-gen-pin-clauses (cdr cls) d (cons (cons (car cls) d) rem)))))
-
 ;; Enforces module privacy and authorized qualified declarations across top-level forms, unwrapping `__xa_mod_top` markers
 ;; and splicing every proper `progn` body (wrapped bodies stay with their module), whose declarations the evaluator runs
 ;; as top-level ones.
@@ -2303,10 +2295,10 @@
       (if (and (pairp f) (symbolp (car f)))
         (let ((hn (string-downcase (str (car f)))))
           (cond
-            ((and (equal hn "progn") (xae-proper-list-p f))
+            ((and (equal hn "progn") (xae-case-proper-p f))
              (xae-mod-enforce-privs-loop (append (cdr f) (cdr forms)) privmap hasauth authcounts acc))
             ((and (equal hn "__xa_mod_top") (pairp (cdr f)) (pairp (cddr f)) (null (cdr (cddr f)))
-                  (equal (xae-mod-gen-head (nth 2 f)) "progn") (xae-proper-list-p (nth 2 f)))
+                  (equal (xae-mod-gen-head (nth 2 f)) "progn") (xae-case-proper-p (nth 2 f)))
              (xae-mod-enforce-privs-loop (append (reverse (xae-mac-wrap-mtop-onto (cadr f) (cdr (nth 2 f)) nil)) (cdr forms))
                privmap hasauth authcounts acc))
             ((and (equal hn "__xa_mod_top") (pairp (cdr f)) (pairp (cddr f)) (null (cdr (cddr f))))
@@ -2453,7 +2445,7 @@
            (hd (if decl (xae-def-hdr-name (cadr f)) nil))
            (sp (if (and (symbolp hd) (not (null hd))) (xae-mres-split (string-downcase (str hd))) nil)))
       (cond
-        ((and (equal hn "progn") (xae-proper-list-p f)) (xae-mres-index (xae-mac-push-any (cdr f) rem) mods))
+        ((and (equal hn "progn") (xae-case-proper-p f)) (xae-mres-index (xae-xat-pat-push (cdr f) rem) mods))
         ((null sp) (xae-mres-index rem mods))
         (t (let ((m (car sp)))
              (xae-mres-index rem (put mods m (xae-mres-put-all (xae-mres-form-names hn f (cdr sp)) (get-or mods m (map)))))))))))
@@ -2739,7 +2731,7 @@
        (cond
          ((equal ks ":as") nil)
          ((equal ks ":only")
-          (if (or hasonly (not (pairp (cdr opts))) (not (xae-proper-list-p (cadr opts))))
+          (if (or hasonly (not (pairp (cdr opts))) (not (xae-case-proper-p (cadr opts))))
             nil
             (let ((os (xae-mod-imp-only-set (cadr opts) (map))))
               (if (null os)
@@ -2760,7 +2752,7 @@
 
 ;; Extends top-level type arities with exported types brought into scope by an unqualified top-level (import ...).
 (def xae-mod-imp-types-step (impform modmap typs)
-  (if (or (not (xae-proper-list-p impform)) (not (pairp (cdr impform))) (not (symbolp (cadr impform))))
+  (if (or (not (xae-case-proper-p impform)) (not (pairp (cdr impform))) (not (symbolp (cadr impform))))
     typs
     (let ((mrec (get modmap (string-downcase (str (cadr impform))))))
       (if (null mrec)
@@ -2787,9 +2779,9 @@
              (let* ((hinfo (xae-parse-type-hdr (cadr f) "Struct error"))
                     (sname (at hinfo 0))
                     (d0 (put (put (put defs sname t) (cat "make-" sname) t) (cat sname "-p") t))
-                    (d1 (if (xae-proper-list-p f)
+                    (d1 (if (xae-case-proper-p f)
                           (let ((fields (xae-mod-raw-struct-fields (cddr f) (xae-tparam-set (at hinfo 2) (map)) toptypes)))
-                            (if (xae-proper-list-p fields) (xae-mod-add-struct-defs sname fields d0) d0))
+                            (if (xae-case-proper-p fields) (xae-mod-add-struct-defs sname fields d0) d0))
                           d0)))
                (xae-mod-top-decl-defs (cdr forms) modmap toptypes d1)))
             ((equal hn "data")
@@ -2827,7 +2819,7 @@
       (if (and (pairp f) (symbolp (car f)) (pairp (cdr f)))
         (let ((hn (string-downcase (str (car f)))))
           (cond
-            ((and (equal hn "progn") (xae-proper-list-p f))
+            ((and (equal hn "progn") (xae-case-proper-p f))
              (xae-prescan-collect-loop (append (cdr f) (cdr forms)) smap sd-seen al-seen al-names))
             ((or (equal hn "struct") (equal hn "defstruct") (equal hn "data"))
              (let ((hdr (cadr f)))

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -662,20 +662,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return s;
   } else {
     return "";
-  }
-}
-
-/// True for a fixnum list of length `k`.
-// local
-[[nodiscard]] bool xav_a64_csp_fx_list_p(AlVal xs, int64_t k) {
-  if (k == int64_t{0}) {
-    return al_is_null(xs);
-  } else if (!al_is_pair(xs)) {
-    return false;
-  } else if (!al_truthy(fixnump(al_head(xs)))) {
-    return false;
-  } else {
-    return xav_a64_csp_fx_list_p(al_tail(xs), al_fx_sub(k, int64_t{1}));
   }
 }
 
@@ -3258,12 +3244,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return al_cons(al_sym("w"), nm);
   }
-}
-
-/// True when tokens `a` and `b` share a value name.
-// local
-[[nodiscard]] bool xav_a64_csp_same_val_p(auto a, auto b) {
-  return al_is_pair(xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b)));
 }
 
 /// `st` with every register token [r, 64) mapped through `f`, skipping vector copy when unchanged.

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 194 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -389,34 +389,6 @@ export function xanVcPruneStates(sts: unknown, acc: unknown): unknown {
   }
 }
 
-/** Filter out provably dead (value, kind, state) evaluation branches using the kernel-gated refuter. */
-export function xanVcPruneBranches(brs: unknown, acc: unknown): unknown {
-  if ((brs === null)) {
-    return cons(true, reverse(acc));
-  } else {
-    const br = head(brs);
-    const dr = xanStCheckDead(al_at(br, 2n));
-    if (al_eq(head(dr), sym("kernel-err"))) {
-      return cons(null, tail(dr));
-    } else if (al_eq(head(dr), sym("dead"))) {
-      return xanVcPruneBranches(tail(brs), acc);
-    } else {
-      return xanVcPruneBranches(tail(brs), cons([al_at(br, 0n), al_at(br, 1n), tail(dr)], acc));
-    }
-  }
-}
-
-/** Does kind k occur in the kind list ks (exact `equal`, kinds may carry pattern or type text)? */
-export function xanEvKindInP(k: unknown, ks: unknown): unknown {
-  if ((ks === null)) {
-    return null;
-  } else if (al_equal(k, head(ks))) {
-    return true;
-  } else {
-    return xanEvKindInP(k, tail(ks));
-  }
-}
-
 /** Are terms a and b provably equal on this path (identical ids, or a kernel-certified refutation of a != b)? */
 export function xanEvTermEqP(st: unknown, a: unknown, b: unknown): unknown {
   if ((a === b)) {
@@ -445,7 +417,7 @@ export function xanEvTermsEqP(st: unknown, as: unknown, bs: unknown): unknown {
 export function xanEvLoggedP(st: unknown, ks: unknown, tids: unknown, evs: unknown): unknown {
   if ((evs === null)) {
     return null;
-  } else if ((al_truthy(xanEvKindInP(al_at(head(evs), 0n), ks)) &&
+  } else if ((al_truthy(xanTypeMemberP(al_at(head(evs), 0n), ks)) &&
     al_truthy(xanEvTermsEqP(st, al_at(head(evs), 1n), tids)))) {
     return true;
   } else {
@@ -488,7 +460,7 @@ export function xanEvIdInP(x: unknown, xs: unknown): unknown {
 export function xanEvIntSeed(evs: unknown, acc: unknown): unknown {
   if ((evs === null)) {
     return acc;
-  } else if (al_truthy(xanEvKindInP(al_at(head(evs), 0n), [sym("int"), sym("fix"), sym("raw")]))) {
+  } else if (al_truthy(xanTypeMemberP(al_at(head(evs), 0n), [sym("int"), sym("fix"), sym("raw")]))) {
     return xanEvIntSeed(tail(evs), cons(head(al_at(head(evs), 1n)), acc));
   } else {
     return xanEvIntSeed(tail(evs), acc);
@@ -827,19 +799,9 @@ export function xanGeTsigs(g: unknown): unknown {
   return al_at(g, 4n);
 }
 
-/** Return the pure function call graph from the global VC environment. */
-export function xanGeCg(g: unknown): unknown {
-  return al_at(g, 5n);
-}
-
 /** Return the currently verified function name (or nil in contract/equiv contexts to disable self-IH). */
 export function xanGeCurFn(g: unknown): unknown {
   return al_at(g, 6n);
-}
-
-/** Return the symbolic parameter term IDs of the currently verified function. */
-export function xanGeCurPids(g: unknown): unknown {
-  return al_at(g, 7n);
 }
 
 /** Return the evaluated entry decreases-measure term IDs for the currently verified recursive function. */
@@ -1124,45 +1086,6 @@ export function xanResolveTpArgs(tps: unknown, bind: unknown, acc: unknown): unk
   }
 }
 
-/** Lookup struct op kind: returns nil or (vec 'make sname) | (vec 'get sname fidx fty) | (vec 'with sname fidx fty) */
-export function xanLookupStructOp(sym_2: unknown, smap: unknown, snames: unknown): unknown {
-  if ((snames === null)) {
-    return null;
-  } else {
-    const sn = head(snames);
-    const sstr = stringDowncase(al_str(sn));
-    const srec = (smap.get(sn) ?? null);
-    const fields = al_at(srec, 1n);
-    if (al_eq(sym_2, sym_2(("make-" + sstr)))) {
-      return [sym("make"), sn, srec];
-    } else {
-      const fr = xanLookupStructFieldOp(sym_2, sstr, sn, srec, fields, 0n);
-      if ((!(fr === null))) {
-        return fr;
-      } else {
-        return xanLookupStructOp(sym_2, smap, tail(snames));
-      }
-    }
-  }
-}
-
-/** Match a symbol against a struct's generated field accessor (S-f) or updater (S-with-f) names. */
-export function xanLookupStructFieldOp(sym_2: unknown, sstr: unknown, sn: unknown, srec: unknown, fields: unknown, idx: unknown): unknown {
-  if ((fields === null)) {
-    return null;
-  } else {
-    const f = head(fields);
-    const fstr = stringDowncase(al_str(head(f)));
-    if (al_eq(sym_2, sym_2((sstr + "-" + fstr)))) {
-      return [sym("get"), sn, srec, idx, tail(f)];
-    } else if (al_eq(sym_2, sym_2((sstr + "-with-" + fstr)))) {
-      return [sym("with"), sn, srec, idx, tail(f)];
-    } else {
-      return xanLookupStructFieldOp(sym_2, sstr, sn, srec, tail(fields), al_wrap((idx + 1n)));
-    }
-  }
-}
-
 /**
  * Evaluate a list of argument expressions sequentially across branches
  * Returns (cons t (list (vec arg-ids arg-kinds st))) | (cons nil err)
@@ -1249,22 +1172,6 @@ export function xanVcEvalArgs(args: unknown, env: unknown, st: unknown, genv: un
   return xanVcEvalArgsTyped(args, null, env, st, genv);
 }
 
-/** Untyped-expectation sequential argument evaluator enforcing the 128-branch cap. */
-export function xanVcEvalArgsLoop(args: unknown, env: unknown, accBrs: unknown, genv: unknown): unknown {
-  if ((args === null)) {
-    return cons(true, xanVcRevArgBrs(accBrs, null));
-  } else {
-    return xanLetOk(
-      (r(xanVcEvalArgsStep(head(args), env, accBrs, genv, null)))(),
-      (
-        (xanProperListLen(r) > 128n)
-          ? cons(null, "Verification failed: branch explosion limit (128) exceeded")
-          : xanVcEvalArgsLoop(tail(args), env, r, genv)
-      )
-    );
-  }
-}
-
 /** Reverse accumulated per-branch argument ID and kind lists back into left-to-right argument order. */
 export function xanVcRevArgBrs(brs: unknown, acc: unknown): unknown {
   if ((brs === null)) {
@@ -1272,19 +1179,6 @@ export function xanVcRevArgBrs(brs: unknown, acc: unknown): unknown {
   } else {
     const b = head(brs);
     return xanVcRevArgBrs(tail(brs), cons([reverse(al_at(b, 0n)), reverse(al_at(b, 1n)), al_at(b, 2n)], acc));
-  }
-}
-
-/** Evaluate one argument expression without an expected kind across all current branches. */
-export function xanVcEvalArgsStep(arg: unknown, env: unknown, brs: unknown, genv: unknown, acc: unknown): unknown {
-  if ((brs === null)) {
-    return cons(true, reverse(acc));
-  } else {
-    const b = head(brs);
-    return xanLetOk(
-      (er(xanVcEval(arg, env, al_at(b, 2n), genv, null)))(nacc(xanVcAppendArgResults(er, al_at(b, 0n), al_at(b, 1n), acc))),
-      xanVcEvalArgsStep(arg, env, tail(brs), genv, nacc)
-    );
   }
 }
 
@@ -1502,18 +1396,6 @@ export function xanVcCondOrEsts(args: unknown, tsts: unknown, fests: unknown, ge
 /** Symbolically split states across short-circuiting (or ...), collecting surviving true and false path sets. */
 export function xanVcCondOr(args: unknown, env: unknown, tsts: unknown, fsts: unknown, genv: unknown): unknown {
   return xanVcCondOrEsts(args, tsts, xanVcTagEnv(env, fsts, null), genv);
-}
-
-/** Evaluate a boolean predicate across a list of states and partition into true- and false-state lists. */
-export function xanVcCondMapList(pred: unknown, env: unknown, sts: unknown, genv: unknown, tacc: unknown, facc: unknown): unknown {
-  if ((sts === null)) {
-    return cons(true, cons(reverse(tacc), reverse(facc)));
-  } else {
-    return xanLetOk(
-      (r(xanVcEvalCond(pred, env, head(sts), genv)))(),
-      xanVcCondMapList(pred, env, tail(sts), genv, xanRevAppend(head(r), tacc), xanRevAppend(tail(r), facc))
-    );
-  }
 }
 
 /** Evaluate a let/let* body as a boolean condition across each bound (env . state) branch. */
@@ -2772,24 +2654,6 @@ export function xanPow2Loop(k: unknown, acc: unknown): unknown {
     return acc;
   } else {
     return xanPow2Loop(al_wrap((k - 1n)), (acc * 2n));
-  }
-}
-
-/** Prove every integer-typed argument in a call or constructor fits within its required runtime domain [lo, hi]. */
-export function xanVcProveIntArgsRange(aids: unknown, ks: unknown, lo: unknown, hi: unknown, st: unknown, desc: unknown): unknown {
-  if ((aids === null)) {
-    return cons(true, st);
-  } else {
-    const aid = head(aids);
-    const k = head(ks);
-    if (al_eq(k, sym("int"))) {
-      return xanLetOk(
-        (r(xanVcProveRange(st, aid, lo, hi, desc)))(),
-        xanVcProveIntArgsRange(tail(aids), tail(ks), lo, hi, r, desc)
-      );
-    } else {
-      return xanVcProveIntArgsRange(tail(aids), tail(ks), lo, hi, st, desc);
-    }
   }
 }
 

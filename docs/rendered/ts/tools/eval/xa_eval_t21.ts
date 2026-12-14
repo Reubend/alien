@@ -753,7 +753,7 @@ function xaeT21Scan(pending: unknown, count: bigint, names: unknown, expr: unkno
     const nm = (al_truthy(xaeT12LenSymP(node)) ? stringDowncase(al_str(node)) : null);
     if (al_truthy(xaeT21F64LitP(node))) {
       return xaeT21BudgetError(expr);
-    } else if ((pairp(node) && al_truthy(xaeProperListP(node)))) {
+    } else if ((pairp(node) && al_truthy(xaeCaseProperP(node)))) {
       return xaeT21Scan(xaeT21PushNodes(tail(node), al_wrap((depth + 1n)), rem), al_wrap((count + 1n)), names, expr, signed);
     } else if ((al_truthy(xaeT21IntLitP(node)) && (!al_truthy(signed)) && (node < 0n))) {
       return xaeT21NegativeError(node);
@@ -824,7 +824,7 @@ function xaeT21ParseWork(x: unknown, expr: unknown, signed: boolean): unknown {
     return xaeT21BudgetError(expr);
   } else if ((!(nm === null))) {
     return [0n, [cons(nm, 1n)]];
-  } else if ((pairp(x) && al_truthy(xaeProperListP(x)))) {
+  } else if ((pairp(x) && al_truthy(xaeCaseProperP(x)))) {
     return xaeT21ParseOp(x, expr, signed);
   } else {
     return xaeRaise(("Type error: " + xaeFormatSexp(x) + " is not a length operator; lengths use +, - and * by an integer literal"));
@@ -849,7 +849,7 @@ export function xaeT21LenShapeP(x: unknown): boolean {
   return (
     pairp(x)
       ? (
-        al_truthy(xaeProperListP(x))
+        al_truthy(xaeCaseProperP(x))
           ? (
             symbolp(head(x))
               ? (
@@ -1092,7 +1092,7 @@ function xaeT21ChkRecFieldLoop(stk: unknown): boolean {
     const rem = tail(stk);
     if (((!pairp(x)) || al_truthy(xaeT12QuoteTypeP(x)))) {
       return xaeT21ChkRecFieldLoop(rem);
-    } else if ((symbolp(head(x)) && (!(head(x) === null)) && al_truthy(xaeProperListP(x)))) {
+    } else if ((symbolp(head(x)) && (!(head(x) === null)) && al_truthy(xaeCaseProperP(x)))) {
       const hs = xaeUnbangTypeStr(head(x));
       const args = tail(x);
       const n = xaeProperListLenLoop(args, 0n);
@@ -1133,7 +1133,7 @@ function xaeT21RolesLenLoop(stk: unknown, rem: unknown): unknown {
   } else {
     const x = head(stk);
     const r = tail(stk);
-    if ((pairp(x) && al_truthy(xaeProperListP(x)))) {
+    if ((pairp(x) && al_truthy(xaeCaseProperP(x)))) {
       return xaeT21RolesLenLoop(append(tail(x), r), rem);
     } else if (al_truthy(xaeT12LenSymP(x))) {
       return xaeT21RolesLenLoop(r, cons(cons(x, true), rem));
@@ -1219,7 +1219,7 @@ function xaeT21RecFieldOccs(idx: bigint, fields: unknown, acc: unknown): unknown
     const ksym = stringToSymbol(al_at(f, 0n));
     const optp = al_at(f, 1n);
     const ft = al_at(f, 2n);
-    const vn = (al_truthy(optp) ? null : ((pairp(ft) && symbolp(head(ft)) && (!(head(ft) === null)) && al_truthy(xaeProperListP(ft))) ? (() => {
+    const vn = (al_truthy(optp) ? null : ((pairp(ft) && symbolp(head(ft)) && (!(head(ft) === null)) && al_truthy(xaeCaseProperP(ft))) ? (() => {
       const hs = stringDowncase(al_str(head(ft)));
       const as = tail(ft);
       const n = xaeProperListLenLoop(as, 0n);

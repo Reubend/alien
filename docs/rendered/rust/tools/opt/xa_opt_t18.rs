@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 37 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 36 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -527,12 +527,6 @@ pub fn xao_t18_opt_pat_d(pat: Val, laws: Val, max_iters: i64, node_cap: i64, imp
         let (osubs, ok, chg, certs) = xao_t18_opt_pat_list(tail(pat), laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, al_wrap((depth + 1)), None, None, true, None);
         ((if al_truthy(&(chg)) { cons(head(pat), osubs) } else { pat }), ok, chg, certs)
     }
-}
-
-/// Optimizes ONLY default expressions `dflt` inside `(:k :opt x dflt)` anywhere in `pat`, using the enclosing
-/// `shadow` and `int-vars`; never rewrites inside `T` of `(: p T)`, record keys, or binders.
-pub fn xao_t18_opt_pat(pat: Val, laws: Val, max_iters: i64, node_cap: i64, impure_fns: Val, shadow: Val, int_vars: Val, has_setq: bool, epset: Val) -> Val {
-    xao_t18_opt_pat_d(pat, laws, max_iters, node_cap, impure_fns, shadow, int_vars, has_setq, epset, 0)
 }
 
 /// Helper optimizing default expressions and nested sub-patterns across `(record ...)` field patterns.

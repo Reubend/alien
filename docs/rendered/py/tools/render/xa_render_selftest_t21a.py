@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 10 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 9 fns, 0 structs | 5 effectful]
 # effects: sys-exec=5
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -40,16 +40,6 @@ def xar_t21a_test_render(src: str, lang: str) -> str:
             return xar_st_m_rcmp(forms, "", {})
         else:
             return xar_st_m_rs(src, forms, lang, None)
-
-# True when every needle in `needles` occurs in `hay`.
-# local
-def xar_t21a_has_all(hay: str, needles) -> bool:
-    if (needles is None):
-        return True
-    elif al_truthy(xar_str_contains_p(hay, head(needles))):
-        return xar_t21a_has_all(hay, tail(needles))
-    else:
-        return None
 
 # True when none of `needles` occurs in `hay`.
 # local
@@ -166,104 +156,128 @@ def xar_t21a_text_ok(py: str, js: str, ts: str, rs: str, go: str, cpp: str, sw: 
                                                                 (
                                                                     (
                                                                         xar_t21a_has_none(erl, no_broken)
-                                                                        if al_truthy(xar_t21a_has_all(erl, ["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]))
+                                                                        if al_truthy(xar_t15_test_has_list(
+                                                                            erl,
+                                                                            ["-opaque userid() :: integer().", "-opaque price() :: float().", "-opaque tagged(A) :: A."]
+                                                                        ))
                                                                         else None
                                                                     )
                                                                     if al_truthy(xar_t21a_has_none(kt, no_broken))
                                                                     else None
                                                                 )
-                                                                if al_truthy(xar_t21a_has_all(kt, [
-                                                                    "@JvmInline value class UserId(val `val`: Long)",
-                                                                    "@JvmInline value class Price(val amount: Double)",
-                                                                    "@JvmInline value class Tagged<A>(val `val`: A)",
-                                                                    "UserId(",
-                                                                    ".`val`",
-                                                                    ".amount"
-                                                                ]))
+                                                                if al_truthy(xar_t15_test_has_list(
+                                                                    kt,
+                                                                    [
+                                                                        "@JvmInline value class UserId(val `val`: Long)",
+                                                                        "@JvmInline value class Price(val amount: Double)",
+                                                                        "@JvmInline value class Tagged<A>(val `val`: A)",
+                                                                        "UserId(",
+                                                                        ".`val`",
+                                                                        ".amount"
+                                                                    ]
+                                                                ))
                                                                 else None
                                                             )
                                                             if al_truthy(xar_t21a_has_none(sw, no_broken))
                                                             else None
                                                         )
-                                                        if al_truthy(xar_t21a_has_all(sw, [
-                                                            "struct UserId: Hashable { var val: Int64 }",
-                                                            "struct Price: Equatable { var amount: Double }",
-                                                            "struct Tagged<A> { var val: A }",
-                                                            "UserId(val: ",
-                                                            ".val",
-                                                            ".amount"
-                                                        ]))
+                                                        if al_truthy(xar_t15_test_has_list(
+                                                            sw,
+                                                            [
+                                                                "struct UserId: Hashable { var val: Int64 }",
+                                                                "struct Price: Equatable { var amount: Double }",
+                                                                "struct Tagged<A> { var val: A }",
+                                                                "UserId(val: ",
+                                                                ".val",
+                                                                ".amount"
+                                                            ]
+                                                        ))
                                                         else None
                                                     )
                                                     if al_truthy(xar_t21a_has_none(cpp, no_broken))
                                                     else None
                                                 )
-                                                if al_truthy(xar_t21a_has_all(cpp, [
-                                                    "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
-                                                    "struct Price { double amount; bool operator==(const Price&) const = default; };",
-                                                    "struct Tagged { A val; bool operator==(const Tagged&) const = default; };",
-                                                    "UserId{",
-                                                    ".val",
-                                                    ".amount"
-                                                ]))
+                                                if al_truthy(xar_t15_test_has_list(
+                                                    cpp,
+                                                    [
+                                                        "struct UserId { int64_t val; bool operator==(const UserId&) const = default; };",
+                                                        "struct Price { double amount; bool operator==(const Price&) const = default; };",
+                                                        "struct Tagged { A val; bool operator==(const Tagged&) const = default; };",
+                                                        "UserId{",
+                                                        ".val",
+                                                        ".amount"
+                                                    ]
+                                                ))
                                                 else None
                                             )
                                             if al_truthy(xar_t21a_has_none(go, no_broken))
                                             else None
                                         )
-                                        if al_truthy(xar_t21a_has_all(go, [
-                                            "type UserId int64",
-                                            "type Price float64",
-                                            "type Tagged[A any] struct{ Val A }",
-                                            "UserId(",
-                                            "int64(",
-                                            ".Val"
-                                        ]))
+                                        if al_truthy(xar_t15_test_has_list(
+                                            go,
+                                            [
+                                                "type UserId int64",
+                                                "type Price float64",
+                                                "type Tagged[A any] struct{ Val A }",
+                                                "UserId(",
+                                                "int64(",
+                                                ".Val"
+                                            ]
+                                        ))
                                         else None
                                     )
                                     if al_truthy(xar_t21a_has_none(rs, no_broken))
                                     else None
                                 )
-                                if al_truthy(xar_t21a_has_all(rs, [
-                                    "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Scores(pub Vec<i64>);",
-                                    "#[repr(transparent)]\n#[derive(Debug)]\npub struct Buf(pub Vec<i64>);",
-                                    "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);",
-                                    "pub fn first_score(s: &Scores) -> i64",
-                                    "UserId(",
-                                    ".0"
-                                ]))
+                                if al_truthy(xar_t15_test_has_list(
+                                    rs,
+                                    [
+                                        "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\npub struct UserId(pub i64);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Price(pub f64);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq, Eq, Hash)]\npub struct Name(pub String);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Scores(pub Vec<i64>);",
+                                        "#[repr(transparent)]\n#[derive(Debug)]\npub struct Buf(pub Vec<i64>);",
+                                        "#[repr(transparent)]\n#[derive(Clone, Debug, PartialEq)]\npub struct Tagged<A>(pub A);",
+                                        "pub fn first_score(s: &Scores) -> i64",
+                                        "UserId(",
+                                        ".0"
+                                    ]
+                                ))
                                 else None
                             )
                             if al_truthy(xar_t21a_has_none(ts, no_broken))
                             else None
                         )
-                        if al_truthy(xar_t21a_has_all(ts, [
-                            "type UserId = bigint & { readonly __brand: \"UserId\" };",
-                            "type Price = number & { readonly __brand: \"Price\" };",
-                            "type Tagged<A> = A & { readonly __brand: \"Tagged\" };",
-                            "as UserId)",
-                            "as bigint)"
-                        ]))
+                        if al_truthy(xar_t15_test_has_list(
+                            ts,
+                            [
+                                "type UserId = bigint & { readonly __brand: \"UserId\" };",
+                                "type Price = number & { readonly __brand: \"Price\" };",
+                                "type Tagged<A> = A & { readonly __brand: \"Tagged\" };",
+                                "as UserId)",
+                                "as bigint)"
+                            ]
+                        ))
                         else None
                     )
                     if al_truthy(xar_t21a_has_none(js, no_broken))
                     else None
                 )
-                if al_truthy(xar_t21a_has_all(js, ["@typedef {bigint} UserId", "@typedef {number} Price"]))
+                if al_truthy(xar_t15_test_has_list(js, ["@typedef {bigint} UserId", "@typedef {number} Price"]))
                 else None
             )
             if al_truthy(xar_t21a_has_none(py, no_broken))
             else None
         )
-        if al_truthy(xar_t21a_has_all(py, [
-            "from typing import Any, NewType",
-            "UserId = NewType(\"UserId\", int)",
-            "Price = NewType(\"Price\", float)",
-            "UserId("
-        ]))
+        if al_truthy(xar_t15_test_has_list(
+            py,
+            [
+                "from typing import Any, NewType",
+                "UserId = NewType(\"UserId\", int)",
+                "Price = NewType(\"Price\", float)",
+                "UserId("
+            ]
+        ))
         else None
     )
 
@@ -284,8 +298,8 @@ def xar_t21a_test_run(td) -> bool:
     cast = xar_t21a_test_render(src, "compact-ast")
     txt_ok = xar_t21a_text_ok(py, js, ts, rs, go, cpp, sw, kt, erl)
     cmp_ok = (
-        xar_t21a_has_all(cast, ["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"])
-        if al_truthy(xar_t21a_has_all(csrc, ["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"]))
+        xar_t15_test_has_list(cast, ["(newtype userid i64)", "(make-userid 20)", "(userid-val a)"])
+        if al_truthy(xar_t15_test_has_list(csrc, ["(newtype UserId i64)", "(make-userid 20)", "(userid-val a)"]))
         else None
     )
     th_ok = (

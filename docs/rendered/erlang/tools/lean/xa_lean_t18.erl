@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 74 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 72 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xal_emit_prelude_t18/0, xal_emit_prelude_t18_exports/0, xal_t18_grind_base/0, xal_t18_rec_pred_names/1, xal_t18_grind_args/1, xal_t18_req_tac/1, xal_t18_rinfo_refined_p/1, xal_t18_pred_bool/4, xal_t18_base_wrap/1, xal_t18_elem_pred_lean/3, xal_t18_rec_field_ref_lean/3, xal_t18_ctr_type_p/1, xal_t18_contract_head_p/1, xal_t18_has_ref_anywhere_p/4, xal_t18_chase_plain_alias/4, xal_t18_compound_ctr_head_p/1, xal_t18_rw_container/4, xal_t18_check_field_ctr/3, xal_t18_ctr_kind/1, xal_t18_aval_kind_p/1, xal_t18_kind_flow_ok_p/2, xal_t18_ctr_aval_pred/1, xal_t18_all_prop/4, xal_t18_rec_prop/4, xal_t18_vt_mark_nonnull/2, xal_t18_vt_nonnull_p/2, xal_t18_vt_mark_has/3, xal_t18_vt_has_p/3, xal_t18_vt_clear/2, xal_t18_rec_param_facts/4, xal_t18_emit_inv_theorem/14, xal_t18_rec_typed_binders/4, xal_t18_rec_spec_binders/3, xal_t18_rec_arg_names/3, xal_t18_ret_inv_prop/3, xal_t18_needs_fix61_p/3, xal_t18_pure_add_typed_params/3, xal_t18_has_refined_types_p/2, xal_t18_box/2, xal_t18_unbox/2, xal_t18_expr_dispatch/9]).
+-export([xal_emit_prelude_t18/0, xal_emit_prelude_t18_exports/0, xal_t18_grind_base/0, xal_t18_rec_pred_names/1, xal_t18_grind_args/1, xal_t18_req_tac/1, xal_t18_rinfo_refined_p/1, xal_t18_pred_bool/4, xal_t18_base_wrap/1, xal_t18_elem_pred_lean/3, xal_t18_rec_field_ref_lean/3, xal_t18_ctr_type_p/1, xal_t18_contract_head_p/1, xal_t18_has_ref_anywhere_p/4, xal_t18_compound_ctr_head_p/1, xal_t18_rw_container/4, xal_t18_check_field_ctr/3, xal_t18_ctr_kind/1, xal_t18_aval_kind_p/1, xal_t18_kind_flow_ok_p/2, xal_t18_ctr_aval_pred/1, xal_t18_all_prop/4, xal_t18_rec_prop/4, xal_t18_vt_mark_nonnull/2, xal_t18_vt_nonnull_p/2, xal_t18_vt_mark_has/3, xal_t18_vt_has_p/3, xal_t18_vt_clear/2, xal_t18_rec_param_facts/4, xal_t18_emit_inv_theorem/14, xal_t18_rec_typed_binders/4, xal_t18_rec_spec_binders/3, xal_t18_rec_arg_names/3, xal_t18_ret_inv_prop/3, xal_t18_needs_fix61_p/3, xal_t18_pure_add_typed_params/3, xal_t18_has_refined_types_p/2, xal_t18_box/2, xal_t18_unbox/2, xal_t18_expr_dispatch/9]).
 
 %% Emits core unboxing helpers, typed AVal element predicates, and checked write wrappers.
 % local
@@ -1045,40 +1045,6 @@ xal_t18_map_key_kind(Kty) ->
                     end
                 end
             end
-    end.
-
-%% Expands plain non-Wave-T12 0-arity aliases `(type Ports (list Port))` before container classification.
-% -spec xal_t18_chase_plain_alias(any(), any(), any(), integer()) -> any().
-xal_t18_chase_plain_alias(Ty, Forms, Amap, Depth) ->
-    case (Depth =< 0) of
-        true -> Ty;
-        false -> case (not (is_atom(Ty) andalso (not (Ty =:= nil orelse Ty =:= [])))) of
-            true -> Ty;
-            false -> case maps:is_key(Ty, Amap) of
-                true -> Ty;
-                false -> Tgt = xal_t18_find_plain_alias(Ty, Forms),
-                case (Tgt =:= nil orelse Tgt =:= []) of
-                    true -> Ty;
-                    false -> xal_t18_chase_plain_alias(Tgt, Forms, Amap, al_wrap((Depth - 1)))
-                end
-            end
-        end
-    end.
-
-%% Finds the target of a 0-arity `(type Name Target)` declaration in `forms`, or nil.
-% local
-xal_t18_find_plain_alias(Nm, Forms) ->
-    case (not (is_list(Forms) andalso Forms =/= [])) of
-        true -> nil;
-        false -> case (al_pairp(al_car(Forms)) andalso
-            al_truthy(xal_proper_list_p(al_car(Forms))) andalso
-            (xal_proper_list_len(al_car(Forms)) =:= 3) andalso
-            is_atom(al_car(al_car(Forms))) andalso
-            (string:lowercase(al_str(al_car(al_car(Forms)))) =:= "type") andalso
-            (al_car(al_cdr(al_car(Forms))) =:= Nm)) of
-            true -> al_nth(2, al_car(Forms));
-            false -> xal_t18_find_plain_alias(Nm, al_cdr(Forms))
-        end
     end.
 
 %% True when `hs` is a built-in container or compound type head where an unmodelled nested refinement must fail closed.

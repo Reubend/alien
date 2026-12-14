@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 127 fns, 0 structs | 8 effectful]
+// [Alien pure view (js) | 126 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1441,17 +1441,7 @@ function xalXifTraitMethodsOf(ms, acc) {
         ? head(al_at(r, 1n))
         : null
     );
-    return xalXifTraitMethodsOf(tail(ms), (al_equal(h, "__xa_trait_meta2") ? xalT15Trait2Members(f, acc) : ((pairp(f) && (xalListLen(f) === 5n) && stringp(nth(1n, f))) ? xalXifTraitMethNames(nth(4n, f), nth(1n, f), acc) : acc)));
-  }
-}
-
-/** Pairs each method name of one trait record's method list with the trait name. */
-/** @param {string} tname @param {readonly unknown[]} acc @returns {readonly unknown[]} */
-function xalXifTraitMethNames(ms, tname, acc) {
-  if ((!pairp(ms))) {
-    return acc;
-  } else {
-    return xalXifTraitMethNames(tail(ms), tname, ((pairp(head(ms)) && stringp(head(head(ms)))) ? cons(cons(head(head(ms)), tname), acc) : acc));
+    return xalXifTraitMethodsOf(tail(ms), (al_equal(h, "__xa_trait_meta2") ? xalT15Trait2Members(f, acc) : ((pairp(f) && (xalListLen(f) === 5n) && stringp(nth(1n, f))) ? xalT15AssocNames(nth(4n, f), nth(1n, f), acc) : acc)));
   }
 }
 

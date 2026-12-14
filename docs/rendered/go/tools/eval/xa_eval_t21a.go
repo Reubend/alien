@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 210 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -477,7 +477,7 @@ func xaeT21aCheckHdr(hdr any) any {
 		} else {
 			return xaeRaise(alCat("newtype: invalid type name ", xaeFormatSexp(hdr)))
 		}
-	} else if (pairp(hdr) && alTruthy(xaeProperListP(hdr)) && alTruthy(xaeT21aValidTypeIdentP(alHead(hdr)))) {
+	} else if (pairp(hdr) && alTruthy(xaeCaseProperP(hdr)) && alTruthy(xaeT21aValidTypeIdentP(alHead(hdr)))) {
 		if pairp(alTail(hdr)) {
 			return xaeT21aCheckTparams(
 				alTail(hdr),
@@ -513,7 +513,7 @@ func xaeT21aChkLenExpr(e any, tpset any) bool {
 // Recursively scans a newtype base type for any header type parameter used as a vector length index (message 17).
 // local
 func xaeT21aChkNoLenParam(ty any, tpset any) bool {
-	if (!(pairp(ty) && alTruthy(xaeProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil)))) {
+	if (!(pairp(ty) && alTruthy(xaeCaseProperP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil)))) {
 		return true
 	} else {
 		hs := xaeUnbangTypeStr(alHead(ty))
@@ -544,7 +544,7 @@ func xaeT21aChkNoLenList(xs any, tpset any) bool {
 // Validates a `(newtype Hdr Base [field])` form (messages 1-8 and 17) and emits `(struct Hdr (field (<tag> Base)))`.
 // local
 func xaeT21aDesugarOne(f any) any {
-	if ((!alTruthy(xaeProperListP(f))) || (!pairp(alTail(f))) || (!pairp(alTail(alTail(f))))) {
+	if ((!alTruthy(xaeCaseProperP(f))) || (!pairp(alTail(f))) || (!pairp(alTail(alTail(f))))) {
 		return xaeRaise("newtype: expected (newtype Name BaseType [field-name])")
 	} else {
 		hdr := alHead(alTail(f))
@@ -554,7 +554,7 @@ func xaeT21aDesugarOne(f any) any {
 		_bt := func() any {
 			if (alTruthy(xaeT21aValidTypeSymP(base)) ||
 				(pairp(base) &&
-					alTruthy(xaeProperListP(base)) &&
+					alTruthy(xaeCaseProperP(base)) &&
 					alTruthy(xaeT21aValidTypeSymP(alHead(base))) &&
 					pairp(alTail(base)))) {
 				return true
@@ -630,7 +630,7 @@ func xaeT21aParseMacrosImport(f any) any {
 		symbolp(alHead(alTail(f))) &&
 		(!(alHead(alTail(f)) == nil)) &&
 		alEqual(stringDowncase(alStr(alHead(alTail(f)))), "macros") &&
-		alTruthy(xaeProperListP(f))) {
+		alTruthy(xaeCaseProperP(f))) {
 		return alCons(true, xaeT21aFindAsAlias(alTail(alTail(f))))
 	} else {
 		return alCons(nil, nil)
@@ -747,7 +747,7 @@ func xaeT21aDesugarScope(forms any, maliases any, hasMm bool, inMod bool, acc an
 			(!(alHead(f) == nil)) &&
 			alEqual(stringDowncase(alStr(alHead(f))), "module") &&
 			pairp(alTail(f)) &&
-			alTruthy(xaeProperListP(f))) {
+			alTruthy(xaeCaseProperP(f))) {
 			mbody, mfound := xaeT21aDesugarScope(
 	alTail(alTail(f)),
 	alPut(map[any]any{}, "macros", true),
@@ -966,7 +966,7 @@ func xaeT21aTaExp(ty any, tpset any, sub any, inbody bool, smap any, depth int64
 		} else {
 			return ty
 		}
-	} else if (pairp(ty) && alTruthy(xaeProperListP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
+	} else if (pairp(ty) && alTruthy(xaeCaseProperP(ty)) && symbolp(alHead(ty)) && (!(alHead(ty) == nil))) {
 		hs := stringDowncase(alStr(alHead(ty)))
 		if (alEqual(hs, "struct") || alEqual(hs, "quote")) {
 			return ty
@@ -1548,7 +1548,7 @@ func xaeT21aChkDefs(forms any, hm any, smap any) bool {
 		hn := func() any { if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && pairp(alTail(f))) { return stringDowncase(alStr(alHead(f))) }; return "" }()
 		if (alEqual(hn, "__xa_mod_top") && pairp(alTail(alTail(f)))) {
 			return xaeT21aChkDefs(alCons(nth(2, f), alTail(forms)), hm, smap)
-		} else if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
+		} else if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
 			return xaeT21aChkDefs(append(alTail(f), alTail(forms)), hm, smap)
 		} else {
 			_c := xaeT21aChkNames(xaeT21aFormNames(hn, f, smap), hm)
@@ -1592,7 +1592,7 @@ func xaeT21aTopNames(forms any, smap any, acc any, defsP bool) any {
 		hn := func() any { if (pairp(f) && symbolp(alHead(f)) && (!(alHead(f) == nil)) && pairp(alTail(f))) { return stringDowncase(alStr(alHead(f))) }; return "" }()
 		if (alEqual(hn, "__xa_mod_top") && pairp(alTail(alTail(f)))) {
 			return xaeT21aTopNames(alCons(nth(2, f), alTail(forms)), smap, acc, defsP)
-		} else if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
+		} else if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
 			return xaeT21aTopNames(append(alTail(f), alTail(forms)), smap, acc, defsP)
 		} else if (alEqual(hn, "extern-c") && symbolp(alHead(alTail(f))) && (!(alHead(alTail(f)) == nil))) {
 			return xaeT21aTopNames(
@@ -1730,7 +1730,7 @@ func xaeT21nUnalias(ty any, smap any, d int64) any {
 		} else {
 			return ty
 		}
-	} else if (pairp(ty) && symbolp(alHead(ty)) && (!(alHead(ty) == nil)) && alTruthy(xaeProperListP(ty))) {
+	} else if (pairp(ty) && symbolp(alHead(ty)) && (!(alHead(ty) == nil)) && alTruthy(xaeCaseProperP(ty))) {
 		a := xaeLookupAlias(stringDowncase(alStr(alHead(ty))), smap)
 		if (vecp(a) &&
 			pairp(alAt(a, 0)) &&
@@ -1998,13 +1998,13 @@ func xaeT21nTop(f any, cx any) any {
 	h := xaeTopHead(f)
 	if alTruthy(xaeImplDefHeadP(func() any { if pairp(f) { return alHead(f) }; return nil }())) {
 		return xaeT21nDef(f, cx)
-	} else if (alEqual(h, "impl") && alTruthy(xaeProperListP(f)) && pairp(alTail(f))) {
+	} else if (alEqual(h, "impl") && alTruthy(xaeCaseProperP(f)) && pairp(alTail(f))) {
 		if alTruthy(xaeT15ImplParFormP(alTail(f))) {
 			return alCons(alHead(f), alCons(alHead(alTail(f)), alCons(nth(2, f), xaeT21nItems(alTail(alTail(alTail(f))), xaeT21nImplCx(f, cx), nil))))
 		} else {
 			return alCons(alHead(f), alCons(alHead(alTail(f)), xaeT21nItems(alTail(alTail(f)), cx, nil)))
 		}
-	} else if (alEqual(h, "__xa_mod_top") && alTruthy(xaeProperListP(f)) && (xaeProperListLenLoop(f, 0) == 3)) {
+	} else if (alEqual(h, "__xa_mod_top") && alTruthy(xaeCaseProperP(f)) && (xaeProperListLenLoop(f, 0) == 3)) {
 		return []any{alHead(f), alHead(alTail(f)), xaeT21nTop(nth(2, f), cx)}
 	} else if (alEqual(h, "struct") ||
 		alEqual(h, "defstruct") ||
@@ -2042,7 +2042,7 @@ func xaeT21nItems(items any, cx any, acc any) any {
 // parameters (and, for an unconstrained generic, its open type variables, xae-t21n-open-tvs, or for a template its
 // abstract context, xae-t21n-def-abs), while the header, parameter list and return type stay verbatim.
 func xaeT21nDef(f any, cx0 any) any {
-	if (!(alTruthy(xaeProperListP(f)) && (xaeProperListLenLoop(f, 0) >= 3))) {
+	if (!(alTruthy(xaeCaseProperP(f)) && (xaeProperListLenLoop(f, 0) >= 3))) {
 		return f
 	} else {
 		cx := []any{
@@ -2164,7 +2164,7 @@ func xaeT21nAbsWhere(ws any, bs any, fs any, eqs any) (any, any, any) {
 			pairp(w),
 			func() any {
 				return alAnd(
-					xaeProperListP(w),
+					xaeCaseProperP(w),
 					func() any {
 						return ((xaeProperListLenLoop(w, 0) == 3) &&
 							symbolp(alHead(w)) &&
@@ -2177,7 +2177,7 @@ func xaeT21nAbsWhere(ws any, bs any, fs any, eqs any) (any, any, any) {
 		ta := func() any {
 			if ((!alTruthy(isEq)) &&
 				pairp(w) &&
-				alTruthy(xaeProperListP(w)) &&
+				alTruthy(xaeCaseProperP(w)) &&
 				symbolp(alHead(w)) &&
 				(!(alHead(w) == nil))) {
 				return xaeT18bStripEffArgs(alTail(w))
@@ -2329,7 +2329,7 @@ func xaeT21nValuesTys(pty any) any {
 	if (pty == nil) {
 		return nil
 	} else if (pairp(pty) &&
-		alTruthy(xaeProperListP(pty)) &&
+		alTruthy(xaeCaseProperP(pty)) &&
 		symbolp(alHead(pty)) &&
 		alEqual(stringDowncase(alStr(alHead(pty))), "values")) {
 		return alTail(pty)
@@ -2366,7 +2366,7 @@ func xaeT21nBindEnv(ps any, ptys any, env any, cx any) any {
 
 // Rewrites one expression (see T21A.6).
 func xaeT21nEx(e any, env any, cx any) any {
-	if (!(pairp(e) && alTruthy(xaeProperListP(e)))) {
+	if (!(pairp(e) && alTruthy(xaeCaseProperP(e)))) {
 		return e
 	} else if (symbolp(alHead(e)) && (!(alHead(e) == nil))) {
 		return xaeT21nForm(stringDowncase(alStr(alHead(e))), e, alTail(e), env, cx)
@@ -2623,19 +2623,6 @@ func xaeT21nSpMethodP(h string, cx any) bool {
 	return ((!(tr == nil)) && pairp(alAt(tr, 1)) && (alTail(alAt(tr, 1)) == nil))
 }
 
-// Index of the first parameter declared with the trait's own type variable `tp` (the dispatch receiver), or -1.
-func xaeT21nSelfIdx(ptys any, tp string, i int64) int64 {
-	if (!pairp(ptys)) {
-		return -1
-	} else if (symbolp(alHead(ptys)) &&
-		(!(alHead(ptys) == nil)) &&
-		alEqual(stringDowncase(alStr(alHead(ptys))), tp)) {
-		return i
-	} else {
-		return xaeT21nSelfIdx(alTail(ptys), tp, alWrap((i + 1)))
-	}
-}
-
 // Rewrites a single-parameter trait call `(m arg ...)`: the receiver's static type picks the impl closure (or a
 // parameterized-impl specialization) the compiler would call; an unresolved receiver keeps run-time dispatch.
 func xaeT21nTcall(e any, args any, env any, cx any) any {
@@ -2645,7 +2632,7 @@ func xaeT21nTcall(e any, args any, env any, cx any) any {
 	tp := stringDowncase(alStr(alHead(alAt(alGet(alAt(t15, 1), tnm), 1))))
 	ptys := alAt(msig, 2)
 	sargs := xaeT21nExs(args, env, cx, nil)
-	si := xaeT21nSelfIdx(ptys, tp, 0)
+	si := xaeT12FindTparamIdx(ptys, tp, 0)
 	if ((si < 0) || (!(xaeProperListLenLoop(args, 0) == xaeProperListLenLoop(ptys, 0)))) {
 		return alCons(alHead(e), sargs)
 	} else {
@@ -2711,7 +2698,7 @@ func xaeT21nDisp(tnm string, m string, d any, cx any) any {
 // dispatches through its vtable).
 func xaeT21nChkP(d any, tn string, cx any) bool {
 	return ((!(d == nil)) &&
-		(alTruthy(xaeT21nMentP(d, alAt(cx, 1))) || alTruthy(xaeT21nOpenP(d, alAt(cx, 5)))) &&
+		(alTruthy(xaeT21nMentP(d, alAt(cx, 1))) || alTruthy(xaeT21nMentP(d, alAt(cx, 5)))) &&
 		alTruthy(xaeT21nKnownTyP(d, tn, cx)) &&
 		(!(pairp(d) && alEq(alHead(d), alSym("dyn")))))
 }
@@ -2724,7 +2711,7 @@ func xaeT21nChkP(d any, tn string, cx any) bool {
 // left to run-time dispatch.
 func xaeT21nKnownTyP(ty any, tn string, cx any) bool {
 	if pairp(ty) {
-		return (symbolp(alHead(ty)) && (!(alHead(ty) == nil)) && alTruthy(xaeProperListP(ty)))
+		return (symbolp(alHead(ty)) && (!(alHead(ty) == nil)) && alTruthy(xaeCaseProperP(ty)))
 	} else if (symbolp(ty) && (!(ty == nil))) {
 		h := alStr(ty)
 		return (alHas(alAt(cx, 1), h) ||
@@ -2803,7 +2790,7 @@ func xaeT21nImplOkP(tn string, ty any, cx any, d int64) bool {
 func xaeT21nTgBind(bi any, ty any, cx any) (any, any) {
 	tg := alHead(alAt(bi, 1))
 	if (pairp(tg) &&
-		alTruthy(xaeProperListP(ty)) &&
+		alTruthy(xaeCaseProperP(ty)) &&
 		alTruthy(xaeT21nDistTpsP(alTail(tg), alAt(bi, 3), map[any]any{})) &&
 		(xaeProperListLenLoop(alTail(tg), 0) == xaeProperListLenLoop(alTail(ty), 0))) {
 		return true, xaeT21nZip(alTail(tg), alTail(ty), map[any]any{})
@@ -2866,7 +2853,7 @@ func xaeT21nWcsWalk(ws any, bm any, chk any) bool {
 		w := alHead(ws)
 		ta := func() any {
 			if (pairp(w) &&
-				alTruthy(xaeProperListP(w)) &&
+				alTruthy(xaeCaseProperP(w)) &&
 				symbolp(alHead(w)) &&
 				(!(alHead(w) == nil)) &&
 				(!(alEqual(alStr(alHead(w)), "=")))) {
@@ -3013,7 +3000,7 @@ func xaeT21nChkCalls(trs any, d any, cx any) bool {
 
 // True when static type `d` mentions a type variable of the template being rewritten (context slot 6).
 func xaeT21nAbsMentP(d any, cx any) bool {
-	return ((!(alAt(cx, 6) == nil)) && alTruthy(xaeT21nOpenP(d, alAt(alAt(cx, 6), 1))))
+	return ((!(alAt(cx, 6) == nil)) && alTruthy(xaeT21nMentP(d, alAt(alAt(cx, 6), 1))))
 }
 
 // Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
@@ -3027,7 +3014,7 @@ func xaeT21nChkEntail(tn string, d0 any, cx any) bool {
 		return true
 	} else if symbolp(d) {
 		return xaeT21nEntTrs([]any{tn}, d, cx)
-	} else if (!(symbolp(alHead(d)) && (!(alHead(d) == nil)) && alTruthy(xaeProperListP(d)))) {
+	} else if (!(symbolp(alHead(d)) && (!(alHead(d) == nil)) && alTruthy(xaeCaseProperP(d)))) {
 		return true
 	} else if alTruthy(xaeT21nConcImplP(tn, alStr(alHead(d)), alMapGetOr(alAt(alAt(cx, 0), 2), tn, nil))) {
 		return true
@@ -3092,7 +3079,7 @@ func xaeT21nEntTrs(trs any, bt any, cx any) bool {
 // xae-t21n-ent-trs at a constrained generic's binding `bt` when it mentions a type variable of the template; a closed
 // binding is checked when the call runs.
 func xaeT21nEntOpen(trs any, bt any, cx any) bool {
-	return ((!(alTruthy(xaeT21nOpenP(bt, alAt(alAt(cx, 6), 1))))) || alTruthy(xaeT21nEntTrs(trs, bt, cx)))
+	return ((!(alTruthy(xaeT21nMentP(bt, alAt(alAt(cx, 6), 1))))) || alTruthy(xaeT21nEntTrs(trs, bt, cx)))
 }
 
 // Checks a `pack-dyn` for trait `tn` at receiver `d` over the template's own type variables, as the compiler's
@@ -3114,9 +3101,9 @@ func xaeT21nEntailedP(tn string, ty any, cx any, d int64) bool {
 		return true
 	} else if (symbolp(ty) && (!(ty == nil)) && alHas(bs, alStr(ty))) {
 		return xaeEffMemberP(tn, alGet(bs, alStr(ty)))
-	} else if (!(alTruthy(xaeT21nOpenP(ty, bs)))) {
+	} else if (!(alTruthy(xaeT21nMentP(ty, bs)))) {
 		return xaeT21nImplOkP(tn, ty, cx, 0)
-	} else if (pairp(ty) && symbolp(alHead(ty)) && (!(alHead(ty) == nil)) && alTruthy(xaeProperListP(ty))) {
+	} else if (pairp(ty) && symbolp(alHead(ty)) && (!(alHead(ty) == nil)) && alTruthy(xaeCaseProperP(ty))) {
 		bi := alGet(alAt(cx, 3), alCat(tn, "|", alStr(alHead(ty))))
 		return ((!(bi == nil)) &&
 			alTruthy(func() any {
@@ -3158,7 +3145,7 @@ func xaeT21nEntAllP(trs any, bt any, cx any, d int64) bool {
 // of blanket impls (`xa-trdyn-erasable-p`): a constructor application whose constructor has, for the trait and every
 // supertrait, a parameterized impl that constrains no element, and a spec with no associated-type binding.
 func xaeT21nChkOpenPack(sp any, d any, cx any) bool {
-	if ((!(alTruthy(xaeT21nOpenP(d, alAt(cx, 5))))) ||
+	if ((!(alTruthy(xaeT21nMentP(d, alAt(cx, 5))))) ||
 		((alAt(sp, 2) == nil) &&
 			pairp(d) &&
 			alTruthy(xaeT21nFreeImplsP(alCons(alAt(sp, 0), xaeT21nAllSups(alAt(sp, 0), cx)), alStr(alHead(d)), cx)))) {
@@ -3193,17 +3180,6 @@ func xaeT21nCsFreeP(cs any) bool {
 		return (!pairp(alTail(cs)))
 	} else if (symbolp(alHead(cs)) || (pairp(alHead(cs)) && (alTail(alHead(cs)) == nil))) {
 		return xaeT21nCsFreeP(alTail(cs))
-	} else {
-		return nil
-	}
-}
-
-// True when normalized type `ty` mentions a name of set `tvs` (a type variable of the enclosing unconstrained generic).
-func xaeT21nOpenP(ty any, tvs any) bool {
-	if (symbolp(ty) && (!(ty == nil))) {
-		return alHas(tvs, alStr(ty))
-	} else if pairp(ty) {
-		return (alTruthy(xaeT21nOpenP(alHead(ty), tvs)) || alTruthy(xaeT21nOpenP(alTail(ty), tvs)))
 	} else {
 		return nil
 	}
@@ -3380,8 +3356,8 @@ func xaeT21nGmatch1(p any, a any, tpset any, smap any, b any) any {
 		}
 	} else if (pairp(pn) &&
 		pairp(a) &&
-		alTruthy(xaeProperListP(pn)) &&
-		alTruthy(xaeProperListP(a)) &&
+		alTruthy(xaeCaseProperP(pn)) &&
+		alTruthy(xaeCaseProperP(a)) &&
 		symbolp(alHead(pn)) &&
 		(!(alHead(pn) == nil)) &&
 		alEq(alHead(pn), alHead(a)) &&
@@ -3428,7 +3404,7 @@ func xaeT21nGconsP(bt any, a any, smap any) bool {
 
 // Normalized type `ty` with every `(? any)` inside it read as `any`.
 func xaeT21nUnopt(ty any) any {
-	if (!(pairp(ty) && alTruthy(xaeProperListP(ty)))) {
+	if (!(pairp(ty) && alTruthy(xaeCaseProperP(ty)))) {
 		return ty
 	} else if (symbolp(alHead(ty)) &&
 		alEqual(alStr(alHead(ty)), "?") &&
@@ -3602,7 +3578,7 @@ func xaeT21nPackTrSpecs(trs any, d any, cx any, vis any, acc any) any {
 				if ((!(tr == nil)) &&
 					(!(bl == nil)) &&
 					(alTruthy(xaeT21nMentP(bl, alAt(cx, 1))) || alHas(alAt(cx, 1), hn)) &&
-					((!(alTruthy(xaeT21nOpenP(bl, alAt(cx, 5))) ||
+					((!(alTruthy(xaeT21nMentP(bl, alAt(cx, 5))) ||
 							(alTruthy(xaeT21nAbsMentP(bl, cx)) && (!(alTruthy(xaeT21nMentP(bl, alAt(cx, 1)))))))) ||
 						alTruthy(xaeT21nCsFreeP(alAt(bi, 4)))) &&
 					alTruthy(xaeT21nPackCsOkP(alAt(bi, 4), xaeT21nZip(alAt(bi, 0), bl, map[any]any{}), cx))) {
@@ -3768,7 +3744,7 @@ func xaeT21nSteps(steps any, ct any, env any, cx any, acc any) any {
 		hd := func() any {
 			if (symbolp(s) && (!(s == nil))) {
 				return s
-			} else if (pairp(s) && alTruthy(xaeProperListP(s)) && symbolp(alHead(s)) && (!(alHead(s) == nil))) {
+			} else if (pairp(s) && alTruthy(xaeCaseProperP(s)) && symbolp(alHead(s)) && (!(alHead(s) == nil))) {
 				return alHead(s)
 			} else {
 				return nil
@@ -3814,7 +3790,7 @@ func xaeT21nStepTy(s any, ct any, env any, cx any) any {
 	env2 := alPut(env, xaeT21nThrName(), ct)
 	if (symbolp(s) && (!(s == nil))) {
 		return xaeT21nTy([]any{s, v}, env2, cx)
-	} else if (pairp(s) && alTruthy(xaeProperListP(s)) && symbolp(alHead(s)) && (!(alHead(s) == nil))) {
+	} else if (pairp(s) && alTruthy(xaeCaseProperP(s)) && symbolp(alHead(s)) && (!(alHead(s) == nil))) {
 		return xaeT21nTy(append(s, []any{v}), env2, cx)
 	} else {
 		return nil
@@ -3829,7 +3805,7 @@ func xaeT21nStepCall(h string, sargs0 any, ct any, env any, cx any) any {
 	tp := stringDowncase(alStr(alHead(alAt(alGet(alAt(t15, 1), tnm), 1))))
 	ptys := alAt(msig, 2)
 	k := xaeProperListLenLoop(sargs0, 0)
-	si := xaeT21nSelfIdx(ptys, tp, 0)
+	si := xaeT12FindTparamIdx(ptys, tp, 0)
 	if ((si < 0) || (!(alWrap((k + 1)) == xaeProperListLenLoop(ptys, 0)))) {
 		return alCons(nil, nil)
 	} else {
@@ -3879,21 +3855,10 @@ func xaeT21nScan(stk any, acc any) any {
 	}
 }
 
-// Names of `ks` not yet in `done`.
-func xaeT21nNewKeys(ks any, done any, acc any) any {
-	if (!pairp(ks)) {
-		return reverse(acc)
-	} else if alHas(done, alHead(ks)) {
-		return xaeT21nNewKeys(alTail(ks), done, acc)
-	} else {
-		return xaeT21nNewKeys(alTail(ks), done, alCons(alHead(ks), acc))
-	}
-}
-
 // Generates, round by round, every specialization reachable from the names in set `todo`; a chain deeper than the
 // compiler's monomorphization cap (16) fails with its diagnostic.
 func xaeT21nSpecs(todo any, d int64, cx any, done any, acc any) any {
-	ks := xaeT21nNewKeys(mapKeys(todo), done, nil)
+	ks := xaeT12MissingSet(mapKeys(todo), done, nil)
 	if (!pairp(ks)) {
 		return reverse(acc)
 	} else if (d > 16) {

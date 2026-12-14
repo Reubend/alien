@@ -85,7 +85,7 @@
          (t nil)))
       ((xae-t12-quote-type-p et)
        (let ((s (xae-t12-singleton-name et))) (if (null s) nil (vec 'syms (list s)))))
-      ((not (and (pairp et) (xae-proper-list-p et))) nil)
+      ((not (and (pairp et) (xae-case-proper-p et))) nil)
       (t (xae-t12s-ety-app et (xae-t12s-hd et) smap tpset)))))
 
 ;; Static type of a type constructor application (the parameterized half of `xae-t12s-ety-sty`).
@@ -136,7 +136,7 @@
              ((null arec) te)
              ((not (null (at arec 0))) nil)
              (t (xae-t12s-resolve (at arec 1) smap tpset (fx- depth 1))))))))
-    ((and (pairp te) (xae-t12s-nm (car te)) (xae-proper-list-p te) (not (xae-sym-bang-p (car te))))
+    ((and (pairp te) (xae-t12s-nm (car te)) (xae-case-proper-p te) (not (xae-sym-bang-p (car te))))
      (let* ((s (xae-t12s-nm (car te)))
             (arec (if (has tpset s) nil (xae-lookup-alias s smap))))
        (cond
@@ -181,7 +181,7 @@
     ((xae-t12-quote-type-p t0) (cat "'" (string-downcase (xae-format-sexp (cadr t0)))))
     ((symbolp t0)
      (if (null t0) "nil" (let ((s (string-downcase (str t0)))) (if (equal s "!pure") "()" s))))
-    ((not (and (pairp t0) (xae-proper-list-p t0))) (string-downcase (xae-format-sexp t0)))
+    ((not (and (pairp t0) (xae-case-proper-p t0))) (string-downcase (xae-format-sexp t0)))
     ((and (equal (xae-t12s-hd t0) "fn") (fx= (xae-proper-list-len-loop t0 0) 4) (xae-t12s-pure-eff-p (nth 3 t0)))
      (cat "(" (xae-t12s-fmt-list (list (car t0) (cadr t0) (nth 2 t0)) "") ")"))
     (t (cat "(" (xae-t12s-fmt-list t0 "") ")"))))
@@ -397,7 +397,7 @@
     (let* ((f (car forms))
            (hn (xae-t12s-hd f)))
       (cond
-        ((and (or (equal hn "progn") (equal hn "module")) (xae-proper-list-p f))
+        ((and (or (equal hn "progn") (equal hn "module")) (xae-case-proper-p f))
          (xae-t12s-collect (cdr forms) smap counts (xae-t12s-collect (cdr f) smap counts acc)))
         ((and (equal hn "__xa_mod_top") (fx>= (xae-proper-list-len-loop f 0) 3))
          (xae-t12s-collect (cdr forms) smap counts (xae-t12s-collect (list (nth 2 f)) smap counts acc)))
@@ -445,9 +445,9 @@
      (let ((q (cadr x)))
        (cond
          ((null q) 0)
-         ((and (pairp q) (xae-proper-list-p q)) (xae-proper-list-len-loop q 0))
+         ((and (pairp q) (xae-case-proper-p q)) (xae-proper-list-len-loop q 0))
          (t nil))))
-    ((and (equal (xae-t12s-hd x) "list") (xae-proper-list-p x) (xae-t12s-bi-p "list" env cx))
+    ((and (equal (xae-t12s-hd x) "list") (xae-case-proper-p x) (xae-t12s-bi-p "list" env cx))
      (xae-proper-list-len-loop (cdr x) 0))
     (t nil)))
 
@@ -904,7 +904,7 @@
 ;; Parses a length-indexed vector type `(vec T L)` / `(!vec T L)` / `(f64-vec L)` into #(kind elem len), mirroring
 ;; the compiler's `xa-vecn-parse` (the length still unvalidated), or nil.
 (def xae-t12s-vecn-parse (typ)
-  (if (not (and (pairp typ) (xae-t12s-nm (car typ)) (xae-proper-list-p typ)))
+  (if (not (and (pairp typ) (xae-t12s-nm (car typ)) (xae-case-proper-p typ)))
     nil
     (let* ((raw (xae-t12s-nm (car typ)))
            (kind (if (and (fx> (len raw) 1) (fx= (byte raw 0) 33)) (sub raw 1 (len raw)) raw))
@@ -928,7 +928,7 @@
   (cond
     ((not (pairp items)) rem)
     ((equal (xae-t12s-nm (car items)) "&open") rem)
-    ((and (pairp (car items)) (xae-proper-list-p (car items)) (pairp (cdr (car items))))
+    ((and (pairp (car items)) (xae-case-proper-p (car items)) (pairp (cdr (car items))))
      (xae-t12s-rec-roles-push (cdr items) (cons (cons (xae-t12s-last (car items)) nil) rem)))
     (t (xae-t12s-rec-roles-push (cdr items) rem))))
 
@@ -942,7 +942,7 @@
        (let* ((l (at pr 2))
               (rem1 (if (pairp l) (xae-t21-roles-push-len l rem) (cons (cons l t) rem))))
          (if (null (at pr 1)) rem1 (cons (cons (at pr 1) nil) rem1))))
-      ((not (and (pairp typ) (xae-proper-list-p typ))) rem)
+      ((not (and (pairp typ) (xae-case-proper-p typ))) rem)
       ((or (equal hn "record") (equal hn "!record")) (xae-t12s-rec-roles-push (cdr typ) rem))
       ((and (equal hn "fn") (pairp (cdr typ)))
        (xae-t12s-roles-push-args (cadr typ) (xae-t12s-roles-push-args (cddr typ) rem)))
@@ -967,7 +967,7 @@
            (if (and (not (null s)) (has tpset s))
              (xae-t12s-roles-loop rem tpset lens (put vals s t))
              (xae-t12s-roles-loop rem tpset lens vals))))
-        ((and (pairp typ) (xae-proper-list-p typ)) (xae-t12s-roles-loop (xae-t12s-roles-push typ rem) tpset lens vals))
+        ((and (pairp typ) (xae-case-proper-p typ)) (xae-t12s-roles-loop (xae-t12s-roles-push typ rem) tpset lens vals))
         (t (xae-t12s-roles-loop rem tpset lens vals))))))
 
 ;; Signature type annotations in role-scan form: every typed parameter, then every `-> T` in the definition tail.
@@ -975,7 +975,7 @@
   (cond
     ((pairp ps)
      (xae-t12s-sig-types (cdr ps) rest
-       (if (and (pairp (car ps)) (xae-proper-list-p (car ps)) (pairp (cdr (car ps))))
+       (if (and (pairp (car ps)) (xae-case-proper-p (car ps)) (pairp (cdr (car ps))))
          (cons (cons (cadr (car ps)) nil) acc)
          acc)))
     ((not (pairp rest)) acc)
@@ -983,20 +983,13 @@
      (xae-t12s-sig-types nil (cddr rest) (cons (cons (cadr rest) nil) acc)))
     (t (xae-t12s-sig-types nil (cdr rest) acc))))
 
-;; First length parameter that is also a value type parameter, or nil.
-(def xae-t12s-first-clash (lens vals)
-  (cond
-    ((not (pairp lens)) nil)
-    ((has vals (car lens)) (car lens))
-    (t (xae-t12s-first-clash (cdr lens) vals))))
-
 ;; Rejects a generic header that uses one parameter as BOTH a vector length and a value type, mirroring the
 ;; compiler's `xa-vecn-chk-sig-roles`: no instantiation could satisfy both roles.
 (def xae-t12s-chk-roles ((fname str) tpset ps rest)
   (if (fx= (len tpset) 0)
     t
     (bind (lens vals) (xae-t12s-roles-loop (xae-t12s-sig-types ps rest nil) tpset nil (map))
-      (let ((bad (xae-t12s-first-clash lens vals)))
+      (let ((bad (xae-t12-hy-first-hit lens vals)))
         (if (null bad)
           t
           (xae-raise (cat "Type error in " fname ": parameter " bad

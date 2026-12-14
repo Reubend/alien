@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 197 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 196 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3693,26 +3693,6 @@ def xav_tier2_verify_bound(arch: str, fent: list[Any], imap, afn, v2_p: bool, ha
                                 return xav_t2_check_raw_mv_no_tc(arch, fn_name, imap1, 0, al_len(imap1))
                             else:
                                 return (True, "OK")
-
-# Check one verified AArch64 MIR entry `fent` (instruction vector `imap`, liveness CFG `cfg` or nil) against the Tier-2
-# argument and raw-mv rules, given the dump's AIR-L module `lmod`: (values ok msg).
-def xav_a64_tier2_check(fent: list[Any], imap, cfg, lmod) -> tuple[bool, str]:
-    afns = xav_t2_lmod_funcs(lmod)
-    has_lmod = pairp(afns)
-    if (not al_truthy(has_lmod)):
-        return xav_tier2_verify_bound("a64", fent, imap, None, None, None, {})
-    else:
-        ok_a, msg_a = xav_t2_check_air_abi_mod(lmod)
-        if (not al_truthy(ok_a)):
-            return (None, msg_a)
-        else:
-            fn_name = (nth(0, fent) if (pairp(fent) and stringp(nth(0, fent))) else "?")
-            fmap = xav_t2_air_fn_map(afns, {})
-            ok_b, msg_b, afn = xav_t2_bind_one_air_fn(fent, fn_name, fmap, None, True)
-            if (not al_truthy(ok_b)):
-                return (None, msg_b)
-            else:
-                return xav_tier2_verify_bound("a64", fent, imap, afn, None, True, {})
 
 # Fill mutable `!vec` `v` from index `i` with elements of list `xs` in O(N) in place.
 # local

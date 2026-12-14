@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 84 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -523,39 +523,12 @@ pub fn xar_go_field_name(raw: Val, kw: Val) -> Val {
     }
 }
 
-/// Collect user-defined function and macro names across top-level and module forms to guard Go predeclared/helper names.
-pub fn xar_go_user_defs_loop(stk: Val, acc: Val) -> Val {
-    if stk.is_none() {
-        acc
-    } else {
-        let f = head(stk);
-        let rest = tail(stk);
-        if (!(pairp(f) && symbolp(head(f)))) {
-            xar_go_user_defs_loop(rest, acc)
-        } else if ((al_eq(head(f), sym("def")) ||
-                al_eq(head(f), sym("defun")) ||
-                al_eq(head(f), sym("def-")) ||
-                al_eq(head(f), sym("defun-local"))) &&
-            pairp(tail(f)) &&
-            al_truthy(&(xar_fn_hdr_p(head(tail(f)))))) {
-            let (_fsym, fraw, _tps) = xar_split_fn_hdr(head(tail(f)));
-            xar_go_user_defs_loop(rest, map_put(acc, fraw, true))
-        } else if (al_eq(head(f), sym("defmacro")) && pairp(tail(f)) && symbolp(head(tail(f)))) {
-            xar_go_user_defs_loop(rest, map_put(acc, head(tail(f)).to_string(), true))
-        } else if (al_eq(head(f), sym("module")) && pairp(tail(f))) {
-            xar_go_user_defs_loop(xar_append_fast(tail(tail(f)), rest), acc)
-        } else {
-            xar_go_user_defs_loop(rest, acc)
-        }
-    }
-}
-
 /// Build the per-program Go keyword, `scache`, and injective mangling map preventing symbol, builtin, and helper collisions.
 pub fn xar_go_build_mangle(forms: Val, stbl: Val) -> Val {
     let kw00 = map_put(xar_go_kw_map(), "qm-on", true);
     let kw0 = xar_top_slash_marks(stbl, xar_merge_map(kw00, xar_qual_mods_loop(forms, HashMap::new())));
     let names = xar_collect_syms(forms, None, HashMap::new(), None);
-    let udefs = xar_go_user_defs_loop(forms, HashMap::new());
+    let udefs = xar_user_defs_loop(forms, HashMap::new());
     let inames = xar_go_internal_names();
     let res0 = map_put(xar_list_to_set(xar_go_helper_names()), "_", true);
     let taken0 = xar_mark_internal(map_keys(inames), res0);
@@ -1103,15 +1076,6 @@ pub fn xar_go_int_lit(q: Val) -> Val {
         concat("alBigInt(\"", q.to_string(), "\")")
     } else {
         q.to_string()
-    }
-}
-
-/// Dispatch numeric literals to the Go integer or floating-point literal renderer.
-pub fn xar_go_num_lit(x: Val) -> Val {
-    if f64p(x) {
-        xar_go_f64_lit(x)
-    } else {
-        xar_go_int_lit(x)
     }
 }
 

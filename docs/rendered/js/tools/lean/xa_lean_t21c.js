@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 66 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -87,62 +87,6 @@ function xalT21cLinShapeP(x) {
   );
 }
 
-/** True when a compound form is headed by a boolean predicate rather than a linear length operator. */
-/** @param {unknown} p0 @returns {boolean} */
-function xalT21cPredHeadP(p0) {
-  if ((!(pairp(p0) && symbolp(head(p0)) && (!(head(p0) === null))))) {
-    return null;
-  } else {
-    const s = stringDowncase(al_str(head(p0)));
-    return (
-      al_equal(s, "=") ||
-      (
-        al_equal(s, "<") ||
-        (
-          al_equal(s, ">") ||
-          (
-            al_equal(s, "<=") ||
-            (
-              al_equal(s, ">=") ||
-              (
-                al_equal(s, "fx=") ||
-                (
-                  al_equal(s, "fx<") ||
-                  (
-                    al_equal(s, "fx>") ||
-                    (
-                      al_equal(s, "fx<=") ||
-                      (
-                        al_equal(s, "fx>=") ||
-                        (
-                          al_equal(s, "and") ||
-                          (
-                            al_equal(s, "or") ||
-                            (
-                              al_equal(s, "not") ||
-                              (
-                                al_equal(s, "eq") ||
-                                (
-                                  al_equal(s, "equal") ||
-                                  (al_equal(s, "null") || (al_equal(s, "pairp") || (al_equal(s, "vecp") || al_equal(s, "mapp"))))
-                                )
-                              )
-                            )
-                          )
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    );
-  }
-}
-
 /** Build a C10 fail-closed diagnostic for an unmodelled linear-length obligation. */
 /** @param {string} ctx @param {string} reason @returns {[boolean, unknown]} */
 function xalT21cC10(ctx, reason) {
@@ -156,34 +100,13 @@ function xalT21cInBoundP(v, lim) {
   return (al_bool((v >= (0n - lim))) && al_bool((v <= lim)));
 }
 
-/** Byte-wise < comparison for canonical variable ordering in linear length terms. */
-// local
-/** @param {string} a @param {string} b @param {bigint} i @param {bigint} na @param {bigint} nb @returns {boolean} */
-function xalT21cStrLtLoop(a, b, i, na, nb) {
-  if ((i >= na)) {
-    return al_bool((nb > na));
-  } else if ((i >= nb)) {
-    return null;
-  } else {
-    const ca = al_at(a, i);
-    const cb = al_at(b, i);
-    if ((ca < cb)) {
-      return true;
-    } else if ((ca > cb)) {
-      return null;
-    } else {
-      return xalT21cStrLtLoop(a, b, al_wrap((i + 1n)), na, nb);
-    }
-  }
-}
-
 /** Compare two symbols by lowercased string name. */
 // local
 /** @param {string} a @param {string} b @returns {boolean} */
 function xalT21cSymLtP(a, b) {
   const sa = stringDowncase(al_str(a));
   const sb = stringDowncase(al_str(b));
-  return xalT21cStrLtLoop(sa, sb, 0n, al_len(sa), al_len(sb));
+  return xalT12StrLtLoop(sa, sb, 0n, al_len(sa), al_len(sb));
 }
 
 /** Merge two sorted (sym . coeff) lists with exact addition, checking intermediate bounds. */
@@ -727,23 +650,10 @@ function xalT21cAddTermVars(ts, acc) {
 function xalT21cCheckLvClashes(lvs, types, rawret) {
   if ((lvs === null)) {
     return null;
-  } else if (al_truthy(xalT21cLvElemClashP(types, head(lvs), rawret))) {
+  } else if (al_truthy(xalT12LenvarElemClash(types, head(lvs), rawret))) {
     return ("Type error: header parameter " + al_str(head(lvs)) + " is used as both a length variable and an element type variable");
   } else {
     return xalT21cCheckLvClashes(tail(lvs), types, rawret);
-  }
-}
-
-/** Check whether lv occurs outside top-level length slots in types or rawret. */
-// local
-/** @param {unknown} types @param {unknown} lv @param {unknown} rawret @returns {boolean} */
-function xalT21cLvElemClashP(types, lv, rawret) {
-  if ((!pairp(types))) {
-    return xalT12TyNonlenMentionsP(rawret, lv);
-  } else if (al_truthy(xalT12TyNonlenMentionsP(head(types), lv))) {
-    return true;
-  } else {
-    return xalT21cLvElemClashP(tail(types), lv, rawret);
   }
 }
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 184 fns, 0 structs | 25 effectful]
+# [Alien pure view (python) | 181 fns, 0 structs | 24 effectful]
 # effects: sys-exec=9
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -313,43 +313,6 @@ def xac_apply_imp_types(f: tuple[Any, Any], cur_mod: Any, tmap: XacStrintmap, me
             return xac_bind_imported_tkeys(keys, tm, None, True, t1)
         else:
             return t1
-
-# Collect struct/data/type-alias arities and imported type bindings across top-level and module forms.
-def xac_collect_tdecls_loop(forms: list[Any], cur_mod: Any, tmap: XacStrintmap, mexps: XacOpts, mtyps: XacModtypemap) -> XacStrintmap:
-    if (forms is None):
-        return tmap
-    else:
-        f = head(forms)
-        rem = tail(forms)
-        if (not (pairp(f) and symbolp(head(f)))):
-            return xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps)
-        else:
-            hn = string_downcase(str(head(f)))
-            if (al_equal(hn, "module") and pairp(tail(f)) and symbolp(head(tail(f)))):
-                mname = string_downcase(str(head(tail(f))))
-                in_tmap = xac_collect_tdecls_loop(tail(tail(f)), mname, tmap, mexps, mtyps)
-                return xac_collect_tdecls_loop(rem, cur_mod, in_tmap, mexps, mtyps)
-            elif ((al_equal(hn, "struct") or
-                    al_equal(hn, "defstruct") or
-                    al_equal(hn, "data") or
-                    al_equal(hn, "type")) and
-                pairp(tail(f))):
-                nm = xac_type_hdr_name(head(tail(f)))
-                if (nm is None):
-                    return xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps)
-                else:
-                    ar = xac_tparam_cnt(head(tail(f)))
-                    t1 = (map_put(tmap, nm, ar) if (cur_mod is None) else map_put(tmap, (cur_mod + "/" + nm), ar))
-                    mt1 = (
-                        mtyps
-                        if (cur_mod is None)
-                        else map_put(mtyps, cur_mod, map_put(al_map_get_or(mtyps, cur_mod, {}), nm, True))
-                    )
-                    return xac_collect_tdecls_loop(rem, cur_mod, t1, mexps, mt1)
-            elif al_equal(hn, "import"):
-                return xac_collect_tdecls_loop(rem, cur_mod, xac_apply_imp_types(f, cur_mod, tmap, mexps, mtyps), mexps, mtyps)
-            else:
-                return xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps)
 
 # Apply top-level (import ...) type bindings to build the effective type map for a scope.
 def xac_resolve_imp_tmap_loop(forms: list[Any], cur_mod: Any, tmap: XacStrintmap, mexps: XacOpts, mtyps: XacModtypemap) -> XacStrintmap:
@@ -768,10 +731,6 @@ def xac_defun_has_ensures_with(f: Any, tmap: XacStrintmap) -> bool:
             return xac_split_contracts_has_ens_p(xac_skip_cap_spec(after), None)
     else:
         return None
-
-# Check whether a function definition declares an ensures contract using no extra user type map.
-def xac_defun_has_ensures_p(f: Any) -> bool:
-    return xac_defun_has_ensures_with(f, {})
 
 # Test whether a top-level form is a Wave-T9C `(impl (Trait Type) (def m ...) ...)` declaration whose method
 # clauses hold ordinary def bodies the contract and spec scanners must still see.
@@ -3749,12 +3708,6 @@ def xac_stream_fd_with_stat(p: str) -> tuple[Any, Any]:
             return cons("", st)
         else:
             return cons(None, st)
-
-# Returns the fd number string for fd-style paths, "" for other stream
-# paths (FIFO, char device, socket), nil for ordinary paths.
-# !caps: (!fs-ro !try)
-def xac_stream_fd(p: str) -> Any:
-    return head(xac_stream_fd_with_stat(p))
 
 # fd paths are read through /proc/<our pid>/fd/N (the child sees its own fds
 # on /dev/fd), everything is capped with head -c.

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 309 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 302 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -187,23 +187,6 @@ function xalT15Rctx(ralias: unknown, reg: unknown, canon: unknown, refs: unknown
 // local
 function xalT15Rinfo(sname: unknown, closed: unknown, fields: unknown): unknown {
   return [sname, closed, fields];
-}
-
-/** Value-field name of record field `idx`. */
-// local
-function xalT15Kfield(idx: bigint): string {
-  return ("k" + al_str(idx));
-}
-
-/** Presence-flag field name of optional record field `idx`. */
-// local
-function xalT15Hfield(idx: bigint): string {
-  return ("h" + al_str(idx));
-}
-
-/** Accessor or updater symbol of a synthesized record struct. */
-export function xalT15RecOp(sname: string, op: string): unknown {
-  return stringToSymbol((stringDowncase(sname) + "-" + op));
 }
 
 /** Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`. */
@@ -3746,18 +3729,6 @@ function xalT15ChkDefaultUsed(tns: unknown, gt: unknown): unknown {
   }
 }
 
-/** True when some method carries a default body. */
-// local
-function xalT15HasDefault(ms: unknown): boolean {
-  if ((ms === null)) {
-    return null;
-  } else if ((!(al_at(head(ms), 4n) === null))) {
-    return true;
-  } else {
-    return xalT15HasDefault(tail(ms));
-  }
-}
-
 /** First default method that no instance inherits (each instance overrides it, or there is none), or nil. */
 // local
 function xalT15UnusedDefault(ms: unknown, is: unknown): unknown {
@@ -4255,47 +4226,6 @@ export function xalT15RecPredDef(ri: unknown): unknown {
   }
 }
 
-/**
- * Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
- * literals combined by and/or/not; anything else is `'bad` (fail closed).
- */
-export function xalT15RefLean(p: unknown, rd: string): unknown {
-  if ((pairp(p) && al_truthy(member(head(p), [sym("and"), sym("or")])) && pairp(tail(p)))) {
-    return xalT15RefLeanJoin(tail(p), rd, (al_eq(head(p), sym("and")) ? " && " : " || "), null);
-  } else if ((pairp(p) && al_eq(head(p), sym("not")) && pairp(tail(p)) && (tail(tail(p)) === null))) {
-    const r = xalT15RefLean(head(tail(p)), rd);
-    if (al_eq(r, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return ("(!" + r + ")");
-    }
-  } else if ((pairp(p) &&
-    al_truthy(member(head(p), [sym("<"), sym("<="), sym(">"), sym(">="), sym("=")])) &&
-    (xalProperListLen(p) === 3n) &&
-    al_eq(head(tail(p)), sym("__xal_fld")) &&
-    numberp(nth(2n, p)) &&
-    (!(f64p(nth(2n, p)))))) {
-    return ("(match " + rd + " with | AVal.int x => decide (x " + (al_eq(head(p), sym("=")) ? "=" : al_str(head(p))) + " " + al_str(nth(2n, p)) + ") | _ => false)");
-  } else {
-    return sym("bad");
-  }
-}
-
-/** Join translated predicates with a Lean connective. */
-// local
-function xalT15RefLeanJoin(ps: unknown, rd: string, op: string, acc: unknown): unknown {
-  if ((ps === null)) {
-    return ("(" + xalJoin(reverse(acc), op) + ")");
-  } else {
-    const r = xalT15RefLean(head(ps), rd);
-    if (al_eq(r, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return xalT15RefLeanJoin(tail(ps), rd, op, cons(r, acc));
-    }
-  }
-}
-
 /** Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head. */
 // local
 function xalT15RefConjs(fs: unknown, acc: unknown): unknown {
@@ -4318,21 +4248,6 @@ function xalT15RefConjs(fs: unknown, acc: unknown): unknown {
       return xalT15RefConjs(tail(fs), cons(r, acc));
     } else {
       return xalT15RefConjs(tail(fs), cons(("(!aMapHasB v " + k + " || " + r + ")"), acc));
-    }
-  }
-}
-
-/** Translate every predicate of one field. */
-// local
-function xalT15RefList(ps: unknown, rd: string, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    const r = xalT15RefLean(head(ps), rd);
-    if (al_eq(r, sym("bad"))) {
-      return sym("bad");
-    } else {
-      return xalT15RefList(tail(ps), rd, cons(r, acc));
     }
   }
 }

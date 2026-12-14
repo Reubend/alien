@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 215 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 212 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1844,21 +1844,6 @@ func xalT18bOtherImplP(tn string, tup any, st any) bool {
 	return (!(member(formatSexp(tup), alMapGetOr(alAt(st, 5), tn, nil)) == nil))
 }
 
-// Match a list of pattern types against concrete types over `vars`.
-// local
-func xalT18bMatchList(ps any, as any, vars any, bm any, assocs any) any {
-	if (!pairp(ps)) {
-		return alCons(true, bm)
-	} else {
-		r := xalT15Match(alHead(ps), alHead(as), vars, bm, assocs)
-		if (alHead(r) == nil) {
-			return r
-		} else {
-			return xalT18bMatchList(alTail(ps), alTail(as), vars, alTail(r), assocs)
-		}
-	}
-}
-
 // True when every variable in `vars` is bound in `bm`.
 // local
 func xalT18bAllBound(vars any, bm any) bool {
@@ -1997,7 +1982,7 @@ func xalT18bHasAllOther(trs any, ty any, st any) bool {
 // local
 func xalT18bPimplTry(pi any, tup any, st any) any {
 	vars := xalT18bMapCar(alAt(pi, 1))
-	m := xalT18bMatchList(alAt(pi, 4), tup, vars, map[any]any{}, map[any]any{})
+	m := xalT15MatchList(alAt(pi, 4), tup, vars, map[any]any{}, map[any]any{})
 	if ((alHead(m) == nil) ||
 		(!(alTruthy(xalT18bAllBound(vars, alTail(m))))) ||
 		(!(alTruthy(xalT18bPimplShorthandOk(alAt(pi, 1), alTail(m), st))))) {
@@ -2297,7 +2282,7 @@ func xalT18bServeLoop(pis any, tup any, st any) any {
 // local
 func xalT18bParseGenHdr(hdr any) any {
 	g := stringDowncase(alStr(alHead(hdr)))
-	sw := xalT18bSplitWhere(alTail(hdr), nil)
+	sw := xalT15SplitWhere(alTail(hdr), nil)
 	return xalT18bSplitGenPre(
 		alHead(sw),
 		g,
@@ -2305,18 +2290,6 @@ func xalT18bParseGenHdr(hdr any) any {
 		nil,
 		func() any { if alEq(alTail(sw), alSym("none")) { return nil }; return alTail(sw) }(),
 	)
-}
-
-// Split a list at `:where` into `(cons pre post)` (`'none` if absent).
-// local
-func xalT18bSplitWhere(xs any, acc any) any {
-	if (!pairp(xs)) {
-		return alCons(reverse(acc), alSym("none"))
-	} else if alEq(alHead(xs), alSym(":where")) {
-		return alCons(reverse(acc), alTail(xs))
-	} else {
-		return xalT18bSplitWhere(alTail(xs), alCons(alHead(xs), acc))
-	}
 }
 
 // Partition generic pre-`:where` params into type vars, shorthand constraints, and effect vars.
@@ -2490,7 +2463,7 @@ func xalT18bExtEtrait(tr any, targs any, eargs any, tvars any, geps any, tm any,
 		return acc
 	} else {
 		inst := alHead(is)
-		m := xalT18bMatchList(targs, alAt(inst, 1), tvars, tm, map[any]any{})
+		m := xalT15MatchList(targs, alAt(inst, 1), tvars, tm, map[any]any{})
 		if (alHead(m) == nil) {
 			return xalT18bExtEtrait(tr, targs, eargs, tvars, geps, tm, em, imp, alTail(is), acc)
 		} else {
@@ -3067,7 +3040,7 @@ func xalT18bWbad(msg string, need any) any {
 func xalT18bResMethod(tr any, mrec any, atys any, want any, st any) any {
 	tps := alAt(tr, 1)
 	ptys := xalT18bParamTys(alAt(mrec, 1), nil)
-	m1 := xalT18bMatchList(ptys, atys, tps, map[any]any{}, alAt(st, 6))
+	m1 := xalT15MatchList(ptys, atys, tps, map[any]any{}, alAt(st, 6))
 	m2 := func() any { if (alTruthy(alHead(m1)) && (!(want == nil)) && (!(alAt(mrec, 2) == nil))) { return xalT15Match(alAt(mrec, 2), want, tps, alTail(m1), alAt(st, 6)) }; return m1 }()
 	if (alHead(m1) == nil) {
 		return xalT18bWbad(
@@ -3177,7 +3150,7 @@ func xalT18bResGen(gr any, atys any, want any, st any) any {
 	ptys := xalT18bParamTys(nth(2, f), nil)
 	rest0 := alTail(alTail(alTail(f)))
 	rt := func() any { if (pairp(rest0) && alTruthy(xalArrowSymP(alHead(rest0))) && pairp(alTail(rest0))) { return alHead(alTail(rest0)) }; return nil }()
-	m1 := xalT18bMatchList(ptys, atys, alAt(gr, 1), map[any]any{}, alAt(st, 6))
+	m1 := xalT15MatchList(ptys, atys, alAt(gr, 1), map[any]any{}, alAt(st, 6))
 	m2 := func() any { if (alTruthy(alHead(m1)) && (!(want == nil)) && (!(rt == nil))) { return xalT15Match(rt, want, alAt(gr, 1), alTail(m1), alAt(st, 6)) }; return m1 }()
 	if (!(alTruthy(alHead(m1)) && alTruthy(alHead(m2)))) {
 		return xalT18bWbad(
@@ -3310,7 +3283,7 @@ func xalT18bPlainRet(hd any, atys any, st any) any {
 		} else if (tvs == nil) {
 			return rt
 		} else {
-			m := xalT18bMatchList(ptys, atys, tvs, map[any]any{}, map[any]any{})
+			m := xalT15MatchList(ptys, atys, tvs, map[any]any{}, map[any]any{})
 			if alTruthy(alHead(m)) {
 				return xalT15Tsubst(rt, alTail(m))
 			} else {
@@ -3542,7 +3515,7 @@ func xalT18bTwLambda(e any, env any, st any) any {
 		body := func() any { if alTruthy(hasRet) { return alTail(alTail(alTail(alTail(e)))) }; return alTail(alTail(e)) }()
 		r := xalT18bTwTails(
 			body,
-			xalT18bParamEnv(alHead(alTail(e)), env),
+			xalT15ParamEnv(alHead(alTail(e)), env),
 			func() any { if alTruthy(hasRet) { return nth(3, e) }; return nil }(),
 			st,
 			nil,
@@ -3647,20 +3620,6 @@ func xalT18bTwCls(cls any, env any, want any, st any, acc any) any {
 	}
 }
 
-// Bind declared parameter types into `env`.
-// local
-func xalT18bParamEnv(ps any, env any) any {
-	if (!pairp(ps)) {
-		return env
-	} else if (symbolp(alHead(ps)) && (!(alHead(ps) == nil))) {
-		return xalT18bParamEnv(alTail(ps), alPut(env, alHead(ps), alSym("none")))
-	} else if (pairp(alHead(ps)) && symbolp(alHead(alHead(ps))) && pairp(alTail(alHead(ps)))) {
-		return xalT18bParamEnv(alTail(ps), alPut(env, alHead(alHead(ps)), alHead(alTail(alHead(ps)))))
-	} else {
-		return xalT18bParamEnv(alTail(ps), env)
-	}
-}
-
 // Expected tail type of a declared return: an inline refined scalar return `(T pred)` over a builtin scalar
 // contributes its base `T`, since the predicate is a contract and never part of the type a trait method's
 // declared result must match (a scalar name takes no type arguments, so no applied type is unwrapped here).
@@ -3722,14 +3681,7 @@ func xalT18bTwDef(d any, st any) any {
 			},
 		)
 		body := func() any { if alTruthy(hasCap) { return alTail(rest1) }; return rest1 }()
-		r := xalT18bTwTails(
-			body,
-			xalT18bParamEnv(nth(2, d), map[any]any{}),
-			xalT18bWantRet(rt),
-			st,
-			nil,
-			nil,
-		)
+		r := xalT18bTwTails(body, xalT15ParamEnv(nth(2, d), map[any]any{}), xalT18bWantRet(rt), st, nil, nil)
 		if (alAt(r, 0) == nil) {
 			return r
 		} else {
@@ -4008,11 +3960,11 @@ func xalT18bEmitForms(forms any, st any, reach any, dts any, hasRoots any, acc a
 		} else if ((!alTruthy(hasRoots)) &&
 			alTruthy(member(alHead(f), []any{alSym("law"), alSym("bidi-law"), alSym("verify-theorem")})) &&
 			(xalProperListLen(f) == 5)) {
-			rl := xalT18bTw(nth(3, f), xalT18bParamEnv(nth(2, f), map[any]any{}), nil, st)
+			rl := xalT18bTw(nth(3, f), xalT15ParamEnv(nth(2, f), map[any]any{}), nil, st)
 			if (alAt(rl, 0) == nil) {
 				return rl
 			} else {
-				rr := xalT18bTw(nth(4, f), xalT18bParamEnv(nth(2, f), map[any]any{}), nil, st)
+				rr := xalT18bTw(nth(4, f), xalT15ParamEnv(nth(2, f), map[any]any{}), nil, st)
 				if (alAt(rr, 0) == nil) {
 					return rr
 				} else {
@@ -4140,7 +4092,7 @@ func xalT18bPimplHasInstP(pi any, is any) bool {
 	if (is == nil) {
 		return nil
 	} else if (alEq(alAt(alHead(is), 5), alSym("param")) &&
-		alTruthy(alHead(xalT18bMatchList(
+		alTruthy(alHead(xalT15MatchList(
 			alAt(pi, 4),
 			alAt(alHead(is), 1),
 			xalT18bMapCar(alAt(pi, 1)),

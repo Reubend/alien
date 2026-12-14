@@ -1,4 +1,3 @@
-
 ;; Runtime `equal` compares maps order-insensitively and floats numerically, but Lean's derived structural `=` does not.
 ;; A typed `equal` may therefore be emitted as `=` only when the compared kind contains no AVal / float / generic
 ;; payload (those compare through aEqual/aValEq in the untyped path instead).
@@ -798,7 +797,7 @@
      (let* ((hd (car expr))
             (args (cdr expr))
             (len (xal-proper-list-len args))
-            (aop (xal-contract-arith-op hd))
+            (aop (xal-typed-arith-op hd))
             (fxop (xal-fx-bin-int-fn hd))
             (cop (xal-contract-cmp-prop-op hd))
             (vmap (xal-tenv-vmap tenv))
@@ -1475,10 +1474,6 @@
                               (vec nil fail-msg tsigs)
                               (vec t (cat tdef vlen-thm spec-thm inv-thm) tsigs-out))))))))))))))))
 
-;; Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-(def xal-try-emit-typed-defun (d tsigs tenv cg nf is-rec in-mutual)
-  (xal-try-emit-typed-defun-c d tsigs (xal-tsigs-make-cache tsigs) tenv cg nf is-rec in-mutual))
-
 ;; Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 (def xal-tenv-with-tparams (tenv tps)
   (if (null tenv)
@@ -1512,10 +1507,6 @@
                           (cat "def " lname "_int " ipstr " : Int :=\n  " ibstr "\n\n")))
                       "")))
         (vec t (cat head ihead (at tres 1)) (at tres 2))))))
-
-;; Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-(def xal-emit-nonfuel-defun (d nf tsigs tenv cg)
-  (xal-emit-nonfuel-defun-c d nf tsigs (xal-tsigs-make-cache tsigs) tenv cg))
 
 ;; Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 (def xal-emit-mutual-defun (d nf tenv)
@@ -1568,10 +1559,6 @@
                (sig (if (and (not (eq ts2 tsigs)) (has ts2 nm)) (cons nm (get ts2 nm)) nil)))
           (vec t (at res 1) sig))))))
 
-;; Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-(def xal-emit-nonfuel-defun-arena (d nf tsigs tenv cg)
-  (xal-emit-nonfuel-defun-arena-c d nf tsigs (xal-tsigs-make-cache tsigs) tenv cg))
-
 ;; Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
 (def- xal-emit-nonfuel-defuns-loop-c (defuns nf tsigs tcache tenv cg acc)
   (if (null defuns)
@@ -1610,10 +1597,6 @@
         (let* ((ts2 (at res 2))
                (sig (if (and (not (eq ts2 tsigs)) (has ts2 nm)) (cons nm (get ts2 nm)) nil)))
           (vec t (at res 1) sig))))))
-
-;; Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-(def xal-emit-rec-typed-arena (d cyc cg nf tsigs tenv)
-  (xal-emit-rec-typed-arena-c d cyc cg nf tsigs (xal-tsigs-make-cache tsigs) tenv))
 
 ;; Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
 (def- xal-emit-rec-typed-loop-c (defuns cyc cg nf tsigs tcache tenv acc)
@@ -1929,80 +1912,6 @@
               (xal-match-exhaust-step (cdr cls) has-adt (or cov-wild is-wc)
                 nbt nbf saw-guard now-prev nadt nmixed nuadts (cons pat ung-pats) nb tenv))))))))
 
-;; Proves two patterns can never match the same value (different constructors, literals or vector arities at some
-;; common position); nil means they may overlap.
-(def xal-pats-disjoint-p (p1 p2 vmap)
-  (let ((c1 (xal-pat-ctor-name p1 vmap))
-        (c2 (xal-pat-ctor-name p2 vmap)))
-    (cond
-      ((and (not (null c1)) (not (null c2)))
-       (if (eq c1 c2)
-         (and (pairp p1) (pairp p2) (xal-pats-disjoint-list-p (cdr p1) (cdr p2) vmap))
-         t))
-      ((and (numberp p1) (numberp p2)) (not (equal p1 p2)))
-      ((and (stringp p1) (stringp p2)) (not (equal p1 p2)))
-      ((or (and (null p1) (eq p2 t)) (and (eq p1 t) (null p2))) t)
-      ((and (pairp p1) (pairp p2) (eq (car p1) 'cons) (eq (car p2) 'cons)
-            (fx= (xal-proper-list-len p1) 3) (fx= (xal-proper-list-len p2) 3))
-       (xal-pats-disjoint-list-p (cdr p1) (cdr p2) vmap))
-      ((and (pairp p1) (pairp p2) (eq (car p1) 'vec) (eq (car p2) 'vec)
-            (xal-proper-list-p p1) (xal-proper-list-p p2))
-       (if (fx= (xal-proper-list-len p1) (xal-proper-list-len p2))
-         (xal-pats-disjoint-list-p (cdr p1) (cdr p2) vmap)
-         t))
-      ((and (pairp p1) (pairp p2) (eq (car p1) 'list) (eq (car p2) 'list)
-            (xal-proper-list-p p1) (xal-proper-list-p p2))
-       (if (fx= (xal-proper-list-len p1) (xal-proper-list-len p2))
-         (xal-pats-disjoint-list-p (cdr p1) (cdr p2) vmap)
-         t))
-      ((or (and (xal-pat-seq-kind-p p1 'list) (xal-pat-seq-kind-p p2 'vec))
-           (and (xal-pat-seq-kind-p p1 'vec) (xal-pat-seq-kind-p p2 'list)))
-       t)
-      (t nil))))
-
-;; Classifies a pattern as matching only lists (`cons`/`list`) or only vectors (`vec`), so the two never overlap.
-(def xal-pat-seq-kind-p (p kind)
-  (and (pairp p) (symbolp (car p))
-       (if (eq kind 'vec) (eq (car p) 'vec) (or (eq (car p) 'cons) (eq (car p) 'list)))))
-
-;; Tests whether some pair of corresponding sub-patterns is disjoint.
-(def xal-pats-disjoint-list-p (ps1 ps2 vmap)
-  (cond
-    ((or (not (pairp ps1)) (not (pairp ps2))) nil)
-    ((xal-pats-disjoint-p (car ps1) (car ps2) vmap) t)
-    (t (xal-pats-disjoint-list-p (cdr ps1) (cdr ps2) vmap))))
-
-;; Returns the ADT constructor a pattern requires (nullary symbol or constructor head), or nil.
-(def xal-pat-ctor-name (pat vmap)
-  (cond
-    ((null vmap) nil)
-    ((and (symbolp pat) (not (null pat)) (has vmap pat) (null (at (get vmap pat) 2))) pat)
-    ((and (pairp pat) (symbolp (car pat)) (has vmap (car pat))) (car pat))
-    (t nil)))
-
-;; Tests whether an alternative is disjoint from every alternative in a list.
-(def xal-pat-disjoint-all-p (p ps vmap)
-  (cond
-    ((null ps) t)
-    ((xal-pats-disjoint-p p (car ps) vmap) (xal-pat-disjoint-all-p p (cdr ps) vmap))
-    (t nil)))
-
-;; Tests whether the alternatives of an `or` pattern are pairwise disjoint.
-(def xal-or-alts-disjoint-p (alts vmap)
-  (cond
-    ((null alts) t)
-    ((xal-pat-disjoint-all-p (car alts) (cdr alts) vmap) (xal-or-alts-disjoint-p (cdr alts) vmap))
-    (t nil)))
-
-;; A guarded `or` arm tests its guard only with the first matching alternative (the per-alternative expansion would
-;; retry later ones), so a variable-binding guarded `or` must have pairwise disjoint alternatives or fail closed.
-(def xal-check-guarded-or (pat hasg vmap)
-  (if (and hasg (pairp pat) (xal-proper-list-p pat) (xaln-tag-p pat 'or)
-           (fx> (len (xal-or-alt-vars pat vmap (map))) 0)
-           (not (xal-or-alts-disjoint-p (cdr pat) vmap)))
-    (cons nil "Lean verify error: guarded or-pattern alternatives that bind variables must be disjoint")
-    (cons t nil)))
-
 ;; Checks every arm of a `match` for duplicate pattern variables and queues guards and bodies for nested match checks.
 (def xal-check-match-dups-clauses (clauses vmap smap stk tenv)
   (if (null clauses)
@@ -2075,41 +1984,6 @@
                            (xal-rev-append (cdr expr) rem)
                            rem)))
                (xal-check-match-dups-loop stk1 tenv)))))))))
-
-;; Collects all pure function bodies, contracts, law sides, and top-level expressions into a uniform audit worklist.
-(def xal-collect-match-stk-loop (forms tmap acc)
-  (if (null forms)
-    acc
-    (let* ((f (car forms))
-           (drec (xal-parse-defun-form-with f tmap)))
-      (cond
-        ((not (null drec))
-         (if (eq (at drec 9) 'effect)
-           (xal-collect-match-stk-loop (cdr forms) tmap acc)
-           (let ((acc1 (xal-rev-append (at drec 6)
-                         (xal-rev-append (at drec 7)
-                           (xal-rev-append (at drec 8)
-                             (xal-rev-append (at drec 2) acc))))))
-             (xal-collect-match-stk-loop (cdr forms) tmap acc1))))
-        ((or (not (null (xal-parse-defstruct-form-with f tmap)))
-           (not (null (xal-parse-data-form f)))
-           (and (pairp f) (or (xaln-tag-p f 'export) (xaln-tag-p f 'type) (xaln-tag-p f 'extern-c) (xaln-tag-p f 'export-c))))
-         (xal-collect-match-stk-loop (cdr forms) tmap acc))
-        ((and (pairp f)
-           (or (xaln-tag-p f 'law)
-             (xaln-tag-p f 'bidi-law)
-             (xaln-tag-p f 'verify-theorem))
-           (fx>= (xal-proper-list-len f) 5)
-           (symbolp (cadr f)))
-         (xal-collect-match-stk-loop (cdr forms) tmap (cons (nth 3 f) (cons (nth 4 f) acc))))
-        (t
-         (xal-collect-match-stk-loop (cdr forms) tmap (cons f acc)))))))
-
-;; Top-level entry running pattern-variable uniqueness and match-exhaustiveness audits across a whole program.
-(def xal-check-match-dups-forms (forms tmap tenv)
-  (xal-check-match-dups-loop
-    (xal-collect-match-stk-loop forms tmap nil)
-    tenv))
 
 ;; Ensures a list of parameter, field, or law variable symbols remains pairwise distinct after Lean identifier sanitization.
 (def xal-check-unique-sanitized-syms (syms seen ctx)
@@ -2462,10 +2336,6 @@
                             (xal-rev-append (cdr expr) rem)
                             rem)))
                 (xal-check-div0-loop stk1))))))))))
-
-;; Top-level entry running literal div-by-zero and immediate-`eq` checks across all pure forms and contracts.
-(def xal-check-div0-forms (forms tmap)
-  (xal-check-div0-loop (xal-collect-match-stk-loop forms tmap nil)))
 
 ;; Soundness audit for i64-vec-make / i64-vec-ref / i64-vec-set across BOTH typed & untyped defs
 ;; Seeds `vt` with known parameter types, 61-bit fixnum facts, and length-indexed vector lengths for the standalone typed-vector safety audit.

@@ -511,7 +511,7 @@ func xarT21bCheckToolchains(td any, py string, js string, ts string, rs string, 
 	}()
 	_uj := xarSafeUnlink(fJs)
 	tsOk := func() any {
-		ok, _ := xarT18StCheckTsc(td, "t21b_bor", ts)
+		ok, _ := xarT15TestCheckTsc(td, "t21b_bor", ts)
 		return ok
 	}()
 	rsTail := "fn main() { println!(\"{}\", run_bor()); }\n"

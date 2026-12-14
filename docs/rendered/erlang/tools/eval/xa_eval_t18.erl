@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 114 fns, 0 structs | 10 effectful]
+% [Alien pure view (erlang) | 113 fns, 0 structs | 10 effectful]
 -module(alien_mod).
 -export([xae_t18_dflt_tag/0, xae_t18_rec_pat_p/1, xae_t18_ty_pat_p/1, xae_t18_valid_var_sym_p/1, xae_t18_parse_rec_pat/4, xae_t18_parse_ty_pat/1, xae_t18_lenv_tpset/1, xae_t18_type_test_p/4, xae_t18_rt_type_valid_p/3, xae_t18_smv_type_valid_p/3, xae_t18_match_record/4, xae_t18_match_type/4, xae_t18_finish_arm_d/4, xae_t18_typed_match_p/2, xae_t18_smv_typed_match_p/2, xae_t18_pat_dups_rec/3, xae_t18_pat_or_vars_rec/3, xae_t18_validate_pat_rt/4, xae_t18_chk_no_dflt_in_or/2, xae_t18_smv_pt_chk_rec/4, xae_t18_smv_pt_chk_ty/4, xae_t18_smv_pt_chk_or/4, xae_t18_smv_pt_chk_or_list/4, xae_t18_rec_extract_items/3, xae_t18_smv_add_binders_dup/2, xae_t18_add_binders_set/2, xae_t18_walk_pat_dflts/2, xae_t18_walk_cls_dflts/2, xae_t18_parse_some/2, xae_t18_parse_ifmatch/2, xae_t18_eval_some_d/5, xae_t18_eval_ifmatch_d/5, xae_t18_smv_walk_some/3, xae_t18_smv_walk_ifmatch/3, xae_t18_smv_some_binders/2, xae_t18_pv_some/2, xae_t18_pv_ifmatch/2, xae_t18_validate_some_types/5, xae_t18_validate_ifmatch_types/5, xae_t18_mod_rw_rec_pat/5, xae_t18_mod_rw_some/5, xae_t18_mod_rw_ifmatch/5, xae_t18_mac_exp_pat/6, xae_t18_mac_exp_some/8, xae_t18_mac_exp_ifmatch/8, xae_t18_mac_uses_pat_dflts/3, xae_t18_mac_uses_some/4, xae_t18_mac_uses_ifmatch/4, xae_t18_smv_find_or_ty/2, xae_t18_smv_find_or_rec/2, xae_t18b_dyn_trait_in/4, xae_t18b_chk_bi_opaque/5, xae_t18b_chk_pat_opaque/6]).
 
@@ -177,7 +177,7 @@ xae_t18_parse_rec_loop(Xs, Seen, Acc, InOr, AllowAdt, DvarP) ->
 %% Validates and parses `(record fpat ... [&open])` into `#(closed fields)`.
 % -spec xae_t18_parse_rec_pat(any(), boolean(), boolean(), any()) -> any().
 xae_t18_parse_rec_pat(Pat, InOr, AllowAdt, DvarP) ->
-    case (not al_truthy(xae_proper_list_p(al_cdr(Pat)))) of
+    case (not al_truthy(xae_case_proper_p(al_cdr(Pat)))) of
         true -> xae_raise("match: invalid pattern list");
         false -> xae_t18_parse_rec_loop(al_cdr(Pat), #{}, nil, InOr, AllowAdt, DvarP)
     end.
@@ -185,7 +185,7 @@ xae_t18_parse_rec_pat(Pat, InOr, AllowAdt, DvarP) ->
 %% Validates and parses `(: p T)` into `(p . T)`, raising the exact Section 6 diagnostic if malformed.
 xae_t18_parse_ty_pat(Pat) ->
     case ((is_list(Pat) andalso Pat =/= []) andalso
-        al_truthy(xae_proper_list_p(al_cdr(Pat))) andalso
+        al_truthy(xae_case_proper_p(al_cdr(Pat))) andalso
         (xae_proper_list_len_loop(al_cdr(Pat), 0) =:= 2)) of
         true -> al_cons(al_car(al_cdr(Pat)), al_nth(2, Pat));
         false -> xae_raise(("Match error: type pattern expects (: pattern type), got " ++ xae_format_sexp(Pat)))
@@ -884,7 +884,7 @@ xae_t18_scan_top_pats(Stk, DtFn, HasNil, FirstDt) ->
                         true -> true;
                         false -> case (Hn =:= "or") of
                             true -> xae_t18_scan_top_pats(
-                                (case al_truthy(xae_proper_list_p(al_cdr(P))) of
+                                (case al_truthy(xae_case_proper_p(al_cdr(P))) of
                                     true -> al_cdr(P);
                                     false -> nil
                                 end ++ Rem),
@@ -1130,7 +1130,7 @@ xae_t18_chk_rec_no_dflt_in_or(Args, InOr) ->
         true -> true;
         false ->
             El = al_car(Args),
-            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     case ((N =:= 2) andalso (not al_truthy(xae_t18_opt_kw_p(al_car(al_cdr(El)))))) of
@@ -1249,7 +1249,7 @@ xae_t18_rec_extract_items(Args, BindersAcc, SubpatsAcc) ->
         true -> al_cons(lists:reverse(BindersAcc), lists:reverse(SubpatsAcc));
         false ->
             El = al_car(Args),
-            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     K = al_car(El),
@@ -1334,7 +1334,7 @@ xae_t18_walk_rec_dflts_loop(Args, WalkFn) ->
         true -> true;
         false ->
             El = al_car(Args),
-            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     case (N =:= 2) of
@@ -1424,7 +1424,7 @@ xae_t18_parse_some(Hn, Args) ->
         false -> case (al_truthy(IsIf) andalso (N > 3)) of
             true -> xae_raise("if-some: expected at most 1 else expression");
             false -> Bnds = al_car(Args),
-            case ((not (is_list(Bnds) andalso Bnds =/= [])) orelse (not al_truthy(xae_proper_list_p(Bnds)))) of
+            case ((not (is_list(Bnds) andalso Bnds =/= [])) orelse (not al_truthy(xae_case_proper_p(Bnds)))) of
                 true -> xae_raise((Hn ++ ": expected (var expr) or ((var expr) ...) with valid variable symbols"));
                 false ->
                     Pb = case is_atom(al_car(Bnds)) of
@@ -1744,7 +1744,7 @@ xae_t18_mod_rw_rec_pat(Args, BaseLex, Env, Pvars, Acc) ->
         true -> al_cons(lists:reverse(Acc), Pvars);
         false ->
             El = al_car(Args),
-            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     K = al_car(El),
@@ -1809,7 +1809,7 @@ xae_t18_mod_rw_rec_pat(Args, BaseLex, Env, Pvars, Acc) ->
 xae_t18_mod_rw_some(Hd, Hn, Args, Lex, Env) ->
     Bnds = al_car(Args),
     IsIf = (Hn =:= "if-some"),
-    case (not ((is_list(Bnds) andalso Bnds =/= []) andalso al_truthy(xae_proper_list_p(Bnds)))) of
+    case (not ((is_list(Bnds) andalso Bnds =/= []) andalso al_truthy(xae_case_proper_p(Bnds)))) of
         true -> al_cons(Hd, xae_mod_rw_exprs(Args, Lex, Env));
         false -> case is_atom(al_car(Bnds)) of
             true -> case (xae_proper_list_len_loop(Bnds, 0) =:= 2) of
@@ -1893,7 +1893,7 @@ xae_t18_mac_exp_rec_args(Args, Mmap, Lex, Mid, Tot, Menv, Acc) ->
         true -> {values, lists:reverse(Acc), Mid, Tot};
         false ->
             El = al_car(Args),
-            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     case ((N =:= 2) andalso (not al_truthy(xae_t18_opt_kw_p(al_car(al_cdr(El)))))) of
@@ -1946,7 +1946,7 @@ xae_t18_mac_exp_pat_list(Ps, Mmap, Lex, Mid, Tot, Menv, Acc) ->
 xae_t18_mac_exp_some(Hd, Hn, Args, Mmap, Lex, Mid, Tot, Menv) ->
     Bnds = al_car(Args),
     IsIf = (Hn =:= "if-some"),
-    case (not ((is_list(Bnds) andalso Bnds =/= []) andalso al_truthy(xae_proper_list_p(Bnds)))) of
+    case (not ((is_list(Bnds) andalso Bnds =/= []) andalso al_truthy(xae_case_proper_p(Bnds)))) of
         true -> {values, Na, M1, T1} = xae_mac_exp_list(Args, Mmap, Lex, Mid, Tot, Menv, nil),
         {values, al_cons(Hd, Na), M1, T1};
         false -> case (is_atom(al_car(Bnds)) andalso (xae_proper_list_len_loop(Bnds, 0) =:= 2)) of
@@ -2031,7 +2031,7 @@ xae_t18_mac_uses_rec_dflts(Args, Lex, Stk) ->
         true -> Stk;
         false ->
             El = al_car(Args),
-            S1 = case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            S1 = case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     case ((N =:= 2) andalso (not al_truthy(xae_t18_opt_kw_p(al_car(al_cdr(El)))))) of
@@ -2062,7 +2062,7 @@ xae_t18_mac_uses_pats_dflts(Ps, Lex, Stk) ->
 xae_t18_mac_uses_some(Hn, Tl, Lex, Rem) ->
     Bnds = al_car(Tl),
     IsIf = (Hn =:= "if-some"),
-    case (not ((is_list(Bnds) andalso Bnds =/= []) andalso al_truthy(xae_proper_list_p(Bnds)))) of
+    case (not ((is_list(Bnds) andalso Bnds =/= []) andalso al_truthy(xae_case_proper_p(Bnds)))) of
         true -> xae_mac_push_lex(Tl, Lex, Rem);
         false -> case (is_atom(al_car(Bnds)) andalso (xae_proper_list_len_loop(Bnds, 0) =:= 2)) of
             true -> Nlex = al_put(Lex, string:lowercase(al_str(al_car(Bnds))), true),
@@ -2159,7 +2159,7 @@ xae_t18_smv_find_or_rec_loop(Hd, Xs, PrevRev, Cur, Ctx) ->
         false ->
             El = al_car(Xs),
             Rest = al_cdr(Xs),
-            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_proper_list_p(El))) of
+            case ((is_list(El) andalso El =/= []) andalso al_truthy(xae_case_proper_p(El))) of
                 true ->
                     N = xae_proper_list_len_loop(El, 0),
                     case ((N =:= 2) andalso (not al_truthy(xae_t18_opt_kw_p(al_car(al_cdr(El)))))) of
@@ -2583,17 +2583,6 @@ xae_t18b_chk_zip_pats(Ps, Ts, ArmIdx, Smap, Tpset, Ctx) ->
             )
     end.
 
-%% Checks every sub-pattern in `ps` against one uniform element type `ety`.
-% local
-% -spec xae_t18b_chk_all_pats(any(), any(), integer(), any(), any(), any()) -> boolean().
-xae_t18b_chk_all_pats(Ps, Ety, ArmIdx, Smap, Tpset, Ctx) ->
-    case (not (is_list(Ps) andalso Ps =/= [])) of
-        true -> true;
-        false ->
-            xae_t18b_chk_pat_opaque(al_car(Ps), Ety, ArmIdx, Smap, Tpset, Ctx),
-            xae_t18b_chk_all_pats(al_cdr(Ps), Ety, ArmIdx, Smap, Tpset, Ctx)
-    end.
-
 %% Descends into `(vec p ...)` sub-patterns using element/tuple types from expanded `sty`.
 % local
 % -spec xae_t18b_chk_vec_subpats(any(), any(), integer(), any(), any(), any()) -> boolean().
@@ -2607,10 +2596,10 @@ xae_t18b_chk_vec_subpats(Ps, Sty, ArmIdx, Smap, Tpset, Ctx) ->
         false -> ""
     end,
     case (((Ch =:= "vec") orelse (Ch =:= "vector")) andalso al_pairp(al_cdr(U))) of
-        true -> xae_t18b_chk_all_pats(Ps, al_car(al_cdr(U)), ArmIdx, Smap, Tpset, Ctx);
+        true -> xae_t18b_chk_pats_opaque(Ps, al_car(al_cdr(U)), ArmIdx, Smap, Tpset, Ctx);
         false -> case (Ch =:= "tuple") of
             true -> xae_t18b_chk_zip_pats(Ps, al_cdr(U), ArmIdx, Smap, Tpset, Ctx);
-            false -> xae_t18b_chk_all_pats(Ps, nil, ArmIdx, Smap, Tpset, Ctx)
+            false -> xae_t18b_chk_pats_opaque(Ps, nil, ArmIdx, Smap, Tpset, Ctx)
         end
     end.
 
@@ -2649,7 +2638,7 @@ xae_t18b_chk_rec_fargs(Fargs, Rfs, Mvt, ArmIdx, Smap, Tpset, Ctx) ->
         false ->
             El = al_car(Fargs),
             case ((is_list(El) andalso El =/= []) andalso
-                al_truthy(xae_proper_list_p(El)) andalso
+                al_truthy(xae_case_proper_p(El)) andalso
                 is_atom(al_car(El)) andalso
                 (not al_null(al_car(El)))) of
                 true ->
@@ -2700,11 +2689,11 @@ xae_t18b_chk_nested_pat(Hn, Args, Sty, ArmIdx, Smap, Tpset, Ctx) ->
             false -> case ((Ch =:= "pair") andalso al_pairp(al_cdr(al_cdr(U)))) of
                 true -> xae_t18b_chk_pat_opaque(al_car(Args), al_car(al_cdr(U)), ArmIdx, Smap, Tpset, Ctx),
                 xae_t18b_chk_pat_opaque(al_car(al_cdr(Args)), al_nth(2, U), ArmIdx, Smap, Tpset, Ctx);
-                false -> xae_t18b_chk_all_pats(Args, nil, ArmIdx, Smap, Tpset, Ctx)
+                false -> xae_t18b_chk_pats_opaque(Args, nil, ArmIdx, Smap, Tpset, Ctx)
             end
         end;
         false -> case (Hn =:= "list") of
-            true -> xae_t18b_chk_all_pats(
+            true -> xae_t18b_chk_pats_opaque(
                 Args,
                 case ((Ch =:= "list") andalso al_pairp(al_cdr(U))) of
                     true -> al_car(al_cdr(U));

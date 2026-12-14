@@ -1035,13 +1035,6 @@
                       (xan-t15-subst-sym (car ps) '__xan_fld (list kacc subj)))))))
       (xan-t18-rec-ref-preds (cdr ps) head kacc hacc req nonnil-opt subj (cons (list head g) acc)))))
 
-;; Look up a field record by key name in a field list.
-(def- xan-t18-rec-find-field (fs (k str))
-  (cond
-    ((null fs) nil)
-    ((equal (at (car fs) 0) k) (car fs))
-    (t (xan-t18-rec-find-field (cdr fs) k))))
-
 ;; Build projected constructor arguments from source record `__xan_src` into open destination `dst-ri`, or error string.
 (def- xan-t18-rec-proj-args (dfs src-ri acc)
   (if (null dfs)
@@ -1049,7 +1042,7 @@
       (xan-append-fast (reverse acc) (list rest-arg)))
     (let* ((df (car dfs))
            (k (at df 0))
-           (sf (xan-t18-rec-find-field (at src-ri 2) k)))
+           (sf (xan-t15-field-of-loop (at src-ri 2) k)))
       (cond
         ((null sf)
          (cond

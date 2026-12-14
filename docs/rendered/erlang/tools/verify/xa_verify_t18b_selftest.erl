@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 7 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 6 fns, 0 structs | 2 effectful]
 -module(alien_mod).
 -export([xan_st_t18b_eff_traits_dyn/0]).
 
@@ -70,21 +70,6 @@ xan_st_t18b_bad() ->
         al_cons((St ++ " (def __xt18_forged () -> i64 1)"), "uses the reserved __xt18_ namespace")
     ].
 
-%% Run every positive case, returning `(cons ok count-or-detail)`.
-% local
-% !caps: (!try)
-% -spec xan_st_t18b_all_good(any(), integer()) -> any().
-xan_st_t18b_all_good(Srcs, N) ->
-    case (Srcs =:= nil orelse Srcs =:= []) of
-        true -> al_cons(true, N);
-        false ->
-            R = xan_verify_source(al_car(Srcs)),
-            case al_truthy(al_car(R)) of
-                true -> xan_st_t18b_all_good(al_cdr(Srcs), al_wrap((N + 1)));
-                false -> al_cons(nil, (al_cdr(R) ++ " in: " ++ al_car(Srcs)))
-            end
-    end.
-
 %% Run every negative case and confirm its diagnostic contains the expected substring.
 % local
 % !caps: (!try)
@@ -106,7 +91,7 @@ xan_st_t18b_all_bad(Cases, N) ->
 %% Wave-T18B self-test suite for alien-verify: pure effect traits, fail-closed impure & dyn paths, zero-instance ok:false.
 % !caps: (!io !try)
 xan_st_t18b_eff_traits_dyn() ->
-    Gr = xan_st_t18b_all_good(xan_st_t18b_good(), 0),
+    Gr = xan_st_t15_all_good(xan_st_t18b_good(), 0),
     Br = xan_st_t18b_all_bad(xan_st_t18b_bad(), 0),
     Cnt = xan_verify_source((xan_st_t18b_store() ++ " (def demo ((m Mem)) -> i64 (ensures (>= result 0)) (store-get m \"k\"))")),
     Ok = case al_truthy(al_car(Gr)) of

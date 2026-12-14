@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 184 fns, 0 structs | 25 effectful]
+% [Alien pure view (erlang) | 181 fns, 0 structs | 24 effectful]
 % effects: sys-exec=9
 -module(alien_mod).
--export([xac_proper_list_len_loop/2, xac_bang_sym_p/1, xac_unbang_str/1, xac_arrow_sym_p/1, xac_valid_cap_name_p/1, xac_valid_cap_sym_p/1, xac_valid_cap_list_p/1, xac_cap_form_p/1, xac_skip_cap_spec/1, xac_known_prim_type_p/1, xac_tparam_cnt/1, xac_type_hdr_name/1, xac_last_slash_idx/3, xac_parse_imp_alias_only/4, xac_bind_imported_tkeys/5, xac_sym_names_loop/2, xac_apply_imp_types/5, xac_collect_tdecls_loop/5, xac_resolve_imp_tmap_loop/5, xac_type_expr_list_p/2, xac_union_member_list_p/2, xac_or_type_expr_p/2, xac_fn_eff_sym_p/2, xac_fn_eff_list_p/1, xac_fn_eff_syntax_p/1, xac_vec_len_max/0, xac_vec_len_ok_p/1, xac_typed_vec_head_p/1, xac_targ_list_p/2, xac_type_expr_p/2, xac_ret_mentions_result_loop/1, xac_ret_pred_head_p/1, xac_ret_has_refinement_p/3, xac_hdr_result_tparam_p/1, xac_sym_list_has_result_p/1, xac_def_header_p/1, xac_split_contracts_has_ens_p/2, xac_defun_has_ensures_with/2, xac_defun_has_ensures_p/1, xac_is_impl_form_p/1, xac_impl_constrained_p/1, xac_impl_clauses/1, xac_def_clause_p/1, xac_super_kw_p/1, xac_is_trait_form_p/1, xac_trait_defs_loop/2, xac_trait_clauses/1, xac_count_contracts_loop/8, xac_collect_mod_tdecls_state/4, xac_count_contracts_file/1, xac_params_have_refinement_p/1, xac_split_contracts_has_any_p/2, xac_defun_has_any_contract_with/2, xac_is_law_form_p/1, xac_law_binders_valid_p/2, xac_law_form_valid_p/1, xac_verify_project_forms/4, xac_sym_base_name/1, xac_push_vec_elems/3, xac_prune_scan_syms/2, xac_prune_def_name/1, xac_prune_maybe_contract_p/1, xac_prune_candidate_p/1, xac_prune_all_defs/2, xac_prune_tdecl_p/1, xac_prune_put_name/2, xac_prune_variant_names/2, xac_prune_tdecl_add/3, xac_prune_tdecls/2, xac_prune_head_arity/1, xac_prune_plain_type_p/2, xac_prune_plain_types_p/2, xac_prune_pa_pass/5, xac_prune_pa_fix/3, xac_prune_obl_tnames/3, xac_prune_params_plain_p/2, xac_prune_sig_plain_p/2, xac_prune_strip_suffix/2, xac_prune_tname_ends/5, xac_prune_tname_starts/4, xac_prune_any_tname_p/2, xac_prune_any_in_p/2, xac_prune_binds_plain_p/2, xac_prune_lambda_obl_p/2, xac_prune_def_obl_p/2, xac_prune_node_obl_p/3, xac_prune_has_quoted_sym_p/1, xac_prune_walk_obl_p/3, xac_prune_def_infos/4, xac_prune_obl_pass/3, xac_prune_obl_fix/2, xac_prune_obligated_names/1, xac_refined_alias_body_p/2, xac_ra_pass/5, xac_ra_fix/3, xac_refined_alias_names/1, xac_params_alias_p/2, xac_def_alias_refined_p/3, xac_prune_lib_mod_p/2, xac_prune_cand_in_p/4, xac_prune_split_loop/6, xac_prune_split_body/6, xac_prune_pass/5, xac_prune_fix/3, xac_prune_cand_names/2, xac_prune_export_syms/3, xac_prune_body/7, xac_prune_forms_loop/7, xac_prune_dropped/3, xac_prune_verify_forms/2, xac_prune_lib_filter/4, xac_prune_str_set/2, xac_prune_entry_part/1, xac_prune_lib_mods_text/2, xac_prune_lib_mods/2, xac_verify_lib_mods/2, xac_prune_verify_file/4, xac_verify_runtime_source/2, xac_count_native_loop/9, xac_count_native_specs_and_laws_file/1, xac_scan_digits_end/3, xac_extract_stat_uint_loop/4, xac_extract_stat_uint/2, xac_extract_stat_uint_last_loop/5, xac_extract_stat_uint_last/2, xac_probe_regular/1, xac_resolve_opt_rules_lean/1, xac_str_list_contains_p/2, xac_str_ends_with_p/2, xac_str_starts_with_p/2, xac_list_count_p/3, xac_count_opt_sound_thms/2, xac_run_opt_for_verify/3, xac_lean_scan_loop/9, xac_spec_suffix_p/1, xac_prelude_thm_p/1, xac_spec_thm_p/1, xac_count_spec_thms/2, xac_count_user_thms/2, xac_count_law_thms/2, xac_count_spec_or_law_thms/2, xac_lean_scan_tokens/1, xac_build_print_axioms_loop/3, xac_allowed_axiom_p/1, xac_split_check_axioms_loop/4, xac_extract_quoted_thm/2, xac_scan_axiom_lines/4, xac_check_all_thms_reported/3, xac_verify_axioms_output/3, xac_verify_opt_cert/4, xac_emit_verify_ok/8, xac_verify_lean_kernel/11, xac_verify_file/12, xac_verify_snapshot/10, xac_run_opt_for_verify_native/4, xac_emit_verify_native_ok/11, xac_verify_native_file/13, xac_verify_native_snapshot/9, xac_verify_native_allowed_key_p/1, xac_verify_native_bad_key/2, xac_verify_native_conflict_err/1, xac_do_verify_native/3, xac_do_verify/3, xac_input_cap/0, xac_all_digits_p/1, xac_all_digits_loop/3, xac_has_prefix_p/2, xac_stream_fd/1, xac_read_stream/2, xac_mat_keys/3, xac_mat_keys_seen/5, xac_seen_key/2, xac_mat_note/3, xac_orig_label/2]).
+-export([xac_proper_list_len_loop/2, xac_bang_sym_p/1, xac_unbang_str/1, xac_arrow_sym_p/1, xac_valid_cap_name_p/1, xac_valid_cap_sym_p/1, xac_valid_cap_list_p/1, xac_cap_form_p/1, xac_skip_cap_spec/1, xac_known_prim_type_p/1, xac_tparam_cnt/1, xac_type_hdr_name/1, xac_last_slash_idx/3, xac_parse_imp_alias_only/4, xac_bind_imported_tkeys/5, xac_sym_names_loop/2, xac_apply_imp_types/5, xac_resolve_imp_tmap_loop/5, xac_type_expr_list_p/2, xac_union_member_list_p/2, xac_or_type_expr_p/2, xac_fn_eff_sym_p/2, xac_fn_eff_list_p/1, xac_fn_eff_syntax_p/1, xac_vec_len_max/0, xac_vec_len_ok_p/1, xac_typed_vec_head_p/1, xac_targ_list_p/2, xac_type_expr_p/2, xac_ret_mentions_result_loop/1, xac_ret_pred_head_p/1, xac_ret_has_refinement_p/3, xac_hdr_result_tparam_p/1, xac_sym_list_has_result_p/1, xac_def_header_p/1, xac_split_contracts_has_ens_p/2, xac_defun_has_ensures_with/2, xac_is_impl_form_p/1, xac_impl_constrained_p/1, xac_impl_clauses/1, xac_def_clause_p/1, xac_super_kw_p/1, xac_is_trait_form_p/1, xac_trait_defs_loop/2, xac_trait_clauses/1, xac_count_contracts_loop/8, xac_collect_mod_tdecls_state/4, xac_count_contracts_file/1, xac_params_have_refinement_p/1, xac_split_contracts_has_any_p/2, xac_defun_has_any_contract_with/2, xac_is_law_form_p/1, xac_law_binders_valid_p/2, xac_law_form_valid_p/1, xac_verify_project_forms/4, xac_sym_base_name/1, xac_push_vec_elems/3, xac_prune_scan_syms/2, xac_prune_def_name/1, xac_prune_maybe_contract_p/1, xac_prune_candidate_p/1, xac_prune_all_defs/2, xac_prune_tdecl_p/1, xac_prune_put_name/2, xac_prune_variant_names/2, xac_prune_tdecl_add/3, xac_prune_tdecls/2, xac_prune_head_arity/1, xac_prune_plain_type_p/2, xac_prune_plain_types_p/2, xac_prune_pa_pass/5, xac_prune_pa_fix/3, xac_prune_obl_tnames/3, xac_prune_params_plain_p/2, xac_prune_sig_plain_p/2, xac_prune_strip_suffix/2, xac_prune_tname_ends/5, xac_prune_tname_starts/4, xac_prune_any_tname_p/2, xac_prune_any_in_p/2, xac_prune_binds_plain_p/2, xac_prune_lambda_obl_p/2, xac_prune_def_obl_p/2, xac_prune_node_obl_p/3, xac_prune_has_quoted_sym_p/1, xac_prune_walk_obl_p/3, xac_prune_def_infos/4, xac_prune_obl_pass/3, xac_prune_obl_fix/2, xac_prune_obligated_names/1, xac_refined_alias_body_p/2, xac_ra_pass/5, xac_ra_fix/3, xac_refined_alias_names/1, xac_params_alias_p/2, xac_def_alias_refined_p/3, xac_prune_lib_mod_p/2, xac_prune_cand_in_p/4, xac_prune_split_loop/6, xac_prune_split_body/6, xac_prune_pass/5, xac_prune_fix/3, xac_prune_cand_names/2, xac_prune_export_syms/3, xac_prune_body/7, xac_prune_forms_loop/7, xac_prune_dropped/3, xac_prune_verify_forms/2, xac_prune_lib_filter/4, xac_prune_str_set/2, xac_prune_entry_part/1, xac_prune_lib_mods_text/2, xac_prune_lib_mods/2, xac_verify_lib_mods/2, xac_prune_verify_file/4, xac_verify_runtime_source/2, xac_count_native_loop/9, xac_count_native_specs_and_laws_file/1, xac_scan_digits_end/3, xac_extract_stat_uint_loop/4, xac_extract_stat_uint/2, xac_extract_stat_uint_last_loop/5, xac_extract_stat_uint_last/2, xac_probe_regular/1, xac_resolve_opt_rules_lean/1, xac_str_list_contains_p/2, xac_str_ends_with_p/2, xac_str_starts_with_p/2, xac_list_count_p/3, xac_count_opt_sound_thms/2, xac_run_opt_for_verify/3, xac_lean_scan_loop/9, xac_spec_suffix_p/1, xac_prelude_thm_p/1, xac_spec_thm_p/1, xac_count_spec_thms/2, xac_count_user_thms/2, xac_count_law_thms/2, xac_count_spec_or_law_thms/2, xac_lean_scan_tokens/1, xac_build_print_axioms_loop/3, xac_allowed_axiom_p/1, xac_split_check_axioms_loop/4, xac_extract_quoted_thm/2, xac_scan_axiom_lines/4, xac_check_all_thms_reported/3, xac_verify_axioms_output/3, xac_verify_opt_cert/4, xac_emit_verify_ok/8, xac_verify_lean_kernel/11, xac_verify_file/12, xac_verify_snapshot/10, xac_run_opt_for_verify_native/4, xac_emit_verify_native_ok/11, xac_verify_native_file/13, xac_verify_native_snapshot/9, xac_verify_native_allowed_key_p/1, xac_verify_native_bad_key/2, xac_verify_native_conflict_err/1, xac_do_verify_native/3, xac_do_verify/3, xac_input_cap/0, xac_all_digits_p/1, xac_all_digits_loop/3, xac_has_prefix_p/2, xac_read_stream/2, xac_mat_keys/3, xac_mat_keys_seen/5, xac_seen_key/2, xac_mat_note/3, xac_orig_label/2]).
 
 %% Return the length of a proper list, or -1 if the list is dotted/improper.
 % -spec xac_proper_list_len_loop(any(), integer()) -> integer().
@@ -277,54 +277,6 @@ xac_apply_imp_types(F, CurMod, Tmap, Mexps, Mtyps) ->
             case (Al =:= nil orelse Al =:= []) of
                 true -> xac_bind_imported_tkeys(Keys, Tm, nil, true, T1);
                 false -> T1
-            end
-    end.
-
-%% Collect struct/data/type-alias arities and imported type bindings across top-level and module forms.
-% -spec xac_collect_tdecls_loop(list(any()), any(), xac_strintmap(), xac_opts(), xac_modtypemap()) -> xac_strintmap().
-xac_collect_tdecls_loop(Forms, CurMod, Tmap, Mexps, Mtyps) ->
-    case (Forms =:= nil orelse Forms =:= []) of
-        true -> Tmap;
-        false ->
-            F = al_car(Forms),
-            Rem = al_cdr(Forms),
-            case (not ((is_list(F) andalso F =/= []) andalso is_atom(al_car(F)))) of
-                true -> xac_collect_tdecls_loop(Rem, CurMod, Tmap, Mexps, Mtyps);
-                false ->
-                    Hn = string:lowercase(al_str(al_car(F))),
-                    case ((Hn =:= "module") andalso al_pairp(al_cdr(F)) andalso is_atom(al_car(al_cdr(F)))) of
-                        true -> Mname = string:lowercase(al_str(al_car(al_cdr(F)))),
-                        InTmap = xac_collect_tdecls_loop(al_cdr(al_cdr(F)), Mname, Tmap, Mexps, Mtyps),
-                        xac_collect_tdecls_loop(Rem, CurMod, InTmap, Mexps, Mtyps);
-                        false -> case (((Hn =:= "struct") orelse (Hn =:= "defstruct") orelse (Hn =:= "data") orelse (Hn =:= "type")) andalso
-                            al_pairp(al_cdr(F))) of
-                            true -> Nm = xac_type_hdr_name(al_car(al_cdr(F))),
-                            case (Nm =:= nil orelse Nm =:= []) of
-                                true -> xac_collect_tdecls_loop(Rem, CurMod, Tmap, Mexps, Mtyps);
-                                false ->
-                                    Ar = xac_tparam_cnt(al_car(al_cdr(F))),
-                                    T1 = case (CurMod =:= nil orelse CurMod =:= []) of
-                                        true -> al_put(Tmap, Nm, Ar);
-                                        false -> al_put(Tmap, (CurMod ++ "/" ++ Nm), Ar)
-                                    end,
-                                    Mt1 = case (CurMod =:= nil orelse CurMod =:= []) of
-                                        true -> Mtyps;
-                                        false -> al_put(Mtyps, CurMod, al_put(al_map_get_or(Mtyps, CurMod, #{}), Nm, true))
-                                    end,
-                                    xac_collect_tdecls_loop(Rem, CurMod, T1, Mexps, Mt1)
-                            end;
-                            false -> case (Hn =:= "import") of
-                                true -> xac_collect_tdecls_loop(
-                                    Rem,
-                                    CurMod,
-                                    xac_apply_imp_types(F, CurMod, Tmap, Mexps, Mtyps),
-                                    Mexps,
-                                    Mtyps
-                                );
-                                false -> xac_collect_tdecls_loop(Rem, CurMod, Tmap, Mexps, Mtyps)
-                            end
-                        end
-                    end
             end
     end.
 
@@ -789,11 +741,6 @@ xac_defun_has_ensures_with(F, Tmap) ->
             end;
         false -> nil
     end.
-
-%% Check whether a function definition declares an ensures contract using no extra user type map.
-% -spec xac_defun_has_ensures_p(any()) -> boolean().
-xac_defun_has_ensures_p(F) ->
-    xac_defun_has_ensures_with(F, #{}).
 
 %% Test whether a top-level form is a Wave-T9C `(impl (Trait Type) (def m ...) ...)` declaration whose method
 %% clauses hold ordinary def bodies the contract and spec scanners must still see.
@@ -4291,13 +4238,6 @@ xac_stream_fd_with_stat(P) ->
             end
         end
     end.
-
-%% Returns the fd number string for fd-style paths, "" for other stream
-%% paths (FIFO, char device, socket), nil for ordinary paths.
-% !caps: (!fs-ro !try)
-% -spec xac_stream_fd(string()) -> any().
-xac_stream_fd(P) ->
-    al_car(xac_stream_fd_with_stat(P)).
 
 %% fd paths are read through /proc/<our pid>/fd/N (the child sees its own fds
 %% on /dev/fd), everything is capped with head -c.

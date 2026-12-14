@@ -834,7 +834,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     return xal_t15_assoc_names(
       al_nth(int64_t{6}, f),
       al_nth(int64_t{1}, f),
-      xal_xif_trait_meth_names(al_nth(int64_t{4}, f), al_nth(int64_t{1}, f), acc)
+      xal_t15_assoc_names(al_nth(int64_t{4}, f), al_nth(int64_t{1}, f), acc)
     );
   } else {
     return acc;

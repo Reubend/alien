@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 209 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -832,21 +832,6 @@ function xaoIntvarsMarkNonIntSyms(syms, iv) {
   }
 }
 
-/** Remove parameter names from the known integer/list type environment on inner binder entry. */
-/** @param {readonly unknown[]} params @param {XaoSymAnyMap} iv @returns {XaoSymAnyMap} */
-function xaoIntvarsDelParams(params, iv) {
-  if ((params === null)) {
-    return iv;
-  } else {
-    const ps = xaoParamSym(head(params));
-    if ((ps === null)) {
-      return xaoIntvarsDelParams(tail(params), iv);
-    } else {
-      return xaoIntvarsDelParams(tail(params), mapDel(iv, ps));
-    }
-  }
-}
-
 /** Build a typed `'non-int` type-env entry carrying the declared type and its defining alias map for match-binder resolution. */
 function xaoMkNonIntIv(ty, aliases) {
   if ((ty === null)) {
@@ -909,12 +894,6 @@ function xaoIntvarsUpdateBinderParamsLoop(params, iv, afterRest, aliases) {
       }
     }
   }
-}
-
-/** Update the type environment on lambda or bind/mv-let entry: drop outer facts and mark rest or non-int binders as `'non-int`. */
-/** @param {readonly unknown[]} params @param {XaoSymAnyMap} iv @returns {XaoSymAnyMap} */
-function xaoIntvarsUpdateBinderParams(params, iv) {
-  return xaoIntvarsUpdateBinderParamsLoop(params, iv, null, null);
 }
 
 /**
@@ -1166,13 +1145,6 @@ function xaoUniqTypedVecCtorP(s) {
       (al_equal(s, "!f32-vec") || (al_equal(s, "!i32-vec") || al_equal(s, "!u8-vec")))
     )
   );
-}
-
-/** Return true if a form is an exact non-negative integer literal within the length-indexed vector bound (0..1048576). */
-// local
-/** @returns {boolean} */
-function xaoValidVecLenP(x) {
-  return (numberp(x) && (al_bool((!f64p(x))) && (al_bool((x >= 0n)) && al_bool((x <= 1048576n)))));
 }
 
 /** Wave-T12 #5 / Wave-T21 Pillar C: a vector length slot is a literal, header length variable, or bounded linear length expression. */
@@ -1837,34 +1809,6 @@ function xaoMakeTctxFullCtors(epset, aliases, tpset, ctors) {
   }
 }
 
-/** Iterative worklist checking that an `(or ...)` union contains at least one non-nil member after flattening nested `(or ...)`. */
-/** @returns {boolean} */
-function xaoOrHasNonNilLoop(stk) {
-  if ((stk === null)) {
-    return null;
-  } else {
-    const e = head(stk);
-    const rem = tail(stk);
-    if ((e === null)) {
-      return xaoOrHasNonNilLoop(rem);
-    } else if ((pairp(e) &&
-      al_truthy(xaoProperListP(e)) &&
-      symbolp(head(e)) &&
-      (!(head(e) === null)) &&
-      al_equal(stringDowncase(al_str(head(e))), "or"))) {
-      return xaoOrHasNonNilLoop(xaoAppendFast(tail(e), rem));
-    } else {
-      return true;
-    }
-  }
-}
-
-/** Return true if a union member list contains at least one non-nil type member (rejecting all-nil `(or nil nil)`). */
-/** @returns {boolean} */
-function xaoOrHasNonNilP(args) {
-  return xaoOrHasNonNilLoop(args);
-}
-
 /** Lowercase a list of type-parameter symbols into a string list for generic alias instantiation. */
 function xaoLowerSymsLoop(xs, acc) {
   if ((xs === null)) {
@@ -1881,16 +1825,6 @@ function xaoPushTargsTag(xs, tag, stk) {
     return stk;
   } else {
     return xaoPushTargsTag(tail(xs), tag, cons(cons(head(xs), tag), stk));
-  }
-}
-
-/** Push type arguments onto the alias-aware validation worklist, preserving each item's subst, visiting set, depth, and active decl table. */
-/** @param {bigint} depth */
-function xaoPushTargsCtx(xs, tag, subst, visiting, depth, stk) {
-  if ((xs === null)) {
-    return stk;
-  } else {
-    return xaoPushTargsCtx(tail(xs), tag, subst, visiting, depth, cons([head(xs), tag, subst, visiting, depth, null], stk));
   }
 }
 
@@ -2117,12 +2051,6 @@ function xaoPushNominalArgs(aparams, args, epset, subst, visiting, curAl, depth,
       return xaoPushNominalArgs(tail(aparams), tail(args), epset, subst, visiting, curAl, depth, cons([arg, true, subst, visiting, depth, curAl], stk));
     }
   }
-}
-
-/** Bind generic alias parameters to their concrete argument expressions, capturing the caller's substitution map per arg. */
-function xaoBindAliasSubst(aparams, args, callerSubst, acc) {
-  const r = xaoBindAliasSubstEff(aparams, args, null, callerSubst, new Map(), null, 0n, acc, null);
-  return cons(al_at(r, 0n), al_at(r, 1n));
 }
 
 /** Follow top-level `(type ...)` aliases (with cycle and depth guard) to test whether a type resolves to `list` or `(list T)`. */
@@ -2744,15 +2672,6 @@ function xaoCollectTypeAliasesLoop(forms, aliases) {
   return cons(al_at(r, 0n), al_at(r, 1n));
 }
 
-/** Build a lowercased string set from a list of lowercased type-parameter names. */
-function xaoStrListToSet(xs, acc) {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaoStrListToSet(tail(xs), mapPut(acc, head(xs), true));
-  }
-}
-
 /** Validate every collected `(type ...)`, `(struct ...)`, `(defstruct ...)`, and `(data ...)` body under its own `(tpset, epset)` and per-scope variant tracking. */
 // local
 /** @returns {boolean} */
@@ -2792,22 +2711,6 @@ function xaoValidateTypeDeclsLoop(decls, aliases, seenVars) {
       } else {
         return null;
       }
-    }
-  }
-}
-
-/** Validate every collected declaration entry in `aliases` by key list. */
-/** @returns {boolean} */
-function xaoValidateTypeAliasesLoop(ks, aliases) {
-  if ((ks === null)) {
-    return true;
-  } else {
-    const k = head(ks);
-    const entry = (aliases.get(k) ?? null);
-    if (al_truthy(xaoValidateTypeDeclsLoop([cons(k, entry)], aliases, new Map()))) {
-      return xaoValidateTypeAliasesLoop(tail(ks), aliases);
-    } else {
-      return null;
     }
   }
 }
@@ -3019,20 +2922,10 @@ function xaoRetMentionsResultLoopWith(stk, tpset, epset) {
   }
 }
 
-/** Explicit-stack walk checking whether an expression contains an unquoted reference to `result` (excluding `(Result T ...)` ADT type heads). */
-function xaoRetMentionsResultLoop(stk) {
-  return xaoRetMentionsResultLoopWith(stk, null, null);
-}
-
 /** Return true when a return-annotation subform mentions `result` unquoted under `tpset`/`epset` (indicating a refinement predicate). */
 // local
 function xaoRetMentionsResultWithP(expr, tpset, epset) {
   return xaoRetMentionsResultLoopWith([expr], tpset, epset);
-}
-
-/** Return true when a return-annotation subform mentions `result` unquoted (indicating a refinement predicate). */
-function xaoRetMentionsResultP(expr) {
-  return xaoRetMentionsResultLoopWith([expr], null, null);
 }
 
 /** Recognize known refinement predicate heads to distinguish refinements from nested parameterized types. */
@@ -3192,12 +3085,6 @@ function xaoOrLooksLikePredWithP(p0, valEnv) {
   return xaoOrLooksLikePredLoop(tail(p0), valEnv);
 }
 
-/** Return true when an `(or ...)` return subform looks like a boolean refinement predicate without value-scope lookup. */
-/** @returns {boolean} */
-function xaoOrLooksLikePredP(p0) {
-  return xaoOrLooksLikePredLoop(tail(p0), null);
-}
-
 /** Distinguish a refinement predicate from a nested type argument using optional `val-env` for defined predicate functions. */
 /** @returns {boolean} */
 function xaoRetIsPredWithP(p0, tpset, epset, valEnv) {
@@ -3212,12 +3099,6 @@ function xaoRetIsPredWithP(p0, tpset, epset, valEnv) {
   } else {
     return xaoRetPredHeadP(p0);
   }
-}
-
-/** Distinguish a refinement predicate from a nested type argument, treating type-like `(or ...)` forms as union types so invalid unions stay in the base type. */
-/** @returns {boolean} */
-function xaoRetIsPredP(p0, tpset, epset) {
-  return xaoRetIsPredWithP(p0, tpset, epset, null);
 }
 
 /** Validate generic type and effect parameters in a struct, data, or type header, rejecting empty, slash-containing, reserved, duplicate, and invalid `!` names. */
@@ -3615,12 +3496,6 @@ function xaoValidCapListWithP(xs, epset) {
   }
 }
 
-/** Validate that every element in a parenthesized capability list is a valid builtin capability symbol. */
-/** @returns {boolean} */
-function xaoValidCapListP(xs) {
-  return xaoProperListAllP(xs, xaoValidCapSymP);
-}
-
 /** Recognize a valid def-header capability spec (single cap/!e or non-empty list of caps/!e) under effect scope `epset`. */
 /** @returns {boolean} */
 function xaoValidCapSpecWithP(c0, epset) {
@@ -3633,22 +3508,6 @@ function xaoValidCapSpecWithP(c0, epset) {
 /** Recognize a valid single capability symbol or list of capability symbols in a def header. */
 function xaoValidCapSpecP(c0) {
   return xaoValidCapSpecWithP(c0, null);
-}
-
-/** Validate the 3rd-argument effect spec of (fn (A ...) R eff): (), !pure, !cap/!e, or (!c1 !e). */
-/** @returns {boolean} */
-function xaoValidFnEffSpecP(eff, epset) {
-  if ((eff === null)) {
-    return true;
-  } else if ((symbolp(eff) && al_equal(stringDowncase(al_str(eff)), "!pure"))) {
-    return true;
-  } else if (al_truthy(xaoValidCapSymWithP(eff, epset))) {
-    return true;
-  } else if ((pairp(eff) && al_truthy(xaoValidCapListWithP(eff, epset)))) {
-    return true;
-  } else {
-    return null;
-  }
 }
 
 /**
@@ -3764,12 +3623,6 @@ function xaoBinderTypeOkWithP(ty, epset) {
   return xaoTypeExprLoopEff([cons(ty, true)], null, epset, true);
 }
 
-/** Validate a type annotation appearing in a lambda param or bind/mv-let binder without effect params, rejecting ! unique types. */
-/** @returns {boolean} */
-function xaoBinderTypeOkP(ty) {
-  return xaoBinderTypeOkWithP(ty, null);
-}
-
 /** Validate one bare or typed (sym T) binder for lambda or bind/mv-let under effect scope `epset` (rejecting ! unique types and `&rest`). */
 /** @returns {boolean} */
 function xaoValidTypedBinderWithP(b, epset) {
@@ -3782,12 +3635,6 @@ function xaoValidTypedBinderWithP(b, epset) {
   } else {
     return null;
   }
-}
-
-/** Validate one bare or typed (sym T) binder for lambda or bind/mv-let without effect params (rejecting ! unique types). */
-/** @returns {boolean} */
-function xaoValidTypedBinderP(b) {
-  return xaoValidTypedBinderWithP(b, null);
 }
 
 /** Validate a proper list of mixed bare and typed (sym T) binders under effect scope `epset`. */
@@ -3959,11 +3806,6 @@ function xaoSplitLambdaPartsWith(expr, epset) {
   }
 }
 
-/** Split a lambda form into (values valid-p params ret-prefix body) without enclosing effect params. */
-function xaoSplitLambdaParts(expr) {
-  return xaoSplitLambdaPartsWith(expr, null);
-}
-
 /** Return true if a lambda form has valid (non-unique) typed/bare params and optional -> RetType under `epset`. */
 /** @returns {boolean} */
 function xaoValidLambdaFormWithP(expr, epset) {
@@ -4092,12 +3934,6 @@ function xaoValidLetBindsWithP(binds, tpset, epset) {
   } else {
     return null;
   }
-}
-
-/** Verify that a let/let* binding list consists solely of well-formed 2-element (var rhs) or ((var T) rhs) entries. */
-/** @returns {boolean} */
-function xaoValidLetBindsP(binds) {
-  return xaoValidLetBindsWithP(binds, null, null);
 }
 
 /** Verify that every cond clause is a non-empty proper list. */
@@ -4323,11 +4159,6 @@ function xaoPureExprLoopCtx(stk, impureFns, tctx) {
   }
 }
 
-/** Iterative shadow- and impurity-aware classifier certifying expressions are non-effectful without extra effect/alias context. */
-function xaoPureExprLoop(stk, impureFns) {
-  return xaoPureExprLoopCtx(stk, impureFns, null);
-}
-
 /** Check expression purity under a given lexical shadow map, impure-function set, and effect/alias context `tctx`. */
 function xaoPureExprShCtxP(expr, sh, impureFns, tctx) {
   return xaoPureExprLoopCtx([cons(expr, sh)], impureFns, tctx);
@@ -4336,11 +4167,6 @@ function xaoPureExprShCtxP(expr, sh, impureFns, tctx) {
 /** Check expression purity under a given lexical shadow map and interprocedural impure-function set. */
 function xaoPureExprShP(expr, sh, impureFns) {
   return xaoPureExprLoopCtx([cons(expr, sh)], impureFns, null);
-}
-
-/** Check expression purity with an empty shadow map and a given interprocedural impure-function set. */
-function xaoPureExprWithP(expr, impureFns) {
-  return xaoPureExprLoopCtx([cons(expr, new Map())], impureFns, null);
 }
 
 /** Check expression purity using only built-in pure operators and empty shadowing. */
@@ -4573,22 +4399,10 @@ function xaoScanDefunsImpurePassModA(forms, modPfx, imp, chg, aliases) {
   }
 }
 
-/** Inter-procedural impurity fixpoint across top-level def/defun forms without pre-collected aliases. */
-/** @param {readonly unknown[]} forms @param {XaoSymSet} imp @param {boolean} chg @returns {[boolean, XaoSymSet]} */
-function xaoScanDefunsImpurePassMod(forms, modPfx, imp, chg) {
-  return xaoScanDefunsImpurePassModA(forms, modPfx, imp, chg, null);
-}
-
 /** Run one top-level pass marking functions with impure bodies in the interprocedural impurity map. */
 /** @param {readonly unknown[]} forms @param {XaoSymSet} imp @param {boolean} chg @returns {[boolean, XaoSymSet]} */
 function xaoScanDefunsImpurePassA(forms, imp, chg, aliases) {
   return xaoScanDefunsImpurePassModA(forms, null, imp, chg, aliases);
-}
-
-/** Run one top-level pass marking functions with impure bodies without alias context. */
-/** @param {readonly unknown[]} forms @param {XaoSymSet} imp @param {boolean} chg @returns {[boolean, XaoSymSet]} */
-function xaoScanDefunsImpurePass(forms, imp, chg) {
-  return xaoScanDefunsImpurePassModA(forms, null, imp, chg, null);
 }
 
 /** Iterate the interprocedural impurity scan until fixed point or pass cap with alias context `aliases`. */

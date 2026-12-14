@@ -47,7 +47,7 @@ xae_t12e_eff_of(X) ->
         false -> case al_truthy(xae_t12e_cap_name_p(Nm)) of
             true -> [Nm];
             false -> case ((is_list(X) andalso X =/= []) andalso
-                al_truthy(xae_proper_list_p(X)) andalso
+                al_truthy(xae_case_proper_p(X)) andalso
                 al_truthy(xae_t12e_all_caps_p(X))) of
                 true -> xae_t12e_cap_names(X, nil);
                 false -> unk
@@ -102,7 +102,7 @@ xae_t12e_field_tys(Fs, Acc) ->
             al_pairp(al_car(Fs)) andalso
             al_truthy(xae_t12s_nm(al_car(al_car(Fs)))) andalso
             al_pairp(al_cdr(al_car(Fs))) andalso
-            al_truthy(xae_proper_list_p(al_car(Fs)))) of
+            al_truthy(xae_case_proper_p(al_car(Fs)))) of
             true -> xae_t12e_field_tys(al_cdr(Fs), al_cons(al_car(al_cdr(al_car(Fs))), Acc));
             false -> bad
         end
@@ -130,7 +130,7 @@ xae_t12e_add_struct(F, Acc) ->
     Fs = xae_t12e_field_tys(al_cdr(al_cdr(F)), nil),
     case (Nm =:= nil orelse Nm =:= []) of
         true -> Acc;
-        false -> case (maps:is_key(Nm, Acc) orelse (Fs =:= bad) orelse (not al_truthy(xae_proper_list_p(F)))) of
+        false -> case (maps:is_key(Nm, Acc) orelse (Fs =:= bad) orelse (not al_truthy(xae_case_proper_p(F)))) of
             true -> al_put(Acc, Nm, bad);
             false -> al_put(Acc, Nm, al_vec([Ps, Fs]))
         end
@@ -143,7 +143,7 @@ xae_t12e_collect_structs(Forms, Acc) ->
         false ->
             F = al_car(Forms),
             Hn = xae_t12s_hd(F),
-            case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+            case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                 true -> xae_t12e_collect_structs(al_cdr(Forms), xae_t12e_collect_structs(al_cdr(F), Acc));
                 false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                     true -> xae_t12e_collect_structs(al_cdr(Forms), xae_t12e_collect_structs([al_nth(2, F)], Acc));
@@ -231,7 +231,7 @@ xae_t12e_lambda_sty(Args, Env, Cx) ->
 %% field whose effect clause is `ep` takes the argument's function effects, a `(S2 ep)` field its nominal effects.
 % -spec xae_t12e_field_effs(any(), string(), any()) -> any().
 xae_t12e_field_effs(Fty, Ep, S) ->
-    case (not ((is_list(Fty) andalso Fty =/= []) andalso al_truthy(xae_proper_list_p(Fty)))) of
+    case (not ((is_list(Fty) andalso Fty =/= []) andalso al_truthy(xae_case_proper_p(Fty)))) of
         true -> nil;
         false -> case (((xae_t12s_hd(Fty) =:= "fn") orelse (xae_t12s_hd(Fty) =:= "function")) andalso
             (xae_proper_list_len_loop(Fty, 0) =:= 4) andalso
@@ -523,7 +523,7 @@ xae_t12e_top_defs(Forms, Acc) ->
         false ->
             F = al_car(Forms),
             Hn = xae_t12s_hd(F),
-            case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_proper_list_p(F))) of
+            case (((Hn =:= "progn") orelse (Hn =:= "module")) andalso al_truthy(xae_case_proper_p(F))) of
                 true -> xae_t12e_top_defs(al_cdr(Forms), xae_t12e_top_defs(al_cdr(F), Acc));
                 false -> case ((Hn =:= "__xa_mod_top") andalso (xae_proper_list_len_loop(F, 0) >= 3)) of
                     true -> xae_t12e_top_defs(al_cdr(Forms), xae_t12e_top_defs([al_nth(2, F)], Acc));
@@ -606,7 +606,7 @@ xae_t12e_claim_p(Te, Tps, Cx, Depth) ->
                 false -> xae_t12e_struct_claim_p(xae_t12s_nm(Et), Cx, Depth)
             end;
             false -> case (not ((is_list(Et) andalso Et =/= []) andalso
-                al_truthy(xae_proper_list_p(Et)) andalso
+                al_truthy(xae_case_proper_p(Et)) andalso
                 al_truthy(xae_t12s_nm(al_car(Et))))) of
                 true -> nil;
                 false -> case maps:is_key(xae_t12s_hd(Et), Tps) of
@@ -748,7 +748,7 @@ xae_t12e_occ(Stk, Target, Smap, Depth, Acc) ->
                         false -> Acc
                     end
                 );
-                false -> case (not ((is_list(Ty) andalso Ty =/= []) andalso al_truthy(xae_proper_list_p(Ty)))) of
+                false -> case (not ((is_list(Ty) andalso Ty =/= []) andalso al_truthy(xae_case_proper_p(Ty)))) of
                     true -> xae_t12e_occ(Rem, Target, Smap, Depth, Acc);
                     false -> case (Hd =:= nil orelse Hd =:= []) of
                         true -> xae_t12e_occ(xae_t12e_push_pol(Ty, Pol, Rem), Target, Smap, Depth, Acc);
@@ -847,7 +847,7 @@ xae_t12e_nom_pure_bad_p(Te, Tps, S, Cx) ->
                 true ->
                     case (is_list(Et) andalso Et =/= []) of
                         true ->
-                            case al_truthy(xae_proper_list_p(Et)) of
+                            case al_truthy(xae_case_proper_p(Et)) of
                                 true ->
                                     case (xae_proper_list_len_loop(Et, 0) =:= 2) of
                                         true ->
@@ -884,7 +884,7 @@ xae_t12e_nom_pure_bad_p(Te, Tps, S, Cx) ->
 xae_t12e_elem_of(Te, Tps, Cx, Hd) ->
     Et = xae_t12s_resolve(Te, xae_t12s_cx_smap(Cx), Tps, 32),
     case ((is_list(Et) andalso Et =/= []) andalso
-        al_truthy(xae_proper_list_p(Et)) andalso
+        al_truthy(xae_case_proper_p(Et)) andalso
         (xae_t12s_hd(Et) =:= Hd) andalso
         al_pairp(al_cdr(Et)) andalso
         ((Hd =:= "vec") orelse al_null(al_cdr(al_cdr(Et))))) of
@@ -998,7 +998,7 @@ xae_t12e_flow_bad(Te, Tps, S, Cx, Call) ->
 xae_t12e_fn_eff(Te, Tps, Cx) ->
     Et = xae_t12s_resolve(Te, xae_t12s_cx_smap(Cx), Tps, 32),
     case ((is_list(Et) andalso Et =/= []) andalso
-        al_truthy(xae_proper_list_p(Et)) andalso
+        al_truthy(xae_case_proper_p(Et)) andalso
         ((xae_t12s_hd(Et) =:= "fn") orelse (xae_t12s_hd(Et) =:= "function")) andalso
         (xae_proper_list_len_loop(Et, 0) =:= 4)) of
         true -> xae_t12e_eff_of(al_nth(3, Et));
@@ -1118,7 +1118,7 @@ xae_t12e_chk_apply(F, Rest, Env, Cx) ->
     Lst = xae_t12s_last(Rest),
     case ((xae_t12s_hd(Lst) =:= "list") andalso
         (not maps:is_key("list", Env)) andalso
-        al_truthy(xae_proper_list_p(Lst))) of
+        al_truthy(xae_case_proper_p(Lst))) of
         true -> xae_t12e_chk_funcall("apply", F, (xae_t12e_butlast(Rest, nil) ++ al_cdr(Lst)), Env, Cx);
         false -> true
     end.
@@ -1156,7 +1156,7 @@ xae_t12e_split_lam_ret(Rawret, Smap, Tpset) ->
     false -> Rawret
 end, xae_t12_conj(Ps));
         false -> case ((is_list(Rawret) andalso Rawret =/= []) andalso
-            al_truthy(xae_proper_list_p(Rawret)) andalso
+            al_truthy(xae_case_proper_p(Rawret)) andalso
             (xae_proper_list_len_loop(Rawret, 0) =:= 2) andalso
             (not al_null(al_car(Rawret))) andalso
             al_truthy(xae_t12_ret_pred_form_p(al_car(al_cdr(Rawret)), Smap, Tpset))) of
@@ -1243,7 +1243,7 @@ xae_t12e_wrap_lam_body(Ps, RetPred, Body, Smap, Tpset) ->
 %% Splits a container type into `#(kind key-type elem-type)` (`kind` in `'list`, `'vec`, `'pvec`, `'map`, `'uniq`), or nil.
 xae_t12e_ctr_parts(U, Smap) ->
     case (not ((is_list(U) andalso U =/= []) andalso
-        al_truthy(xae_proper_list_p(U)) andalso
+        al_truthy(xae_case_proper_p(U)) andalso
         is_atom(al_car(U)) andalso
         (not al_null(al_car(U))))) of
         true -> nil;
@@ -1554,7 +1554,7 @@ xae_t12e_wr_recv(C) ->
         (not al_null(al_car(C))) andalso
         (string:lowercase(al_str(al_car(C))) =:= "progn") andalso
         al_pairp(al_cdr(C)) andalso
-        al_truthy(xae_proper_list_p(C))) of
+        al_truthy(xae_case_proper_p(C))) of
         true -> xae_t12e_wr_recv(al_car(lists:reverse(C)));
         false -> C
     end.
@@ -1759,7 +1759,7 @@ xae_t12e_pat_rec_items(Its, Stk) ->
         true -> Stk;
         false ->
             It = al_car(Its),
-            case (not ((is_list(It) andalso It =/= []) andalso al_truthy(xae_proper_list_p(It)))) of
+            case (not ((is_list(It) andalso It =/= []) andalso al_truthy(xae_case_proper_p(It)))) of
                 true -> xae_t12e_pat_rec_items(al_cdr(Its), Stk);
                 false ->
                     N = xae_proper_list_len_loop(It, 0),
@@ -1788,7 +1788,7 @@ xae_t12e_pat_slots_l(Stk, Acc) ->
             case (not ((is_list(P) andalso P =/= []) andalso
                 is_atom(al_car(P)) andalso
                 (not al_null(al_car(P))) andalso
-                al_truthy(xae_proper_list_p(P)))) of
+                al_truthy(xae_case_proper_p(P)))) of
                 true -> xae_t12e_pat_slots_l(Rem, Acc);
                 false ->
                     Hs = string:lowercase(al_str(al_car(P))),
@@ -1812,7 +1812,7 @@ xae_t12e_pat_slots_rec(Its, Rem, Acc) ->
         true -> xae_t12e_pat_slots_l(Rem, Acc);
         false ->
             It = al_car(Its),
-            case (not ((is_list(It) andalso It =/= []) andalso al_truthy(xae_proper_list_p(It)))) of
+            case (not ((is_list(It) andalso It =/= []) andalso al_truthy(xae_case_proper_p(It)))) of
                 true -> xae_t12e_pat_slots_rec(al_cdr(Its), Rem, Acc);
                 false ->
                     N = xae_proper_list_len_loop(It, 0),
@@ -1900,7 +1900,7 @@ xae_t12e_wr_shadow_stk(Stk, Env) ->
                 false -> case (Hs =:= "record") of
                     true -> xae_t12e_wr_shadow_stk(xae_t12e_pat_rec_items(al_cdr(P), al_cdr(Stk)), Env);
                     false -> case ((Hs =:= ":") andalso
-                        al_truthy(xae_proper_list_p(P)) andalso
+                        al_truthy(xae_case_proper_p(P)) andalso
                         (xae_proper_list_len_loop(P, 0) =:= 3)) of
                         true -> xae_t12e_wr_shadow_stk(al_cons(al_nth(1, P), al_cdr(Stk)), Env);
                         false -> xae_t12e_wr_shadow_stk([al_car(P) | al_cons(al_cdr(P), al_cdr(Stk))], Env)
@@ -1920,7 +1920,7 @@ xae_t12e_wr_pat(Pat, Env, Smap, Tpset) ->
     case (not ((is_list(Pat) andalso Pat =/= []) andalso
         is_atom(al_car(Pat)) andalso
         (not al_null(al_car(Pat))) andalso
-        al_truthy(xae_proper_list_p(Pat)))) of
+        al_truthy(xae_case_proper_p(Pat)))) of
         true -> Pat;
         false ->
             Hs = string:lowercase(al_str(al_car(Pat))),
@@ -1958,7 +1958,7 @@ xae_t12e_wr_pat_rec(Its, Env, Smap, Tpset, Acc) ->
         true -> xae_rev_onto(Acc, Its);
         false ->
             It = al_car(Its),
-            case (not ((is_list(It) andalso It =/= []) andalso al_truthy(xae_proper_list_p(It)))) of
+            case (not ((is_list(It) andalso It =/= []) andalso al_truthy(xae_case_proper_p(It)))) of
                 true -> xae_t12e_wr_pat_rec(al_cdr(Its), Env, Smap, Tpset, al_cons(It, Acc));
                 false ->
                     N = xae_proper_list_len_loop(It, 0),
@@ -2084,7 +2084,7 @@ xae_t12e_wr_cls(Cls, Env, PatP, Smap, Tpset, Acc) ->
 %% Rewrites one expression inserting element write checks for refined container binders under `--check-contracts`.
 % local
 xae_t12e_wr_expr(E, Env, Smap, Tpset) ->
-    case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xae_proper_list_p(E)))) of
+    case (not ((is_list(E) andalso E =/= []) andalso al_truthy(xae_case_proper_p(E)))) of
         true -> E;
         false ->
             Hd = al_car(E),

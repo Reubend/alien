@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 41 effectful]
+// [Alien pure view (cpp) | 128 fns, 0 structs | 41 effectful]
 // effects: sys-exec=5, spawn=3
 
 #include <any>
@@ -1946,16 +1946,6 @@ template <typename A = AlVal>
 }
 
 /// Binary Plan Cache (_plan_v2.bin, magic "XPL2")
-/// Pack a list of strings as u32-length-prefixed binary records for the XPL2 plan file.
-[[nodiscard]] std::string xal_pack_str_list(XalStrlist xs, XalStrlist acc) {
-  if (al_is_null(xs)) {
-    return al_bytes_concat(al_reverse(acc));
-  } else {
-    const auto s = al_head(xs);
-    return xal_pack_str_list(al_tail(xs), al_cons(s, al_cons(al_bytes_u32(al_len(s)), acc)));
-  }
-}
-
 /// Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin).
 // effects: (!io !fs)
 [[nodiscard]] bool xal_save_plan(std::string key, std::string plan_path, std::string mkey, bool include_stdlib, XalStrlist all_x2_paths) {
@@ -1965,7 +1955,7 @@ template <typename A = AlVal>
     mkey,
     "XPL2"
   );
-  const auto blob = xal_pack_str_list(all_x2_paths, hdr);
+  const auto blob = xal_pack_syms_loop(all_x2_paths, hdr);
   return al_truthy(xal_atomic_write_auth(key, blob, plan_path, int64_t{420}, "plan"));
 }
 
@@ -3055,32 +3045,6 @@ template <typename K = AlVal, typename V = AlVal>
   }
 }
 
-/// True when the worklist holds no symbol in the reserved `__xa_` namespace, no improper tail, and at most 4096
-/// nodes: a serialized refinement predicate may only name user code and builtins (float and vector literals are data).
-// local
-[[nodiscard]] bool xal_xif_mark_clean_p(std::vector<AlVal> stk, int64_t n) {
-  if (al_list_empty(stk)) {
-    return true;
-  } else if (n > int64_t{4096}) {
-    return false;
-  } else if (al_is_pair(al_head(stk))) {
-    if (xal_xif_proper_list_p(al_head(stk))) {
-      return xal_xif_mark_clean_p(al_append(al_head(stk), al_tail(stk)), al_fx_add(n, int64_t{1}));
-    } else {
-      return false;
-    }
-  } else if (al_is_sym(al_head(stk)) &&
-    (!al_is_null(al_head(stk))) &&
-    al_truthy([&]() -> AlVal {
-      const auto s = al_string_downcase(al_str(al_head(stk)));
-      return ((al_len(s) >= int64_t{5}) && al_equal(al_sub(s, int64_t{0}, int64_t{5}), "__xa_"));
-    }())) {
-    return false;
-  } else {
-    return xal_xif_mark_clean_p(al_tail(stk), al_fx_add(n, int64_t{1}));
-  }
-}
-
 /// True for a refinement binder symbol, exactly as the compiler's `xa-ref-binder-sym-p`: not nil, `t`, `_`, a keyword,
 /// a `!` effect token or a module-qualified `a/b` name (the reserved `__xa_` space is rejected by the clean check).
 // local
@@ -3239,7 +3203,7 @@ template <typename K = AlVal, typename V = AlVal>
     xal_xif_proper_list_p(m) &&
     al_is_sym(al_head(m)) &&
     al_is_pair(al_tail(m)) &&
-    xal_xif_mark_clean_p(std::vector<AlVal>{m}, int64_t{0}) &&
+    al_truthy(xal_t21a_clean_p(al_list(m), int64_t{0})) &&
     al_truthy([&]() -> AlVal {
       const auto h = al_string_downcase(al_str(al_head(m)));
       if (al_equal(h, "refine")) {

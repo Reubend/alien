@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 167 fns, 0 structs | 51 effectful]
+// [Alien pure view (cpp) | 162 fns, 0 structs | 46 effectful]
 // effects: sys-exec=13, spawn=1
 
 #include <any>
@@ -792,16 +792,6 @@ using XafzBytePred = std::function<bool(int64_t)>;
   } else {
     return al_cat(dir, "/", name);
   }
-}
-
-/// Check whether a path exists as a regular file via guarded sys-stat (failing closed on EACCES/ELOOP).
-// effects: (!fs-ro !try)
-[[nodiscard]] bool xaf_file_exists_p(std::string path) {
-  const auto sr = al_try([=]() -> AlVal {
-    return al_sys_stat(path);
-  });
-  const auto st = al_if((al_is_vec(sr) && al_eq(al_at_c<0>(sr), al_sym("ok"))), [&]() { return al_at_c<1>(sr); }, [&]() { return nullptr; });
-  return ((!al_is_null(st)) && ((al_nth(int64_t{2}, st) & int64_t{61440}) == int64_t{32768}));
 }
 
 /// Check that a path is a regular file (S_IFREG) with at least one execute mode bit set, failing closed on stat errors.
@@ -2468,13 +2458,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Run the live alien-ir-verify CFG verifier on a fuzz program and return nil on pass or a diagnostic string.
-// effects: !exec
-[[nodiscard]] std::optional<std::string> xaf_verify_ir_case(XafzCfg cfg, std::string case_id, std::string lp) {
-  const auto [err, _sk] = xaf_verify_ir_case_ex(cfg, case_id, lp);
-  return err;
-}
-
 /// Emit AIR-H via the compiler and cross-check fuzz-main execution under alien-air-eval --check-facts.
 // effects: (!fs !exec !try)
 [[nodiscard]] std::optional<std::string> xaf_verify_air_eval_case(XafzCfg cfg, std::string td, std::string case_id, std::string lp, std::string expected) {
@@ -2717,13 +2700,6 @@ template <typename A = AlVal>
   }
 }
 
-/// Compile and execute an adversarial !try case across -O1, -O2, GC64K, alien-opt + -O2, alien-eval, and IR verify against exact expected (t ... t).
-// effects: (!fs !exec !try)
-[[nodiscard]] std::optional<std::string> xaf_verify_adv_case(XafzCfg cfg, std::string td, std::string case_id, std::string lp, std::string src) {
-  const auto [err, _sk] = xaf_verify_adv_case_ex(cfg, td, case_id, lp, src);
-  return err;
-}
-
 /// Run the full differential pipeline on a pure case, returning (values err-or-nil deferred-lean-out ir-skips).
 /// When defer-lean is set in cfg, runs alien-lean extraction now and returns s1 so live Lean 4 runs in Wave 2 against FuzzPrelude.olean.
 // local
@@ -2797,13 +2773,6 @@ template <typename A = AlVal>
   } else {
     return xaf_verify_pure_case_ex(cfg, td, case_id, mode, lp);
   }
-}
-
-/// Materialize a fuzz case source file in the temp workspace and dispatch to either adversarial or pure verification.
-// effects: (!fs !exec !try)
-[[nodiscard]] std::optional<std::string> xaf_run_case(XafzCfg cfg, std::string td, std::string case_id, int64_t mode, std::string src) {
-  const auto [err, _lo, _sk] = xaf_run_case_ex(cfg, td, case_id, mode, src);
-  return err;
 }
 
 /// Advance the (lean ir air) oracle tallies for one case: AIR-eval (and Lean when wanted) cover only the
@@ -3359,21 +3328,6 @@ template <typename A = AlVal>
       }
     }
   }
-}
-
-/// Cross-check 100% of JIT-batch cases against standalone alien-eval in module-isolated chunks of 50, tracking seen IDs across all chunks.
-// effects: (!fs !exec)
-[[nodiscard]] std::tuple<std::optional<std::string>, int64_t> xaf_verify_jit_eval_batched(std::string eval_bin, std::string td, XafzEvalCaseList eval_cases, XafzStrMap res_map, XafzStrMap seen, int64_t chunk_idx, int64_t checked) {
-  return xaf_verify_jit_eval_batched_pfx(
-    eval_bin,
-    td,
-    "jit_ev_chunk_",
-    eval_cases,
-    res_map,
-    seen,
-    chunk_idx,
-    checked
-  );
 }
 
 /// Execute one sharded slice [start-i .. end-i) of the JIT batch across Tier-1/Tier-2, GC64K Tier-1, GC64K Tier-2 seccomp-bpf, and alien-eval.

@@ -987,7 +987,7 @@
        (cond
          ((not (symbolp hd)) (xae-raise "match: invalid pattern"))
          ((or (eq hd 'quote) (eq hd '__xa_vec_lit))
-          (if (xae-proper-list-p pargs) seen (xae-raise "match: invalid pattern list")))
+          (if (xae-case-proper-p pargs) seen (xae-raise "match: invalid pattern list")))
          ((eq hd 'or) (xae-pat-check-dups-or pargs genv seen seen))
          ((xae-t18-rec-pat-p pat) (xae-t18-pat-dups-rec pat genv seen))
          ((xae-t18-ty-pat-p pat) (xae-pat-check-dups (car (xae-t18-parse-ty-pat pat)) genv seen))

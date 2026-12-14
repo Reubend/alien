@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 57 fns, 0 structs | 28 effectful]
-// effects: sys-exec=15
+// [Alien pure view (rust) | 54 fns, 0 structs | 27 effectful]
+// effects: sys-exec=14
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -17,24 +17,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Render Alien source to one target, returning empty string if parsing fails.
-// local
-fn xar_t18_st_render(src: String, lang: String) -> String {
-    let pres = xar_parse_lisp(src);
-    if head(pres).is_none() {
-        ""
-    } else {
-        let forms = tail(pres);
-        if (lang == "compact-src") {
-            xar_st_m_rcmp_src(src, forms, HashMap::new())
-        } else if (lang == "compact-ast") {
-            xar_st_m_rcmp(forms, "", HashMap::new())
-        } else {
-            xar_st_m_rs(src, forms, lang, None)
-        }
-    }
-}
 
 /// Render Alien source inside `xa-try`, returning `(values ok output-or-error)`.
 // local
@@ -87,18 +69,6 @@ fn xar_t18_st_no_markers_p(out: String) -> bool {
             "__xar_t15_call",
             "__xar_t15_generic"
         )
-    } else {
-        None
-    }
-}
-
-/// Check that every substring in `needles` occurs in `hay`.
-// local
-fn xar_t18_st_has_list(hay: String, needles: Val) -> bool {
-    if needles.is_none() {
-        true
-    } else if al_truthy(&(xar_str_contains_p(hay, head(needles)))) {
-        xar_t18_st_has_list(hay, tail(needles))
     } else {
         None
     }
@@ -184,29 +154,6 @@ fn xar_t18_st_run_py(td: Val, label: String, py: String, tail_2: String, want: S
         } else {
             print(concat("  ", label, " py: rc=", head(r).to_string(), " got=", got, " want=", want, " err=", xar_trim(nth(2, r))));
             None
-        }
-    }
-}
-
-/// Type-check rendered TypeScript with `tsc --noEmit --strict` when installed, else emit `[SKIP]`.
-// local
-// !caps: (!io !fs !exec)
-fn xar_t18_st_check_tsc(td: Val, stem: String, ts: String) -> Val {
-    let tsc = xar_which_cached("tsc", td);
-    if (tsc == "") {
-        xar_skip("tsc", concat(stem, " tsc --noEmit --strict"), concat(td, "/x"));
-        (true, "SKIPPED")
-    } else {
-        let tp = xar_path_join(td, concat(stem, "_strict.ts"));
-        let _w = write_file(tp, ts);
-        let r = sys_exec(vec![tsc, "--noEmit", "--strict", "--target", "ES2022", "--module", "ES2022", tp], "");
-        let err = xar_trim(concat(nth(1, r), " ", nth(2, r)));
-        xar_safe_unlink(tp);
-        if (head(r) == 0) {
-            (true, "")
-        } else {
-            print(concat("  ", stem, " tsc: ", err));
-            (None, err)
         }
     }
 }
@@ -362,10 +309,10 @@ fn xar_t18_st_sec7_erl_expr() -> String {
 fn xar_t18_st_sec7_dyn(td: Val, is312: bool) -> bool {
     let src = xar_t18_st_sec7_src();
     let esrc = xar_t18_st_sec7_erl_src();
-    let py = xar_t18_st_render(src, "py");
-    let js = xar_t18_st_render(src, "js");
-    let ts = xar_t18_st_render(src, "ts");
-    let erl = xar_t18_st_render(esrc, "erl");
+    let py = xar_t15_test_render(src, "py");
+    let js = xar_t15_test_render(src, "js");
+    let ts = xar_t15_test_render(src, "ts");
+    let erl = xar_t15_test_render(esrc, "erl");
     let py_want = "5003|10|4|0|7|3|2|mf|mf|1|True|True|True|8|-1|[1, 3]|True";
     let js_want = "5003|10|4|0|7|3|2|mf|mf|1|true|true|true|8|-1|1,3|true";
     let erl_want = "{5003,10,4,0,7,2,mf,mf,1,no,nil,no,8,-1,[1,3],none}";
@@ -383,7 +330,7 @@ fn xar_t18_st_sec7_dyn(td: Val, is312: bool) -> bool {
     let ok_ts = xar_st_run_ts(td, "t18_sec7_ts", ts, xar_t18_st_sec7_js_drv(true), js_want);
     let ok_erl = xar_st_run_erl(td, "t18-sec7-erl", erl, xar_t18_st_sec7_erl_expr(), erl_want);
     let (ef_ok, ef_msg) = xar_t18_st_try_render(src, "erl");
-    let (tsc_ok, tsc_err) = xar_t18_st_check_tsc(td, "t18_sec7", ts);
+    let (tsc_ok, tsc_err) = xar_t15_test_check_tsc(td, "t18_sec7", ts);
     let erl_fc = if (!al_truthy(&(ef_ok))) {
         xar_str_contains_p(ef_msg, "render: type pattern str is not supported in erl")
     } else {
@@ -469,10 +416,10 @@ fn xar_t18_st_sem_erl_expr() -> String {
 // !caps: (!io !fs !exec)
 fn xar_t18_st_adt_mix_dyn(td: Val) -> bool {
     let src = xar_t18_st_adt_mix_src();
-    let py = xar_t18_st_render(src, "py");
-    let js = xar_t18_st_render(src, "js");
-    let ts = xar_t18_st_render(src, "ts");
-    let erl = xar_t18_st_render(src, "erl");
+    let py = xar_t15_test_render(src, "py");
+    let js = xar_t15_test_render(src, "js");
+    let ts = xar_t15_test_render(src, "ts");
+    let erl = xar_t15_test_render(src, "erl");
     let py_drv = concat("def _mf(fn):\n", "    try: fn(); return 'noerr'\n", "    except Exception as e: return 'mf' if 'Match failure' in str(e) else str(e)\n", "print(f'{adt_mix(None)}|{adt_mix(mk_aa(5))}|{adt_mix(mk_bb(7))}|{_mf(lambda: adt_mix(99))}|'", "f'{adt_mix_p(None)}|{adt_mix_p(mk_pp(5))}|{_mf(lambda: adt_mix_p(99))}')\n");
     let js_drv = concat("function _mf(fn) { try { fn(); return 'noerr'; } catch (e) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n", "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n)),", " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n");
     let ts_drv = concat("function _mf(fn: () => unknown): string { try { fn(); return 'noerr'; } catch (e: any) { return String(e && e.message || e).includes('Match failure') ? 'mf' : 'other'; } }\n", "console.log([adtMix(null), adtMix(mkAa(5n)), adtMix(mkBb(7n)), _mf(() => adtMix(99n)),", " adtMixP(null), adtMixP(mkPp(5n)), _mf(() => adtMixP(99n))].map(String).join('|'));\n");
@@ -513,10 +460,10 @@ fn xar_t18_st_adt_mix_dyn(td: Val) -> bool {
 // !caps: (!io !fs !exec)
 fn xar_t18_st_sem_dyn(td: Val, is312: bool) -> bool {
     let src = xar_t18_st_sem_src();
-    let py = xar_t18_st_render(src, "py");
-    let js = xar_t18_st_render(src, "js");
-    let ts = xar_t18_st_render(src, "ts");
-    let erl = xar_t18_st_render(src, "erl");
+    let py = xar_t15_test_render(src, "py");
+    let js = xar_t15_test_render(src, "js");
+    let ts = xar_t15_test_render(src, "ts");
+    let erl = xar_t15_test_render(src, "erl");
     let nom = if al_truthy(&(xar_t18_st_no_markers_p(py))) {
         if al_truthy(&(xar_t18_st_no_markers_p(js))) {
             (if al_truthy(&(xar_t18_st_no_markers_p(ts))) { xar_t18_st_no_markers_p(erl) } else { None })
@@ -713,8 +660,8 @@ fn xar_t18_st_native_review_src() -> String {
 // !caps: (!io !fs !exec)
 fn xar_t18_st_native_review(td: Val) -> bool {
     let src = xar_t18_st_native_review_src();
-    let go_out = xar_t18_st_render(src, "go");
-    let rs_out = xar_t18_st_render(src, "rust");
+    let go_out = xar_t15_test_render(src, "go");
+    let rs_out = xar_t15_test_render(src, "rust");
     let header = "use std::collections::HashMap;\npub type Symbol = &'static str;\nfn sym(s: &'static str) -> Symbol { s }\n";
     let tail_2 = concat("fn main() { println!(\"{}|{}|{}|{}|{}|{}|{}|{}\", ", "test_map(HashMap::new()), test_map(HashMap::from([(\":a\", 7)])), ", "test_opt_map(HashMap::from([(\":a\", None)])), test_opt_map(HashMap::from([(\":a\", Some(7))])), ", "test_multi(Some(1), 2), test_multi(None, 2), test_literal(Some(1)), test_literal(None)); }");
     let driver = concat("one, seven := int64(1), int64(7)\n", "fmt.Printf(\"%d|%d|%d|%d|%d|%d|%d|%d\\n\", ", "testMap(map[AlSym]int64{}), testMap(map[AlSym]int64{alSym(\":a\"): 7}), ", "testOptMap(map[AlSym]*int64{alSym(\":a\"): nil}), testOptMap(map[AlSym]*int64{alSym(\":a\"): &seven}), ", "testMulti(&one, 2), testMulti(nil, 2), testLiteral(&one), testLiteral(nil))");
@@ -815,11 +762,11 @@ fn xar_t18_st_diag_all(src: String, langs: Val, needle: String) -> bool {
 fn xar_t18_st_check_compact() -> bool {
     let s7 = xar_t18_st_sec7_src();
     let ss = xar_t18_st_sem_src();
-    let c7s = xar_t18_st_render(s7, "compact-src");
-    let c7a = xar_t18_st_render(s7, "compact-ast");
-    let c7s2 = xar_t18_st_render(c7s, "compact-src");
-    let css = xar_t18_st_render(ss, "compact-src");
-    let csa = xar_t18_st_render(ss, "compact-ast");
+    let c7s = xar_t15_test_render(s7, "compact-src");
+    let c7a = xar_t15_test_render(s7, "compact-ast");
+    let c7s2 = xar_t15_test_render(c7s, "compact-src");
+    let css = xar_t15_test_render(ss, "compact-src");
+    let csa = xar_t15_test_render(ss, "compact-ast");
     let p7s = xar_parse_lisp(c7s);
     let p7a = xar_parse_lisp(c7a);
     let p7std = xa_std_parse_lisp(c7s);
@@ -836,21 +783,27 @@ fn xar_t18_st_check_compact() -> bool {
                                     if (xar_proper_list_len(tail(p7s)) == 6) {
                                         if (!head(pss).is_none()) {
                                             if (!head(psa).is_none()) {
-                                                if al_truthy(&(xar_t18_st_has_list(c7s, vec![
-                                                        "(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))",
-                                                        "(: n i64)",
-                                                        "(: s str)",
-                                                        "(record (:path p) &open)",
-                                                        "(if-match (record (:a (: x i64)) &open) v (* x 2) -1)",
-                                                        "(if-some ((x a) (y (+ x b))) (list x y) 'none)"
-                                                    ]))) {
-                                                    if al_truthy(&(xar_t18_st_has_list(css, vec![
-                                                            "(record (:host) (:port p) &open)",
-                                                            "(when-some ((x a) ((y i64) (+ x b))) (+ x y))",
-                                                            "(when-match (record (:k (: n i64)) &open) v (+ n 1))"
-                                                        ]))) {
-                                                        if al_truthy(&(xar_t18_st_has_list(c7a, vec!["(record", "(: n i64)", "(: s str)", "(if-match", "(if-some"]))) {
-                                                            xar_t18_st_has_list(csa, vec!["(when-some", "(when-match"])
+                                                if al_truthy(&(xar_t15_test_has_list(
+                                                        c7s,
+                                                        vec![
+                                                            "(record (:method \"GET\") (:path p) (:timeout :opt tmo 5000))",
+                                                            "(: n i64)",
+                                                            "(: s str)",
+                                                            "(record (:path p) &open)",
+                                                            "(if-match (record (:a (: x i64)) &open) v (* x 2) -1)",
+                                                            "(if-some ((x a) (y (+ x b))) (list x y) 'none)"
+                                                        ]
+                                                    ))) {
+                                                    if al_truthy(&(xar_t15_test_has_list(
+                                                            css,
+                                                            vec![
+                                                                "(record (:host) (:port p) &open)",
+                                                                "(when-some ((x a) ((y i64) (+ x b))) (+ x y))",
+                                                                "(when-match (record (:k (: n i64)) &open) v (+ n 1))"
+                                                            ]
+                                                        ))) {
+                                                        if al_truthy(&(xar_t15_test_has_list(c7a, vec!["(record", "(: n i64)", "(: s str)", "(if-match", "(if-some"]))) {
+                                                            xar_t15_test_has_list(csa, vec!["(when-some", "(when-match"])
                                                         } else {
                                                             None
                                                         }
@@ -1014,9 +967,9 @@ fn xar_t18_st_review_src() -> String {
 // !caps: (!io !fs !exec)
 fn xar_t18_st_review_run(td: Val, is312: bool) -> bool {
     let src = xar_t18_st_review_src();
-    let py = xar_t18_st_render(src, "py");
-    let js = xar_t18_st_render(src, "js");
-    let erl = xar_t18_st_render(src, "erl");
+    let py = xar_t15_test_render(src, "py");
+    let js = xar_t15_test_render(src, "js");
+    let erl = xar_t15_test_render(src, "erl");
     let p = xar_t18_st_run_py(td, "t18-review-py", py, "print(driver())", "[9, 7, 11, 22, 0, 7, 0, 42, 0, 0, 1]", is312);
     let j = xar_st_run_js(
         td,

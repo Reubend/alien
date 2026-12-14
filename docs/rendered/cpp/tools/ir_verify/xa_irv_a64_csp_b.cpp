@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -540,11 +540,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlMap xav_a64_csp_preds(std::vector<AlVal> su, int64_t b, int64_t nb, AlMap pm);
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_jt_lbls(AlVal x, std::vector<AlVal> acc);
 [[nodiscard]] AlVal xav_a64_csp_edge_path(std::vector<AlVal> ax, int64_t x, int64_t bid, int64_t fuel);
-[[nodiscard]] bool xav_a64_csp_codeless_p(std::vector<AlVal> ax, int64_t bid, int64_t i);
 [[nodiscard]] bool xav_a64_csp_lbls_only_p(std::vector<AlVal> v, int64_t s, int64_t e);
-[[nodiscard]] std::vector<AlVal> xav_a64_csp_edges_ren(std::vector<AlVal> ax, std::vector<AlVal> es, int64_t bid);
 [[nodiscard]] int64_t xav_a64_csp_edges_to(std::vector<AlVal> es, int64_t bid, int64_t k);
-[[nodiscard]] std::vector<AlVal> xav_a64_csp_edge_chain(std::vector<AlVal> ax, AlMap par, int64_t u, std::vector<AlVal> tail);
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_arg_ren(AlVal as, std::vector<AlVal> ps, std::vector<AlVal> acc, std::vector<AlVal> ax, bool uniq);
 [[nodiscard]] int64_t xav_a64_csp_tc_key(int64_t off);
 [[nodiscard]] AlVal xav_a64_csp_edge_owner(std::vector<AlVal> cfg, std::vector<AlVal> ov, int64_t p, int64_t k);
@@ -868,53 +865,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] AlVal xav_a64_csp_edge_path(std::vector<AlVal> ax, int64_t x, int64_t bid, [[maybe_unused]] int64_t fuel) {
   return xav_a64_csp_edge_paths(ax, x, bid);
-}
-
-/// Breadth-first search of xav-a64-csp-edge-path over the frontier `cur` (next frontier `nxt`, `par` mapping each reached
-/// block to `(parent . edge-args)`, `k` blocks visited).
-// local
-[[nodiscard]] AlVal xav_a64_csp_edge_bfs(std::vector<AlVal> ax, int64_t bid, std::vector<AlVal> cur, std::vector<AlVal> nxt, AlMap par, int64_t k) {
-  if (al_list_empty(cur) && al_list_empty(nxt)) {
-    return al_sym("none");
-  } else if (al_list_empty(cur)) {
-    return xav_a64_csp_edge_bfs(ax, bid, al_reverse(nxt), {}, par, k);
-  } else if (k > int64_t{256}) {
-    return al_sym("none");
-  } else {
-    const auto af = al_at_c<0>(ax);
-    const auto u = al_head(cur);
-    const auto es = al_at(al_at_c<7>(af), u);
-    const auto hit = xav_a64_csp_alist(bid, es);
-    if (al_is_pair(hit)) {
-      return xav_a64_csp_edge_chain(
-        ax,
-        par,
-        u,
-        std::vector<AlVal>{xav_a64_csp_edges_ren(ax, es, bid)}
-      );
-    } else {
-      const auto r = xav_list_fold(
-        [=](auto acc, auto e2) -> AlVal {
-          if (al_has(al_head(acc), al_head(e2)) ||
-            (!(xav_a64_csp_codeless_p(ax, al_head(e2), int64_t{0})))) {
-            return acc;
-          } else {
-            return al_cons(al_put(al_head(acc), al_head(e2), al_cons(u, al_tail(e2))), al_cons(al_head(e2), al_tail(acc)));
-          }
-        },
-        al_cons(par, nxt),
-        es
-      );
-      return xav_a64_csp_edge_bfs(
-        ax,
-        bid,
-        al_tail(cur),
-        al_tail(r),
-        al_head(r),
-        al_fx_add(k, int64_t{1})
-      );
-    }
-  }
 }
 
 /// True when the hot ranges of block `bid` from position `i` through its terminator hold labels and unconditional
@@ -2193,18 +2143,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// First index at or after `i` ending the site scan (a site cut), or `n`.
-// local
-[[nodiscard]] int64_t xav_a64_csp_run_end(std::vector<AlVal> v, int64_t i, int64_t n) {
-  if (i >= n) {
-    return n;
-  } else if (xav_a64_csp_site_cut_p(al_at(v, i))) {
-    return i;
-  } else {
-    return xav_a64_csp_run_end(v, al_fx_add(i, int64_t{1}), n);
-  }
-}
-
 /// True when the span `s` (`(lo . hi)` or `(lo . w)` when `w-p`) overlaps the word `[off, off + 8)`.
 // local
 [[nodiscard]] bool xav_a64_csp_span_hits_p(auto s, int64_t off, bool w_p) {
@@ -3096,34 +3034,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// AIR positions `(bid . idx)` of `af` reading value `nm` (operands, and terminator reads under the live-in sets `li`).
-// local
-[[nodiscard]] std::vector<AlVal> xav_a64_csp_use_pos(std::vector<AlVal> af, auto li, std::string nm) {
-  return xav_list_fold(
-    [=](std::vector<AlVal> acc, auto b) -> std::vector<AlVal> {
-      const auto iv = al_at_c<6>(b);
-      const auto a1 = xav_list_fold(
-        [=](std::vector<AlVal> a, auto i) -> std::vector<AlVal> {
-          if (al_truthy(al_member(nm, xav_a64_csp_uses(al_at(iv, i), nullptr)))) {
-            return al_cons(al_cons(al_at_c<0>(b), i), a);
-          } else {
-            return a;
-          }
-        },
-        acc,
-        xav_a64_csp_range(int64_t{0}, al_len(iv), {})
-      );
-      if (al_truthy(al_member(nm, xav_a64_csp_term_uses(af, li, al_at_c<4>(b))))) {
-        return al_cons(al_cons(al_at_c<0>(b), al_len(iv)), a1);
-      } else {
-        return a1;
-      }
-    },
-    nullptr,
-    al_at_c<1>(af)
-  );
-}
-
 /// Watch map `j -> ((r1 . names) | (avail . names) ...)` of the site calls `sites` (`(j bid idx held)`, `held` the names
 /// some register or frame word holds just before the call): no `ptr` or vector live across the call and every `val` of
 /// `L(c)` rooted (xav-a64-csp-r1-err), and every value of `L(c)` held before the call and every result of the call still
@@ -3386,18 +3296,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }()
     );
   }
-}
-
-/// AIR positions reading a value of identity class `nm` (xav-a64-csp-use-pos over the class members).
-// local
-[[nodiscard]] std::vector<AlVal> xav_a64_csp_use_pos_root(std::vector<AlVal> af, auto li, std::string nm, AlMap al) {
-  return al_map_fold([=](std::vector<AlVal> acc, std::string k, [[maybe_unused]] auto ty) -> std::vector<AlVal> {
-    if (al_equal(xav_a64_csp_root(al, k, int64_t{16}), nm)) {
-      return al_append(xav_a64_csp_use_pos(af, li, k), acc);
-    } else {
-      return acc;
-    }
-  }, xav_a64_csp_use_pos(af, li, nm), al_at_c<3>(af));
 }
 
 /// `(vec af ranges)` of the imap section `im` under prepared module `prep`: the bound AIR function (nil for an AIR-free

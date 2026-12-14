@@ -506,7 +506,7 @@ export function xalXifValidMeta2P(h: string, m: string, f: unknown): boolean {
 export function xalT15Trait2Members(f: unknown, acc: readonly unknown[]): readonly unknown[] {
   const n = (pairp(f) ? xalListLen(f) : 0n);
   if ((((n === 8n) || (n === 9n)) && stringp(nth(1n, f)))) {
-    return xalT15AssocNames(nth(6n, f), nth(1n, f), xalXifTraitMethNames(nth(4n, f), nth(1n, f), acc));
+    return xalT15AssocNames(nth(6n, f), nth(1n, f), xalT15AssocNames(nth(4n, f), nth(1n, f), acc));
   } else {
     return acc;
   }

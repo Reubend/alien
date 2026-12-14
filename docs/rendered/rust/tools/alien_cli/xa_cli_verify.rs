@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 184 fns, 0 structs | 25 effectful]
+// [Alien pure view (rust) | 181 fns, 0 structs | 24 effectful]
 // effects: sys-exec=9
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -328,49 +328,6 @@ pub fn xac_apply_imp_types(f: (Val, Val), cur_mod: Val, tmap: XacStrintmap, mexp
             xac_bind_imported_tkeys(keys, tm, None, true, t1)
         } else {
             t1
-        }
-    }
-}
-
-/// Collect struct/data/type-alias arities and imported type bindings across top-level and module forms.
-pub fn xac_collect_tdecls_loop(forms: Vec<Val>, cur_mod: Val, tmap: XacStrintmap, mexps: XacOpts, mtyps: XacModtypemap) -> XacStrintmap {
-    if forms.is_none() {
-        tmap
-    } else {
-        let f = head(forms);
-        let rem = tail(forms);
-        if (!(pairp(f) && symbolp(head(f)))) {
-            xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps)
-        } else {
-            let hn = string_downcase(head(f).to_string());
-            if ((hn == "module") && pairp(tail(f)) && symbolp(head(tail(f)))) {
-                let mname = string_downcase(head(tail(f)).to_string());
-                let in_tmap = xac_collect_tdecls_loop(tail(tail(f)), mname, tmap, mexps, mtyps);
-                xac_collect_tdecls_loop(rem, cur_mod, in_tmap, mexps, mtyps)
-            } else if (((hn == "struct") || (hn == "defstruct") || (hn == "data") || (hn == "type")) &&
-                pairp(tail(f))) {
-                let nm = xac_type_hdr_name(head(tail(f)));
-                if nm.is_none() {
-                    xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps)
-                } else {
-                    let ar = xac_tparam_cnt(head(tail(f)));
-                    let t1 = if cur_mod.is_none() {
-                        map_put(tmap, nm, ar)
-                    } else {
-                        map_put(tmap, concat(cur_mod, "/", nm), ar)
-                    };
-                    let mt1 = if cur_mod.is_none() {
-                        mtyps
-                    } else {
-                        map_put(mtyps, cur_mod, map_put(al_map_get_or(mtyps, cur_mod, HashMap::new()), nm, true))
-                    };
-                    xac_collect_tdecls_loop(rem, cur_mod, t1, mexps, mt1)
-                }
-            } else if (hn == "import") {
-                xac_collect_tdecls_loop(rem, cur_mod, xac_apply_imp_types(f, cur_mod, tmap, mexps, mtyps), mexps, mtyps)
-            } else {
-                xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps)
-            }
         }
     }
 }
@@ -835,11 +792,6 @@ pub fn xac_defun_has_ensures_with(f: Val, tmap: XacStrintmap) -> bool {
     } else {
         None
     }
-}
-
-/// Check whether a function definition declares an ensures contract using no extra user type map.
-pub fn xac_defun_has_ensures_p(f: Val) -> bool {
-    xac_defun_has_ensures_with(f, HashMap::new())
 }
 
 /// Test whether a top-level form is a Wave-T9C `(impl (Trait Type) (def m ...) ...)` declaration whose method
@@ -4076,13 +4028,6 @@ fn xac_stream_fd_with_stat(p: String) -> (Val, Val) {
             cons(None, st)
         }
     }
-}
-
-/// Returns the fd number string for fd-style paths, "" for other stream
-/// paths (FIFO, char device, socket), nil for ordinary paths.
-// !caps: (!fs-ro !try)
-pub fn xac_stream_fd(p: String) -> Val {
-    head(xac_stream_fd_with_stat(p))
 }
 
 /// fd paths are read through /proc/<our pid>/fd/N (the child sees its own fds

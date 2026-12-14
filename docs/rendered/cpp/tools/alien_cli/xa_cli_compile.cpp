@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 148 fns, 0 structs | 60 effectful]
+// [Alien pure view (cpp) | 147 fns, 0 structs | 59 effectful]
 // effects: sys-exec=13
 
 #include <any>
@@ -564,12 +564,6 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   const auto ms = xac_format_ms((t1 - t0));
   const auto desc = al_if(al_truthy(xac_non_x64_target_p(opts)), [&]() { return al_cat("target=", al_get(opts, "target")); }, [&]() { return al_cat("backend=", backend); });
   return al_print(al_cat("Built ", bin_path, " (", al_str(sz), " B, ", desc, ") in ", ms, " ms"));
-}
-
-/// Print the human-readable build summary line with output size, backend/target, and elapsed ms.
-// effects: (!io !fs-ro !try)
-[[nodiscard]] AlVal xac_build_summary(XacOpts opts, std::string bin_path, std::string backend, int64_t t0) {
-  return xac_build_summary_sized(opts, bin_path, backend, t0, int64_t{-1});
 }
 
 /// Emit compile-stage success output as single-line JSON or stderr diagnostics plus build summary, reusing known-sz when >= 0.

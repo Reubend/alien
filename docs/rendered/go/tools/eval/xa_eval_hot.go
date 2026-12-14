@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 91 fns, 0 structs | 43 effectful]
+// [Alien pure view (go) | 89 fns, 0 structs | 43 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -371,7 +371,7 @@ func xaeXatPrescanDef(f any, smap any) any {
 				pairp(alTail(alTail(after))))
 			rty := func() any {
 				if (alTruthy(hasRet) &&
-					(symbolp(alHead(alTail(after))) || alTruthy(xaeProperListP(alHead(alTail(after)))))) {
+					(symbolp(alHead(alTail(after))) || alTruthy(xaeCaseProperP(alHead(alTail(after)))))) {
 					rpair := xaeSplitRetRefinement(alHead(alTail(after)), smap, tpset)
 					return xaeXatDeclTyname(alHead(rpair), tpset, smap)
 				} else {
@@ -412,7 +412,7 @@ func xaeXatPrescanDefs(forms any, smap any) any {
 					alTail(forms),
 					xaeXatPut(smap, alCat("__xat_fn:", stringDowncase(alStr(alHead(alTail(f))))), ""),
 				)
-			} else if (alEqual(hn, "progn") && alTruthy(xaeProperListP(f))) {
+			} else if (alEqual(hn, "progn") && alTruthy(xaeCaseProperP(f))) {
 				return xaeXatPrescanDefs(alTail(forms), xaeXatPrescanDefs(alTail(f), smap))
 			} else if (alEqual(hn, "__xa_mod_top") && pairp(alTail(f)) && pairp(alTail(alTail(f)))) {
 				return xaeXatPrescanDefs(alTail(forms), xaeXatPrescanDefs([]any{nth(2, f)}, smap))
@@ -514,23 +514,6 @@ func xaeXatAuditTopDef(f any, smap any) any {
 		} else {
 			return true
 		}
-	}
-}
-
-// Audits the method bodies of one top-level `impl` form during the post-load whole-program pass.
-func xaeXatAuditTopImpl(dfs any, smap any) any {
-	if (!pairp(dfs)) {
-		return true
-	} else {
-		{
-			d := alHead(dfs)
-			if (pairp(d) && alTruthy(xaeImplDefHeadP(alHead(d)))) {
-				xaeXatAuditTopDef(d, smap)
-			} else {
-				_ = true
-			}
-		}
-		return xaeXatAuditTopImpl(alTail(dfs), smap)
 	}
 }
 
@@ -1412,7 +1395,7 @@ func xaeEvalQuasiquoteD(args any, lenv any, genv any, d int64) (any, any) {
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeEvalThreadD(args any, lenv any, genv any, d int64) any {
-	if ((!pairp(args)) || (!alTruthy(xaeProperListP(args)))) {
+	if ((!pairp(args)) || (!alTruthy(xaeCaseProperP(args)))) {
 		return xaeRaise("Syntax error: ->> requires at least 1 argument")
 	} else if (alTail(args) == nil) {
 		return xaeEvalRawD(alHead(args), lenv, genv, d)
@@ -1999,17 +1982,6 @@ func xaeEvalQq(form any, depth any, lenv any, genv any) any {
 	}
 }
 
-// Returns true iff a value is nil or a nil-terminated pair chain.
-func xaeProperListP(xs any) any {
-	if (xs == nil) {
-		return true
-	} else if pairp(xs) {
-		return xaeProperListP(alTail(xs))
-	} else {
-		return nil
-	}
-}
-
 // Rejects special forms and reserved keywords as ->> thread-last step heads for compiler parity.
 func xaeThreadBadHeadP(hn any) any {
 	return (alEqual(hn, "quote") ||
@@ -2070,7 +2042,7 @@ func xaeThreadValidateStep(step any) any {
 		} else {
 			return true
 		}
-	} else if (pairp(step) && alTruthy(xaeProperListP(step))) {
+	} else if (pairp(step) && alTruthy(xaeCaseProperP(step))) {
 		shd := alHead(step)
 		if (pairp(shd) ||
 			(symbolp(shd) && (!(shd == nil)) && (!alTruthy(xaeThreadBadHeadP(stringDowncase(alStr(shd))))))) {
@@ -2214,7 +2186,7 @@ func xaeEval(expr any, genv any) any {
 	} else if (pairp(expr) &&
 		symbolp(alHead(expr)) &&
 		alEq(alHead(expr), alSym("progn")) &&
-		alTruthy(xaeProperListP(expr))) {
+		alTruthy(xaeCaseProperP(expr))) {
 		return xaeEvalTopProgn(alTail(expr), genv, nil)
 	} else if (pairp(expr) && symbolp(alHead(expr)) && alTruthy(xaeTopDeclHeadP(alHead(expr)))) {
 		return xaeEvalTopDecl(alHead(expr), alTail(expr), genv)

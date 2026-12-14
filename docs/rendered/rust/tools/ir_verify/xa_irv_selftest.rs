@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 92 fns, 0 structs | 26 effectful]
+// [Alien pure view (rust) | 91 fns, 0 structs | 25 effectful]
 // effects: sys-exec=1, spawn=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -5595,14 +5595,6 @@ pub fn xav_run_air_extra_negs(rs: Vec<Val>, cnt: i64, verbose: Val, logs_rev: Xa
             })
         }
     }
-}
-
-/// Run all AIR-H/AIR-L and lowered x86-64 MIR negative fault-injection tests, failing if any faulty case passes.
-// !caps: !io
-pub fn xav_run_air_neg_loop(tests: XaiNegCaseList, cnt: i64, verbose: Val) -> Val {
-    let (ok, ncnt, logs, err) = xav_run_air_neg_rt_loop(tests, xav_make_rt_tables(), cnt, verbose, None);
-    xav_print_lines(logs);
-    (ok, ncnt, err)
 }
 
 /// Source fixture shared by the runtime regression corpus and the AIR verifier suites.

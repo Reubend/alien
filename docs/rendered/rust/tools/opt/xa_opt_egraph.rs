@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 113 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1114,11 +1114,6 @@ pub fn xao_check_cenv_pure_ctx(pvars: XaoSymList, cenv: XaoSymIntMap, rawtbl: Xa
     }
 }
 
-/// Verify cached purity of all concretized pattern variables required pure by a rewrite rule.
-pub fn xao_check_cenv_pure(pvars: XaoSymList, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, impure_fns: Val) -> bool {
-    xao_check_cenv_pure_ctx(pvars, cenv, rawtbl, shadow, impure_fns, None)
-}
-
 /// Verify type and totality guards on the concrete expressions chosen for a matched rewrite under `tctx`.
 pub fn xao_check_cenv_reqs_ctx(reqs: XaoReqList, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap, tctx: Val) -> bool {
     if reqs.is_none() {
@@ -1141,11 +1136,6 @@ pub fn xao_check_cenv_reqs_ctx(reqs: XaoReqList, cenv: XaoSymIntMap, rawtbl: Xao
             }
         }
     }
-}
-
-/// Verify type and totality guards on the concrete expressions chosen for a matched rewrite.
-pub fn xao_check_cenv_reqs(reqs: XaoReqList, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap) -> bool {
-    xao_check_cenv_reqs_ctx(reqs, cenv, rawtbl, shadow, int_vars, None)
 }
 
 /// Concrete expression of every bound law variable of a concretized e-match.
@@ -1173,11 +1163,6 @@ pub fn xao_cenv_has_non_int_ctx_p(ks: Val, cenv: XaoSymIntMap, rawtbl: XaoRawTab
     }
 }
 
-/// Return true if any concretized e-match variable maps to a potentially non-i64 expression under `shadow` and `int-vars`.
-pub fn xao_cenv_has_non_int_p(ks: Val, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap) -> bool {
-    xao_cenv_has_non_int_ctx_p(ks, cenv, rawtbl, shadow, int_vars, None)
-}
-
 /// Return true if any concretized e-match variable mentions an `int`- or `num`-typed value under `shadow` and `tctx`.
 pub fn xao_cenv_has_nonfix_typed_ctx_p(ks: Val, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap, tctx: Val) -> bool {
     if ks.is_none() {
@@ -1191,11 +1176,6 @@ pub fn xao_cenv_has_nonfix_typed_ctx_p(ks: Val, cenv: XaoSymIntMap, rawtbl: XaoR
             xao_cenv_has_nonfix_typed_ctx_p(tail(ks), cenv, rawtbl, shadow, int_vars, tctx)
         }
     }
-}
-
-/// Return true if any concretized e-match variable mentions an `int`- or `num`-typed value.
-pub fn xao_cenv_has_nonfix_typed_p(ks: Val, cenv: XaoSymIntMap, rawtbl: XaoRawTable, int_vars: XaoSymAnyMap) -> bool {
-    xao_cenv_has_nonfix_typed_ctx_p(ks, cenv, rawtbl, HashMap::new(), int_vars, None)
 }
 
 /// E-graph form of xao-law-type-ok-k-ctx-p on the match's concrete expressions under `tctx`, with the same
@@ -1222,11 +1202,6 @@ pub fn xao_match_type_ok_ctx_p(rname: Val, repl: Val, cenv: XaoSymIntMap, rawtbl
     } else {
         true
     }
-}
-
-/// E-graph form of xao-law-type-ok-k-p without extra effect/alias context.
-pub fn xao_match_type_ok_p(rname: Val, repl: Val, cenv: XaoSymIntMap, rawtbl: XaoRawTable, shadow: XaoShadowSet, int_vars: XaoSymAnyMap, k: Val) -> bool {
-    xao_match_type_ok_ctx_p(rname, repl, cenv, rawtbl, shadow, int_vars, k, None)
 }
 
 /// Recursively intern substituted argument patterns into the e-graph.
@@ -1318,11 +1293,6 @@ pub fn xao_apply_one_match_ctx(m: Val, node_cap: Val, eg: Val, impure_fns: Val, 
     }
 }
 
-/// Guard-check, concretize, intern, and union one e-match without extra effect/alias context.
-pub fn xao_apply_one_match(m: Val, node_cap: Val, eg: Val, impure_fns: Val, shadow: Val, int_vars: Val, rctx: Val) -> Val {
-    xao_apply_one_match_ctx(m, node_cap, eg, impure_fns, shadow, int_vars, rctx, None)
-}
-
 /// Apply a batch of tiered e-matches to the e-graph under `tctx` and report whether any union occurred.
 pub fn xao_apply_matches_loop_ctx(matches: Val, node_cap: Val, eg: Val, impure_fns: Val, shadow: Val, int_vars: Val, rctx: Val, tctx: Val, chg: Val) -> Val {
     if matches.is_none() {
@@ -1331,11 +1301,6 @@ pub fn xao_apply_matches_loop_ctx(matches: Val, node_cap: Val, eg: Val, impure_f
         let (schg, eg1) = xao_apply_one_match_ctx(head(matches), node_cap, eg, impure_fns, shadow, int_vars, rctx, tctx);
         xao_apply_matches_loop_ctx(tail(matches), node_cap, eg1, impure_fns, shadow, int_vars, rctx, tctx, (if al_truthy(&(chg)) { chg } else { schg }))
     }
-}
-
-/// Apply a batch of tiered e-matches to the e-graph and report whether any union occurred.
-pub fn xao_apply_matches_loop(matches: Val, node_cap: Val, eg: Val, impure_fns: Val, shadow: Val, int_vars: Val, rctx: Val, chg: Val) -> Val {
-    xao_apply_matches_loop_ctx(matches, node_cap, eg, impure_fns, shadow, int_vars, rctx, None, chg)
 }
 
 /// Safe constant folding pass inside e-graph saturation
@@ -1524,11 +1489,6 @@ pub fn xao_sat_loop_ctx(eg: Val, root_nid: Val, law_idx: Val, iter: Val, max_ite
     }
 }
 
-/// Drive equality saturation without extra effect/alias context.
-pub fn xao_sat_loop(eg: Val, root_nid: Val, law_idx: Val, iter: Val, max_iters: Val, node_cap: Val, impure_fns: Val, shadow: Val, int_vars: Val, rctx: Val) -> Val {
-    xao_sat_loop_ctx(eg, root_nid, law_idx, iter, max_iters, node_cap, impure_fns, shadow, int_vars, rctx, None)
-}
-
 /// Cost model (scaled x10 so directional reduced tie-break +1 never alters real costs):
 ///   leaf/constants: 10 (1)
 ///   fxshl/fxshr:    10 (1)
@@ -1707,12 +1667,6 @@ pub fn xao_flip_dir(dir: Symbol) -> Symbol {
     } else {
         sym("fwd")
     }
-}
-
-/// Add a directed edge entry to the proof-graph adjacency map.
-pub fn xao_add_adj(u: i64, v: i64, fwd_p: bool, edge: Vec<Val>, adj: XaoAdjMap) -> XaoAdjMap {
-    let old = al_map_get_or(adj, u, None);
-    map_put(adj, u, cons(vec![v, fwd_p, edge], old))
 }
 
 /// Linear-map variant adding a directed edge entry while constructing the proof-graph adjacency table.

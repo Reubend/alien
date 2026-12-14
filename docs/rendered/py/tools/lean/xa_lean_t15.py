@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 309 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 302 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -150,20 +150,6 @@ def xal_t15_rctx(ralias, reg, canon, refs, aliases, defs):
 # local
 def xal_t15_rinfo(sname, closed, fields):
     return [sname, closed, fields]
-
-# Value-field name of record field `idx`.
-# local
-def xal_t15_kfield(idx: int) -> str:
-    return ("k" + str(idx))
-
-# Presence-flag field name of optional record field `idx`.
-# local
-def xal_t15_hfield(idx: int) -> str:
-    return ("h" + str(idx))
-
-# Accessor or updater symbol of a synthesized record struct.
-def xal_t15_rec_op(sname: str, op: str):
-    return string_to_symbol((string_downcase(sname) + "-" + op))
 
 # Refinement shape of a type: `(Base binder pred ...)` with a symbol binder, returned as `(base binder preds)`.
 # local
@@ -3204,16 +3190,6 @@ def xal_t15_chk_default_used(tns, gt):
     else:
         return xal_t15_chk_default_used(tail(tns), gt)
 
-# True when some method carries a default body.
-# local
-def xal_t15_has_default(ms) -> bool:
-    if (ms is None):
-        return None
-    elif (not (al_at(head(ms), 4) is None)):
-        return True
-    else:
-        return xal_t15_has_default(tail(ms))
-
 # First default method that no instance inherits (each instance overrides it, or there is none), or nil.
 # local
 def xal_t15_unused_default(ms, is_):
@@ -3652,39 +3628,6 @@ def xal_t15_rec_pred_def(ri):
             ) + "\n")
         )
 
-# Lean Bool of one refinement predicate over the field read `rd`: comparisons of the binder with integer
-# literals combined by and/or/not; anything else is `'bad` (fail closed).
-def xal_t15_ref_lean(p, rd: str):
-    if (pairp(p) and al_truthy(member(head(p), [sym("and"), sym("or")])) and pairp(tail(p))):
-        return xal_t15_ref_lean_join(tail(p), rd, (" && " if al_eq(head(p), sym("and")) else " || "), None)
-    elif (pairp(p) and al_eq(head(p), sym("not")) and pairp(tail(p)) and (tail(tail(p)) is None)):
-        r = xal_t15_ref_lean(head(tail(p)), rd)
-        if al_eq(r, sym("bad")):
-            return sym("bad")
-        else:
-            return ("(!" + r + ")")
-    elif (pairp(p) and
-        al_truthy(member(head(p), [sym("<"), sym("<="), sym(">"), sym(">="), sym("=")])) and
-        al_num_eq(xal_proper_list_len(p), 3) and
-        al_eq(head(tail(p)), sym("__xal_fld")) and
-        numberp(nth(2, p)) and
-        (not f64p(nth(2, p)))):
-        return ("(match " + rd + " with | AVal.int x => decide (x " + ("=" if al_eq(head(p), sym("=")) else str(head(p))) + " " + str(nth(2, p)) + ") | _ => false)")
-    else:
-        return sym("bad")
-
-# Join translated predicates with a Lean connective.
-# local
-def xal_t15_ref_lean_join(ps, rd: str, op: str, acc):
-    if (ps is None):
-        return ("(" + xal_join(reverse(acc), op) + ")")
-    else:
-        r = xal_t15_ref_lean(head(ps), rd)
-        if al_eq(r, sym("bad")):
-            return sym("bad")
-        else:
-            return xal_t15_ref_lean_join(tail(ps), rd, op, cons(r, acc))
-
 # Refinement conjuncts of a shape's fields (optional keys guarded by presence), or a diagnostic string list head.
 # local
 def xal_t15_ref_conjs(fs, acc):
@@ -3707,18 +3650,6 @@ def xal_t15_ref_conjs(fs, acc):
             return xal_t15_ref_conjs(tail(fs), cons(r, acc))
         else:
             return xal_t15_ref_conjs(tail(fs), cons(("(!aMapHasB v " + k + " || " + r + ")"), acc))
-
-# Translate every predicate of one field.
-# local
-def xal_t15_ref_list(ps, rd: str, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        r = xal_t15_ref_lean(head(ps), rd)
-        if al_eq(r, sym("bad")):
-            return sym("bad")
-        else:
-            return xal_t15_ref_list(tail(ps), rd, cons(r, acc))
 
 # Refinement predicate of a shape with refined fields: the shape predicate plus its field refinements (the design
 # 4.7 binder contract as a Lean Bool, for proofs about record values; never used as a runtime guard). Nil text

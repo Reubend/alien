@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 217 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -845,11 +845,6 @@ pub fn xal_mnorm_cont(res: Val, kstk: Val) -> Val {
     }
 }
 
-/// Packs a 4-slot failure vector `(vec nil msg 0 0)` for arena-wrapped translation steps.
-pub fn xal_fail_vec4(msg: Val) -> Val {
-    vec![None, msg, 0, 0]
-}
-
 /// Push all defun bodies and `requires`/`ensures`/`decreases` clauses onto one flat worklist for shared static soundness gates.
 pub fn xal_collect_stk_from_defuns(defuns: Val, acc: Val) -> Val {
     if defuns.is_none() {
@@ -1091,11 +1086,6 @@ pub fn xal_translate_emit_opts(mod_name: Val, defuns: Val, tdecls_ord: Val, laws
             }
         }
     }
-}
-
-/// Runs call-graph/SCC/fuel analysis and emits the standalone Lean 4 namespace with inline prelude.
-pub fn xal_translate_emit(mod_name: Val, defuns: Val, tdecls_ord: Val, laws: Val, def_map: Val, tenv: Val) -> Val {
-    xal_translate_emit_opts(mod_name, defuns, tdecls_ord, laws, def_map, tenv, None, "")
 }
 
 /// Test for a possible normalizer target before rebuilding ordinary programs. Dotted and quoted data can
@@ -2305,18 +2295,6 @@ fn xal_t9c_find_method(ms: Vec<Val>, low: String) -> Val {
         head(ms)
     } else {
         xal_t9c_find_method(tail(ms), low)
-    }
-}
-
-/// Reports the first trait method an impl failed to define, so a partial impl can never reach the kernel.
-// local
-fn xal_t9c_missing_method(ms: Vec<Val>, got: HashMap<String, bool>) -> Option<String> {
-    if ms.is_none() {
-        None
-    } else if got.contains_key(string_downcase((al_at(head(ms), 0)).to_string())) {
-        xal_t9c_missing_method(tail(ms), got)
-    } else {
-        string_downcase((al_at(head(ms), 0)).to_string())
     }
 }
 

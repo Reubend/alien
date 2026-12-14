@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 53 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 52 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -587,15 +587,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
     return bnd;
   } else {
     return al_put(bnd, al_string_downcase(al_str(nm)), true);
-  }
-}
-
-/// Prepends every element of a possibly improper list onto `acc`.
-[[nodiscard]] std::vector<AlVal> xal_prepend_elems(auto xs, std::vector<AlVal> acc) {
-  if (!al_is_pair(xs)) {
-    return acc;
-  } else {
-    return xal_prepend_elems(al_tail(xs), al_cons(al_head(xs), acc));
   }
 }
 

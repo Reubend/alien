@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 13 fns, 0 structs | 10 effectful]
+# [Alien pure view (python) | 11 fns, 0 structs | 9 effectful]
 # effects: sys-exec=8
 from __future__ import annotations
 from collections.abc import Sequence
@@ -57,19 +57,9 @@ def al_vec_tail(v):
     if not isinstance(v, list): raise TypeError("vec-tail: expected vector")
     return al_vec_sub(v, 1, len(v))
 # Alien semantics helpers used below
-class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
-    __slots__ = ("name",)
-    def __init__(self, name): self.name = name
-    def __repr__(self): return self.name
-_al_syms = {}
-def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
-def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
-    if a is b: return True
-    if (a is None or a is False) and (b is None or b is False): return True
-    return True if (type(a) is int and type(b) is int and a == b) else None
 def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
     if (a is None or a is False) and (b is None or b is False): return True
     if type(a) is not type(b): return None
@@ -84,36 +74,12 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
         return True
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
-def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-    if v is None: return None
-    return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Render Alien source inside `xa-try`, returning `(values ok out-or-err)`.
-# local
-# !caps: !try
-def xar_t21_st_try_render(src: str, lang: str):
-    pres = xar_parse_lisp(src)
-    if (head(pres) is None):
-        return (None, tail(pres))
-    else:
-        forms = tail(pres)
-        tr = xa_try(
-            (lambda : (
-                xar_st_m_rcmp_src(src, forms, {})
-                if al_equal(lang, "compact")
-                else xar_st_m_rs(src, forms, lang, None)
-            ))
-        )
-        if (vecp(tr) and al_eq(al_at(tr, 0), sym("ok"))):
-            return (True, str(al_at(tr, 1)))
-        else:
-            return (None, str((al_at(tr, 1) if vecp(tr) else tr)))
 
 # Check that no internal `__xar_t21_vecop` marker leaked into rendered output.
 # local
@@ -122,16 +88,6 @@ def xar_t21_st_clean_p(out: str) -> bool:
         al_bool((al_len(out) > 0)) and
         al_bool((not al_truthy(xar_str_contains_p(out, "__xar_t21_vecop"))))
     )
-
-# Check every substring in `needles` appears in `hay`.
-# local
-def xar_t21_st_has_all(hay: str, needles) -> bool:
-    if (needles is None):
-        return True
-    elif al_truthy(xar_str_contains_p(hay, head(needles))):
-        return xar_t21_st_has_all(hay, tail(needles))
-    else:
-        return None
 
 # Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets.
 # local
@@ -143,16 +99,16 @@ def xar_t21_st_fixture_src() -> str:
 # !caps: !try
 def xar_t21_st_all_targets() -> bool:
     src = xar_t21_st_fixture_src()
-    ok_py, py = xar_t21_st_try_render(src, "py")
-    ok_js, js = xar_t21_st_try_render(src, "js")
-    ok_ts, ts = xar_t21_st_try_render(src, "ts")
-    ok_rs, rs = xar_t21_st_try_render(src, "rust")
-    ok_go, go = xar_t21_st_try_render(src, "go")
-    ok_cpp, cpp = xar_t21_st_try_render(src, "cpp")
-    ok_erl, erl = xar_t21_st_try_render(src, "erl")
-    ok_sw, sw = xar_t21_st_try_render(src, "swift")
-    ok_kt, kt = xar_t21_st_try_render(src, "kotlin")
-    ok_cmp, cmp = xar_t21_st_try_render(src, "compact")
+    ok_py, py = xar_t15_test_try_render(src, "py")
+    ok_js, js = xar_t15_test_try_render(src, "js")
+    ok_ts, ts = xar_t15_test_try_render(src, "ts")
+    ok_rs, rs = xar_t15_test_try_render(src, "rust")
+    ok_go, go = xar_t15_test_try_render(src, "go")
+    ok_cpp, cpp = xar_t15_test_try_render(src, "cpp")
+    ok_erl, erl = xar_t15_test_try_render(src, "erl")
+    ok_sw, sw = xar_t15_test_try_render(src, "swift")
+    ok_kt, kt = xar_t15_test_try_render(src, "kotlin")
+    ok_cmp, cmp = xar_t15_test_try_render(src, "compact")
     return (
         (
             (
@@ -186,31 +142,37 @@ def xar_t21_st_all_targets() -> bool:
                                                                                                                             (
                                                                                                                                 (
                                                                                                                                     (
-                                                                                                                                        xar_t21_st_has_all(cmp, [
-                                                                                                                                            "(vec i64 (+ M N))",
-                                                                                                                                            "(f64-vec (- (* 2 N) 1))",
-                                                                                                                                            "(vec-append a b)",
-                                                                                                                                            "(vec-push v x)",
-                                                                                                                                            "(vec-sub v lo hi)",
-                                                                                                                                            "(vec-take v k)",
-                                                                                                                                            "(vec-drop v k)",
-                                                                                                                                            "(vec-tail v)"
-                                                                                                                                        ])
+                                                                                                                                        xar_t15_test_has_list(
+                                                                                                                                            cmp,
+                                                                                                                                            [
+                                                                                                                                                "(vec i64 (+ M N))",
+                                                                                                                                                "(f64-vec (- (* 2 N) 1))",
+                                                                                                                                                "(vec-append a b)",
+                                                                                                                                                "(vec-push v x)",
+                                                                                                                                                "(vec-sub v lo hi)",
+                                                                                                                                                "(vec-take v k)",
+                                                                                                                                                "(vec-drop v k)",
+                                                                                                                                                "(vec-tail v)"
+                                                                                                                                            ]
+                                                                                                                                        )
                                                                                                                                         if al_truthy(ok_cmp)
                                                                                                                                         else None
                                                                                                                                     )
                                                                                                                                     if (not al_truthy(xar_str_contains_p(kt, "fun <M")))
                                                                                                                                     else None
                                                                                                                                 )
-                                                                                                                                if al_truthy(xar_t21_st_has_all(kt, [
-                                                                                                                                    "/* len=(+ M N) */",
-                                                                                                                                    "alVecAppend(",
-                                                                                                                                    "alVecPush(",
-                                                                                                                                    "alVecSub(",
-                                                                                                                                    "alVecTake(",
-                                                                                                                                    "alVecDrop(",
-                                                                                                                                    "alVecTail("
-                                                                                                                                ]))
+                                                                                                                                if al_truthy(xar_t15_test_has_list(
+                                                                                                                                    kt,
+                                                                                                                                    [
+                                                                                                                                        "/* len=(+ M N) */",
+                                                                                                                                        "alVecAppend(",
+                                                                                                                                        "alVecPush(",
+                                                                                                                                        "alVecSub(",
+                                                                                                                                        "alVecTake(",
+                                                                                                                                        "alVecDrop(",
+                                                                                                                                        "alVecTail("
+                                                                                                                                    ]
+                                                                                                                                ))
                                                                                                                                 else None
                                                                                                                             )
                                                                                                                             if al_truthy(xar_t21_st_clean_p(kt))
@@ -222,18 +184,21 @@ def xar_t21_st_all_targets() -> bool:
                                                                                                                     if (not al_truthy(xar_str_contains_p(sw, "func joinVec<")))
                                                                                                                     else None
                                                                                                                 )
-                                                                                                                if al_truthy(xar_t21_st_has_all(sw, [
-                                                                                                                    "/* len=(+ M N) */",
-                                                                                                                    "alVecAppend(",
-                                                                                                                    "alVecPush(",
-                                                                                                                    "alVecPushI32(",
-                                                                                                                    "alVecPushU8(",
-                                                                                                                    "alVecPushF32(",
-                                                                                                                    "alVecSub(",
-                                                                                                                    "alVecTake(",
-                                                                                                                    "alVecDrop(",
-                                                                                                                    "alVecTail("
-                                                                                                                ]))
+                                                                                                                if al_truthy(xar_t15_test_has_list(
+                                                                                                                    sw,
+                                                                                                                    [
+                                                                                                                        "/* len=(+ M N) */",
+                                                                                                                        "alVecAppend(",
+                                                                                                                        "alVecPush(",
+                                                                                                                        "alVecPushI32(",
+                                                                                                                        "alVecPushU8(",
+                                                                                                                        "alVecPushF32(",
+                                                                                                                        "alVecSub(",
+                                                                                                                        "alVecTake(",
+                                                                                                                        "alVecDrop(",
+                                                                                                                        "alVecTail("
+                                                                                                                    ]
+                                                                                                                ))
                                                                                                                 else None
                                                                                                             )
                                                                                                             if al_truthy(xar_t21_st_clean_p(sw))
@@ -242,19 +207,22 @@ def xar_t21_st_all_targets() -> bool:
                                                                                                         if al_truthy(ok_sw)
                                                                                                         else None
                                                                                                     )
-                                                                                                    if al_truthy(xar_t21_st_has_all(erl, [
-                                                                                                        "al_vec_append(",
-                                                                                                        "al_vec_append_u8(",
-                                                                                                        "al_i64_vec_push(",
-                                                                                                        "al_f64_vec_push(",
-                                                                                                        "al_f32_vec_push(",
-                                                                                                        "al_i32_vec_push(",
-                                                                                                        "al_u8_vec_push(",
-                                                                                                        "al_vec_sub(",
-                                                                                                        "al_vec_take(",
-                                                                                                        "al_vec_drop(",
-                                                                                                        "al_vec_tail("
-                                                                                                    ]))
+                                                                                                    if al_truthy(xar_t15_test_has_list(
+                                                                                                        erl,
+                                                                                                        [
+                                                                                                            "al_vec_append(",
+                                                                                                            "al_vec_append_u8(",
+                                                                                                            "al_i64_vec_push(",
+                                                                                                            "al_f64_vec_push(",
+                                                                                                            "al_f32_vec_push(",
+                                                                                                            "al_i32_vec_push(",
+                                                                                                            "al_u8_vec_push(",
+                                                                                                            "al_vec_sub(",
+                                                                                                            "al_vec_take(",
+                                                                                                            "al_vec_drop(",
+                                                                                                            "al_vec_tail("
+                                                                                                        ]
+                                                                                                    ))
                                                                                                     else None
                                                                                                 )
                                                                                                 if al_truthy(xar_t21_st_clean_p(erl))
@@ -263,16 +231,19 @@ def xar_t21_st_all_targets() -> bool:
                                                                                             if al_truthy(ok_erl)
                                                                                             else None
                                                                                         )
-                                                                                        if al_truthy(xar_t21_st_has_all(cpp, [
-                                                                                            "/* len=(+ M N) */",
-                                                                                            "/* len=(* 2 N) */",
-                                                                                            "al_vec_append(",
-                                                                                            "al_vec_push(",
-                                                                                            "al_vec_sub(",
-                                                                                            "al_vec_take(",
-                                                                                            "al_vec_drop(",
-                                                                                            "al_vec_tail("
-                                                                                        ]))
+                                                                                        if al_truthy(xar_t15_test_has_list(
+                                                                                            cpp,
+                                                                                            [
+                                                                                                "/* len=(+ M N) */",
+                                                                                                "/* len=(* 2 N) */",
+                                                                                                "al_vec_append(",
+                                                                                                "al_vec_push(",
+                                                                                                "al_vec_sub(",
+                                                                                                "al_vec_take(",
+                                                                                                "al_vec_drop(",
+                                                                                                "al_vec_tail("
+                                                                                            ]
+                                                                                        ))
                                                                                         else None
                                                                                     )
                                                                                     if al_truthy(xar_t21_st_clean_p(cpp))
@@ -284,19 +255,22 @@ def xar_t21_st_all_targets() -> bool:
                                                                             if (not al_truthy(xar_str_contains_p(go, "func joinVec[")))
                                                                             else None
                                                                         )
-                                                                        if al_truthy(xar_t21_st_has_all(go, [
-                                                                            "/* len=(+ M N) */",
-                                                                            "/* len=(* 2 N) */",
-                                                                            "alVecAppend(",
-                                                                            "alVecPush(",
-                                                                            "alVecPushI32(",
-                                                                            "alVecPushU8(",
-                                                                            "alVecPushF32(",
-                                                                            "alVecSub(",
-                                                                            "alVecTake(",
-                                                                            "alVecDrop(",
-                                                                            "alVecTail("
-                                                                        ]))
+                                                                        if al_truthy(xar_t15_test_has_list(
+                                                                            go,
+                                                                            [
+                                                                                "/* len=(+ M N) */",
+                                                                                "/* len=(* 2 N) */",
+                                                                                "alVecAppend(",
+                                                                                "alVecPush(",
+                                                                                "alVecPushI32(",
+                                                                                "alVecPushU8(",
+                                                                                "alVecPushF32(",
+                                                                                "alVecSub(",
+                                                                                "alVecTake(",
+                                                                                "alVecDrop(",
+                                                                                "alVecTail("
+                                                                            ]
+                                                                        ))
                                                                         else None
                                                                     )
                                                                     if al_truthy(xar_t21_st_clean_p(go))
@@ -308,21 +282,24 @@ def xar_t21_st_all_targets() -> bool:
                                                             if (not al_truthy(xar_str_contains_p(rs, "fn join_vec<")))
                                                             else None
                                                         )
-                                                        if al_truthy(xar_t21_st_has_all(rs, [
-                                                            "/* len=(+ M N) */",
-                                                            "/* len=(* 2 N) */",
-                                                            "al_vec_append(a, b)",
-                                                            "al_vec_append(",
-                                                            "al_vec_append_u8(",
-                                                            "al_vec_push(",
-                                                            "al_vec_push_i32(",
-                                                            "al_vec_push_u8(",
-                                                            "al_vec_push_f32(",
-                                                            "al_vec_sub(",
-                                                            "al_vec_take(",
-                                                            "al_vec_drop(",
-                                                            "al_vec_tail("
-                                                        ]))
+                                                        if al_truthy(xar_t15_test_has_list(
+                                                            rs,
+                                                            [
+                                                                "/* len=(+ M N) */",
+                                                                "/* len=(* 2 N) */",
+                                                                "al_vec_append(a, b)",
+                                                                "al_vec_append(",
+                                                                "al_vec_append_u8(",
+                                                                "al_vec_push(",
+                                                                "al_vec_push_i32(",
+                                                                "al_vec_push_u8(",
+                                                                "al_vec_push_f32(",
+                                                                "al_vec_sub(",
+                                                                "al_vec_take(",
+                                                                "al_vec_drop(",
+                                                                "al_vec_tail("
+                                                            ]
+                                                        ))
                                                         else None
                                                     )
                                                     if al_truthy(xar_t21_st_clean_p(rs))
@@ -334,16 +311,19 @@ def xar_t21_st_all_targets() -> bool:
                                             if (not al_truthy(xar_str_contains_p(ts, "function joinVec<")))
                                             else None
                                         )
-                                        if al_truthy(xar_t21_st_has_all(ts, [
-                                            "/* len=(+ M N) */",
-                                            "/* len=(* 2 N) */",
-                                            "/* len=(- (* 2 N) 1) */",
-                                            "Readonly<Float64Array> /* len=M */",
-                                            "alVecAppend(",
-                                            "alVecPushI64(",
-                                            "alVecPush(",
-                                            "alVecSub("
-                                        ]))
+                                        if al_truthy(xar_t15_test_has_list(
+                                            ts,
+                                            [
+                                                "/* len=(+ M N) */",
+                                                "/* len=(* 2 N) */",
+                                                "/* len=(- (* 2 N) 1) */",
+                                                "Readonly<Float64Array> /* len=M */",
+                                                "alVecAppend(",
+                                                "alVecPushI64(",
+                                                "alVecPush(",
+                                                "alVecSub("
+                                            ]
+                                        ))
                                         else None
                                     )
                                     if al_truthy(xar_t21_st_clean_p(ts))
@@ -352,15 +332,18 @@ def xar_t21_st_all_targets() -> bool:
                                 if al_truthy(ok_ts)
                                 else None
                             )
-                            if al_truthy(xar_t21_st_has_all(js, [
-                                "alVecAppend(",
-                                "alVecPushI64(",
-                                "alVecPush(",
-                                "alVecSub(",
-                                "alVecTake(",
-                                "alVecDrop(",
-                                "alVecTail("
-                            ]))
+                            if al_truthy(xar_t15_test_has_list(
+                                js,
+                                [
+                                    "alVecAppend(",
+                                    "alVecPushI64(",
+                                    "alVecPush(",
+                                    "alVecSub(",
+                                    "alVecTake(",
+                                    "alVecDrop(",
+                                    "alVecTail("
+                                ]
+                            ))
                             else None
                         )
                         if al_truthy(xar_t21_st_clean_p(js))
@@ -369,24 +352,27 @@ def xar_t21_st_all_targets() -> bool:
                     if al_truthy(ok_js)
                     else None
                 )
-                if al_truthy(xar_t21_st_has_all(py, [
-                    "from typing import",
-                    "Annotated",
-                    "Sequence[float]",
-                    "Annotated[Sequence[float], \"M\"]",
-                    "\"(+ M N)\"",
-                    "\"(- (* 2 N) 1)\"",
-                    "al_vec_append(",
-                    "al_i64_vec_push(",
-                    "al_f64_vec_push(",
-                    "al_f32_vec_push(",
-                    "al_i32_vec_push(",
-                    "al_u8_vec_push(",
-                    "al_vec_sub(",
-                    "al_vec_take(",
-                    "al_vec_drop(",
-                    "al_vec_tail("
-                ]))
+                if al_truthy(xar_t15_test_has_list(
+                    py,
+                    [
+                        "from typing import",
+                        "Annotated",
+                        "Sequence[float]",
+                        "Annotated[Sequence[float], \"M\"]",
+                        "\"(+ M N)\"",
+                        "\"(- (* 2 N) 1)\"",
+                        "al_vec_append(",
+                        "al_i64_vec_push(",
+                        "al_f64_vec_push(",
+                        "al_f32_vec_push(",
+                        "al_i32_vec_push(",
+                        "al_u8_vec_push(",
+                        "al_vec_sub(",
+                        "al_vec_take(",
+                        "al_vec_drop(",
+                        "al_vec_tail("
+                    ]
+                ))
                 else None
             )
             if al_truthy(xar_t21_st_clean_p(py))
@@ -400,7 +386,7 @@ def xar_t21_st_all_targets() -> bool:
 # local
 # !caps: (!io !fs !exec !try)
 def xar_t21_st_run_py(td) -> bool:
-    ok, py = xar_t21_st_try_render(xar_t21_st_fixture_src(), "py")
+    ok, py = xar_t15_test_try_render(xar_t21_st_fixture_src(), "py")
     if (not al_truthy(ok)):
         return None
     else:
@@ -422,7 +408,7 @@ def xar_t21_st_run_js(td) -> bool:
         xar_skip("node", "t21c js run", (td + "/x"))
         return True
     else:
-        ok, js = xar_t21_st_try_render(xar_t21_st_fixture_src(), "js")
+        ok, js = xar_t15_test_try_render(xar_t21_st_fixture_src(), "js")
         if (not al_truthy(ok)):
             return None
         else:
@@ -447,7 +433,7 @@ def xar_t21_st_run_go(td) -> bool:
         xar_skip("go", "t21c go build+run", (td + "/x"))
         return True
     else:
-        ok, go = xar_t21_st_try_render(xar_t21_st_fixture_src(), "go")
+        ok, go = xar_t15_test_try_render(xar_t21_st_fixture_src(), "go")
         if (not al_truthy(ok)):
             return None
         else:
@@ -482,7 +468,7 @@ def xar_t21_st_run_cpp(td) -> bool:
         xar_skip("g++", "t21c cpp build+run", (td + "/x"))
         return True
     else:
-        ok, cpp = xar_t21_st_try_render(xar_t21_st_fixture_src(), "cpp")
+        ok, cpp = xar_t15_test_try_render(xar_t21_st_fixture_src(), "cpp")
         if (not al_truthy(ok)):
             return None
         else:
@@ -513,7 +499,7 @@ def xar_t21_st_fail_closed_one(src: str, expect_pfx: str, langs) -> bool:
         return True
     else:
         lang = head(langs)
-        ok, msg = xar_t21_st_try_render(src, lang)
+        ok, msg = xar_t15_test_try_render(src, lang)
         want = (expect_pfx + " is not supported in " + lang)
         if ((not al_truthy(ok)) and al_truthy(xar_str_contains_p(msg, want))):
             return xar_t21_st_fail_closed_one(src, expect_pfx, tail(langs))
@@ -532,9 +518,9 @@ def xar_t21_st_fail_closed_and_shadow() -> bool:
     ok_mis = xar_t21_st_fail_closed_one("(def f ((a (vec i64)) (b i64-vec)) (vec-append a b))\n", "render: vec-append on vec and i64-vec", langs)
     ok_nonv = xar_t21_st_fail_closed_one("(def f ((n i64)) (vec-tail n))\n", "render: vec-tail on i64", langs)
     shadow_src = ("(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n" + "(def use-top ((a i64)) -> i64 (vec-push a 1))\n" + "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n")
-    ok_sh_py, sh_py = xar_t21_st_try_render(shadow_src, "py")
-    ok_sh_go, sh_go = xar_t21_st_try_render(shadow_src, "go")
-    ok_cmp_unk, cmp_unk = xar_t21_st_try_render("(def f (v) (vec-push v 1))\n", "compact")
+    ok_sh_py, sh_py = xar_t15_test_try_render(shadow_src, "py")
+    ok_sh_go, sh_go = xar_t15_test_try_render(shadow_src, "go")
+    ok_cmp_unk, cmp_unk = xar_t15_test_try_render("(def f (v) (vec-push v 1))\n", "compact")
     return (
         (
             (
@@ -586,8 +572,8 @@ def xar_t21_st_fail_closed_and_shadow() -> bool:
 # !caps: (!io !fs !exec !try)
 def xar_t21_st_run_opt_tools(td) -> bool:
     src = xar_t21_st_fixture_src()
-    ok_ts, ts = xar_t21_st_try_render(src, "ts")
-    ok_rs, rs = xar_t21_st_try_render(src, "rust")
+    ok_ts, ts = xar_t15_test_try_render(src, "ts")
+    ok_rs, rs = xar_t15_test_try_render(src, "rust")
     tsc = xar_which_cached("tsc", td)
     ok_tsc = ((xar_skip("tsc", "t21c ts tsc --noEmit --strict", (td + "/x")), True)[-1] if al_equal(tsc, "") else (None if (not al_truthy(ok_ts)) else (
         lambda tp:

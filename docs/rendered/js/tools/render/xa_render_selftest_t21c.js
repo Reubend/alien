@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 13 fns, 0 structs | 10 effectful]
+// [Alien pure view (js) | 11 fns, 0 structs | 9 effectful]
 // effects: sys-exec=8
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -65,11 +65,9 @@ function alVecTail(v) {
   return alVecSub(v, 1n, BigInt(v.length));
 }
 // Alien semantics helpers used below
-const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
 const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
-const al_eq = (a, b) => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 function al_equal(a, b) { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
   if (b === null || typeof b !== "object") return null;
@@ -92,13 +90,6 @@ function al_idx(i) { // integer index (BigInt) -> JS Number for array/string acc
   if (typeof i !== "bigint") throw new TypeError("index must be an integer");
   return Number(i);
 }
-function al_at(v, i) { // at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-  if (v === null) return null;
-  const b = typeof v === "string" ? al_bytes(v) : v; // strings are byte strings (UTF-8)
-  const k = i < 0 ? b.length + al_idx(i) : al_idx(i);
-  if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
-  return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
-}
 function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
@@ -109,32 +100,6 @@ function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside 
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** Render Alien source inside `xa-try`, returning `(values ok out-or-err)`. */
-// local
-/** @param {string} src @param {string} lang @caps !try */
-function xarT21StTryRender(src, lang) {
-  const pres = xarParseLisp(src);
-  if ((head(pres) === null)) {
-    return [null, tail(pres)];
-  } else {
-    const forms = tail(pres);
-    const tr = xaTry(
-      (() => {
-        if (al_equal(lang, "compact")) {
-          return xarStMRcmpSrc(src, forms, new Map());
-        } else {
-          return xarStMRs(src, forms, lang, null);
-        }
-      })
-    );
-    if ((vecp(tr) && al_eq(al_at(tr, 0n), sym("ok")))) {
-      return [true, al_str(al_at(tr, 1n))];
-    } else {
-      return [null, al_str((vecp(tr) ? al_at(tr, 1n) : tr))];
-    }
-  }
-}
-
 /** Check that no internal `__xar_t21_vecop` marker leaked into rendered output. */
 // local
 /** @param {string} out @returns {boolean} */
@@ -143,19 +108,6 @@ function xarT21StCleanP(out) {
     al_bool((al_len(out) > 0n)) &&
     al_bool((!(al_truthy(xarStrContainsP(out, "__xar_t21_vecop")))))
   );
-}
-
-/** Check every substring in `needles` appears in `hay`. */
-// local
-/** @param {string} hay @returns {boolean} */
-function xarT21StHasAll(hay, needles) {
-  if ((needles === null)) {
-    return true;
-  } else if (al_truthy(xarStrContainsP(hay, head(needles)))) {
-    return xarT21StHasAll(hay, tail(needles));
-  } else {
-    return null;
-  }
 }
 
 /** Build the six-family compound-length and six-builtin Alien fixture rendered across all 10 targets. */
@@ -170,68 +122,77 @@ function xarT21StFixtureSrc() {
 /** @caps !try @returns {boolean} */
 function xarT21StAllTargets() {
   const src = xarT21StFixtureSrc();
-  const [okPy, py] = xarT21StTryRender(src, "py");
-  const [okJs, js] = xarT21StTryRender(src, "js");
-  const [okTs, ts] = xarT21StTryRender(src, "ts");
-  const [okRs, rs] = xarT21StTryRender(src, "rust");
-  const [okGo, go] = xarT21StTryRender(src, "go");
-  const [okCpp, cpp] = xarT21StTryRender(src, "cpp");
-  const [okErl, erl] = xarT21StTryRender(src, "erl");
-  const [okSw, sw] = xarT21StTryRender(src, "swift");
-  const [okKt, kt] = xarT21StTryRender(src, "kotlin");
-  const [okCmp, cmp] = xarT21StTryRender(src, "compact");
+  const [okPy, py] = xarT15TestTryRender(src, "py");
+  const [okJs, js] = xarT15TestTryRender(src, "js");
+  const [okTs, ts] = xarT15TestTryRender(src, "ts");
+  const [okRs, rs] = xarT15TestTryRender(src, "rust");
+  const [okGo, go] = xarT15TestTryRender(src, "go");
+  const [okCpp, cpp] = xarT15TestTryRender(src, "cpp");
+  const [okErl, erl] = xarT15TestTryRender(src, "erl");
+  const [okSw, sw] = xarT15TestTryRender(src, "swift");
+  const [okKt, kt] = xarT15TestTryRender(src, "kotlin");
+  const [okCmp, cmp] = xarT15TestTryRender(src, "compact");
   return (
     al_truthy(okPy)
       ? (
         al_truthy(xarT21StCleanP(py))
           ? (
-            al_truthy(xarT21StHasAll(py, [
-              "from typing import",
-              "Annotated",
-              "Sequence[float]",
-              "Annotated[Sequence[float], \"M\"]",
-              "\"(+ M N)\"",
-              "\"(- (* 2 N) 1)\"",
-              "al_vec_append(",
-              "al_i64_vec_push(",
-              "al_f64_vec_push(",
-              "al_f32_vec_push(",
-              "al_i32_vec_push(",
-              "al_u8_vec_push(",
-              "al_vec_sub(",
-              "al_vec_take(",
-              "al_vec_drop(",
-              "al_vec_tail("
-            ]))
+            al_truthy(xarT15TestHasList(
+              py,
+              [
+                "from typing import",
+                "Annotated",
+                "Sequence[float]",
+                "Annotated[Sequence[float], \"M\"]",
+                "\"(+ M N)\"",
+                "\"(- (* 2 N) 1)\"",
+                "al_vec_append(",
+                "al_i64_vec_push(",
+                "al_f64_vec_push(",
+                "al_f32_vec_push(",
+                "al_i32_vec_push(",
+                "al_u8_vec_push(",
+                "al_vec_sub(",
+                "al_vec_take(",
+                "al_vec_drop(",
+                "al_vec_tail("
+              ]
+            ))
               ? (
                 al_truthy(okJs)
                   ? (
                     al_truthy(xarT21StCleanP(js))
                       ? (
-                        al_truthy(xarT21StHasAll(js, [
-                          "alVecAppend(",
-                          "alVecPushI64(",
-                          "alVecPush(",
-                          "alVecSub(",
-                          "alVecTake(",
-                          "alVecDrop(",
-                          "alVecTail("
-                        ]))
+                        al_truthy(xarT15TestHasList(
+                          js,
+                          [
+                            "alVecAppend(",
+                            "alVecPushI64(",
+                            "alVecPush(",
+                            "alVecSub(",
+                            "alVecTake(",
+                            "alVecDrop(",
+                            "alVecTail("
+                          ]
+                        ))
                           ? (
                             al_truthy(okTs)
                               ? (
                                 al_truthy(xarT21StCleanP(ts))
                                   ? (
-                                    al_truthy(xarT21StHasAll(ts, [
-                                      "/* len=(+ M N) */",
-                                      "/* len=(* 2 N) */",
-                                      "/* len=(- (* 2 N) 1) */",
-                                      "Readonly<Float64Array> /* len=M */",
-                                      "alVecAppend(",
-                                      "alVecPushI64(",
-                                      "alVecPush(",
-                                      "alVecSub("
-                                    ]))
+                                    al_truthy(xarT15TestHasList(
+                                      ts,
+                                      [
+                                        "/* len=(+ M N) */",
+                                        "/* len=(* 2 N) */",
+                                        "/* len=(- (* 2 N) 1) */",
+                                        "Readonly<Float64Array> /* len=M */",
+                                        "alVecAppend(",
+                                        "alVecPushI64(",
+                                        "alVecPush(",
+                                        "alVecSub("
+                                      ]
+                                    ))
                                       ? (
                                         (!(al_truthy(xarStrContainsP(ts, "function joinVec<"))))
                                           ? (
@@ -239,21 +200,24 @@ function xarT21StAllTargets() {
                                               ? (
                                                 al_truthy(xarT21StCleanP(rs))
                                                   ? (
-                                                    al_truthy(xarT21StHasAll(rs, [
-                                                      "/* len=(+ M N) */",
-                                                      "/* len=(* 2 N) */",
-                                                      "al_vec_append(a, b)",
-                                                      "al_vec_append(",
-                                                      "al_vec_append_u8(",
-                                                      "al_vec_push(",
-                                                      "al_vec_push_i32(",
-                                                      "al_vec_push_u8(",
-                                                      "al_vec_push_f32(",
-                                                      "al_vec_sub(",
-                                                      "al_vec_take(",
-                                                      "al_vec_drop(",
-                                                      "al_vec_tail("
-                                                    ]))
+                                                    al_truthy(xarT15TestHasList(
+                                                      rs,
+                                                      [
+                                                        "/* len=(+ M N) */",
+                                                        "/* len=(* 2 N) */",
+                                                        "al_vec_append(a, b)",
+                                                        "al_vec_append(",
+                                                        "al_vec_append_u8(",
+                                                        "al_vec_push(",
+                                                        "al_vec_push_i32(",
+                                                        "al_vec_push_u8(",
+                                                        "al_vec_push_f32(",
+                                                        "al_vec_sub(",
+                                                        "al_vec_take(",
+                                                        "al_vec_drop(",
+                                                        "al_vec_tail("
+                                                      ]
+                                                    ))
                                                       ? (
                                                         (!(al_truthy(xarStrContainsP(rs, "fn join_vec<"))))
                                                           ? (
@@ -261,19 +225,22 @@ function xarT21StAllTargets() {
                                                               ? (
                                                                 al_truthy(xarT21StCleanP(go))
                                                                   ? (
-                                                                    al_truthy(xarT21StHasAll(go, [
-                                                                      "/* len=(+ M N) */",
-                                                                      "/* len=(* 2 N) */",
-                                                                      "alVecAppend(",
-                                                                      "alVecPush(",
-                                                                      "alVecPushI32(",
-                                                                      "alVecPushU8(",
-                                                                      "alVecPushF32(",
-                                                                      "alVecSub(",
-                                                                      "alVecTake(",
-                                                                      "alVecDrop(",
-                                                                      "alVecTail("
-                                                                    ]))
+                                                                    al_truthy(xarT15TestHasList(
+                                                                      go,
+                                                                      [
+                                                                        "/* len=(+ M N) */",
+                                                                        "/* len=(* 2 N) */",
+                                                                        "alVecAppend(",
+                                                                        "alVecPush(",
+                                                                        "alVecPushI32(",
+                                                                        "alVecPushU8(",
+                                                                        "alVecPushF32(",
+                                                                        "alVecSub(",
+                                                                        "alVecTake(",
+                                                                        "alVecDrop(",
+                                                                        "alVecTail("
+                                                                      ]
+                                                                    ))
                                                                       ? (
                                                                         (!(al_truthy(xarStrContainsP(go, "func joinVec["))))
                                                                           ? (
@@ -281,51 +248,60 @@ function xarT21StAllTargets() {
                                                                               ? (
                                                                                 al_truthy(xarT21StCleanP(cpp))
                                                                                   ? (
-                                                                                    al_truthy(xarT21StHasAll(cpp, [
-                                                                                      "/* len=(+ M N) */",
-                                                                                      "/* len=(* 2 N) */",
-                                                                                      "al_vec_append(",
-                                                                                      "al_vec_push(",
-                                                                                      "al_vec_sub(",
-                                                                                      "al_vec_take(",
-                                                                                      "al_vec_drop(",
-                                                                                      "al_vec_tail("
-                                                                                    ]))
+                                                                                    al_truthy(xarT15TestHasList(
+                                                                                      cpp,
+                                                                                      [
+                                                                                        "/* len=(+ M N) */",
+                                                                                        "/* len=(* 2 N) */",
+                                                                                        "al_vec_append(",
+                                                                                        "al_vec_push(",
+                                                                                        "al_vec_sub(",
+                                                                                        "al_vec_take(",
+                                                                                        "al_vec_drop(",
+                                                                                        "al_vec_tail("
+                                                                                      ]
+                                                                                    ))
                                                                                       ? (
                                                                                         al_truthy(okErl)
                                                                                           ? (
                                                                                             al_truthy(xarT21StCleanP(erl))
                                                                                               ? (
-                                                                                                al_truthy(xarT21StHasAll(erl, [
-                                                                                                  "al_vec_append(",
-                                                                                                  "al_vec_append_u8(",
-                                                                                                  "al_i64_vec_push(",
-                                                                                                  "al_f64_vec_push(",
-                                                                                                  "al_f32_vec_push(",
-                                                                                                  "al_i32_vec_push(",
-                                                                                                  "al_u8_vec_push(",
-                                                                                                  "al_vec_sub(",
-                                                                                                  "al_vec_take(",
-                                                                                                  "al_vec_drop(",
-                                                                                                  "al_vec_tail("
-                                                                                                ]))
+                                                                                                al_truthy(xarT15TestHasList(
+                                                                                                  erl,
+                                                                                                  [
+                                                                                                    "al_vec_append(",
+                                                                                                    "al_vec_append_u8(",
+                                                                                                    "al_i64_vec_push(",
+                                                                                                    "al_f64_vec_push(",
+                                                                                                    "al_f32_vec_push(",
+                                                                                                    "al_i32_vec_push(",
+                                                                                                    "al_u8_vec_push(",
+                                                                                                    "al_vec_sub(",
+                                                                                                    "al_vec_take(",
+                                                                                                    "al_vec_drop(",
+                                                                                                    "al_vec_tail("
+                                                                                                  ]
+                                                                                                ))
                                                                                                   ? (
                                                                                                     al_truthy(okSw)
                                                                                                       ? (
                                                                                                         al_truthy(xarT21StCleanP(sw))
                                                                                                           ? (
-                                                                                                            al_truthy(xarT21StHasAll(sw, [
-                                                                                                              "/* len=(+ M N) */",
-                                                                                                              "alVecAppend(",
-                                                                                                              "alVecPush(",
-                                                                                                              "alVecPushI32(",
-                                                                                                              "alVecPushU8(",
-                                                                                                              "alVecPushF32(",
-                                                                                                              "alVecSub(",
-                                                                                                              "alVecTake(",
-                                                                                                              "alVecDrop(",
-                                                                                                              "alVecTail("
-                                                                                                            ]))
+                                                                                                            al_truthy(xarT15TestHasList(
+                                                                                                              sw,
+                                                                                                              [
+                                                                                                                "/* len=(+ M N) */",
+                                                                                                                "alVecAppend(",
+                                                                                                                "alVecPush(",
+                                                                                                                "alVecPushI32(",
+                                                                                                                "alVecPushU8(",
+                                                                                                                "alVecPushF32(",
+                                                                                                                "alVecSub(",
+                                                                                                                "alVecTake(",
+                                                                                                                "alVecDrop(",
+                                                                                                                "alVecTail("
+                                                                                                              ]
+                                                                                                            ))
                                                                                                               ? (
                                                                                                                 (!(al_truthy(xarStrContainsP(sw, "func joinVec<"))))
                                                                                                                   ? (
@@ -333,29 +309,35 @@ function xarT21StAllTargets() {
                                                                                                                       ? (
                                                                                                                         al_truthy(xarT21StCleanP(kt))
                                                                                                                           ? (
-                                                                                                                            al_truthy(xarT21StHasAll(kt, [
-                                                                                                                              "/* len=(+ M N) */",
-                                                                                                                              "alVecAppend(",
-                                                                                                                              "alVecPush(",
-                                                                                                                              "alVecSub(",
-                                                                                                                              "alVecTake(",
-                                                                                                                              "alVecDrop(",
-                                                                                                                              "alVecTail("
-                                                                                                                            ]))
+                                                                                                                            al_truthy(xarT15TestHasList(
+                                                                                                                              kt,
+                                                                                                                              [
+                                                                                                                                "/* len=(+ M N) */",
+                                                                                                                                "alVecAppend(",
+                                                                                                                                "alVecPush(",
+                                                                                                                                "alVecSub(",
+                                                                                                                                "alVecTake(",
+                                                                                                                                "alVecDrop(",
+                                                                                                                                "alVecTail("
+                                                                                                                              ]
+                                                                                                                            ))
                                                                                                                               ? (
                                                                                                                                 (!(al_truthy(xarStrContainsP(kt, "fun <M"))))
                                                                                                                                   ? (
                                                                                                                                     al_truthy(okCmp)
-                                                                                                                                      ? xarT21StHasAll(cmp, [
-                                                                                                                                        "(vec i64 (+ M N))",
-                                                                                                                                        "(f64-vec (- (* 2 N) 1))",
-                                                                                                                                        "(vec-append a b)",
-                                                                                                                                        "(vec-push v x)",
-                                                                                                                                        "(vec-sub v lo hi)",
-                                                                                                                                        "(vec-take v k)",
-                                                                                                                                        "(vec-drop v k)",
-                                                                                                                                        "(vec-tail v)"
-                                                                                                                                      ])
+                                                                                                                                      ? xarT15TestHasList(
+                                                                                                                                        cmp,
+                                                                                                                                        [
+                                                                                                                                          "(vec i64 (+ M N))",
+                                                                                                                                          "(f64-vec (- (* 2 N) 1))",
+                                                                                                                                          "(vec-append a b)",
+                                                                                                                                          "(vec-push v x)",
+                                                                                                                                          "(vec-sub v lo hi)",
+                                                                                                                                          "(vec-take v k)",
+                                                                                                                                          "(vec-drop v k)",
+                                                                                                                                          "(vec-tail v)"
+                                                                                                                                        ]
+                                                                                                                                      )
                                                                                                                                       : null
                                                                                                                                   )
                                                                                                                                   : null
@@ -428,7 +410,7 @@ function xarT21StAllTargets() {
 // local
 /** @caps (!io !fs !exec !try) @returns {boolean} */
 function xarT21StRunPy(td) {
-  const [ok, py] = xarT21StTryRender(xarT21StFixtureSrc(), "py");
+  const [ok, py] = xarT15TestTryRender(xarT21StFixtureSrc(), "py");
   if ((!al_truthy(ok))) {
     return null;
   } else {
@@ -452,7 +434,7 @@ function xarT21StRunJs(td) {
     xarSkip("node", "t21c js run", (td + "/x"));
     return true;
   } else {
-    const [ok, js] = xarT21StTryRender(xarT21StFixtureSrc(), "js");
+    const [ok, js] = xarT15TestTryRender(xarT21StFixtureSrc(), "js");
     if ((!al_truthy(ok))) {
       return null;
     } else {
@@ -481,7 +463,7 @@ function xarT21StRunGo(td) {
     xarSkip("go", "t21c go build+run", (td + "/x"));
     return true;
   } else {
-    const [ok, go] = xarT21StTryRender(xarT21StFixtureSrc(), "go");
+    const [ok, go] = xarT15TestTryRender(xarT21StFixtureSrc(), "go");
     if ((!al_truthy(ok))) {
       return null;
     } else {
@@ -520,7 +502,7 @@ function xarT21StRunCpp(td) {
     xarSkip("g++", "t21c cpp build+run", (td + "/x"));
     return true;
   } else {
-    const [ok, cpp] = xarT21StTryRender(xarT21StFixtureSrc(), "cpp");
+    const [ok, cpp] = xarT15TestTryRender(xarT21StFixtureSrc(), "cpp");
     if ((!al_truthy(ok))) {
       return null;
     } else {
@@ -556,7 +538,7 @@ function xarT21StFailClosedOne(src, expectPfx, langs) {
     return true;
   } else {
     const lang = head(langs);
-    const [ok, msg] = xarT21StTryRender(src, lang);
+    const [ok, msg] = xarT15TestTryRender(src, lang);
     const want = (expectPfx + " is not supported in " + lang);
     if (((!al_truthy(ok)) && al_truthy(xarStrContainsP(msg, want)))) {
       return xarT21StFailClosedOne(src, expectPfx, tail(langs));
@@ -578,9 +560,9 @@ function xarT21StFailClosedAndShadow() {
   const okMis = xarT21StFailClosedOne("(def f ((a (vec i64)) (b i64-vec)) (vec-append a b))\n", "render: vec-append on vec and i64-vec", langs);
   const okNonv = xarT21StFailClosedOne("(def f ((n i64)) (vec-tail n))\n", "render: vec-tail on i64", langs);
   const shadowSrc = ("(def vec-push ((v i64) (x i64)) -> i64 (+ v x))\n" + "(def use-top ((a i64)) -> i64 (vec-push a 1))\n" + "(def use-loc ((x i64)) -> i64 (let ((vec-tail (lambda ((n i64)) -> i64 n))) (funcall vec-tail x)))\n");
-  const [okShPy, shPy] = xarT21StTryRender(shadowSrc, "py");
-  const [okShGo, shGo] = xarT21StTryRender(shadowSrc, "go");
-  const [okCmpUnk, cmpUnk] = xarT21StTryRender("(def f (v) (vec-push v 1))\n", "compact");
+  const [okShPy, shPy] = xarT15TestTryRender(shadowSrc, "py");
+  const [okShGo, shGo] = xarT15TestTryRender(shadowSrc, "go");
+  const [okCmpUnk, cmpUnk] = xarT15TestTryRender("(def f (v) (vec-push v 1))\n", "compact");
   return (
     al_truthy(okUnkP)
       ? (
@@ -633,8 +615,8 @@ function xarT21StFailClosedAndShadow() {
 /** @caps (!io !fs !exec !try) @returns {boolean} */
 function xarT21StRunOptTools(td) {
   const src = xarT21StFixtureSrc();
-  const [okTs, ts] = xarT21StTryRender(src, "ts");
-  const [okRs, rs] = xarT21StTryRender(src, "rust");
+  const [okTs, ts] = xarT15TestTryRender(src, "ts");
+  const [okRs, rs] = xarT15TestTryRender(src, "rust");
   const tsc = xarWhichCached("tsc", td);
   const okTsc = (al_equal(tsc, "") ? (() => {
     xarSkip("tsc", "t21c ts tsc --noEmit --strict", (td + "/x"));

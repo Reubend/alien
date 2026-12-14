@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 130 fns, 0 structs | 41 effectful]
+// [Alien pure view (ts) | 128 fns, 0 structs | 41 effectful]
 // effects: sys-exec=5, spawn=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1327,22 +1327,12 @@ export function xalManifestKey(compKey: string, fstats: XalVeclist): string {
 
 /**
  * Binary Plan Cache (_plan_v2.bin, magic "XPL2")
- * Pack a list of strings as u32-length-prefixed binary records for the XPL2 plan file.
+ * Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin).
  */
-export function xalPackStrList(xs: XalStrlist, acc: XalStrlist): string {
-  if ((xs === null)) {
-    return bytesConcat(reverse(acc));
-  } else {
-    const s = head(xs);
-    return xalPackStrList(tail(xs), cons(s, cons(bytesU32(al_len(s)), acc)));
-  }
-}
-
-/** Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin). */
 /** @caps (!io !fs) */
 export function xalSavePlan(key: string, planPath: string, mkey: string, includeStdlib: boolean, allX2Paths: XalStrlist): boolean {
   const hdr = [bytesU32(xalListLen(allX2Paths)), bytesU32((al_truthy(includeStdlib) ? 1n : 0n)), mkey, "XPL2"];
-  const blob = xalPackStrList(allX2Paths, hdr);
+  const blob = xalPackSymsLoop(allX2Paths, hdr);
   return xalAtomicWriteAuth(key, blob, planPath, 420n, "plan");
 }
 
@@ -2381,34 +2371,6 @@ export function xalXifHdrTparamListP(xs: unknown): boolean {
 }
 
 /**
- * True when the worklist holds no symbol in the reserved `__xa_` namespace, no improper tail, and at most 4096
- * nodes: a serialized refinement predicate may only name user code and builtins (float and vector literals are data).
- */
-// local
-function xalXifMarkCleanP(stk: readonly unknown[], n: bigint): boolean {
-  if ((stk === null)) {
-    return true;
-  } else if ((n > 4096n)) {
-    return null;
-  } else if (pairp(head(stk))) {
-    if (al_truthy(xalXifProperListP(head(stk)))) {
-      return xalXifMarkCleanP(append(head(stk), tail(stk)), al_wrap((n + 1n)));
-    } else {
-      return null;
-    }
-  } else if ((symbolp(head(stk)) &&
-    (!(head(stk) === null)) &&
-    al_truthy((() => {
-      const s = stringDowncase(al_str(head(stk)));
-      return (al_bool((al_len(s) >= 5n)) && al_equal(al_sub(s, 0n, 5n), "__xa_"));
-    })()))) {
-    return null;
-  } else {
-    return xalXifMarkCleanP(tail(stk), al_wrap((n + 1n)));
-  }
-}
-
-/**
  * True for a refinement binder symbol, exactly as the compiler's `xa-ref-binder-sym-p`: not nil, `t`, `_`, a keyword,
  * a `!` effect token or a module-qualified `a/b` name (the reserved `__xa_` space is rejected by the clean check).
  */
@@ -2589,7 +2551,7 @@ function xalXifRefMarkP(m: unknown): boolean {
               ? (
                 pairp(tail(m))
                   ? (
-                    al_truthy(xalXifMarkCleanP([m], 0n))
+                    al_truthy(xalT21aCleanP([m], 0n))
                       ? (() => {
                         const h = stringDowncase(al_str(head(m)));
                         if (al_equal(h, "refine")) {

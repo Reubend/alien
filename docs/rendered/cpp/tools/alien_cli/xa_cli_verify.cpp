@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 184 fns, 0 structs | 25 effectful]
+// [Alien pure view (cpp) | 181 fns, 0 structs | 24 effectful]
 // effects: sys-exec=9
 
 #include <any>
@@ -791,50 +791,6 @@ inline int64_t al_sys_time_ns() { return 0; }
   }
 }
 
-/// Collect struct/data/type-alias arities and imported type bindings across top-level and module forms.
-[[nodiscard]] XacStrintmap xac_collect_tdecls_loop(std::vector<AlVal> forms, AlVal cur_mod, XacStrintmap tmap, XacOpts mexps, XacModtypemap mtyps) {
-  if (al_list_empty(forms)) {
-    return tmap;
-  } else {
-    const auto f = al_head(forms);
-    const auto rem = al_tail(forms);
-    if (!(al_is_pair(f) && al_is_sym(al_head(f)))) {
-      return xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps);
-    } else {
-      const auto hn = al_string_downcase(al_str(al_head(f)));
-      if (al_equal(hn, "module") && al_is_pair(al_tail(f)) && al_is_sym(al_head(al_tail(f)))) {
-        const auto mname = al_string_downcase(al_str(al_head(al_tail(f))));
-        const auto in_tmap = xac_collect_tdecls_loop(al_tail(al_tail(f)), mname, tmap, mexps, mtyps);
-        return xac_collect_tdecls_loop(rem, cur_mod, in_tmap, mexps, mtyps);
-      } else if ((al_equal(hn, "struct") ||
-          al_equal(hn, "defstruct") ||
-          al_equal(hn, "data") ||
-          al_equal(hn, "type")) &&
-        al_is_pair(al_tail(f))) {
-        const auto nm = xac_type_hdr_name(al_head(al_tail(f)));
-        if (al_is_null(nm)) {
-          return xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps);
-        } else {
-          const auto ar = xac_tparam_cnt(al_head(al_tail(f)));
-          const auto t1 = al_if(al_is_null(cur_mod), [&]() { return al_put(tmap, nm, ar); }, [&]() { return al_put(tmap, al_cat(cur_mod, "/", nm), ar); });
-          const auto mt1 = al_if(al_is_null(cur_mod), [&]() { return mtyps; }, [&]() { return al_put(mtyps, cur_mod, al_put(al_map_get_or(mtyps, cur_mod, AlMap{}), nm, true)); });
-          return xac_collect_tdecls_loop(rem, cur_mod, t1, mexps, mt1);
-        }
-      } else if (al_equal(hn, "import")) {
-        return xac_collect_tdecls_loop(
-          rem,
-          cur_mod,
-          xac_apply_imp_types(f, cur_mod, tmap, mexps, mtyps),
-          mexps,
-          mtyps
-        );
-      } else {
-        return xac_collect_tdecls_loop(rem, cur_mod, tmap, mexps, mtyps);
-      }
-    }
-  }
-}
-
 /// Apply top-level (import ...) type bindings to build the effective type map for a scope.
 [[nodiscard]] XacStrintmap xac_resolve_imp_tmap_loop(std::vector<AlVal> forms, AlVal cur_mod, XacStrintmap tmap, XacOpts mexps, XacModtypemap mtyps) {
   if (al_list_empty(forms)) {
@@ -1212,11 +1168,6 @@ inline int64_t al_sys_time_ns() { return 0; }
   } else {
     return false;
   }
-}
-
-/// Check whether a function definition declares an ensures contract using no extra user type map.
-[[nodiscard]] bool xac_defun_has_ensures_p(AlVal f) {
-  return xac_defun_has_ensures_with(f, AlMap{});
 }
 
 /// Test whether a top-level form is a Wave-T9C `(impl (Trait Type) (def m ...) ...)` declaration whose method
@@ -4651,13 +4602,6 @@ template <typename A = AlVal>
       return std::pair<AlVal, AlVal>{nullptr, st};
     }
   }
-}
-
-/// Returns the fd number string for fd-style paths, "" for other stream
-/// paths (FIFO, char device, socket), nil for ordinary paths.
-// effects: (!fs-ro !try)
-[[nodiscard]] AlVal xac_stream_fd(std::string p) {
-  return al_head(xac_stream_fd_with_stat(p));
 }
 
 /// fd paths are read through /proc/<our pid>/fd/N (the child sees its own fds

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 130 fns, 0 structs | 41 effectful]
+// [Alien pure view (rust) | 128 fns, 0 structs | 41 effectful]
 // effects: sys-exec=5, spawn=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1274,16 +1274,6 @@ pub fn xal_manifest_key(comp_key: String, fstats: XalVeclist) -> String {
 }
 
 /// Binary Plan Cache (_plan_v2.bin, magic "XPL2")
-/// Pack a list of strings as u32-length-prefixed binary records for the XPL2 plan file.
-pub fn xal_pack_str_list(xs: XalStrlist, acc: XalStrlist) -> String {
-    if xs.is_none() {
-        bytes_concat(reverse(acc))
-    } else {
-        let s = head(xs);
-        xal_pack_str_list(tail(xs), cons(s, cons(bytes_u32(s.len()), acc)))
-    }
-}
-
 /// Atomically write and HMAC-sign the XPL2 manifest plan cache (_plan_v2*.bin).
 // !caps: (!io !fs)
 pub fn xal_save_plan(key: String, plan_path: String, mkey: String, include_stdlib: bool, all_x2_paths: XalStrlist) -> bool {
@@ -1293,7 +1283,7 @@ pub fn xal_save_plan(key: String, plan_path: String, mkey: String, include_stdli
         mkey,
         "XPL2"
     ];
-    let blob = xal_pack_str_list(all_x2_paths, hdr);
+    let blob = xal_pack_syms_loop(all_x2_paths, hdr);
     xal_atomic_write_auth(key, blob, plan_path, 420, "plan")
 }
 
@@ -2330,35 +2320,6 @@ pub fn xal_xif_hdr_tparam_list_p(xs: Val) -> bool {
     }
 }
 
-/// True when the worklist holds no symbol in the reserved `__xa_` namespace, no improper tail, and at most 4096
-/// nodes: a serialized refinement predicate may only name user code and builtins (float and vector literals are data).
-// local
-fn xal_xif_mark_clean_p(stk: Vec<Val>, n: i64) -> bool {
-    if stk.is_none() {
-        true
-    } else if (n > 4096) {
-        None
-    } else if pairp(head(stk)) {
-        if al_truthy(&(xal_xif_proper_list_p(head(stk)))) {
-            xal_xif_mark_clean_p(append(head(stk), tail(stk)), al_wrap((n + 1)))
-        } else {
-            None
-        }
-    } else if (symbolp(head(stk)) &&
-        (!head(stk).is_none()) &&
-        al_truthy(&({
-            let s = string_downcase(head(stk).to_string());
-            (
-                (s.len() >= 5) &&
-                ((&s[0..5] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "__xa_")
-            )
-        }))) {
-        None
-    } else {
-        xal_xif_mark_clean_p(tail(stk), al_wrap((n + 1)))
-    }
-}
-
 /// True for a refinement binder symbol, exactly as the compiler's `xa-ref-binder-sym-p`: not nil, `t`, `_`, a keyword,
 /// a `!` effect token or a module-qualified `a/b` name (the reserved `__xa_` space is rejected by the clean check).
 // local
@@ -2519,7 +2480,7 @@ fn xal_xif_ref_mark_p(m: Val) -> bool {
         if al_truthy(&(xal_xif_proper_list_p(m))) {
             if symbolp(head(m)) {
                 if pairp(tail(m)) {
-                    if al_truthy(&(xal_xif_mark_clean_p(vec![m], 0))) {
+                    if al_truthy(&(xal_t21a_clean_p(vec![m], 0))) {
                         {
                             let h = string_downcase(head(m).to_string());
                             if (h == "refine") {

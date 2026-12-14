@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 184 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1439,11 +1439,6 @@ export function xavFpmEqP(a: XaiFpMap, b: XaiFpMap): boolean {
   } else {
     return xavFpmEqLoop(mapKeys(a), a, b);
   }
-}
-
-/** Test whether a bit is set in the abstract state's frame/provenance flags word. */
-export function xavFlagP(flags: bigint, bit: bigint): boolean {
-  return al_bool((!((flags & bit) === 0n)));
 }
 
 /** Set a bit in the abstract state's frame/provenance flags word. */

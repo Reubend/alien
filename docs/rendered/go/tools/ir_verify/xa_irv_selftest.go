@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 92 fns, 0 structs | 26 effectful]
+// [Alien pure view (go) | 91 fns, 0 structs | 25 effectful]
 // effects: sys-exec=1, spawn=1
 package alien
 
@@ -5232,14 +5232,6 @@ func xavRunAirExtraNegs(rs []any, cnt int64, verbose any, logsRev XaiStrList) (a
 			)
 		}
 	}
-}
-
-// Run all AIR-H/AIR-L and lowered x86-64 MIR negative fault-injection tests, failing if any faulty case passes.
-// !caps: !io
-func xavRunAirNegLoop(tests XaiNegCaseList, cnt int64, verbose any) (any, any, any) {
-	ok, ncnt, logs, err := xavRunAirNegRtLoop(tests, xavMakeRtTables(), cnt, verbose, nil)
-	xavPrintLines(logs)
-	return ok, ncnt, err
 }
 
 // Source fixture shared by the runtime regression corpus and the AIR verifier suites.

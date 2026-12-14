@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 136 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 135 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -536,7 +536,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
 [[nodiscard]] std::vector<AlVal> xav_a64_st_with_ubnd(std::vector<AlVal> st, int64_t r, int64_t u);
 [[nodiscard]] std::vector<AlVal> xav_a64_top_store_clear(std::vector<AlVal> nst);
 [[nodiscard]] bool xav_a64_top_store_p(std::vector<AlVal> ins, std::vector<AlVal> st);
-[[nodiscard]] std::tuple<bool, std::string, int64_t> xav_a64_verify_fn_cfg(std::vector<AlVal> fent, XaiStrSet fn_entries, bool strict_p, auto cfg, auto lmod, std::vector<AlVal> ctx);
 
 /// Return true when `x` is a fixnum integer (not a float or BigInt).
 // local
@@ -5571,40 +5570,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return xav_a64_dup_entry_err(al_tail(fents), al_put(seen, al_head(fe), true), s_mode_p);
     }
   }
-}
-
-/// Verify one AArch64 MIR function entry `(fn-lbl n-gc tot-bytes noguard insts [jtbls])`.
-[[nodiscard]] std::tuple<bool, std::string, int64_t> xav_a64_verify_fn(std::vector<AlVal> fent, XaiStrSet fn_entries, bool strict_p) {
-  return xav_a64_verify_fn_cfg(
-    fent,
-    fn_entries,
-    strict_p,
-    nullptr,
-    nullptr,
-    std::vector<AlVal>{
-      nullptr,
-      AlMap{},
-      nullptr,
-      nullptr,
-      std::vector<AlVal>{AlMap{}, AlMap{}, AlMap{}},
-      AlMap{},
-      int64_t{1},
-      nullptr,
-      true,
-      std::vector<AlVal>{
-        AlMap{},
-        int64_t{0},
-        AlMap{},
-        AlMap{},
-        int64_t{0},
-        AlMap{},
-        AlMap{},
-        AlMap{},
-        nullptr,
-      },
-      AlMap{},
-    }
-  );
 }
 
 /// xav-a64-verify-fn with the function's liveness CFG `cfg` (xav-a64-x9-cfg, nil when absent): a CFG that exists already

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 from collections.abc import Sequence
 # Alien semantics helpers used below
@@ -2897,18 +2897,6 @@ def xav_a64_cg_order_callers(cfgs: list[Any], cfgm: dict[Any, Any]) -> tuple[lis
     ord_rev, done = xav_a64_cg_kahn_loop(q0, None, callers, outdeg, None, {})
     return (xav_a64_cg_append_rem(cfgs, done, ord_rev), callers)
 
-# Enqueue callers `cs` that exist in `smap` and are not yet in `inq` onto FIFO tail `qb`.
-# local
-def xav_a64_wl_push_names(cs: list[Any], smap: dict[Any, Any], qb: list[Any], inq: XaiStrSet) -> tuple[list[Any], XaiStrSet]:
-    if (cs is None):
-        return (qb, inq)
-    else:
-        c = head(cs)
-        if ((c in inq) or (not (c in smap))):
-            return xav_a64_wl_push_names(tail(cs), smap, qb, inq)
-        else:
-            return xav_a64_wl_push_names(tail(cs), smap, cons(c, qb), map_put(inq, c, True))
-
 # Amortized-O(1) FIFO worklist computing entry argument masks (x0..x7) in callee-first order; fails closed to 255 on
 # fuel exhaustion.
 # local
@@ -2929,7 +2917,7 @@ def xav_a64_arg_wl(qf: list[Any], qb: list[Any], inq: XaiStrSet, smap: dict[Any,
         if al_num_eq(nv, ov):
             return xav_a64_arg_wl(qf1, qb, inq1, smap, callers, masks, order, al_wrap((fuel - 1)))
         else:
-            qb1, inq2 = xav_a64_wl_push_names(al_map_get_or(callers, nm, None), smap, qb, inq1)
+            qb1, inq2 = xav_a64_sa_wl_enq(al_map_get_or(callers, nm, None), smap, qb, inq1)
             return xav_a64_arg_wl(qf1, qb1, inq2, smap, callers, map_put(masks, nm, nv), order, al_wrap((fuel - 1)))
 
 # Entry argument masks (x0..x7) of every function of the liveness CFGs `cfgs` (`(name . cfg)` pairs) in linear time.
@@ -3026,32 +3014,6 @@ def xav_a64_alloc_roots_loop(cfgs: list[Any], env: XaiStrSet, ext: XaiStrIntMap,
             else xav_a64_alloc_first_err(nth(8, cfg), nth(0, cfg), env, ext, am, strict_p)
         )
         return xav_a64_alloc_roots_loop(tail(cfgs), env, ext, am, strict_p, (roots if (e is None) else map_put(roots, nm, e)))
-
-# Environment roots `roots` (xav-a64-env-roots) plus every function of `cfgs` whose rt_alloc_clo under-declares the
-# arity or the captured slots of its closure body (xav-a64-alloc-first-err), mapped to the diagnostic suffix; reported
-# like a root once the function's own body verifies (xav-a64-verify-fns-loop). Reuses precomputed argument masks `am`
-# when non-nil, else computes them only for a dump with an rt_alloc_clo site.
-def xav_a64_alloc_roots_with_am(cfgs: list[Any], env: XaiStrSet, ext: XaiStrIntMap, am: Any, strict_p: bool, roots) -> dict[Any, Any]:
-    if (not al_truthy(xav_list_fold(
-        (lambda acc, c: (
-            acc
-            if al_truthy(acc)
-            else (
-                xav_list_fold((lambda a, x: (a if al_truthy(a) else fixnump(x))), None, nth(8, tail(c)))
-                if pairp(tail(c))
-                else None
-            )
-        )),
-        None,
-        cfgs
-    ))):
-        return roots
-    else:
-        return xav_a64_alloc_roots_loop(cfgs, env, ext, (xav_a64_arg_masks(cfgs) if (am is None) else am), strict_p, roots)
-
-# Compatibility wrapper for `xav-a64-alloc-roots-with-am` computing argument masks lazily only when `rt_alloc_clo` is present.
-def xav_a64_alloc_roots(cfgs: list[Any], env: XaiStrSet, ext: XaiStrIntMap, strict_p: bool, roots) -> dict[Any, Any]:
-    return xav_a64_alloc_roots_with_am(cfgs, env, ext, None, strict_p, roots)
 
 # Compute `(values roots am)` where `am` is the dump's entry argument-mask map when `rt_alloc_clo` is present, else nil.
 def xav_a64_alloc_roots_am(cfgs: list[Any], env: XaiStrSet, ext: XaiStrIntMap, strict_p: bool, roots) -> tuple[dict[Any, Any], Any]:

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 179 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -661,18 +661,6 @@ func xavAmirLripLblOkP[V any](lbl any, localLbls map[string]V, fnEntries XaiStrS
 	}
 }
 
-// True when string `s` is an element of the string list `xs`.
-// local
-func xavAmirStrInP(s string, xs []any) bool {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(alHead(xs), s) {
-		return true
-	} else {
-		return xavAmirStrInP(s, alTail(xs))
-	}
-}
-
 // O(1) byte-dispatched membership test for the `rt_p*` runtime data globals (split out to stay compact).
 // local
 func xavAmirRtDataGlobalPP(lbl string) bool {
@@ -826,12 +814,6 @@ func xavAmirRtDataLblP(lbl any) bool {
 			}()) ||
 			alTruthy(xavAmirRtDataGlobalP(lbl, c3)))
 	}
-}
-
-// True when x86-64 MIR opcode `op` is a D4a privileged ISA instruction (`in`/`out` 227..232, `rdmsr`/`wrmsr` 233..234, `hlt` 237).
-// local
-func xavAmirD4aPrivOpP(op int64) bool {
-	return (((op >= 227) && (op <= 234)) || (op == 237))
 }
 
 // Scan one MIR instruction list `insts` for D4a privileged ISA opcodes (`227..234`, `237`) with zero helper calls.
@@ -1960,18 +1942,6 @@ func xavCdJoin(a int64, b int64) int64 {
 		mv := (func() any { if (ka > kb) { return ka }; return kb }() | ((ma | mb) & 8))
 		return xavCdPack((xavCdDead(a) | xavCdDead(b)), mv, (a | b))
 	}
-}
-
-// Construct the initial AIR MIR abstract state at function entry: `rsp=0`, `r12` marked alloc-pointer, `rsp`/`rbp`/`r12`/`r13` raw (`2`) and all other GPRs tagged (`1`), and empty raw/saved/fp/ubnd state.
-// CFI (Section 9d): the parameters are unforged values, rax and r11 (scratch, no parameter) forged, and r10 a guarded
-// closure (every verified transfer into a function that reads r10 passes one, xav-amir-cfi-env-err).
-func xavAmirEntrySt() XaiAmirSt {
-	return xavAmirStCfi(
-		xavAmirMkSt(0, 0, 0, 4096, 0, 1515543125, 0, nil, 0, 0, map[any]any{}, map[any]any{}, 0, 0),
-		2049,
-		1024,
-		nil,
-	)
 }
 
 // Test whether register `r` is marked as holding a loaded heap-object header word in packed provenance mask `aux`.

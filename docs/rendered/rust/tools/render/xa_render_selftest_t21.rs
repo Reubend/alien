@@ -498,7 +498,7 @@ fn xar_t21b_check_toolchains(td: Val, py: String, js: String, ts: String, rs: St
     };
     let _uj = xar_safe_unlink(f_js);
     let ts_ok = {
-        let (ok, _e) = xar_t18_st_check_tsc(td, "t21b_bor", ts);
+        let (ok, _e) = xar_t15_test_check_tsc(td, "t21b_bor", ts);
         ok
     };
     let rs_tail = "fn main() { println!(\"{}\", run_bor()); }\n";

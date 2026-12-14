@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2065,21 +2065,6 @@ inline std::string al_string_downcase(std::string s) {
     bvars
   );
   return al_cons(al_if(al_is_null(conds), [&]() { return nullptr; }, [&]() { return xal_aval_join_pat_conds(conds); }), arm);
-}
-
-/// Emit a shard clause: the fallthrough marker yields `AVal.err "Match failure"`; an arm with defaults tests its
-/// pattern, then evaluates each absent default in written order in the scope enclosing the match (an `AVal.err`
-/// default is the arm's result, never a fallthrough), then binds, then runs the real guard and the body.
-[[nodiscard]] AlVal xal_t18a_emit_clause(auto sr, auto rest, auto nf, auto int_vars, auto tenv, auto bvars, auto is_adt) {
-  if (al_eq(al_at_c<1>(sr), al_sym("__xt18a_end"))) {
-    return "(AVal.err \"Match failure\")";
-  } else {
-    const auto pr = xal_t18a_prep_clause(sr, nf, int_vars, tenv, bvars);
-    const auto cstr = al_head(pr);
-    const auto arm = al_tail(pr);
-    const auto next_str = xal_emit_match_clauses(rest, nf, int_vars, tenv, bvars, is_adt);
-    return al_cat("(let __xal_fall := fun (_ : Unit) => ", next_str, "; ", al_if(al_is_null(cstr), [&]() { return arm; }, [&]() { return xal_match_pat_test_as(cstr, arm, next_str, "__xal_fall ()"); }), ")");
-  }
 }
 
 /// Wrap an arm in its defaults, first default outermost: `__xal_t18d<i>` is nil when the key is present (the default

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 69 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 65 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -169,19 +169,6 @@ export function xarKtKwMap(): ReadonlyMap<unknown, unknown> {
   );
 }
 
-/** Ensure a Kotlin identifier is non-empty, not underscore-only, does not start with a digit, and backtick-escapes hard keywords. */
-// local
-function xarKtFixHead(s: string, kw: unknown): string {
-  const s1 = (((al_len(s) === 0n) || al_truthy(xarGoAllUnderP(s, 0n, al_len(s)))) ? "v_" : s);
-  const c0 = al_at(s1, 0n);
-  const s2 = (((c0 >= 48n) && (c0 <= 57n)) ? ("_" + s1) : s1);
-  if (kw.has(s2)) {
-    return ("`" + s2 + "`");
-  } else {
-    return s2;
-  }
-}
-
 /** Sanitize dot-separated module segments into a Kotlin PascalCase `object` namespace identifier. */
 // local
 function xarKtModPascalSegs(segs: unknown, kw: unknown, acc: unknown): string {
@@ -219,7 +206,7 @@ function xarKtSanitizeIdentBase(raw: string, kw: unknown): string {
       const mem = al_sub(raw, al_wrap((sl + 1n)), n);
       return (xarKtModNs(stringDowncase(pfx), kw) + "." + xarKtSanitizeIdent(mem, kw));
     } else {
-      return xarKtFixHead(xarGoSanLoop(raw, 0n, n, null, null), kw);
+      return xarSwFixHead(xarGoSanLoop(raw, 0n, n, null, null), kw);
     }
   }
 }
@@ -246,23 +233,12 @@ export function xarKtSanitizeIdent(raw: string, kw: unknown): string {
 
 /** Convert a raw Alien name into a keyword-safe PascalCase Kotlin class, interface, or type-parameter name. */
 export function xarKtPascalIdent(raw: string, kw: unknown): string {
-  return xarKtFixHead(xarPascalLoop(raw, 0n, al_len(raw), true, null), kw);
+  return xarSwFixHead(xarPascalLoop(raw, 0n, al_len(raw), true, null), kw);
 }
 
 /** Convert a raw Alien field name into a keyword-safe lowerCamelCase Kotlin property name. */
 export function xarKtFieldIdent(raw: string, kw: unknown): string {
-  return xarKtFixHead(xarGoSanLoop(stringDowncase(raw), 0n, al_len(raw), null, null), kw);
-}
-
-/** Strip surrounding backticks from a Kotlin identifier before appending a numeric disambiguation suffix. */
-// local
-function xarKtUnquoteIdent(s: string): string {
-  const n = al_len(s);
-  if (((n >= 2n) && (al_at(s, 0n) === 96n) && (al_at(s, al_wrap((n - 1n))) === 96n))) {
-    return al_sub(s, 1n, al_wrap((n - 1n)));
-  } else {
-    return s;
-  }
+  return xarSwFixHead(xarGoSanLoop(stringDowncase(raw), 0n, al_len(raw), null, null), kw);
 }
 
 /** Precompute base Kotlin identifiers and a raw-to-base map in one pass for collision assignment. */
@@ -289,7 +265,7 @@ function xarKtMangleAssign(names: unknown, kw: unknown, bases: unknown, bmap: un
     if ((al_equal(raw, "_") || (!taken.has(b)))) {
       return xarKtMangleAssign(tail(names), kw, bases, bmap, mapPut(taken, b, raw), ov, (al_truthy(cacheable) ? mapPut(scache, raw, b) : scache));
     } else {
-      const stem = xarKtUnquoteIdent(b);
+      const stem = xarSwUnquoteIdent(b);
       const cand = xarMangleFresh(stem, 2n, taken, bases);
       return xarKtMangleAssign(tail(names), kw, bases, bmap, mapPut(taken, cand, raw), mapPut(ov, ("mg: " + raw), cand), (al_truthy(cacheable) ? mapPut(scache, raw, cand) : scache));
     }
@@ -329,7 +305,7 @@ export function xarKtEnvAlloc(rawSym: unknown, env: unknown): unknown {
   const base = xarKtSanitizeIdent(raw, kw);
   const rmap = xarEnvRmap(env);
   const used = xarEnvUsed(env);
-  const chosen = (used.has(base) ? xarEnvFreshLoop(xarKtUnquoteIdent(base), 2n, used, kw) : base);
+  const chosen = (used.has(base) ? xarEnvFreshLoop(xarSwUnquoteIdent(base), 2n, used, kw) : base);
   const nrmap = mapPut(rmap, raw, chosen);
   const nused = mapPut(used, chosen, true);
   return [chosen, [nrmap, nused, kw, xarEnvCurmod(env), xarEnvAliases(env), xarEnvUnqual(env)]];
@@ -430,7 +406,7 @@ export function xarKtLookupPascal(raw: string, env: unknown, stbl: unknown, kw: 
   if ((!(tmod === null))) {
     const qlow = (tmod + "/" + stringDowncase(mem));
     const hit = ((stbl === null) ? null : (stbl.get(("__pascal_" + qlow)) ?? null));
-    const mbase = xarKtFixHead(((hit === null) ? xarPascalLoop(mem, 0n, al_len(mem), true, null) : hit), kw);
+    const mbase = xarSwFixHead(((hit === null) ? xarPascalLoop(mem, 0n, al_len(mem), true, null) : hit), kw);
     const cm = xarEnvCurmod(env);
     if (((!(cm === null)) && al_equal(cm, tmod))) {
       return mbase;
@@ -451,13 +427,13 @@ export function xarKtLookupPascal(raw: string, env: unknown, stbl: unknown, kw: 
       const pfx = al_sub(raw, 0n, sl);
       const mem_2 = al_sub(raw, al_wrap((sl + 1n)), n);
       const hit = ((stbl === null) ? null : (stbl.get(("__pascal_" + stringDowncase(raw))) ?? null));
-      const mbase = xarKtFixHead(((hit === null) ? xarPascalLoop(mem_2, 0n, al_len(mem_2), true, null) : hit), kw);
+      const mbase = xarSwFixHead(((hit === null) ? xarPascalLoop(mem_2, 0n, al_len(mem_2), true, null) : hit), kw);
       return (xarKtModNs(stringDowncase(pfx), kw) + "." + mbase);
     } else {
       const low = stringDowncase(raw);
       const hit = ((stbl === null) ? null : (stbl.get(("__pascal_" + low)) ?? null));
       const base = ((hit === null) ? xarPascalLoop(raw, 0n, al_len(raw), true, null) : hit);
-      return xarKtFixHead(base, kw);
+      return xarSwFixHead(base, kw);
     }
   }
 }
@@ -865,9 +841,9 @@ export function xarKtBoolExprP(expr: unknown, env: unknown, stbl: unknown): bool
           : null
       );
     } else if (((xarProperListLen(args) === 1n) &&
-      (!(xarKtPrescanLookup("__kt_preds", hn, env, stbl) === null)))) {
+      (!(xarSwPrescanLookup("__kt_preds", hn, env, stbl) === null)))) {
       return true;
-    } else if ((!(xarKtPrescanLookup("__kt_bfns", hn, env, stbl) === null))) {
+    } else if ((!(xarSwPrescanLookup("__kt_bfns", hn, env, stbl) === null))) {
       return true;
     } else {
       return null;
@@ -998,9 +974,9 @@ export function xarKtStrExprP(expr: unknown, env: unknown, stbl: unknown): boole
           : null
       );
     } else if (((xarProperListLen(args) === 1n) &&
-      (!(xarKtPrescanLookup("__kt_saccs", hn, env, stbl) === null)))) {
+      (!(xarSwPrescanLookup("__kt_saccs", hn, env, stbl) === null)))) {
       return true;
-    } else if ((!(xarKtPrescanLookup("__kt_sfns", hn, env, stbl) === null))) {
+    } else if ((!(xarSwPrescanLookup("__kt_sfns", hn, env, stbl) === null))) {
       return true;
     } else {
       return null;
@@ -1097,16 +1073,6 @@ function xarKtCmpOpP(op: string): boolean {
   );
 }
 
-/** Expand variadic comparisons into pairwise Kotlin `&&` conjunctions. */
-// local
-function xarKtRenderCmpChain(op: string, vals: unknown, acc: unknown): string {
-  if (((vals === null) || (tail(vals) === null))) {
-    return stringJoin(reverse(acc), " && ");
-  } else {
-    return xarKtRenderCmpChain(op, tail(vals), cons((head(vals) + " " + op + " " + head(tail(vals))), acc));
-  }
-}
-
 /** Render an infix operand in Kotlin, parenthesizing nested binary or inline conditional subexpressions. */
 // local
 function xarKtRenderInfixArg(arg: unknown, env: unknown, stbl: unknown): string {
@@ -1166,7 +1132,7 @@ function xarKtRenderInfix(hn: string, args: unknown, env: unknown, stbl: unknown
       return (xarKtSanitizeIdent(hn, xarEnvKw(env)) + "(" + a0 + ")");
     }
   } else if ((al_truthy(xarKtCmpOpP(op)) && (n >= 3n))) {
-    return xarKtRenderCmpChain(op, xarKtRenderInfixArgs(args, env, stbl, null), null);
+    return xarSwRenderCmpChain(op, xarKtRenderInfixArgs(args, env, stbl, null), null);
   } else {
     const vals = xarKtRenderInfixArgs(args, env, stbl, null);
     return stringJoin(vals, (" " + op + " "));
@@ -1203,33 +1169,6 @@ function xarKtRenderMapExpr(args: unknown, env: unknown, stbl: unknown): string 
   }
 }
 
-/** Look up a prescanned Kotlin helper table entry using both module-resolved and bare lowercase keys. */
-export function xarKtPrescanLookup(tbl: string, hn: string, env: unknown, stbl: unknown): unknown {
-  if ((stbl === null)) {
-    return null;
-  } else {
-    const m = (stbl.get(tbl) ?? null);
-    if ((m === null)) {
-      return null;
-    } else {
-      const [tmod, mem] = xarResolveModSym(hn, null, env, stbl);
-      const k1 = ((tmod === null) ? stringDowncase(hn) : (tmod + "/" + stringDowncase(mem)));
-      const h1 = (m.get(k1) ?? null);
-      if ((!(h1 === null))) {
-        return h1;
-      } else {
-        const cm = xarEnvCurmod(env);
-        const h2 = ((cm === null) ? null : (m.get((cm + "/" + stringDowncase(hn))) ?? null));
-        if ((!(h2 === null))) {
-          return h2;
-        } else {
-          return (m.get(stringDowncase(hn)) ?? null);
-        }
-      }
-    }
-  }
-}
-
 /** Qualify a prescanned Kotlin type name with its `object` namespace when referenced from outside that module. */
 export function xarKtQualType(ownerMod: unknown, tname: string, env: unknown, kw: unknown): string {
   const cm = xarEnvCurmod(env);
@@ -1244,21 +1183,21 @@ export function xarKtQualType(ownerMod: unknown, tname: string, env: unknown, kw
 // local
 function xarKtTryStructOrAdtCall(hn: string, args: unknown, n: bigint, env: unknown, stbl: unknown): unknown {
   const kw = xarEnvKw(env);
-  const ctor = xarKtPrescanLookup("__kt_ctors", hn, env, stbl);
-  const acc = (((ctor === null) && (n === 1n)) ? xarKtPrescanLookup("__kt_accs", hn, env, stbl) : null);
+  const ctor = xarSwPrescanLookup("__kt_ctors", hn, env, stbl);
+  const acc = (((ctor === null) && (n === 1n)) ? xarSwPrescanLookup("__kt_accs", hn, env, stbl) : null);
   const upd = (
     ((ctor === null) && (acc === null) && (n === 2n))
-      ? xarKtPrescanLookup("__kt_upds", hn, env, stbl)
+      ? xarSwPrescanLookup("__kt_upds", hn, env, stbl)
       : null
   );
   const pred = (
     ((ctor === null) && (acc === null) && (upd === null) && (n === 1n))
-      ? xarKtPrescanLookup("__kt_preds", hn, env, stbl)
+      ? xarSwPrescanLookup("__kt_preds", hn, env, stbl)
       : null
   );
   const vinfo = (
     ((ctor === null) && (acc === null) && (upd === null) && (pred === null))
-      ? xarKtPrescanLookup("__kt_adts", hn, env, stbl)
+      ? xarSwPrescanLookup("__kt_adts", hn, env, stbl)
       : null
   );
   if ((!(ctor === null))) {
@@ -1686,7 +1625,7 @@ export function xarKtRenderExpr(expr: unknown, env: unknown, stbl: unknown): str
   } else if (symbolp(expr)) {
     const raw = al_str(expr);
     if (((xarEnvRmap(env).get(raw) ?? null) === null)) {
-      const vinfo = xarKtPrescanLookup("__kt_adts", raw, env, stbl);
+      const vinfo = xarSwPrescanLookup("__kt_adts", raw, env, stbl);
       if (((!(vinfo === null)) && al_truthy(al_at(vinfo, 3n)))) {
         const owner = xarKtQualType(al_at(vinfo, 0n), al_at(vinfo, 1n), env, xarEnvKw(env));
         const vcls = al_at(vinfo, 2n);

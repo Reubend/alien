@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 332 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 331 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5404,19 +5404,6 @@ function xanT15ChkDefaultUsed(tns, gt) {
     );
   } else {
     return xanT15ChkDefaultUsed(tail(tns), gt);
-  }
-}
-
-/** True when some method carries a default body. */
-// local
-/** @returns {boolean} */
-function xanT15HasDefault(ms) {
-  if ((ms === null)) {
-    return null;
-  } else if ((!(al_at(head(ms), 4n) === null))) {
-    return true;
-  } else {
-    return xanT15HasDefault(tail(ms));
   }
 }
 

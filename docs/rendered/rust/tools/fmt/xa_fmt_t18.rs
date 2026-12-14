@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 36 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 34 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,22 +14,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// True when CST node `nd` is a `(record ...)` pattern list.
-pub fn xaf_t18_rec_pat_p(nd: Val) -> bool {
-    (
-        al_eq(al_at(nd, 0), sym("list")) &&
-        (pairp(al_at(nd, 1)) && (xaf_sym_low(xaf_item_node(head(al_at(nd, 1)))) == "record"))
-    )
-}
-
-/// True when CST node `nd` is a `(: ...)` type pattern list.
-pub fn xaf_t18_ty_pat_p(nd: Val) -> bool {
-    (
-        al_eq(al_at(nd, 0), sym("list")) &&
-        (pairp(al_at(nd, 1)) && (xaf_sym_low(xaf_item_node(head(al_at(nd, 1)))) == ":"))
-    )
-}
 
 /// True when CST node `nd` is the keyword symbol `:opt`.
 // local

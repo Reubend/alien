@@ -704,10 +704,6 @@
            (xac-expand-macro-input opts runner src-path (at r 1) bundle required))
           (t (cons 'direct src-path)))))))
 
-;; Skip expansion when the source has no macro token. Report required reads as tagged errors so callers can clean up.
-(def- xac-macro-source-input ((opts xac-Opts) (runner any) (src-path str) (bundle any) (required bool)) -> (xac-Tagged any) (!fs !exec !try)
-  (xac-macro-source-input-src opts runner src-path bundle required nil))
-
 ;; Opportunistically expand for compile/JIT using pre-read `pre-src` when available, avoiding env/file I/O on macro-free files.
 (def- xac-macro-compile-input-src ((opts xac-Opts) (runner any) (src-path str) (bundle any) (pre-src any)) -> (xac-Tagged any) (!fs !exec !try)
   (cond
@@ -992,14 +988,6 @@
     -1
     (xac-find-import-ci-from s (fx+ start 2) (fx- n 4) -2 -2)))
 
-;; Search only at a candidate i/I. Folding bit 5 matches ASCII case pairs without copying the source.
-(def xac-find-import-case ((s str) (i i64) (last i64) (lead i64)) -> bool
-  (let ((p (bytes-find-byte s i lead)))
-    (and (fx>= p 0) (fx<= p last)
-         (or (and (fx= (fxand (bytes-u32-at s p) 3755991007) 1330662729) ;; IMPO
-                  (fx= (fxand (bytes-u32-at s (fx+ p 2)) 3755991007) 1414680400)) ;; PORT
-             (xac-find-import-case s (fx+ p 1) last lead)))))
-
 ;; Strictly O(n) string-body skipper retaining the next '"' position across non-quote escapes (\n, \\, etc.).
 (def- xac-skip-str-body-q ((s str) (i i64) (n i64) (q i64)) -> i64
   (if (fx>= i n)
@@ -1096,17 +1084,9 @@
         nil
         (xac-valid-mod-name-loop name 0 n 0 1)))))
 
-;; Tail-recursively split a validated dotted module name on '.' into path segments.
-(def xac-split-mod-segs-loop ((s str) (i i64) (n i64) (start i64) (acc xac-StrList)) -> xac-StrList
-  (cond
-    ((fx>= i n) (reverse (cons (sub s start n) acc)))
-    ((fx= (at s i) 46)
-     (xac-split-mod-segs-loop s (fx+ i 1) n (fx+ i 1) (cons (sub s start i) acc)))
-    (t (xac-split-mod-segs-loop s (fx+ i 1) n start acc))))
-
 ;; Split a module name like 'a.b.c' into relative directory/file segments.
 (def xac-split-mod-segs ((name str)) -> xac-StrList
-  (xac-split-mod-segs-loop name 0 (len name) 0 nil))
+  (xac-split-dots-loop name 0 (len name) 0 nil))
 
 ;; Test via sys-lstat whether a path (with trailing slashes stripped) is itself a symbolic link.
 (def xac-symlink-p ((path any)) -> bool (!fs-ro !try)
@@ -1334,14 +1314,6 @@
         (t
          (cons 'err (cat "Module error: module '" mod-name "' not found in " entry-dir)))))))
 
-;; Safely resolve a module under a trusted root via native sys-lstat, refusing symlinks at any ancestor or leaf and requiring a regular file.
-(def xac-probe-mod-in-root ((root str) (segs xac-StrList)) -> (xac-Tagged any) (!fs-ro !try)
-  (xac-probe-prepped-root (xac-prep-mod-root root) segs))
-
-;; Locate an imported module file by probing the entry directory first and optional --lib-dir second.
-(def xac-find-mod-file ((mod-name str) (entry-dir str) (lib-dir any)) -> (xac-Tagged str) (!fs-ro !try)
-  (xac-find-mod-file-prepped mod-name (xac-prep-mod-root entry-dir) (xac-prep-mod-root lib-dir) entry-dir lib-dir))
-
 ;; Format a non-symbol (import ...) argument for security error reporting.
 (def xac-format-bad-mod-arg ((arg any)) -> str
   (cond
@@ -1429,10 +1401,6 @@
        (not (equal (xac-env-in-buf eb "ALIEN_NO_MOD_CACHE") "1"))
        (not (equal (xac-env-in-buf eb "ALIEN_NO_DERIVED_CACHE") "1"))
        (not (equal (xac-env-in-buf eb "ALIEN_SCRIPT_NO_CACHE") "1"))))
-
-;; Return true when `--mod-cache` is not disabled by global or script cache bypass env vars.
-(def- xac-mc-enabled-p () -> bool (!fs-ro !exec !try)
-  (xac-mc-enabled-buf-p (xac-read-proc-env)))
 
 ;; Build private user-owned candidate roots for bare `--mod-cache` (never falling back to world-shared `/tmp`).
 (def- xac-mc-default-roots () -> (list any) (!fs-ro !exec !try)
@@ -1580,21 +1548,13 @@
                         (xac-macro-hex64-loop (sub nm 4 68) 0)))))
       (xac-mc-prune-files (cdr names) (if ok (cons nm acc) acc)))))
 
-;; Unlink excess `--mod-cache` files beyond the per-directory cap, never removing `keep`.
-(def- xac-mc-prune-loop ((dir str) (files xac-StrList) (keep str) (excess i64)) -> nil !fs
-  (if (or (null files) (fx<= excess 0))
-    nil
-    (let* ((p (xac-path-join dir (car files)))
-           (rm (cond ((equal p keep) 0) ((sys-unlink p) 1) (t 0))))
-      (xac-mc-prune-loop dir (cdr files) keep (fx- excess rm)))))
-
 ;; Best-effort bounded pruning of `--mod-cache` entries (cap 1024 entries) after publication.
 (def xac-mc-prune-dir ((dir str) (keep str)) -> nil (!fs !try)
   (xa-try (lambda ()
             (let* ((names (sys-readdir dir))
                    (files (xac-mc-prune-files names nil))
                    (n (len files)))
-              (if (fx> n 1024) (xac-mc-prune-loop dir files keep (fx- n 1024)) nil))))
+              (if (fx> n 1024) (xac-macro-prune-comp-loop dir files keep (fx- n 1024)) nil))))
   nil)
 
 ;; Verify that every element of `xs` is a string.
@@ -1726,11 +1686,6 @@
                             st2 (put visiting mname t) (cons mname active)
                             visited (fx+ cnt 1) ordered-rev entry-dir lib-dir entry-r lib-r mc-ctx)))))))))))))))
 
-;; Resolve dependencies in topological order, retaining each file's name, imports and single-module flag for Tier 1.
-(def xac-resolve-dfs-loop ((stack (list any)) (visiting xac-StrSet) (active xac-StrList) (visited xac-StrSet) (cnt i64) (ordered-rev (list any)) (entry-dir str) (lib-dir any) (mc-ctx any)) -> (xac-Result any) (!fs !exec !try)
-  (xac-resolve-dfs-prepped stack visiting active visited cnt ordered-rev entry-dir lib-dir
-    (xac-prep-mod-root entry-dir) (xac-prep-mod-root lib-dir) mc-ctx))
-
 ;; Tail-recursively check whether output (with precomputed sys-stat tuple out-st) aliases any resolved module path.
 (def xac-module-output-alias-loop (output out-st modules) (!fs-ro !exec !try)
   (if (null modules)
@@ -1800,10 +1755,6 @@
 (def- xac-resolve-entry-deps-ex ((opts xac-Opts) (entry-path str) (lib-ok bool)) -> (xac-Tagged any) (!fs !exec !try)
   (let ((r (xac-resolve-entry-deps-info opts entry-path lib-ok)))
     (if (eq (car r) 'mods) (cons 'mods (xac-dep-source-pairs (cdr r) nil)) r)))
-
-;; Resolve transitive external imports for an entry file, guarding --lib-dir and output aliasing.
-(def xac-resolve-entry-deps ((opts xac-Opts) (entry-path str)) -> (xac-Tagged any) (!fs !exec !try)
-  (xac-resolve-entry-deps-ex opts entry-path nil))
 
 ;; Concatenate ordered (path . source) module pairs with trailing newlines into a single bundle string,
 ;; stripping any byte-0 `#!` shebang from each file (replacing with LF so line 2 cannot become a shebang).

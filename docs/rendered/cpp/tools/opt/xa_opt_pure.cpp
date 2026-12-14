@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 232 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 209 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1096,20 +1096,6 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Remove parameter names from the known integer/list type environment on inner binder entry.
-[[nodiscard]] XaoSymAnyMap xao_intvars_del_params(std::vector<AlVal> params, XaoSymAnyMap iv) {
-  if (al_list_empty(params)) {
-    return iv;
-  } else {
-    const auto ps = xao_param_sym(al_head(params));
-    if (al_is_null(ps)) {
-      return xao_intvars_del_params(al_tail(params), iv);
-    } else {
-      return xao_intvars_del_params(al_tail(params), al_del(iv, ps));
-    }
-  }
-}
-
 /// Build a typed `'non-int` type-env entry carrying the declared type and its defining alias map for match-binder resolution.
 [[nodiscard]] AlVal xao_mk_non_int_iv(auto ty, auto aliases) {
   if (al_is_null(ty)) {
@@ -1184,11 +1170,6 @@ template <typename A = AlVal, typename B = AlVal>
       }
     }
   }
-}
-
-/// Update the type environment on lambda or bind/mv-let entry: drop outer facts and mark rest or non-int binders as `'non-int`.
-[[nodiscard]] XaoSymAnyMap xao_intvars_update_binder_params(std::vector<AlVal> params, XaoSymAnyMap iv) {
-  return xao_intvars_update_binder_params_loop(params, iv, false, nullptr);
 }
 
 /// Alias-aware lambda binder environment update: a binder annotated with a declared alias of `int` or `num` keeps
@@ -1368,12 +1349,6 @@ template <typename A = AlVal, typename B = AlVal>
     al_equal(s, "!f32-vec") ||
     al_equal(s, "!i32-vec") ||
     al_equal(s, "!u8-vec"));
-}
-
-/// Return true if a form is an exact non-negative integer literal within the length-indexed vector bound (0..1048576).
-// local
-[[nodiscard]] bool xao_valid_vec_len_p(auto x) {
-  return (al_is_int(x) && (!al_is_f64(x)) && (x >= int64_t{0}) && (x <= int64_t{1048576}));
 }
 
 /// Wave-T12 #5 / Wave-T21 Pillar C: a vector length slot is a literal, header length variable, or bounded linear length expression.
@@ -1998,32 +1973,6 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Iterative worklist checking that an `(or ...)` union contains at least one non-nil member after flattening nested `(or ...)`.
-[[nodiscard]] bool xao_or_has_non_nil_loop(auto stk) {
-  if (al_is_null(stk)) {
-    return false;
-  } else {
-    const auto e = al_head(stk);
-    const auto rem = al_tail(stk);
-    if (al_is_null(e)) {
-      return xao_or_has_non_nil_loop(rem);
-    } else if (al_is_pair(e) &&
-      al_truthy(xao_proper_list_p(e)) &&
-      al_is_sym(al_head(e)) &&
-      (!al_is_null(al_head(e))) &&
-      al_equal(al_string_downcase(al_str(al_head(e))), "or")) {
-      return xao_or_has_non_nil_loop(xao_append_fast(al_tail(e), rem));
-    } else {
-      return true;
-    }
-  }
-}
-
-/// Return true if a union member list contains at least one non-nil type member (rejecting all-nil `(or nil nil)`).
-[[nodiscard]] bool xao_or_has_non_nil_p(auto args) {
-  return xao_or_has_non_nil_loop(args);
-}
-
 /// Lowercase a list of type-parameter symbols into a string list for generic alias instantiation.
 [[nodiscard]] AlVal xao_lower_syms_loop(auto xs, auto acc) {
   if (al_is_null(xs)) {
@@ -2040,22 +1989,6 @@ template <typename A = AlVal, typename B = AlVal>
     return stk;
   } else {
     return xao_push_targs_tag(al_tail(xs), tag, al_cons(al_cons(al_head(xs), tag), stk));
-  }
-}
-
-/// Push type arguments onto the alias-aware validation worklist, preserving each item's subst, visiting set, depth, and active decl table.
-[[nodiscard]] AlVal xao_push_targs_ctx(auto xs, auto tag, auto subst, auto visiting, int64_t depth, auto stk) {
-  if (al_is_null(xs)) {
-    return stk;
-  } else {
-    return xao_push_targs_ctx(
-      al_tail(xs),
-      tag,
-      subst,
-      visiting,
-      depth,
-      al_cons(std::vector<AlVal>{al_head(xs), tag, subst, visiting, depth, nullptr}, stk)
-    );
   }
 }
 
@@ -2375,22 +2308,6 @@ template <typename A = AlVal, typename B = AlVal>
       );
     }
   }
-}
-
-/// Bind generic alias parameters to their concrete argument expressions, capturing the caller's substitution map per arg.
-[[nodiscard]] AlVal xao_bind_alias_subst(auto aparams, auto args, auto caller_subst, auto acc) {
-  const auto r = xao_bind_alias_subst_eff(
-    aparams,
-    args,
-    nullptr,
-    caller_subst,
-    AlMap{},
-    nullptr,
-    int64_t{0},
-    acc,
-    nullptr
-  );
-  return al_cons(al_at_c<0>(r), al_at_c<1>(r));
 }
 
 /// Follow top-level `(type ...)` aliases (with cycle and depth guard) to test whether a type resolves to `list` or `(list T)`.
@@ -3381,15 +3298,6 @@ template <typename A = AlVal, typename B = AlVal>
   return al_cons(al_at_c<0>(r), al_at_c<1>(r));
 }
 
-/// Build a lowercased string set from a list of lowercased type-parameter names.
-[[nodiscard]] AlVal xao_str_list_to_set(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xao_str_list_to_set(al_tail(xs), al_put(acc, al_head(xs), true));
-  }
-}
-
 /// Validate every collected `(type ...)`, `(struct ...)`, `(defstruct ...)`, and `(data ...)` body under its own `(tpset, epset)` and per-scope variant tracking.
 // local
 [[nodiscard]] bool xao_validate_type_decls_loop(auto decls, auto aliases, auto seen_vars) {
@@ -3450,21 +3358,6 @@ template <typename A = AlVal, typename B = AlVal>
       } else {
         return false;
       }
-    }
-  }
-}
-
-/// Validate every collected declaration entry in `aliases` by key list.
-[[nodiscard]] bool xao_validate_type_aliases_loop(auto ks, auto aliases) {
-  if (al_is_null(ks)) {
-    return true;
-  } else {
-    const auto k = al_head(ks);
-    const auto entry = al_get(aliases, k);
-    if (xao_validate_type_decls_loop(al_list(al_cons(k, entry)), aliases, AlMap{})) {
-      return xao_validate_type_aliases_loop(al_tail(ks), aliases);
-    } else {
-      return false;
     }
   }
 }
@@ -3726,20 +3619,10 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Explicit-stack walk checking whether an expression contains an unquoted reference to `result` (excluding `(Result T ...)` ADT type heads).
-[[nodiscard]] AlVal xao_ret_mentions_result_loop(auto stk) {
-  return xao_ret_mentions_result_loop_with(stk, nullptr, nullptr);
-}
-
 /// Return true when a return-annotation subform mentions `result` unquoted under `tpset`/`epset` (indicating a refinement predicate).
 // local
 [[nodiscard]] AlVal xao_ret_mentions_result_with_p(auto expr, auto tpset, auto epset) {
   return xao_ret_mentions_result_loop_with(al_list(expr), tpset, epset);
-}
-
-/// Return true when a return-annotation subform mentions `result` unquoted (indicating a refinement predicate).
-[[nodiscard]] AlVal xao_ret_mentions_result_p(auto expr) {
-  return xao_ret_mentions_result_loop_with(al_list(expr), nullptr, nullptr);
 }
 
 /// Recognize known refinement predicate heads to distinguish refinements from nested parameterized types.
@@ -3853,11 +3736,6 @@ template <typename A = AlVal, typename B = AlVal>
   return xao_or_looks_like_pred_loop(al_tail(p0), val_env);
 }
 
-/// Return true when an `(or ...)` return subform looks like a boolean refinement predicate without value-scope lookup.
-[[nodiscard]] bool xao_or_looks_like_pred_p(auto p0) {
-  return xao_or_looks_like_pred_loop(al_tail(p0), nullptr);
-}
-
 /// Distinguish a refinement predicate from a nested type argument using optional `val-env` for defined predicate functions.
 [[nodiscard]] bool xao_ret_is_pred_with_p(auto p0, auto tpset, auto epset, auto val_env) {
   if (al_truthy(xao_ret_mentions_result_with_p(p0, tpset, epset))) {
@@ -3871,11 +3749,6 @@ template <typename A = AlVal, typename B = AlVal>
   } else {
     return al_truthy(xao_ret_pred_head_p(p0));
   }
-}
-
-/// Distinguish a refinement predicate from a nested type argument, treating type-like `(or ...)` forms as union types so invalid unions stay in the base type.
-[[nodiscard]] bool xao_ret_is_pred_p(auto p0, auto tpset, auto epset) {
-  return xao_ret_is_pred_with_p(p0, tpset, epset, nullptr);
 }
 
 /// Validate generic type and effect parameters in a struct, data, or type header, rejecting empty, slash-containing, reserved, duplicate, and invalid `!` names.
@@ -4268,11 +4141,6 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Validate that every element in a parenthesized capability list is a valid builtin capability symbol.
-[[nodiscard]] bool xao_valid_cap_list_p(auto xs) {
-  return al_truthy(xao_proper_list_all_p(xs, xao_valid_cap_sym_p));
-}
-
 /// Recognize a valid def-header capability spec (single cap/!e or non-empty list of caps/!e) under effect scope `epset`.
 [[nodiscard]] bool xao_valid_cap_spec_with_p(auto c0, auto epset) {
   return (xao_valid_cap_sym_with_p(c0, epset) ||
@@ -4282,21 +4150,6 @@ template <typename A = AlVal, typename B = AlVal>
 /// Recognize a valid single capability symbol or list of capability symbols in a def header.
 [[nodiscard]] AlVal xao_valid_cap_spec_p(auto c0) {
   return xao_valid_cap_spec_with_p(c0, nullptr);
-}
-
-/// Validate the 3rd-argument effect spec of (fn (A ...) R eff): (), !pure, !cap/!e, or (!c1 !e).
-[[nodiscard]] bool xao_valid_fn_eff_spec_p(auto eff, auto epset) {
-  if (al_is_null(eff)) {
-    return true;
-  } else if (al_is_sym(eff) && al_equal(al_string_downcase(al_str(eff)), "!pure")) {
-    return true;
-  } else if (xao_valid_cap_sym_with_p(eff, epset)) {
-    return true;
-  } else if (al_is_pair(eff) && xao_valid_cap_list_with_p(eff, epset)) {
-    return true;
-  } else {
-    return false;
-  }
 }
 
 /// Capability slot exactly as the compiler's xa-defun-split-cap reads it: any `!` symbol or a list headed by one
@@ -4380,11 +4233,6 @@ template <typename A = AlVal, typename B = AlVal>
   return al_truthy(xao_type_expr_loop_eff(al_list(al_cons(ty, true)), nullptr, epset, true));
 }
 
-/// Validate a type annotation appearing in a lambda param or bind/mv-let binder without effect params, rejecting ! unique types.
-[[nodiscard]] bool xao_binder_type_ok_p(auto ty) {
-  return xao_binder_type_ok_with_p(ty, nullptr);
-}
-
 /// Validate one bare or typed (sym T) binder for lambda or bind/mv-let under effect scope `epset` (rejecting ! unique types and `&rest`).
 [[nodiscard]] bool xao_valid_typed_binder_with_p(auto b, auto epset) {
   if (al_is_null(b) || (al_is_sym(b) && (!xao_rest_kw_p(b)))) {
@@ -4396,11 +4244,6 @@ template <typename A = AlVal, typename B = AlVal>
   } else {
     return false;
   }
-}
-
-/// Validate one bare or typed (sym T) binder for lambda or bind/mv-let without effect params (rejecting ! unique types).
-[[nodiscard]] bool xao_valid_typed_binder_p(auto b) {
-  return xao_valid_typed_binder_with_p(b, nullptr);
 }
 
 /// Validate a proper list of mixed bare and typed (sym T) binders under effect scope `epset`.
@@ -4558,11 +4401,6 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Split a lambda form into (values valid-p params ret-prefix body) without enclosing effect params.
-[[nodiscard]] AlVal xao_split_lambda_parts(auto expr) {
-  return xao_split_lambda_parts_with(expr, nullptr);
-}
-
 /// Return true if a lambda form has valid (non-unique) typed/bare params and optional -> RetType under `epset`.
 [[nodiscard]] bool xao_valid_lambda_form_with_p(auto expr, auto epset) {
   const auto [ok, _ps, _rp, _body] = xao_split_lambda_parts_with(expr, epset);
@@ -4691,11 +4529,6 @@ template <typename A, typename B>
   } else {
     return false;
   }
-}
-
-/// Verify that a let/let* binding list consists solely of well-formed 2-element (var rhs) or ((var T) rhs) entries.
-[[nodiscard]] bool xao_valid_let_binds_p(auto binds) {
-  return xao_valid_let_binds_with_p(binds, nullptr, nullptr);
 }
 
 /// Verify that every cond clause is a non-empty proper list.
@@ -4928,11 +4761,6 @@ template <typename A, typename B>
   }
 }
 
-/// Iterative shadow- and impurity-aware classifier certifying expressions are non-effectful without extra effect/alias context.
-[[nodiscard]] AlVal xao_pure_expr_loop(auto stk, auto impure_fns) {
-  return xao_pure_expr_loop_ctx(stk, impure_fns, nullptr);
-}
-
 /// Check expression purity under a given lexical shadow map, impure-function set, and effect/alias context `tctx`.
 [[nodiscard]] AlVal xao_pure_expr_sh_ctx_p(auto expr, auto sh, auto impure_fns, auto tctx) {
   return xao_pure_expr_loop_ctx(al_list(al_cons(expr, sh)), impure_fns, tctx);
@@ -4941,11 +4769,6 @@ template <typename A, typename B>
 /// Check expression purity under a given lexical shadow map and interprocedural impure-function set.
 [[nodiscard]] AlVal xao_pure_expr_sh_p(auto expr, auto sh, auto impure_fns) {
   return xao_pure_expr_loop_ctx(al_list(al_cons(expr, sh)), impure_fns, nullptr);
-}
-
-/// Check expression purity with an empty shadow map and a given interprocedural impure-function set.
-[[nodiscard]] AlVal xao_pure_expr_with_p(auto expr, auto impure_fns) {
-  return xao_pure_expr_loop_ctx(al_list(al_cons(expr, AlMap{})), impure_fns, nullptr);
 }
 
 /// Check expression purity using only built-in pure operators and empty shadowing.
@@ -5196,19 +5019,9 @@ template <typename A, typename B>
   }
 }
 
-/// Inter-procedural impurity fixpoint across top-level def/defun forms without pre-collected aliases.
-[[nodiscard]] std::pair<bool, XaoSymSet> xao_scan_defuns_impure_pass_mod(std::vector<AlVal> forms, auto mod_pfx, XaoSymSet imp, bool chg) {
-  return xao_scan_defuns_impure_pass_mod_a(forms, mod_pfx, imp, chg, nullptr);
-}
-
 /// Run one top-level pass marking functions with impure bodies in the interprocedural impurity map.
 [[nodiscard]] std::pair<bool, XaoSymSet> xao_scan_defuns_impure_pass_a(std::vector<AlVal> forms, XaoSymSet imp, bool chg, auto aliases) {
   return xao_scan_defuns_impure_pass_mod_a(forms, nullptr, imp, chg, aliases);
-}
-
-/// Run one top-level pass marking functions with impure bodies without alias context.
-[[nodiscard]] std::pair<bool, XaoSymSet> xao_scan_defuns_impure_pass(std::vector<AlVal> forms, XaoSymSet imp, bool chg) {
-  return xao_scan_defuns_impure_pass_mod_a(forms, nullptr, imp, chg, nullptr);
 }
 
 /// Iterate the interprocedural impurity scan until fixed point or pass cap with alias context `aliases`.

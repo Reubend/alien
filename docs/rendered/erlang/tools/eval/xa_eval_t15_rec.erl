@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 63 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 62 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xae_t15r_reg_struct/2, xae_t15r_proj_head_p/1, xae_t15r_map_rec_read/4, xae_t15r_raw_hook_p/2, xae_t15r_raw_hook/4, xae_t15r_static_hook_p/3, xae_t15r_static_hook/4, xae_t15r_chk_rec_targets/2, xae_t15r_ctx_ivs/2, xae_t15r_def_tpset/2, xae_t15r_chk_rigid_ret/5, xae_t15r_assoc_clash/5, xae_t15r_binder_word/1, xae_t15r_tgt_disp/1, xae_t15r_chk_optreq/3, xae_t15r_chk_missing/4, xae_t15r_chk_binding/3, xae_t15r_chk_mp_sigs/7, xae_t15r_strip_refine/3]).
 
@@ -119,7 +119,7 @@ xae_t15r_cont_of(Ty, Smap) ->
 xae_t15r_pair_proj(H, Cty, Smap) ->
     Et = xae_t15r_unalias(Cty, Smap),
     case ((is_list(Et) andalso Et =/= []) andalso
-        al_truthy(xae_proper_list_p(Et)) andalso
+        al_truthy(xae_case_proper_p(Et)) andalso
         is_atom(al_car(Et)) andalso
         (not al_null(al_car(Et))) andalso
         (xae_unbang_type_str(al_car(Et)) =:= "pair") andalso
@@ -152,7 +152,7 @@ xae_t15r_tuple_proj(H, Cty, Idx, Smap) ->
         false ->
             Et = xae_t15r_unalias(Cty, Smap),
             case ((is_list(Et) andalso Et =/= []) andalso
-                al_truthy(xae_proper_list_p(Et)) andalso
+                al_truthy(xae_case_proper_p(Et)) andalso
                 is_atom(al_car(Et)) andalso
                 (not al_null(al_car(Et))) andalso
                 (xae_unbang_type_str(al_car(Et)) =:= "tuple")) of
@@ -247,7 +247,7 @@ xae_t15r_map_rec_read(H, Args, Env, Ctx) ->
                         end
                 end;
                 false -> case ((is_list(Cty) andalso Cty =/= []) andalso
-                    al_truthy(xae_proper_list_p(Cty)) andalso
+                    al_truthy(xae_case_proper_p(Cty)) andalso
                     is_atom(al_car(Cty)) andalso
                     (not al_null(al_car(Cty))) andalso
                     (xae_unbang_type_str(al_car(Cty)) =:= "map") andalso
@@ -518,23 +518,6 @@ xae_t15r_static_proj(H, St, DfltNil) ->
         end
     end.
 
-%% Lowercase names of a parameterized impl's variables from `(a (b Trait ...) ...)`, as a set; malformed entries are
-%% skipped here and reported by the impl's own validation.
-% local
-xae_t15r_ivars(Xs, Acc) ->
-    case (not (is_list(Xs) andalso Xs =/= [])) of
-        true -> Acc;
-        false -> case (is_atom(al_car(Xs)) andalso (not al_null(al_car(Xs)))) of
-            true -> xae_t15r_ivars(al_cdr(Xs), al_put(Acc, string:lowercase(al_str(al_car(Xs))), true));
-            false -> case (al_pairp(al_car(Xs)) andalso
-                is_atom(al_car(al_car(Xs))) andalso
-                (not al_null(al_car(al_car(Xs))))) of
-                true -> xae_t15r_ivars(al_cdr(Xs), al_put(Acc, string:lowercase(al_str(al_car(al_car(Xs)))), true));
-                false -> xae_t15r_ivars(al_cdr(Xs), Acc)
-            end
-        end
-    end.
-
 %% Expands type aliases at the head of `ty` without validating it (unknown names stay as written), letting the impl
 %% variables in `ivs` shadow aliases of the same name; depth-bounded so a cyclic alias cannot loop.
 % local
@@ -543,7 +526,7 @@ xae_t15r_alias_head(Ty, Ivs, Smap, D) ->
     Hd = case (is_atom(Ty) andalso (not (Ty =:= nil orelse Ty =:= []))) of
         true -> Ty;
         false -> case ((is_list(Ty) andalso Ty =/= []) andalso
-            al_truthy(xae_proper_list_p(Ty)) andalso
+            al_truthy(xae_case_proper_p(Ty)) andalso
             is_atom(al_car(Ty)) andalso
             (not al_null(al_car(Ty)))) of
             true -> al_car(Ty);
@@ -591,10 +574,10 @@ xae_t15r_chk_rec_targets(Args, Smap) ->
         end
     end,
     Ivs = case al_truthy(Isp) of
-        true -> xae_t15r_ivars(al_car(Args), #{});
+        true -> xae_t12_hdr_tps(al_car(Args), #{});
         false -> #{}
     end,
-    case ((is_list(Hdr) andalso Hdr =/= []) andalso al_truthy(xae_proper_list_p(Hdr))) of
+    case ((is_list(Hdr) andalso Hdr =/= []) andalso al_truthy(xae_case_proper_p(Hdr))) of
         true ->
             xae_t15r_chk_rec_loop(al_cdr(Hdr), Ivs, Smap),
             Args;
@@ -625,7 +608,7 @@ xae_t15r_ctx_ivs(Ctx, Tpdecls) ->
                 al_at(Ctx, 2),
                 al_at(Ctx, 3),
                 al_at(Ctx, 4),
-                xae_t15r_ivars(Tpdecls, #{})
+                xae_t12_hdr_tps(Tpdecls, #{})
             ])
     end.
 
@@ -670,7 +653,7 @@ xae_t15r_chk_rigid_ret(Want, Body, Env, Tpset, Ctx) ->
 % -spec xae_t15r_rigid_tail(any(), any(), any(), any(), integer(), any()) -> any().
 xae_t15r_rigid_tail(E, Renv, Tpset, Ctx, D, Eb) ->
     H = case ((is_list(E) andalso E =/= []) andalso
-        al_truthy(xae_proper_list_p(E)) andalso
+        al_truthy(xae_case_proper_p(E)) andalso
         is_atom(al_car(E)) andalso
         (not al_null(al_car(E)))) of
         true -> string:lowercase(al_str(al_car(E)));
@@ -893,7 +876,7 @@ xae_t15r_chk_missing(Ks, ACl, AFm, EFm) ->
 % -spec xae_t15r_chk_binding(any(), any(), any()) -> boolean().
 xae_t15r_chk_binding(X, Whole, Smap) ->
     H = case ((is_list(X) andalso X =/= []) andalso
-        al_truthy(xae_proper_list_p(X)) andalso
+        al_truthy(xae_case_proper_p(X)) andalso
         is_atom(al_car(X)) andalso
         (not al_null(al_car(X)))) of
         true -> string:lowercase(al_str(al_car(X)));
@@ -1060,7 +1043,7 @@ xae_t15r_chk_binding_dyn(Spec, Whole, Smap) ->
             false -> true
         end;
         false -> case ((is_list(Spec) andalso Spec =/= []) andalso
-            al_truthy(xae_proper_list_p(Spec)) andalso
+            al_truthy(xae_case_proper_p(Spec)) andalso
             is_atom(al_car(Spec)) andalso
             (not al_null(al_car(Spec)))) of
             true -> Tn_1 = string:lowercase(al_str(al_car(Spec))),
@@ -1081,7 +1064,7 @@ xae_t15r_chk_binding_dyn_args(Xs, Whole, Smap) ->
         false ->
             A = al_car(Xs),
             case ((is_list(A) andalso A =/= []) andalso
-                al_truthy(xae_proper_list_p(A)) andalso
+                al_truthy(xae_case_proper_p(A)) andalso
                 (xae_proper_list_len_loop(A, 0) =:= 3) andalso
                 is_atom(al_car(A)) andalso
                 (not al_null(al_car(A))) andalso
@@ -1148,7 +1131,7 @@ xae_t15r_chk_mp_sigs(Dfs, Trec, Tname, Disp, Submap, Btp, Smap) ->
         false ->
             D = al_car(Dfs),
             Rec = case ((is_list(D) andalso D =/= []) andalso
-                al_truthy(xae_proper_list_p(D)) andalso
+                al_truthy(xae_case_proper_p(D)) andalso
                 al_pairp(al_cdr(D)) andalso
                 is_atom(al_car(al_cdr(D))) andalso
                 (not al_null(al_car(al_cdr(D))))) of

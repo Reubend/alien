@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 81 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1273,15 +1273,6 @@ function xaoT15LgExprD(e, shadow, intVars, impureFns, depth) {
       return cons(head(r), al_wrap((tail(r) + 1n)));
     }
   }
-}
-
-/**
- * Rewrite literal-get redexes bottom-up inside one expression, tracking the binders of `let`, `let*`, `par-let`,
- * `lambda`, `bind`, `mv-let` and `match`; quoted data and the forms the optimizer never enters are left alone.
- * Returns `(new-expr . count)`.
- */
-function xaoT15LgExpr(e, shadow, intVars, impureFns) {
-  return xaoT15LgExprD(e, shadow, intVars, impureFns, 0n);
 }
 
 /**

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 113 fns, 0 structs | 11 effectful]
+// [Alien pure view (rust) | 110 fns, 0 structs | 11 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -298,11 +298,6 @@ pub fn xao_non_nil_sym_p(x: Val) -> bool {
 /// Verify that every element of a proper list is a symbol (used for law variable lists).
 pub fn xao_all_symbols_p(xs: Val) -> bool {
     xao_proper_list_all_p(xs, symbolp)
-}
-
-/// Verify that every element of a proper list is a non-nil symbol (for function and type parameter headers).
-pub fn xao_all_non_nil_syms_p(xs: Val) -> bool {
-    xao_proper_list_all_p(xs, xao_non_nil_sym_p)
 }
 
 /// Return true if a symbol is a valid effect parameter (!e, not a builtin cap, !pure, unique base, or containing '/').
@@ -1175,11 +1170,6 @@ pub fn xao_enc_with_hint(x: Val, check_sym: Val) -> Val {
     }
 }
 
-/// Walk parsed S-expressions to wrap f64 atoms in (%f64 text) and escape colliding %f64 symbols.
-pub fn xao_enc(x: Val) -> Val {
-    xao_enc_with_hint(x, true)
-}
-
 /// Unquoted dotted code (a . b) is not a program the optimizer can walk: return the first offending form, else nil.
 pub fn xao_proper_list_p(l: Val) -> Val {
     if l.is_none() {
@@ -1932,11 +1922,6 @@ pub fn xao_check_thread_def_rest_with_eff(rest: Val, tpset: Val, epset: Val, mac
     } else {
         err0
     }
-}
-
-/// Validate ->> steps in a defun tail without enclosing effect parameters.
-pub fn xao_check_thread_def_rest_with(rest: Val, tpset: Val, macros: Val) -> Val {
-    xao_check_thread_def_rest_with_eff(rest, tpset, None, macros)
 }
 
 /// Validate ->> steps across all top-level and module forms, skipping type/struct/data/import/export declarations

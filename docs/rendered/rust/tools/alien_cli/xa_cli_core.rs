@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 251 fns, 0 structs | 55 effectful]
+// [Alien pure view (rust) | 247 fns, 0 structs | 54 effectful]
 // effects: sys-exec=7
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -586,24 +586,13 @@ pub fn xac_find_nl(s: String, i: i64, n: i64) -> i64 {
     }
 }
 
-/// Advance past leading whitespace and blank lines before extracting an error summary.
-pub fn xac_skip_ws_nl(s: String, i: i64, n: i64) -> i64 {
-    if (i >= n) {
-        i
-    } else if al_truthy(&(xac_ws_byte_p(al_at(s, i)))) {
-        xac_skip_ws_nl(s, al_wrap((i + 1)), n)
-    } else {
-        i
-    }
-}
-
 /// Extract the headline diagnostic line before any Backtrace section, stripping a leading LispError prefix.
 pub fn xac_first_err_line(s: Val) -> String {
     if s.is_none() {
         ""
     } else {
         let n = s.len();
-        let st = xac_skip_ws_nl(s, 0, n);
+        let st = xac_trim_left(s, 0, n);
         let s1 = (&s[st..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
         let bt = xac_str_find_from(s1, "\nBacktrace:", 0);
         let s2 = if (bt >= 0) {
@@ -959,12 +948,6 @@ fn xac_stat_regular_exec_p(st: Val) -> bool {
     } else {
         None
     }
-}
-
-/// Check via a single sys-stat that a path exists, is a regular file (S_IFREG), and has an execute bit.
-// !caps: (!fs-ro !try)
-pub fn xac_regular_exec_p(path: String) -> bool {
-    xac_stat_regular_exec_p(xac_try_stat(path))
 }
 
 /// Return (path . stat-tuple) for the first absolute, regular, executable path from a candidate list, or nil.
@@ -1717,15 +1700,6 @@ pub fn xac_resolve_fmt_bin(opts: XacOpts, self_dir: String) -> XacResult<String>
 // !caps: (!fs-ro !exec !try)
 pub fn xac_resolve_ir_verify_bin(opts: XacOpts, self_dir: String) -> XacResult<String> {
     xac_resolve_tool(opts, "ir-verify-bin", self_dir, vec!["alien-ir-verify"], "ir verifier", "--ir-verify-bin")
-}
-
-/// Reverse-append a reversed prefix list onto a tail list in O(n) tail-recursive steps.
-pub fn xac_rev_append<A>(rxs: Vec<A>, tail_2: Vec<A>) -> Vec<A> {
-    if rxs.is_none() {
-        tail_2
-    } else {
-        xac_rev_append(tail(rxs), cons(head(rxs), tail_2))
-    }
 }
 
 /// Unlink a path only if it exists as a regular file.
@@ -3203,25 +3177,13 @@ fn xac_warn_def_name(hdr: Val) -> String {
     }
 }
 
-/// Extract binder symbol name from `x` or `(x T)`.
-// local
-fn xac_warn_binder_name(b: Val) -> String {
-    if (symbolp(b) && (!b.is_none())) {
-        string_downcase(b.to_string())
-    } else if pairp(b) {
-        xac_warn_sym_str(head(b))
-    } else {
-        ""
-    }
-}
-
 /// Add parameter names from a parameter list into `env`.
 // local
 fn xac_warn_bind_params(ps: Val, env: XacStrSet) -> XacStrSet {
     if (!pairp(ps)) {
         env
     } else {
-        let nm = xac_warn_binder_name(head(ps));
+        let nm = xac_warn_def_name(head(ps));
         xac_warn_bind_params(tail(ps), (if ((nm == "") || (nm == "&rest")) { env } else { map_put(env, nm, true) }))
     }
 }
@@ -3626,7 +3588,7 @@ fn xac_warn_bnds_bind_p(bnds: Val, target: String) -> bool {
         None
     } else {
         let b = head(bnds);
-        if (pairp(b) && (xac_warn_binder_name(head(b)) == target)) {
+        if (pairp(b) && (xac_warn_def_name(head(b)) == target)) {
             true
         } else {
             xac_warn_bnds_bind_p(tail(bnds), target)
@@ -3653,7 +3615,7 @@ fn xac_warn_push_letstar_free(bnds: Val, body: Val, target: String, stk: Vec<Val
     } else {
         let b = head(bnds);
         let s1 = (if (pairp(b) && pairp(tail(b))) { cons(cons(nth(1, b), 0), stk) } else { stk });
-        if (pairp(b) && (xac_warn_binder_name(head(b)) == target)) {
+        if (pairp(b) && (xac_warn_def_name(head(b)) == target)) {
             s1
         } else {
             xac_warn_push_letstar_free(tail(bnds), body, target, s1)
@@ -3817,7 +3779,7 @@ fn xac_warn_check_let(bnds: Val, body: Val, env: XacStrSet, benv: XacStrSet, len
         if (!(pairp(b) && pairp(tail(b)))) {
             xac_warn_check_let(tail(bnds), body, env, benv, lenv, blenv, mask, ctx, fn_, lbl, stk, warns)
         } else {
-            let nm = xac_warn_binder_name(head(b));
+            let nm = xac_warn_def_name(head(b));
             let ign = xac_warn_ignored_p(nm);
             let stag = (if lenv.contains_key(nm) { sym("shadow-local") } else { sym("shadow-param") });
             let w1 = if ((!al_truthy(&(ign))) && (!((mask & 2) == 0)) && env.contains_key(nm)) {
@@ -3849,7 +3811,7 @@ fn xac_warn_check_letstar(bnds: Val, body: Val, env: XacStrSet, lenv: XacStrSet,
         if (!(pairp(b) && pairp(tail(b)))) {
             xac_warn_check_letstar(tail(bnds), body, env, lenv, mask, ctx, fn_, stk, warns)
         } else {
-            let nm = xac_warn_binder_name(head(b));
+            let nm = xac_warn_def_name(head(b));
             let ign = xac_warn_ignored_p(nm);
             let stag = (if lenv.contains_key(nm) { sym("shadow-local") } else { sym("shadow-param") });
             let w1 = if ((!al_truthy(&(ign))) && (!((mask & 2) == 0)) && env.contains_key(nm)) {
