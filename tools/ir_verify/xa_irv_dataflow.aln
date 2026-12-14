@@ -1961,18 +1961,23 @@
          (xav-fx-guard-slot-scan imap s (fx- j 1) tr killed))
         (t nil)))))
 
-;; Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair right before the jcc at `i0`,
-;; returning `(values k kill-mask)` where `k` is the flag-setting instruction index and `kill-mask` masks out `f`.
+;; Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair or lone `(140 cc f)` (as rewritten
+;; by `xor32 + cmp + setcc`) right before the jcc at `i0`, returning `(values k kill-mask)` where `k` is the
+;; flag-setting instruction index and `kill-mask` masks out `f`.
 (def xav-fx-guard-pre-jcc ((imap xai-inst-vec) (s i64) (i0 i64)) -> (values i64 i64)
   (let ((k1 (fx- i0 1)))
-    (if (fx>= (fx- i0 3) s)
-      (let ((a (at imap k1))
-            (b (at imap (fx- i0 2))))
-        (if (and (fx= (car a) 141) (numberp (nth 1 a)) (fx>= (nth 1 a) 0) (fx< (nth 1 a) 16)
-                 (fx= (car b) 140) (equal (nth 2 b) (nth 1 a)))
-          (values (fx- i0 3) (xav-bitm (nth 1 a)))
-          (values k1 0)))
-      (values k1 0))))
+    (cond
+      ((and (fx>= (fx- i0 3) s)
+            (let ((a (at imap k1))
+                  (b (at imap (fx- i0 2))))
+              (and (fx= (car a) 141) (numberp (nth 1 a)) (fx>= (nth 1 a) 0) (fx< (nth 1 a) 16)
+                   (fx= (car b) 140) (equal (nth 2 b) (nth 1 a)))))
+       (values (fx- i0 3) (xav-bitm (nth 1 (at imap k1)))))
+      ((and (fx>= (fx- i0 2) s)
+            (let ((a (at imap k1)))
+              (and (fx= (car a) 140) (numberp (nth 2 a)) (fx>= (nth 2 a) 0) (fx< (nth 2 a) 16))))
+       (values (fx- i0 2) (xav-bitm (nth 2 (at imap k1)))))
+      (t (values k1 0)))))
 
 ;; List of 0..2 rbp offsets of frame slots that a fixnum guard tests after reloading or spilling them, `(2 tr 5 off)
 ;; ... (13 tr 7) [(140 cc f) (141 f)] (5|6 ..)` or `(3 5 off tr) ... (13 tr 7) ...` (and both operands of a fused
