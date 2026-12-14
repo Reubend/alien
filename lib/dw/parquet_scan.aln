@@ -958,35 +958,39 @@
   (struct DirectQ1Acc
     (cs i64-vec) (prices f64-vec))
 
+  ;; Build an i32 range tuple when column index c is non-negative, else nil.
+  (def- i32-rng-ok ((c i64) (lo i64) (hi i64)) -> (? (tuple i64 i64 i64))
+    (if (fx>= c 0) (vec c lo hi) nil))
+
   ;; Match optional single-column i32 range predicate -> (col, lo, hi); returns (-1, 0, 0) for nil, nil if unsupported.
   (def- match-i32-rng ((pr (? p/DwPred))) -> (? (tuple i64 i64 i64))
     (if (null pr) (vec -1 0 0)
       (match pr
-        ((p/PredCmp p/CmpLe (p/ExprCol c) (p/ExprLit (s/DwValI32 hi))) (vec c (s/DW-I61-MIN) hi))
-        ((p/PredCmp p/CmpLe (p/ExprCol c) (p/ExprLit (s/DwValI64 hi))) (vec c (s/DW-I61-MIN) hi))
+        ((p/PredCmp p/CmpLe (p/ExprCol c) (p/ExprLit (s/DwValI32 hi))) (i32-rng-ok c (s/DW-I61-MIN) hi))
+        ((p/PredCmp p/CmpLe (p/ExprCol c) (p/ExprLit (s/DwValI64 hi))) (i32-rng-ok c (s/DW-I61-MIN) hi))
         ((p/PredCmp p/CmpLt (p/ExprCol c) (p/ExprLit (s/DwValI32 hi)))
-         (if (fx<= hi (s/DW-I61-MIN)) nil (vec c (s/DW-I61-MIN) (fx- hi 1))))
+         (if (fx<= hi (s/DW-I61-MIN)) nil (i32-rng-ok c (s/DW-I61-MIN) (fx- hi 1))))
         ((p/PredCmp p/CmpLt (p/ExprCol c) (p/ExprLit (s/DwValI64 hi)))
-         (if (fx<= hi (s/DW-I61-MIN)) nil (vec c (s/DW-I61-MIN) (fx- hi 1))))
-        ((p/PredCmp p/CmpGe (p/ExprCol c) (p/ExprLit (s/DwValI32 lo))) (vec c lo (s/DW-I61-MAX)))
-        ((p/PredCmp p/CmpGe (p/ExprCol c) (p/ExprLit (s/DwValI64 lo))) (vec c lo (s/DW-I61-MAX)))
+         (if (fx<= hi (s/DW-I61-MIN)) nil (i32-rng-ok c (s/DW-I61-MIN) (fx- hi 1))))
+        ((p/PredCmp p/CmpGe (p/ExprCol c) (p/ExprLit (s/DwValI32 lo))) (i32-rng-ok c lo (s/DW-I61-MAX)))
+        ((p/PredCmp p/CmpGe (p/ExprCol c) (p/ExprLit (s/DwValI64 lo))) (i32-rng-ok c lo (s/DW-I61-MAX)))
         ((p/PredCmp p/CmpGt (p/ExprCol c) (p/ExprLit (s/DwValI32 lo)))
-         (if (fx>= lo (s/DW-I61-MAX)) nil (vec c (fx+ lo 1) (s/DW-I61-MAX))))
-        ((p/PredCmp p/CmpEq (p/ExprCol c) (p/ExprLit (s/DwValI32 v))) (vec c v v))
-        ((p/PredBetween (p/ExprCol c) (p/ExprLit (s/DwValI32 lo)) (p/ExprLit (s/DwValI32 hi))) (vec c lo hi))
-        ((p/PredBetween (p/ExprCol c) (p/ExprLit (s/DwValI64 lo)) (p/ExprLit (s/DwValI64 hi))) (vec c lo hi))
+         (if (fx>= lo (s/DW-I61-MAX)) nil (i32-rng-ok c (fx+ lo 1) (s/DW-I61-MAX))))
+        ((p/PredCmp p/CmpEq (p/ExprCol c) (p/ExprLit (s/DwValI32 v))) (i32-rng-ok c v v))
+        ((p/PredBetween (p/ExprCol c) (p/ExprLit (s/DwValI32 lo)) (p/ExprLit (s/DwValI32 hi))) (i32-rng-ok c lo hi))
+        ((p/PredBetween (p/ExprCol c) (p/ExprLit (s/DwValI64 lo)) (p/ExprLit (s/DwValI64 hi))) (i32-rng-ok c lo hi))
         ((p/PredAnd (p/PredCmp p/CmpGe (p/ExprCol c1) (p/ExprLit (s/DwValI32 lo)))
                     (p/PredCmp p/CmpLe (p/ExprCol c2) (p/ExprLit (s/DwValI32 hi))))
-         (if (fx= c1 c2) (vec c1 lo hi) nil))
+         (if (fx= c1 c2) (i32-rng-ok c1 lo hi) nil))
         ((p/PredAnd (p/PredCmp p/CmpGe (p/ExprCol c1) (p/ExprLit (s/DwValI64 lo)))
                     (p/PredCmp p/CmpLe (p/ExprCol c2) (p/ExprLit (s/DwValI64 hi))))
-         (if (fx= c1 c2) (vec c1 lo hi) nil))
+         (if (fx= c1 c2) (i32-rng-ok c1 lo hi) nil))
         ((p/PredAnd (p/PredCmp p/CmpGe (p/ExprCol c1) (p/ExprLit (s/DwValI32 lo)))
                     (p/PredCmp p/CmpLt (p/ExprCol c2) (p/ExprLit (s/DwValI32 hi))))
-         (if (and (fx= c1 c2) (fx> hi (s/DW-I61-MIN))) (vec c1 lo (fx- hi 1)) nil))
+         (if (and (fx= c1 c2) (fx> hi (s/DW-I61-MIN))) (i32-rng-ok c1 lo (fx- hi 1)) nil))
         ((p/PredAnd (p/PredCmp p/CmpGe (p/ExprCol c1) (p/ExprLit (s/DwValI64 lo)))
                     (p/PredCmp p/CmpLt (p/ExprCol c2) (p/ExprLit (s/DwValI64 hi))))
-         (if (and (fx= c1 c2) (fx> hi (s/DW-I61-MIN))) (vec c1 lo (fx- hi 1)) nil))
+         (if (and (fx= c1 c2) (fx> hi (s/DW-I61-MIN))) (i32-rng-ok c1 lo (fx- hi 1)) nil))
         (_ nil))))
 
   ;; Match (1.0 - col) expression -> col index, or nil.
@@ -1018,14 +1022,26 @@
          (if (and (not (null dp)) (not (null tx))) (vec (car dp) (cdr dp) tx) nil)))
       (_ nil)))
 
+  ;; True when column index c is in bounds of sc and has an i32/date32 type.
+  (def- col-i32-ok-p ((sc s/DwSchema) (c i64)) -> bool
+    (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+         (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))))
+
+  ;; True when column index c is in bounds of sc and has DwF64 type.
+  (def- col-f64-ok-p ((sc s/DwSchema) (c i64)) -> bool
+    (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+         (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))))
+
   ;; Compute global footer integer [min, max] across surviving RGs for column ci (nil if any RG lacks non-null IntZone).
   (def- footer-int-span-lp ((sts (pvec c/DwStripe)) (ci i64) (i i64) (n i64) (lo i64) (hi i64)) -> (? (pair i64 i64))
     (if (fx>= i n) (if (fx<= lo hi) (cons lo hi) nil)
-      (match (pvec-ref (c/dwstripe-zones (pvec-ref sts i)) ci)
-        ((c/IntZone z0 z1 nv nl _)
-         (if (or (fx> nl 0) (fx<= nv 0)) nil
-           (footer-int-span-lp sts ci (fx+ i 1) n (if (fx< z0 lo) z0 lo) (if (fx> z1 hi) z1 hi))))
-        (_ nil))))
+      (let ((zs (c/dwstripe-zones (pvec-ref sts i))))
+        (if (or (fx< ci 0) (fx>= ci (pvec-len zs))) nil
+          (match (pvec-ref zs ci)
+            ((c/IntZone z0 z1 nv nl _)
+             (if (or (fx> nl 0) (fx<= nv 0)) nil
+               (footer-int-span-lp sts ci (fx+ i 1) n (if (fx< z0 lo) z0 lo) (if (fx> z1 hi) z1 hi))))
+            (_ nil))))))
 
   ;; Classify Q1 aggregate list into (c-qty, c-ep, c-disc, c-tax, out-kinds) or nil if not Q1-compatible.
   (def- match-dq1-aggs ((sc s/DwSchema) (aggs (pvec p/DwAggSpec)) (i i64) (na i64)
@@ -1040,29 +1056,22 @@
            (match-dq1-aggs sc aggs (fx+ i 1) na cq ce cd ct (i64-vec-set ks i 0)))
           ((match op (p/AggSum t) (_ nil))
            (cond
-             ((and (null ex) (fx>= col 0))
-              (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) col))))
-                (cond
-                  ((and (dw-i32-ty-p ty) (or (fx< cq 0) (fx= cq col)))
-                   (match-dq1-aggs sc aggs (fx+ i 1) na col ce cd ct (i64-vec-set ks i 1)))
-                  ((and (dw-f64-ty-p ty) (or (fx< ce 0) (fx= ce col)))
-                   (match-dq1-aggs sc aggs (fx+ i 1) na cq col cd ct (i64-vec-set ks i 2)))
-                  (t nil))))
+             ((and (null ex) (col-i32-ok-p sc col) (or (fx< cq 0) (fx= cq col)))
+              (match-dq1-aggs sc aggs (fx+ i 1) na col ce cd ct (i64-vec-set ks i 1)))
+             ((and (null ex) (col-f64-ok-p sc col) (or (fx< ce 0) (fx= ce col)))
+              (match-dq1-aggs sc aggs (fx+ i 1) na cq col cd ct (i64-vec-set ks i 2)))
              ((not (null ex))
               (let ((dp (match-dp-cols ex)))
                 (if (not (null dp))
                   (let ((a (car dp)) (b (cdr dp)))
-                    (if (and (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) a)))
-                             (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) b)))
+                    (if (and (col-f64-ok-p sc a) (col-f64-ok-p sc b)
                              (or (fx< ce 0) (fx= ce a)) (or (fx< cd 0) (fx= cd b)))
                       (match-dq1-aggs sc aggs (fx+ i 1) na cq a b ct (i64-vec-set ks i 3))
                       nil))
                   (let ((ch (match-chg-cols ex)))
                     (if (null ch) nil
                       (let ((a (vec-ref ch 0)) (b (vec-ref ch 1)) (c0 (vec-ref ch 2)))
-                        (if (and (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) a)))
-                                 (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) b)))
-                                 (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c0)))
+                        (if (and (col-f64-ok-p sc a) (col-f64-ok-p sc b) (col-f64-ok-p sc c0)
                                  (or (fx< ce 0) (fx= ce a)) (or (fx< cd 0) (fx= cd b)) (or (fx< ct 0) (fx= ct c0)))
                           (match-dq1-aggs sc aggs (fx+ i 1) na cq a b c0 (i64-vec-set ks i 4))
                           nil)))))))
@@ -1076,12 +1085,10 @@
       (let* ((g0 (pvec-ref gcs 0)) (g1 (pvec-ref gcs 1))
              (ns (pvec-len sts))
              (fr (match-i32-rng pp)))
-        (if (or (fx<= ns 0) (null fr)
-                (not (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) g0))))
-                (not (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) g1)))))
+        (if (or (fx<= ns 0) (null fr) (not (col-i32-ok-p sc g0)) (not (col-i32-ok-p sc g1)))
           nil
           (let ((fc (vec-ref fr 0)))
-            (if (and (fx>= fc 0) (not (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) fc)))))
+            (if (and (not (null pp)) (not (col-i32-ok-p sc fc)))
               nil
               (let ((b0 (footer-int-span-lp sts g0 0 ns (s/DW-I61-MAX) (s/DW-I61-MIN)))
                     (b1 (footer-int-span-lp sts g1 0 ns (s/DW-I61-MAX) (s/DW-I61-MIN))))
@@ -1236,16 +1243,6 @@
   ;; Flatten nested PredAnd into a list of conjunct predicates in O(1) stack.
   (def- flatten-and ((pr p/DwPred) (_acc (list p/DwPred))) -> (list p/DwPred)
     (flatten-and-lp (list pr) nil))
-
-  ;; True when column index c is in bounds of sc and satisfies type predicate ty-ok.
-  (def- col-i32-ok-p ((sc s/DwSchema) (c i64)) -> bool
-    (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
-         (dw-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))))
-
-  ;; True when column index c is in bounds of sc and has DwF64 type.
-  (def- col-f64-ok-p ((sc s/DwSchema) (c i64)) -> bool
-    (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
-         (dw-f64-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))))
 
   ;; Extract f64 constant from DwValF64 or DwValI64/DwValI32.
   (def- val->f64 ((v s/DwVal)) -> (? f64)
