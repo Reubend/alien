@@ -3266,6 +3266,8 @@ private func xaFsCKeywordP(_ s: Any?) -> Any? {
             "while",
             "xor",
             "xor_eq",
+            "typeof",
+            "typeof_unqual",
             "_Bool",
             "_Complex",
             "_Imaginary"

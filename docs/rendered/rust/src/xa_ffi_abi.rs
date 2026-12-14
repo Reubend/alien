@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 210 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 212 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2577,13 +2577,12 @@ fn xa_ffi_emit_eb_registry_block() -> Val {
     ], "")
 }
 
-/// Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
-pub fn xa_ffi_emit_header_for_tgt(exports: Val, externs: Val, lib_pfx: Val, tgt_desc: Val) -> Val {
+/// Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`.
+pub fn xa_ffi_emit_header_for_tgt_opts(exports: Val, externs: Val, lib_pfx: Val, tgt_desc: Val, has_eb: Val) -> Val {
     let pfx = (if lib_pfx.is_none() { "" } else { lib_pfx });
     if xa_ffi_lib_prefix_valid_p(pfx).is_none() {
         panic!("{}", concat("FFI error: invalid --lib-prefix identifier: ", pfx.to_string()));
     } else {
-        let has_eb = xa_ffi_tgt_has_eb_host_p(tgt_desc);
         let guard = if (pfx.len() > 0) {
             concat("ALIEN_FFI_HDR_", concat(xa_ffi_hex_encode_loop(pfx, 0, pfx.len(), None), "_H"))
         } else {
@@ -2697,6 +2696,11 @@ pub fn xa_ffi_emit_header_for_tgt(exports: Val, externs: Val, lib_pfx: Val, tgt_
         let ftr = concat("#ifdef __cplusplus\n}\n#endif\n\n#endif /* ", concat(guard, " */\n"));
         xa_ffi_join_strs(vec![hdr, incs, eb_reg, cb_sec, life, body, ftr], "")
     }
+}
+
+/// Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
+pub fn xa_ffi_emit_header_for_tgt(exports: Val, externs: Val, lib_pfx: Val, tgt_desc: Val) -> Val {
+    xa_ffi_emit_header_for_tgt_opts(exports, externs, lib_pfx, tgt_desc, xa_ffi_tgt_has_eb_host_p(tgt_desc))
 }
 
 /// Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports.
@@ -2888,10 +2892,10 @@ pub fn xa_ffi_modulemap_path_safe_p(path: Val, i: Val, n: Val) -> Val {
     }
 }
 
-/// Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
-pub fn xa_ffi_emit_modulemap(mod_name: Val, hdr_file: Val) -> Val {
-    if ((!al_truthy(&(xa_ffi_c_ident_p(mod_name)))) ||
-        al_truthy(&(xa_ffi_str_in_p(mod_name, vec![
+/// Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
+pub fn xa_ffi_modulemap_name_valid_p(mod_name: Val) -> Val {
+    if al_truthy(&(xa_ffi_c_ident_p(mod_name))) {
+        (!(al_truthy(&(xa_ffi_str_in_p(mod_name, vec![
             "module",
             "explicit",
             "framework",
@@ -2908,7 +2912,15 @@ pub fn xa_ffi_emit_modulemap(mod_name: Val, hdr_file: Val) -> Val {
             "link",
             "config_macros",
             "conflict"
-        ])))) {
+        ])))))
+    } else {
+        None
+    }
+}
+
+/// Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
+pub fn xa_ffi_emit_modulemap(mod_name: Val, hdr_file: Val) -> Val {
+    if (!al_truthy(&(xa_ffi_modulemap_name_valid_p(mod_name)))) {
         panic!("{}", concat("FFI error: invalid modulemap module name: ", mod_name.to_string()));
     } else if (stringp(hdr_file).is_none() || (hdr_file.len() == 0)) {
         panic!("{}", "FFI error: modulemap header path must be a non-empty string");

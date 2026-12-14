@@ -4144,23 +4144,36 @@ fun xaAcrObjWriteOutputs(opts: Any?, outObj: Any?, res: Any?): Any? {
     val ffi = res.second
     val pfx = if (stringp(opts["lib-prefix"])) opts["lib-prefix"] else ""
     val _mchk = if (hasMm != null && !(hasHdr != null)) error("acr-compile-obj: --emit-modulemap requires --emit-header <path>") else true
-    xaObjWriteFile(outObj, res.first)
-    if (hasHdr != null) {
-        writeFile(
-            hdr,
+    val hdrText = run {
+        if (hasHdr != null) {
             xaFfiEmitHeaderExt(
                 if (pairp(ffi)) ffi.second else null,
                 if (pairp(ffi)) ffi.first else null,
                 pfx
             )
-        )
+        } else {
+            null
+        }
+    }
+    val mmText = if (hasMm != null) xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd())) else null
+    if (hasHdr != null) {
+        xaObjCheckOutPathSafe(hdr, "--emit-header")
+    } else {
+        true
     }
     if (hasMm != null) {
-        writeFile(
-            mm,
-            xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd()))
-        )
+        xaObjCheckOutPathSafe(mm, "--emit-modulemap")
+    } else {
+        true
     }
+    xaObjCheckOutPathSafe(outObj, "--out-obj")
+    if (hasHdr != null) {
+        writeFile(hdr, hdrText)
+    }
+    if (hasMm != null) {
+        writeFile(mm, mmText)
+    }
+    xaObjWriteFile(outObj, res.first)
     return outObj
 }
 

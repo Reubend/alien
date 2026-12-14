@@ -2792,9 +2792,9 @@ fun xaObjSafeCwd(): Any? {
     }
 }
 
-// Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name).
+// Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword).
 fun xaObjModnameOkP(s: Any?): Any? {
-    return (s.size > 0L && !(charCodeAt(s, 0L) >= 48L && charCodeAt(s, 0L) <= 57L))
+    return xaFfiModulemapNameValidP(s)
 }
 
 // Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule.
@@ -3296,8 +3296,21 @@ fun xaCompileAirObjOptsIrFpc(forms: Any?, tgtDesc: Any?, outObjPath: Any?, libP:
         allowStash, fpContract
     )
     val ffi = if (hasHdr != null) Pair(nth(5L, prep), nth(6L, prep)) else null
+    val fsP = xaAirVHasAttrP(xaAirModAttrs(nth(1L, prep)), "freestanding")
+    val hasEb = (xaFfiTgtHasEbHostP(td) != null && !(fsP != null))
     val _verify = if (checkP != null) xaAirM4bVerifyUser(nth(1L, prep)) else true
     val objBytes = xaObjFinishIsa(prep, td, libP, pfx, minos, sdk, nurseryBytes, checkP, shk)
+    val hdrText = if (hasHdr != null) xaFfiEmitHeaderForTgtOpts(ffi.first, ffi.second, pfx, td, hasEb) else null
+    val mmText = run {
+        if (hasMm != null) {
+            xaFfiEmitModulemap(
+                xaObjModmapName(pfx, hdrPath),
+                xaObjModmapHdrRef(modmapPath, hdrPath, xaObjSafeCwd())
+            )
+        } else {
+            null
+        }
+    }
     if (hasHdr != null) {
         xaObjCheckOutPathSafe(hdrPath, "--emit-header")
     } else {
@@ -3310,16 +3323,10 @@ fun xaCompileAirObjOptsIrFpc(forms: Any?, tgtDesc: Any?, outObjPath: Any?, libP:
     }
     xaObjCheckOutPathSafe(outObjPath, "--out-obj")
     if (hasHdr != null) {
-        writeFile(hdrPath, xaFfiEmitHeaderForTgt(ffi.first, ffi.second, pfx, td))
+        writeFile(hdrPath, hdrText)
     }
     if (hasMm != null) {
-        writeFile(
-            modmapPath,
-            xaFfiEmitModulemap(
-                xaObjModmapName(pfx, hdrPath),
-                xaObjModmapHdrRef(modmapPath, hdrPath, xaObjSafeCwd())
-            )
-        )
+        writeFile(modmapPath, mmText)
     }
     xaObjWriteFile(outObjPath, objBytes)
     return outObjPath

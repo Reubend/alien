@@ -4484,6 +4484,8 @@ function xaFsCKeywordP(s: unknown): unknown {
     "while",
     "xor",
     "xor_eq",
+    "typeof",
+    "typeof_unqual",
     "_Bool",
     "_Complex",
     "_Imaginary"

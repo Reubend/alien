@@ -2720,9 +2720,9 @@ function xaObjSafeCwd() {
   }
 }
 
-/** Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name). */
+/** Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword). */
 function xaObjModnameOkP(s) {
-  return (al_bool((al_len(s) > 0n)) && al_bool((!((al_at(s, 0n) >= 48n) && (al_at(s, 0n) <= 57n)))));
+  return xaFfiModulemapNameValidP(s);
 }
 
 /** Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule. */
@@ -3183,8 +3183,19 @@ function xaCompileAirObjOptsIrFpc(forms, tgtDesc, outObjPath, libP, libPfx, hdrP
   const pfx = (stringp(libPfx) ? libPfx : "");
   const prep = xaObjPrepLmodFpc(forms, td, libP, pfx, minos, sdk, capsStr, shk, o2, contracts, tcMode, allowStash, fpContract);
   const ffi = (al_truthy(hasHdr) ? cons(nth(5n, prep), nth(6n, prep)) : null);
+  const fsP = xaAirVHasAttrP(xaAirModAttrs(nth(1n, prep)), "freestanding");
+  const hasEb = (al_truthy(xaFfiTgtHasEbHostP(td)) ? al_bool((!al_truthy(fsP))) : null);
   const _verify = (al_truthy(checkP) ? xaAirM4bVerifyUser(nth(1n, prep)) : true);
   const objBytes = xaObjFinishIsa(prep, td, libP, pfx, minos, sdk, nurseryBytes, checkP, shk);
+  const hdrText = (al_truthy(hasHdr) ? xaFfiEmitHeaderForTgtOpts(head(ffi), tail(ffi), pfx, td, hasEb) : null);
+  const mmText = (
+    al_truthy(hasMm)
+      ? xaFfiEmitModulemap(
+        xaObjModmapName(pfx, hdrPath),
+        xaObjModmapHdrRef(modmapPath, hdrPath, xaObjSafeCwd())
+      )
+      : null
+  );
   if (al_truthy(hasHdr)) {
     xaObjCheckOutPathSafe(hdrPath, "--emit-header");
   } else {
@@ -3197,16 +3208,10 @@ function xaCompileAirObjOptsIrFpc(forms, tgtDesc, outObjPath, libP, libPfx, hdrP
   }
   xaObjCheckOutPathSafe(outObjPath, "--out-obj");
   if (al_truthy(hasHdr)) {
-    writeFile(hdrPath, xaFfiEmitHeaderForTgt(head(ffi), tail(ffi), pfx, td));
+    writeFile(hdrPath, hdrText);
   }
   if (al_truthy(hasMm)) {
-    writeFile(
-      modmapPath,
-      xaFfiEmitModulemap(
-        xaObjModmapName(pfx, hdrPath),
-        xaObjModmapHdrRef(modmapPath, hdrPath, xaObjSafeCwd())
-      )
-    );
+    writeFile(modmapPath, mmText);
   }
   xaObjWriteFile(outObjPath, objBytes);
   return outObjPath;

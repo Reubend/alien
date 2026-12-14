@@ -56975,13 +56975,12 @@
           "#endif /* ALIEN_EXT_BYTES_REGISTRY_V1_DEFINED */\n\n")
     ""))
 
-;; Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
-(def xa-ffi-emit-header-for-tgt (exports externs lib-pfx tgt-desc)
+;; Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`.
+(def xa-ffi-emit-header-for-tgt-opts (exports externs lib-pfx tgt-desc has-eb)
   (let ((pfx (if (null lib-pfx) "" lib-pfx)))
     (if (null (xa-ffi-lib-prefix-valid-p pfx))
       (error (cat "FFI error: invalid --lib-prefix identifier: " (str pfx)))
-      (let* ((has-eb (xa-ffi-tgt-has-eb-host-p tgt-desc))
-             (guard (if (fx> (len pfx) 0)
+      (let* ((guard (if (fx> (len pfx) 0)
                       (cat "ALIEN_FFI_HDR_" (cat (xa-ffi-hex-encode-loop pfx 0 (len pfx) nil) "_H"))
                       "ALIEN_FFI_EXPORTS_H"))
              (export-names (xa-ffi-header-export-names exports (map)))
@@ -57044,6 +57043,10 @@
                        (cat (xa-ffi-emit-exports-loop-cb-pfx exports cb-map pfx "") "\n"))))
              (ftr (cat "#ifdef __cplusplus\n}\n#endif\n\n#endif /* " (cat guard " */\n"))))
         (xa-ffi-join-strs (list hdr incs eb-reg cb-sec life body ftr) "")))))
+
+;; Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
+(def xa-ffi-emit-header-for-tgt (exports externs lib-pfx tgt-desc)
+  (xa-ffi-emit-header-for-tgt-opts exports externs lib-pfx tgt-desc (xa-ffi-tgt-has-eb-host-p tgt-desc)))
 
 ;; Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports.
 (def xa-ffi-emit-header-ext (exports externs lib-pfx)
@@ -57190,12 +57193,17 @@
       (and (fx>= c 32) (not (fx= c 127)) (not (fx= c 34)) (not (fx= c 92))
            (xa-ffi-modulemap-path-safe-p path (fx+ i 1) n)))))
 
+;; Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
+(def xa-ffi-modulemap-name-valid-p (mod-name)
+  (and (xa-ffi-c-ident-p mod-name)
+       (not (xa-ffi-str-in-p mod-name
+              (list "module" "explicit" "framework" "extern" "export" "export_as" "use" "requires"
+                    "header" "umbrella" "textual" "private" "exclude" "link" "config_macros" "conflict")))))
+
 ;; Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
 (def xa-ffi-emit-modulemap (mod-name hdr-file)
   (cond
-    ((or (not (xa-ffi-c-ident-p mod-name))
-         (xa-ffi-str-in-p mod-name (list "module" "explicit" "framework" "extern" "export" "export_as" "use" "requires"
-                                        "header" "umbrella" "textual" "private" "exclude" "link" "config_macros" "conflict")))
+    ((not (xa-ffi-modulemap-name-valid-p mod-name))
      (error (cat "FFI error: invalid modulemap module name: " (str mod-name))))
     ((or (null (stringp hdr-file)) (fx= (len hdr-file) 0))
      (error "FFI error: modulemap header path must be a non-empty string"))
@@ -484139,9 +484147,9 @@ pH U2 ^ !pH0 xA8w
   (let ((r (xa-try (lambda () (sys-getcwd)))))
     (if (and (eq (vec-ref r 0) 'ok) (stringp (vec-ref r 1))) (vec-ref r 1) nil)))
 
-;; Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name).
+;; Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword).
 (def xa-obj-modname-ok-p (s)
-  (and (fx> (len s) 0) (not (and (fx>= (char-code-at s 0) 48) (fx<= (char-code-at s 0) 57)))))
+  (xa-ffi-modulemap-name-valid-p s))
 
 ;; Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule.
 (def xa-obj-modmap-name (lib-pfx hdr-path)
@@ -484409,16 +484417,20 @@ pH U2 ^ !pH0 xA8w
          (pfx (if (stringp lib-pfx) lib-pfx ""))
          (prep (xa-obj-prep-lmod-fpc forms td lib-p pfx minos sdk caps-str shk o2 contracts tc-mode allow-stash fp-contract))
          (ffi (if has-hdr (cons (nth 5 prep) (nth 6 prep)) nil))
+         (fs-p (xa-air-v-has-attr-p (xa-air-mod-attrs (nth 1 prep)) "freestanding"))
+         (has-eb (and (xa-ffi-tgt-has-eb-host-p td) (not fs-p)))
          (_verify (if check-p (xa-air-m4b-verify-user (nth 1 prep)) t))
-         (obj-bytes (xa-obj-finish-isa prep td lib-p pfx minos sdk nursery-bytes check-p shk)))
+         (obj-bytes (xa-obj-finish-isa prep td lib-p pfx minos sdk nursery-bytes check-p shk))
+         (hdr-text (if has-hdr (xa-ffi-emit-header-for-tgt-opts (car ffi) (cdr ffi) pfx td has-eb) nil))
+         (mm-text (if has-mm
+                    (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr-path)
+                      (xa-obj-modmap-hdr-ref modmap-path hdr-path (xa-obj-safe-cwd)))
+                    nil)))
     (if has-hdr (xa-obj-check-out-path-safe hdr-path "--emit-header") t)
     (if has-mm (xa-obj-check-out-path-safe modmap-path "--emit-modulemap") t)
     (xa-obj-check-out-path-safe out-obj-path "--out-obj")
-    (if has-hdr (write-file hdr-path (xa-ffi-emit-header-for-tgt (car ffi) (cdr ffi) pfx td)) nil)
-    (if has-mm
-      (write-file modmap-path (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr-path)
-                                (xa-obj-modmap-hdr-ref modmap-path hdr-path (xa-obj-safe-cwd))))
-      nil)
+    (if has-hdr (write-file hdr-path hdr-text) nil)
+    (if has-mm (write-file modmap-path mm-text) nil)
     (xa-obj-write-file out-obj-path obj-bytes)
     out-obj-path))
 
@@ -486967,7 +486979,7 @@ pH U2 ^ !pH0 xA8w
       "requires" "restrict" "return" "short" "signed" "sizeof" "static" "static_assert" "static_cast"
       "struct" "switch" "template" "this" "thread_local" "throw" "true" "try" "typedef" "typeid"
       "typename" "union" "unsigned" "using" "virtual" "void" "volatile" "wchar_t" "while" "xor"
-      "xor_eq" "_Bool" "_Complex" "_Imaginary")))
+      "xor_eq" "typeof" "typeof_unqual" "_Bool" "_Complex" "_Imaginary")))
 
 ;; True when `s` collides with a standard `<stdint.h>` typedef or macro name.
 (def- xa-fs-stdint-ident-p (s)
@@ -541970,13 +541982,20 @@ pH U2 ^ !pH0 xA8w
          (pfx (if (stringp (get opts "lib-prefix")) (get opts "lib-prefix") ""))
          (_mchk (if (and has-mm (not has-hdr))
                   (error "acr-compile-obj: --emit-modulemap requires --emit-header <path>")
-                  t)))
+                  t))
+         (hdr-text (if has-hdr
+                     (xa-ffi-emit-header-ext (if (pairp ffi) (cdr ffi) nil) (if (pairp ffi) (car ffi) nil) pfx)
+                     nil))
+         (mm-text (if has-mm
+                    (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr)
+                      (xa-obj-modmap-hdr-ref mm hdr (xa-obj-safe-cwd)))
+                    nil)))
+    (if has-hdr (xa-obj-check-out-path-safe hdr "--emit-header") t)
+    (if has-mm (xa-obj-check-out-path-safe mm "--emit-modulemap") t)
+    (xa-obj-check-out-path-safe out-obj "--out-obj")
+    (if has-hdr (write-file hdr hdr-text) nil)
+    (if has-mm (write-file mm mm-text) nil)
     (xa-obj-write-file out-obj (car res))
-    (if has-hdr
-      (write-file hdr (xa-ffi-emit-header-ext (if (pairp ffi) (cdr ffi) nil) (if (pairp ffi) (car ffi) nil) pfx)))
-    (if has-mm
-      (write-file mm (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr)
-                       (xa-obj-modmap-hdr-ref mm hdr (xa-obj-safe-cwd)))))
     out-obj))
 
 ;;; ============================================================================

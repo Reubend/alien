@@ -2562,36 +2562,47 @@ xa_acr_obj_write_outputs(Opts, OutObj, Res) ->
         true -> error("acr-compile-obj: --emit-modulemap requires --emit-header <path>");
         false -> true
     end,
-    xa_obj_write_file(OutObj, al_car(Res)),
-    case al_truthy(HasHdr) of
+    HdrText = case al_truthy(HasHdr) of
         true ->
-            write_file(
-                Hdr,
-                xa_ffi_emit_header_ext(
-                    case (is_list(Ffi) andalso Ffi =/= []) of
-                        true -> al_cdr(Ffi);
-                        false -> nil
-                    end,
-                    case (is_list(Ffi) andalso Ffi =/= []) of
-                        true -> al_car(Ffi);
-                        false -> nil
-                    end,
-                    Pfx
-                )
+            xa_ffi_emit_header_ext(
+                case (is_list(Ffi) andalso Ffi =/= []) of
+                    true -> al_cdr(Ffi);
+                    false -> nil
+                end,
+                case (is_list(Ffi) andalso Ffi =/= []) of
+                    true -> al_car(Ffi);
+                    false -> nil
+                end,
+                Pfx
             );
+        false -> nil
+    end,
+    MmText = case al_truthy(HasMm) of
+        true ->
+            xa_ffi_emit_modulemap(
+                xa_obj_modmap_name(Pfx, Hdr),
+                xa_obj_modmap_hdr_ref(Mm, Hdr, xa_obj_safe_cwd())
+            );
+        false -> nil
+    end,
+    case al_truthy(HasHdr) of
+        true -> xa_obj_check_out_path_safe(Hdr, "--emit-header");
+        false -> true
+    end,
+    case al_truthy(HasMm) of
+        true -> xa_obj_check_out_path_safe(Mm, "--emit-modulemap");
+        false -> true
+    end,
+    xa_obj_check_out_path_safe(OutObj, "--out-obj"),
+    case al_truthy(HasHdr) of
+        true -> write_file(Hdr, HdrText);
         false -> nil
     end,
     case al_truthy(HasMm) of
-        true ->
-            write_file(
-                Mm,
-                xa_ffi_emit_modulemap(
-                    xa_obj_modmap_name(Pfx, Hdr),
-                    xa_obj_modmap_hdr_ref(Mm, Hdr, xa_obj_safe_cwd())
-                )
-            );
+        true -> write_file(Mm, MmText);
         false -> nil
     end,
+    xa_obj_write_file(OutObj, al_car(Res)),
     OutObj.
 
 %% Compile user Alien forms with the preemptive ACR green-actor runtime at -O1 into a packed ELF64.

@@ -3247,9 +3247,9 @@ func xaObjSafeCwd() any {
 	}
 }
 
-// Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name).
+// Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword).
 func xaObjModnameOkP(s any) any {
-	return ((alLen(s) > 0) && (!((alAt(s, 0) >= 48) && (alAt(s, 0) <= 57))))
+	return xaFfiModulemapNameValidP(s)
 }
 
 // Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule.
@@ -3829,8 +3829,21 @@ func xaCompileAirObjOptsIrFpc(forms any, tgtDesc any, outObjPath any, libP any, 
 		fpContract,
 	)
 	ffi := func() any { if alTruthy(hasHdr) { return alCons(nth(5, prep), nth(6, prep)) }; return nil }()
+	fsP := xaAirVHasAttrP(xaAirModAttrs(nth(1, prep)), "freestanding")
+	hasEb := alAnd(xaFfiTgtHasEbHostP(td), func() any { return (!alTruthy(fsP)) })
 	_verify := func() any { if alTruthy(checkP) { return xaAirM4bVerifyUser(nth(1, prep)) }; return true }()
 	objBytes := xaObjFinishIsa(prep, td, libP, pfx, minos, sdk, nurseryBytes, checkP, shk)
+	hdrText := func() any { if alTruthy(hasHdr) { return xaFfiEmitHeaderForTgtOpts(alHead(ffi), alTail(ffi), pfx, td, hasEb) }; return nil }()
+	mmText := func() any {
+		if alTruthy(hasMm) {
+			return xaFfiEmitModulemap(
+				xaObjModmapName(pfx, hdrPath),
+				xaObjModmapHdrRef(modmapPath, hdrPath, xaObjSafeCwd()),
+			)
+		} else {
+			return nil
+		}
+	}()
 	if alTruthy(hasHdr) {
 		xaObjCheckOutPathSafe(hdrPath, "--emit-header")
 	} else {
@@ -3843,16 +3856,10 @@ func xaCompileAirObjOptsIrFpc(forms any, tgtDesc any, outObjPath any, libP any, 
 	}
 	xaObjCheckOutPathSafe(outObjPath, "--out-obj")
 	if alTruthy(hasHdr) {
-		writeFile(hdrPath, xaFfiEmitHeaderForTgt(alHead(ffi), alTail(ffi), pfx, td))
+		writeFile(hdrPath, hdrText)
 	}
 	if alTruthy(hasMm) {
-		writeFile(
-			modmapPath,
-			xaFfiEmitModulemap(
-				xaObjModmapName(pfx, hdrPath),
-				xaObjModmapHdrRef(modmapPath, hdrPath, xaObjSafeCwd()),
-			),
-		)
+		writeFile(modmapPath, mmText)
 	}
 	xaObjWriteFile(outObjPath, objBytes)
 	return outObjPath

@@ -3350,16 +3350,26 @@ func xaAcrObjWriteOutputs(_ opts: Any?, _ outObj: Any?, _ res: Any?) -> Any? {
     let ffi = res.1
     let pfx = (stringp(opts["lib-prefix"]) ? opts["lib-prefix"] : "")
     let _mchk = ((hasMm != nil && !(hasHdr != nil)) ? fatalError("acr-compile-obj: --emit-modulemap requires --emit-header <path>") : true)
-    xaObjWriteFile(outObj, res.0)
+    let hdrText = (hasHdr != nil ? xaFfiEmitHeaderExt((pairp(ffi) ? ffi.1 : nil), (pairp(ffi) ? ffi.0 : nil), pfx) : nil)
+    let mmText = (hasMm != nil ? xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd())) : nil)
     if hasHdr != nil {
-        writeFile(hdr, xaFfiEmitHeaderExt((pairp(ffi) ? ffi.1 : nil), (pairp(ffi) ? ffi.0 : nil), pfx))
+        xaObjCheckOutPathSafe(hdr, "--emit-header")
+    } else {
+        true
     }
     if hasMm != nil {
-        writeFile(
-            mm,
-            xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd()))
-        )
+        xaObjCheckOutPathSafe(mm, "--emit-modulemap")
+    } else {
+        true
     }
+    xaObjCheckOutPathSafe(outObj, "--out-obj")
+    if hasHdr != nil {
+        writeFile(hdr, hdrText)
+    }
+    if hasMm != nil {
+        writeFile(mm, mmText)
+    }
+    xaObjWriteFile(outObj, res.0)
     return outObj
 }
 

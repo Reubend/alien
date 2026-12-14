@@ -2973,19 +2973,34 @@ function xaAcrObjWriteOutputs(opts, outObj, res) {
       ? (() => { throw new Error("acr-compile-obj: --emit-modulemap requires --emit-header <path>"); })()
       : true
   );
-  xaObjWriteFile(outObj, head(res));
+  const hdrText = (
+    al_truthy(hasHdr)
+      ? xaFfiEmitHeaderExt((pairp(ffi) ? tail(ffi) : null), (pairp(ffi) ? head(ffi) : null), pfx)
+      : null
+  );
+  const mmText = (
+    al_truthy(hasMm)
+      ? xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd()))
+      : null
+  );
   if (al_truthy(hasHdr)) {
-    writeFile(
-      hdr,
-      xaFfiEmitHeaderExt((pairp(ffi) ? tail(ffi) : null), (pairp(ffi) ? head(ffi) : null), pfx)
-    );
+    xaObjCheckOutPathSafe(hdr, "--emit-header");
+  } else {
+    true;
   }
   if (al_truthy(hasMm)) {
-    writeFile(
-      mm,
-      xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd()))
-    );
+    xaObjCheckOutPathSafe(mm, "--emit-modulemap");
+  } else {
+    true;
   }
+  xaObjCheckOutPathSafe(outObj, "--out-obj");
+  if (al_truthy(hasHdr)) {
+    writeFile(hdr, hdrText);
+  }
+  if (al_truthy(hasMm)) {
+    writeFile(mm, mmText);
+  }
+  xaObjWriteFile(outObj, head(res));
   return outObj;
 }
 

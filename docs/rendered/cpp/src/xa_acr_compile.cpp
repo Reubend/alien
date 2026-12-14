@@ -7583,20 +7583,45 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return true;
     }
   }();
-  (void)(xa_obj_write_file(out_obj, al_head(res)));
+  const auto hdr_text = [&]() -> AlVal {
+    if (al_truthy(has_hdr)) {
+      return xa_ffi_emit_header_ext(
+        al_if(al_is_pair(ffi), [&]() { return al_tail(ffi); }, [&]() { return nullptr; }),
+        al_if(al_is_pair(ffi), [&]() { return al_head(ffi); }, [&]() { return nullptr; }),
+        pfx
+      );
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto mm_text = [&]() -> AlVal {
+    if (al_truthy(has_mm)) {
+      return xa_ffi_emit_modulemap(
+        xa_obj_modmap_name(pfx, hdr),
+        xa_obj_modmap_hdr_ref(mm, hdr, xa_obj_safe_cwd())
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if (al_truthy(has_hdr)) {
-    (void)(al_write_file(hdr, xa_ffi_emit_header_ext(
-      al_if(al_is_pair(ffi), [&]() { return al_tail(ffi); }, [&]() { return nullptr; }),
-      al_if(al_is_pair(ffi), [&]() { return al_head(ffi); }, [&]() { return nullptr; }),
-      pfx
-    )));
+    (void)(xa_obj_check_out_path_safe(hdr, "--emit-header"));
+  } else {
+    (void)(true);
   }
   if (al_truthy(has_mm)) {
-    (void)(al_write_file(mm, xa_ffi_emit_modulemap(
-      xa_obj_modmap_name(pfx, hdr),
-      xa_obj_modmap_hdr_ref(mm, hdr, xa_obj_safe_cwd())
-    )));
+    (void)(xa_obj_check_out_path_safe(mm, "--emit-modulemap"));
+  } else {
+    (void)(true);
   }
+  (void)(xa_obj_check_out_path_safe(out_obj, "--out-obj"));
+  if (al_truthy(has_hdr)) {
+    (void)(al_write_file(hdr, hdr_text));
+  }
+  if (al_truthy(has_mm)) {
+    (void)(al_write_file(mm, mm_text));
+  }
+  (void)(xa_obj_write_file(out_obj, al_head(res)));
   return out_obj;
 }
 

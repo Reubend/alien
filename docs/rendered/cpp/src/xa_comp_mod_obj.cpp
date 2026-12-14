@@ -4137,10 +4137,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name).
+/// Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword).
 [[nodiscard]] AlVal xa_obj_modname_ok_p(auto s) {
-  return ((al_len(s) > int64_t{0}) &&
-    (!((al_at_c<0>(s) >= int64_t{48}) && (al_at_c<0>(s) <= int64_t{57}))));
+  return xa_ffi_modulemap_name_valid_p(s);
 }
 
 /// Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule.
@@ -4780,8 +4779,21 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     fp_contract
   );
   const auto ffi = al_if(al_truthy(has_hdr), [&]() { return al_cons(al_nth(int64_t{5}, prep), al_nth(int64_t{6}, prep)); }, [&]() { return nullptr; });
+  const auto fs_p = xa_air_v_has_attr_p(xa_air_mod_attrs(al_nth(int64_t{1}, prep)), "freestanding");
+  const auto has_eb = al_and(xa_ffi_tgt_has_eb_host_p(td), [&]() -> AlVal { return (!al_truthy(fs_p)); });
   [[maybe_unused]] const auto _verify = al_if(al_truthy(check_p), [&]() { return xa_air_m4b_verify_user(al_nth(int64_t{1}, prep)); }, [&]() { return true; });
   const auto obj_bytes = xa_obj_finish_isa(prep, td, lib_p, pfx, minos, sdk, nursery_bytes, check_p, shk);
+  const auto hdr_text = al_if(al_truthy(has_hdr), [&]() { return xa_ffi_emit_header_for_tgt_opts(al_head(ffi), al_tail(ffi), pfx, td, has_eb); }, [&]() { return nullptr; });
+  const auto mm_text = [&]() -> AlVal {
+    if (al_truthy(has_mm)) {
+      return xa_ffi_emit_modulemap(
+        xa_obj_modmap_name(pfx, hdr_path),
+        xa_obj_modmap_hdr_ref(modmap_path, hdr_path, xa_obj_safe_cwd())
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if (al_truthy(has_hdr)) {
     (void)(xa_obj_check_out_path_safe(hdr_path, "--emit-header"));
   } else {
@@ -4794,13 +4806,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
   (void)(xa_obj_check_out_path_safe(out_obj_path, "--out-obj"));
   if (al_truthy(has_hdr)) {
-    (void)(al_write_file(hdr_path, xa_ffi_emit_header_for_tgt(al_head(ffi), al_tail(ffi), pfx, td)));
+    (void)(al_write_file(hdr_path, hdr_text));
   }
   if (al_truthy(has_mm)) {
-    (void)(al_write_file(modmap_path, xa_ffi_emit_modulemap(
-      xa_obj_modmap_name(pfx, hdr_path),
-      xa_obj_modmap_hdr_ref(modmap_path, hdr_path, xa_obj_safe_cwd())
-    )));
+    (void)(al_write_file(modmap_path, mm_text));
   }
   (void)(xa_obj_write_file(out_obj_path, obj_bytes));
   return out_obj_path;

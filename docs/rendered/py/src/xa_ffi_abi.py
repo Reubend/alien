@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 210 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 212 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2294,13 +2294,12 @@ def xa_ffi_emit_eb_registry_block():
         "#endif /* ALIEN_EXT_BYTES_REGISTRY_V1_DEFINED */\n\n"
     ], "")
 
-# Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
-def xa_ffi_emit_header_for_tgt(exports, externs, lib_pfx, tgt_desc):
+# Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`.
+def xa_ffi_emit_header_for_tgt_opts(exports, externs, lib_pfx, tgt_desc, has_eb):
     pfx = ("" if (lib_pfx is None) else lib_pfx)
     if (xa_ffi_lib_prefix_valid_p(pfx) is None):
         raise RuntimeError(("FFI error: invalid --lib-prefix identifier: " + str(pfx)))
     else:
-        has_eb = xa_ffi_tgt_has_eb_host_p(tgt_desc)
         guard = (
             ("ALIEN_FFI_HDR_" + (xa_ffi_hex_encode_loop(pfx, 0, al_len(pfx), None) + "_H"))
             if (al_len(pfx) > 0)
@@ -2413,6 +2412,10 @@ def xa_ffi_emit_header_for_tgt(exports, externs, lib_pfx, tgt_desc):
         )
         ftr = ("#ifdef __cplusplus\n}\n#endif\n\n#endif /* " + (guard + " */\n"))
         return xa_ffi_join_strs([hdr, incs, eb_reg, cb_sec, life, body, ftr], "")
+
+# Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
+def xa_ffi_emit_header_for_tgt(exports, externs, lib_pfx, tgt_desc):
+    return xa_ffi_emit_header_for_tgt_opts(exports, externs, lib_pfx, tgt_desc, xa_ffi_tgt_has_eb_host_p(tgt_desc))
 
 # Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports.
 def xa_ffi_emit_header_ext(exports, externs, lib_pfx):
@@ -2574,10 +2577,10 @@ def xa_ffi_modulemap_path_safe_p(path, i, n):
             else None
         )
 
-# Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
-def xa_ffi_emit_modulemap(mod_name, hdr_file):
-    if ((not al_truthy(xa_ffi_c_ident_p(mod_name))) or
-        al_truthy(xa_ffi_str_in_p(mod_name, [
+# Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
+def xa_ffi_modulemap_name_valid_p(mod_name):
+    return (
+        al_bool((not al_truthy(xa_ffi_str_in_p(mod_name, [
             "module",
             "explicit",
             "framework",
@@ -2594,7 +2597,14 @@ def xa_ffi_emit_modulemap(mod_name, hdr_file):
             "link",
             "config_macros",
             "conflict"
-        ]))):
+        ]))))
+        if al_truthy(xa_ffi_c_ident_p(mod_name))
+        else None
+    )
+
+# Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
+def xa_ffi_emit_modulemap(mod_name, hdr_file):
+    if (not al_truthy(xa_ffi_modulemap_name_valid_p(mod_name))):
         raise RuntimeError(("FFI error: invalid modulemap module name: " + str(mod_name)))
     elif ((stringp(hdr_file) is None) or al_num_eq(al_len(hdr_file), 0)):
         raise RuntimeError("FFI error: modulemap header path must be a non-empty string")

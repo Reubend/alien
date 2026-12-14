@@ -3347,9 +3347,9 @@ xa_obj_safe_cwd() ->
         false -> nil
     end.
 
-%% Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name).
+%% Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword).
 xa_obj_modname_ok_p(S) ->
-    ((al_len(S) > 0) andalso (not ((al_at(S, 0) >= 48) andalso (al_at(S, 0) =< 57)))).
+    xa_ffi_modulemap_name_valid_p(S).
 
 %% Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule.
 xa_obj_modmap_name(LibPfx, HdrPath) ->
@@ -3961,11 +3961,25 @@ xa_compile_air_obj_opts_ir_fpc(Forms, TgtDesc, OutObjPath, LibP, LibPfx, HdrPath
         true -> al_cons(al_nth(5, Prep), al_nth(6, Prep));
         false -> nil
     end,
+    FsP = xa_air_v_has_attr_p(xa_air_mod_attrs(al_nth(1, Prep)), "freestanding"),
+    HasEb = case al_truthy(xa_ffi_tgt_has_eb_host_p(Td)) of true -> (not al_truthy(FsP)); false -> nil end,
     _Verify = case al_truthy(CheckP) of
         true -> xa_air_m4b_verify_user(al_nth(1, Prep));
         false -> true
     end,
     ObjBytes = xa_obj_finish_isa(Prep, Td, LibP, Pfx, Minos, Sdk, NurseryBytes, CheckP, Shk),
+    HdrText = case al_truthy(HasHdr) of
+        true -> xa_ffi_emit_header_for_tgt_opts(al_car(Ffi), al_cdr(Ffi), Pfx, Td, HasEb);
+        false -> nil
+    end,
+    MmText = case al_truthy(HasMm) of
+        true ->
+            xa_ffi_emit_modulemap(
+                xa_obj_modmap_name(Pfx, HdrPath),
+                xa_obj_modmap_hdr_ref(ModmapPath, HdrPath, xa_obj_safe_cwd())
+            );
+        false -> nil
+    end,
     case al_truthy(HasHdr) of
         true -> xa_obj_check_out_path_safe(HdrPath, "--emit-header");
         false -> true
@@ -3976,18 +3990,11 @@ xa_compile_air_obj_opts_ir_fpc(Forms, TgtDesc, OutObjPath, LibP, LibPfx, HdrPath
     end,
     xa_obj_check_out_path_safe(OutObjPath, "--out-obj"),
     case al_truthy(HasHdr) of
-        true -> write_file(HdrPath, xa_ffi_emit_header_for_tgt(al_car(Ffi), al_cdr(Ffi), Pfx, Td));
+        true -> write_file(HdrPath, HdrText);
         false -> nil
     end,
     case al_truthy(HasMm) of
-        true ->
-            write_file(
-                ModmapPath,
-                xa_ffi_emit_modulemap(
-                    xa_obj_modmap_name(Pfx, HdrPath),
-                    xa_obj_modmap_hdr_ref(ModmapPath, HdrPath, xa_obj_safe_cwd())
-                )
-            );
+        true -> write_file(ModmapPath, MmText);
         false -> nil
     end,
     xa_obj_write_file(OutObjPath, ObjBytes),

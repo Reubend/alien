@@ -2858,9 +2858,9 @@ pub fn xa_obj_safe_cwd() -> Val {
     }
 }
 
-/// Return t when s is a non-empty identifier not starting with a digit (valid Clang/Swift module name).
+/// Return t when s is a valid Clang/Swift modulemap module identifier (C identifier, non-keyword).
 pub fn xa_obj_modname_ok_p(s: Val) -> Val {
-    ((s.len() > 0) && (!((al_at(s, 0) >= 48) && (al_at(s, 0) <= 57))))
+    xa_ffi_modulemap_name_valid_p(s)
 }
 
 /// Derive the modulemap module name from the header file stem (Foo.h -> Foo), else lib-pfx, else AlienModule.
@@ -3323,8 +3323,23 @@ pub fn xa_compile_air_obj_opts_ir_fpc(forms: Val, tgt_desc: Val, out_obj_path: V
     let pfx = (if stringp(lib_pfx) { lib_pfx } else { "" });
     let prep = xa_obj_prep_lmod_fpc(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, contracts, tc_mode, allow_stash, fp_contract);
     let ffi = (if al_truthy(&(has_hdr)) { cons(nth(5, prep), nth(6, prep)) } else { None });
+    let fs_p = xa_air_v_has_attr_p(xa_air_mod_attrs(nth(1, prep)), "freestanding");
+    let has_eb = (if al_truthy(&(xa_ffi_tgt_has_eb_host_p(td))) { (!al_truthy(&(fs_p))) } else { None });
     let _verify = (if al_truthy(&(check_p)) { xa_air_m4b_verify_user(nth(1, prep)) } else { true });
     let obj_bytes = xa_obj_finish_isa(prep, td, lib_p, pfx, minos, sdk, nursery_bytes, check_p, shk);
+    let hdr_text = if al_truthy(&(has_hdr)) {
+        xa_ffi_emit_header_for_tgt_opts(head(ffi), tail(ffi), pfx, td, has_eb)
+    } else {
+        None
+    };
+    let mm_text = if al_truthy(&(has_mm)) {
+        xa_ffi_emit_modulemap(
+            xa_obj_modmap_name(pfx, hdr_path),
+            xa_obj_modmap_hdr_ref(modmap_path, hdr_path, xa_obj_safe_cwd())
+        )
+    } else {
+        None
+    };
     if al_truthy(&(has_hdr)) {
         xa_obj_check_out_path_safe(hdr_path, "--emit-header");
     } else {
@@ -3337,16 +3352,10 @@ pub fn xa_compile_air_obj_opts_ir_fpc(forms: Val, tgt_desc: Val, out_obj_path: V
     }
     xa_obj_check_out_path_safe(out_obj_path, "--out-obj");
     if al_truthy(&(has_hdr)) {
-        write_file(hdr_path, xa_ffi_emit_header_for_tgt(head(ffi), tail(ffi), pfx, td));
+        write_file(hdr_path, hdr_text);
     }
     if al_truthy(&(has_mm)) {
-        write_file(
-            modmap_path,
-            xa_ffi_emit_modulemap(
-                xa_obj_modmap_name(pfx, hdr_path),
-                xa_obj_modmap_hdr_ref(modmap_path, hdr_path, xa_obj_safe_cwd())
-            )
-        );
+        write_file(modmap_path, mm_text);
     }
     xa_obj_write_file(out_obj_path, obj_bytes);
     out_obj_path

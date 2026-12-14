@@ -3569,7 +3569,8 @@ private fun xaFsCKeywordP(s: Any?): Any? {
             "static_assert", "static_cast", "struct", "switch", "template", "this",
             "thread_local", "throw", "true", "try", "typedef", "typeid", "typename",
             "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t",
-            "while", "xor", "xor_eq", "_Bool", "_Complex", "_Imaginary"
+            "while", "xor", "xor_eq", "typeof", "typeof_unqual", "_Bool", "_Complex",
+            "_Imaginary"
         )
     )
 }

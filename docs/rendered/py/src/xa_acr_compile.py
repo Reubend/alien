@@ -2768,24 +2768,37 @@ def xa_acr_obj_write_outputs(opts, out_obj, res):
         if (al_truthy(has_mm) and (not al_truthy(has_hdr)))
         else True
     )
-    xa_obj_write_file(out_obj, head(res))
+    hdr_text = (
+        xa_ffi_emit_header_ext(
+            (tail(ffi) if pairp(ffi) else None),
+            (head(ffi) if pairp(ffi) else None),
+            pfx
+        )
+        if al_truthy(has_hdr)
+        else None
+    )
+    mm_text = (
+        xa_ffi_emit_modulemap(
+            xa_obj_modmap_name(pfx, hdr),
+            xa_obj_modmap_hdr_ref(mm, hdr, xa_obj_safe_cwd())
+        )
+        if al_truthy(has_mm)
+        else None
+    )
     if al_truthy(has_hdr):
-        write_file(
-            hdr,
-            xa_ffi_emit_header_ext(
-                (tail(ffi) if pairp(ffi) else None),
-                (head(ffi) if pairp(ffi) else None),
-                pfx
-            )
-        )
+        xa_obj_check_out_path_safe(hdr, "--emit-header")
+    else:
+        True
     if al_truthy(has_mm):
-        write_file(
-            mm,
-            xa_ffi_emit_modulemap(
-                xa_obj_modmap_name(pfx, hdr),
-                xa_obj_modmap_hdr_ref(mm, hdr, xa_obj_safe_cwd())
-            )
-        )
+        xa_obj_check_out_path_safe(mm, "--emit-modulemap")
+    else:
+        True
+    xa_obj_check_out_path_safe(out_obj, "--out-obj")
+    if al_truthy(has_hdr):
+        write_file(hdr, hdr_text)
+    if al_truthy(has_mm):
+        write_file(mm, mm_text)
+    xa_obj_write_file(out_obj, head(res))
     return out_obj
 
 # Compile user Alien forms with the preemptive ACR green-actor runtime at -O1 into a packed ELF64.

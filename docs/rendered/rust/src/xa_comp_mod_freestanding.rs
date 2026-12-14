@@ -3550,6 +3550,8 @@ fn xa_fs_c_keyword_p(s: Val) -> Val {
         "while",
         "xor",
         "xor_eq",
+        "typeof",
+        "typeof_unqual",
         "_Bool",
         "_Complex",
         "_Imaginary"

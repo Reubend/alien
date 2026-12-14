@@ -3561,26 +3561,41 @@ pub fn xa_acr_obj_write_outputs(opts: Val, out_obj: Val, res: Val) -> Val {
     } else {
         true
     };
-    xa_obj_write_file(out_obj, head(res));
+    let hdr_text = if al_truthy(&(has_hdr)) {
+        xa_ffi_emit_header_ext(
+            (if pairp(ffi) { tail(ffi) } else { None }),
+            (if pairp(ffi) { head(ffi) } else { None }),
+            pfx
+        )
+    } else {
+        None
+    };
+    let mm_text = if al_truthy(&(has_mm)) {
+        xa_ffi_emit_modulemap(
+            xa_obj_modmap_name(pfx, hdr),
+            xa_obj_modmap_hdr_ref(mm, hdr, xa_obj_safe_cwd())
+        )
+    } else {
+        None
+    };
     if al_truthy(&(has_hdr)) {
-        write_file(
-            hdr,
-            xa_ffi_emit_header_ext(
-                (if pairp(ffi) { tail(ffi) } else { None }),
-                (if pairp(ffi) { head(ffi) } else { None }),
-                pfx
-            )
-        );
+        xa_obj_check_out_path_safe(hdr, "--emit-header");
+    } else {
+        true;
     }
     if al_truthy(&(has_mm)) {
-        write_file(
-            mm,
-            xa_ffi_emit_modulemap(
-                xa_obj_modmap_name(pfx, hdr),
-                xa_obj_modmap_hdr_ref(mm, hdr, xa_obj_safe_cwd())
-            )
-        );
+        xa_obj_check_out_path_safe(mm, "--emit-modulemap");
+    } else {
+        true;
     }
+    xa_obj_check_out_path_safe(out_obj, "--out-obj");
+    if al_truthy(&(has_hdr)) {
+        write_file(hdr, hdr_text);
+    }
+    if al_truthy(&(has_mm)) {
+        write_file(mm, mm_text);
+    }
+    xa_obj_write_file(out_obj, head(res));
     out_obj
 }
 

@@ -4175,23 +4175,36 @@ func xaAcrObjWriteOutputs(opts any, outObj any, res any) any {
 	ffi := alTail(res)
 	pfx := func() any { if stringp(alGet(opts, "lib-prefix")) { return alGet(opts, "lib-prefix") }; return "" }()
 	_mchk := func() any { if (alTruthy(hasMm) && (!alTruthy(hasHdr))) { return func() any { panic("acr-compile-obj: --emit-modulemap requires --emit-header <path>") }() }; return true }()
-	xaObjWriteFile(outObj, alHead(res))
-	if alTruthy(hasHdr) {
-		writeFile(
-			hdr,
-			xaFfiEmitHeaderExt(
+	hdrText := func() any {
+		if alTruthy(hasHdr) {
+			return xaFfiEmitHeaderExt(
 				func() any { if pairp(ffi) { return alTail(ffi) }; return nil }(),
 				func() any { if pairp(ffi) { return alHead(ffi) }; return nil }(),
 				pfx,
-			),
-		)
+			)
+		} else {
+			return nil
+		}
+	}()
+	mmText := func() any { if alTruthy(hasMm) { return xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd())) }; return nil }()
+	if alTruthy(hasHdr) {
+		xaObjCheckOutPathSafe(hdr, "--emit-header")
+	} else {
+		_ = true
 	}
 	if alTruthy(hasMm) {
-		writeFile(
-			mm,
-			xaFfiEmitModulemap(xaObjModmapName(pfx, hdr), xaObjModmapHdrRef(mm, hdr, xaObjSafeCwd())),
-		)
+		xaObjCheckOutPathSafe(mm, "--emit-modulemap")
+	} else {
+		_ = true
 	}
+	xaObjCheckOutPathSafe(outObj, "--out-obj")
+	if alTruthy(hasHdr) {
+		writeFile(hdr, hdrText)
+	}
+	if alTruthy(hasMm) {
+		writeFile(mm, mmText)
+	}
+	xaObjWriteFile(outObj, alHead(res))
 	return outObj
 }
 

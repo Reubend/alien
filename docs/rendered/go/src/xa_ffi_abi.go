@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 210 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 212 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2791,13 +2791,12 @@ func xaFfiEmitEbRegistryBlock() any {
 	)
 }
 
-// Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
-func xaFfiEmitHeaderForTgt(exports any, externs any, libPfx any, tgtDesc any) any {
+// Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`.
+func xaFfiEmitHeaderForTgtOpts(exports any, externs any, libPfx any, tgtDesc any, hasEb any) any {
 	pfx := func() any { if (libPfx == nil) { return "" }; return libPfx }()
 	if (xaFfiLibPrefixValidP(pfx) == nil) {
 		panic(alCat("FFI error: invalid --lib-prefix identifier: ", alStr(pfx)))
 	} else {
-		hasEb := xaFfiTgtHasEbHostP(tgtDesc)
 		guard := func() any { if (alLen(pfx) > 0) { return alCat("ALIEN_FFI_HDR_", alCat(xaFfiHexEncodeLoop(pfx, 0, alLen(pfx), nil), "_H")) }; return "ALIEN_FFI_EXPORTS_H" }()
 		exportNames := xaFfiHeaderExportNames(exports, map[any]any{})
 		cbR1 := xaFfiCollectCbTypedefsDecls(externs, pfx, map[any]any{}, 0, nil, exportNames)
@@ -2910,6 +2909,11 @@ func xaFfiEmitHeaderForTgt(exports any, externs any, libPfx any, tgtDesc any) an
 		ftr := alCat("#ifdef __cplusplus\n}\n#endif\n\n#endif /* ", alCat(guard, " */\n"))
 		return xaFfiJoinStrs([]any{hdr, incs, ebReg, cbSec, life, body, ftr}, "")
 	}
+}
+
+// Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
+func xaFfiEmitHeaderForTgt(exports any, externs any, libPfx any, tgtDesc any) any {
+	return xaFfiEmitHeaderForTgtOpts(exports, externs, libPfx, tgtDesc, xaFfiTgtHasEbHostP(tgtDesc))
 }
 
 // Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports.
@@ -3182,30 +3186,39 @@ func xaFfiModulemapPathSafeP(path any, i any, n any) any {
 	}
 }
 
+// Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
+func xaFfiModulemapNameValidP(modName any) any {
+	return alAnd(
+		xaFfiCIdentP(modName),
+		func() any {
+			return (!alTruthy(xaFfiStrInP(
+				modName,
+				[]any{
+					"module",
+					"explicit",
+					"framework",
+					"extern",
+					"export",
+					"export_as",
+					"use",
+					"requires",
+					"header",
+					"umbrella",
+					"textual",
+					"private",
+					"exclude",
+					"link",
+					"config_macros",
+					"conflict",
+				},
+			)))
+		},
+	)
+}
+
 // Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
 func xaFfiEmitModulemap(modName any, hdrFile any) any {
-	if ((!alTruthy(xaFfiCIdentP(modName))) ||
-		alTruthy(xaFfiStrInP(
-			modName,
-			[]any{
-				"module",
-				"explicit",
-				"framework",
-				"extern",
-				"export",
-				"export_as",
-				"use",
-				"requires",
-				"header",
-				"umbrella",
-				"textual",
-				"private",
-				"exclude",
-				"link",
-				"config_macros",
-				"conflict",
-			},
-		))) {
+	if (!alTruthy(xaFfiModulemapNameValidP(modName))) {
 		panic(alCat("FFI error: invalid modulemap module name: ", alStr(modName)))
 	} else if ((stringp(hdrFile) == nil) || (alLen(hdrFile) == 0)) {
 		panic("FFI error: modulemap header path must be a non-empty string")

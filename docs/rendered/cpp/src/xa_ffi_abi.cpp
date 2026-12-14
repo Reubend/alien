@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 210 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 212 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3334,13 +3334,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   );
 }
 
-/// Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
-[[nodiscard]] AlVal xa_ffi_emit_header_for_tgt(auto exports, auto externs, auto lib_pfx, auto tgt_desc) {
+/// Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`.
+[[nodiscard]] AlVal xa_ffi_emit_header_for_tgt_opts(auto exports, auto externs, auto lib_pfx, [[maybe_unused]] auto tgt_desc, auto has_eb) {
   const auto pfx = al_if(al_is_null(lib_pfx), [&]() { return ""; }, [&]() { return lib_pfx; });
   if (al_is_null(xa_ffi_lib_prefix_valid_p(pfx))) {
     throw std::runtime_error(al_str(al_cat("FFI error: invalid --lib-prefix identifier: ", al_str(pfx))));
   } else {
-    const auto has_eb = xa_ffi_tgt_has_eb_host_p(tgt_desc);
     const auto guard = al_if((al_len(pfx) > int64_t{0}), [&]() { return al_cat("ALIEN_FFI_HDR_", al_cat(xa_ffi_hex_encode_loop(pfx, int64_t{0}, al_len(pfx), nullptr), "_H")); }, [&]() { return "ALIEN_FFI_EXPORTS_H"; });
     const auto export_names = xa_ffi_header_export_names(exports, AlMap{});
     const auto cb_r1 = xa_ffi_collect_cb_typedefs_decls(
@@ -3467,6 +3466,17 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto ftr = al_cat("#ifdef __cplusplus\n}\n#endif\n\n#endif /* ", al_cat(guard, " */\n"));
     return xa_ffi_join_strs(al_list(hdr, incs, eb_reg, cb_sec, life, body, ftr), "");
   }
+}
+
+/// Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32.
+[[nodiscard]] AlVal xa_ffi_emit_header_for_tgt(auto exports, auto externs, auto lib_pfx, auto tgt_desc) {
+  return xa_ffi_emit_header_for_tgt_opts(
+    exports,
+    externs,
+    lib_pfx,
+    tgt_desc,
+    xa_ffi_tgt_has_eb_host_p(tgt_desc)
+  );
 }
 
 /// Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports.
@@ -3778,30 +3788,39 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword.
+[[nodiscard]] AlVal xa_ffi_modulemap_name_valid_p(auto mod_name) {
+  return al_and(
+    xa_ffi_c_ident_p(mod_name),
+    [&]() -> AlVal {
+      return (!(al_truthy(xa_ffi_str_in_p(
+        mod_name,
+        al_list(
+          "module",
+          "explicit",
+          "framework",
+          "extern",
+          "export",
+          "export_as",
+          "use",
+          "requires",
+          "header",
+          "umbrella",
+          "textual",
+          "private",
+          "exclude",
+          "link",
+          "config_macros",
+          "conflict"
+        )
+      ))));
+    }
+  );
+}
+
 /// Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`.
 [[nodiscard]] AlVal xa_ffi_emit_modulemap(auto mod_name, auto hdr_file) {
-  if ((!al_truthy(xa_ffi_c_ident_p(mod_name))) ||
-    al_truthy(xa_ffi_str_in_p(
-      mod_name,
-      al_list(
-        "module",
-        "explicit",
-        "framework",
-        "extern",
-        "export",
-        "export_as",
-        "use",
-        "requires",
-        "header",
-        "umbrella",
-        "textual",
-        "private",
-        "exclude",
-        "link",
-        "config_macros",
-        "conflict"
-      )
-    ))) {
+  if (!al_truthy(xa_ffi_modulemap_name_valid_p(mod_name))) {
     throw std::runtime_error(al_str(al_cat("FFI error: invalid modulemap module name: ", al_str(mod_name))));
   } else if (al_is_null(al_is_str(hdr_file)) || (al_len(hdr_file) == int64_t{0})) {
     throw std::runtime_error(al_str("FFI error: modulemap header path must be a non-empty string"));

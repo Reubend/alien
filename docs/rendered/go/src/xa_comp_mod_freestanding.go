@@ -3963,6 +3963,8 @@ func xaFsCKeywordP(s any) any {
 			"while",
 			"xor",
 			"xor_eq",
+			"typeof",
+			"typeof_unqual",
 			"_Bool",
 			"_Complex",
 			"_Imaginary",

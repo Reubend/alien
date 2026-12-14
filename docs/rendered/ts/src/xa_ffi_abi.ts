@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 210 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 212 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2625,13 +2625,12 @@ function xaFfiEmitEbRegistryBlock(): unknown {
   ], "");
 }
 
-/** Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32. */
-export function xaFfiEmitHeaderForTgt(exports: unknown, externs: unknown, libPfx: unknown, tgtDesc: unknown): unknown {
+/** Target-aware C99/C++-compatible header emitter with explicit ext-bytes lifecycle toggle `has-eb`. */
+export function xaFfiEmitHeaderForTgtOpts(exports: unknown, externs: unknown, libPfx: unknown, tgtDesc: unknown, hasEb: unknown): unknown {
   const pfx = ((libPfx === null) ? "" : libPfx);
   if ((xaFfiLibPrefixValidP(pfx) === null)) {
     throw new Error(("FFI error: invalid --lib-prefix identifier: " + al_str(pfx)));
   } else {
-    const hasEb = xaFfiTgtHasEbHostP(tgtDesc);
     const guard = (
       (al_len(pfx) > 0n)
         ? ("ALIEN_FFI_HDR_" + (xaFfiHexEncodeLoop(pfx, 0n, al_len(pfx), null) + "_H"))
@@ -2745,6 +2744,11 @@ export function xaFfiEmitHeaderForTgt(exports: unknown, externs: unknown, libPfx
     const ftr = ("#ifdef __cplusplus\n}\n#endif\n\n#endif /* " + (guard + " */\n"));
     return xaFfiJoinStrs([hdr, incs, ebReg, cbSec, life, body, ftr], "");
   }
+}
+
+/** Target-aware C99/C++-compatible header emitter: omits the 13 POSIX R2 host-mapping exports on Win64 and Wasm32. */
+export function xaFfiEmitHeaderForTgt(exports: unknown, externs: unknown, libPfx: unknown, tgtDesc: unknown): unknown {
+  return xaFfiEmitHeaderForTgtOpts(exports, externs, libPfx, tgtDesc, xaFfiTgtHasEbHostP(tgtDesc));
 }
 
 /** Emit a deterministic, C99/C++-compatible header with deduplicated callback typedefs, lifecycle exports, and user exports. */
@@ -2932,27 +2936,35 @@ export function xaFfiModulemapPathSafeP(path: unknown, i: unknown, n: unknown): 
   }
 }
 
+/** Return true when `mod-name` is a valid C identifier and not a reserved Clang/Swift modulemap directive keyword. */
+export function xaFfiModulemapNameValidP(modName: unknown): unknown {
+  return (
+    al_truthy(xaFfiCIdentP(modName))
+      ? al_bool((!(al_truthy(xaFfiStrInP(modName, [
+        "module",
+        "explicit",
+        "framework",
+        "extern",
+        "export",
+        "export_as",
+        "use",
+        "requires",
+        "header",
+        "umbrella",
+        "textual",
+        "private",
+        "exclude",
+        "link",
+        "config_macros",
+        "conflict"
+      ])))))
+      : null
+  );
+}
+
 /** Emit a validated Clang/Swift `module.modulemap` referencing `hdr-file` for module `mod-name`. */
 export function xaFfiEmitModulemap(modName: unknown, hdrFile: unknown): unknown {
-  if (((!al_truthy(xaFfiCIdentP(modName))) ||
-    al_truthy(xaFfiStrInP(modName, [
-      "module",
-      "explicit",
-      "framework",
-      "extern",
-      "export",
-      "export_as",
-      "use",
-      "requires",
-      "header",
-      "umbrella",
-      "textual",
-      "private",
-      "exclude",
-      "link",
-      "config_macros",
-      "conflict"
-    ])))) {
+  if ((!al_truthy(xaFfiModulemapNameValidP(modName)))) {
     throw new Error(("FFI error: invalid modulemap module name: " + al_str(modName)));
   } else if (((stringp(hdrFile) === null) || (al_len(hdrFile) === 0n))) {
     throw new Error("FFI error: modulemap header path must be a non-empty string");
