@@ -681,7 +681,7 @@ pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: 
         }
     } else if al_truthy(&(xa_be_x64_leaf_in_p(
         op,
-        vec![1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163]
+        vec![1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263]
     ))) {
         xa_be_x64_leaf_rbits(ins, vec![1, 2], rmask, 0)
     } else if al_truthy(&(xa_be_x64_leaf_in_p(

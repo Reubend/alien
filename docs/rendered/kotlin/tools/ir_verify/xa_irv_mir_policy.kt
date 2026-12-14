@@ -3269,7 +3269,7 @@ fun xavAmirClobDeadStep(ins: List<Any?>, prevIns: Any?, rsp: Long, framed: Boole
         if (c1 == c0 && mv1 == mv0 && sp1 == (cd and 1048576L)) {
             return cd
         } else {
-            return xavCdPack(c1, mv1, sp1 or (cd and 144115188073758720L))
+            return xavCdPack(c1, mv1, sp1 or (cd and 288230376149614592L))
         }
     }
 }

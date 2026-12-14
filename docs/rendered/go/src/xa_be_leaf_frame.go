@@ -893,7 +893,7 @@ func xaBeX64LeafMirRegs(ins any, lm any, rmask any, win64P any, mo any) any {
 		}
 	} else if alTruthy(xaBeX64LeafInP(
 		op,
-		[]any{1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163},
+		[]any{1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263},
 	)) {
 		return xaBeX64LeafRbits(ins, []any{1, 2}, rmask, 0)
 	} else if alTruthy(xaBeX64LeafInP(

@@ -3148,7 +3148,7 @@ pub fn xav_amir_clob_dead_step(ins: Vec<Val>, prev_ins: Val, rsp: i64, framed: b
         if ((c1 == c0) && (mv1 == mv0) && (sp1 == (cd & 1048576))) {
             cd
         } else {
-            xav_cd_pack(c1, mv1, (sp1 | (cd & 144115188073758720)))
+            xav_cd_pack(c1, mv1, (sp1 | (cd & 288230376149614592)))
         }
     }
 }

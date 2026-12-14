@@ -8215,6 +8215,73 @@ fn xav_pol_neg_r360_cases() -> Vec<Val> {
                 vec![21]
             ]),
             "raw/unboxed value passed in rdi to rt_b_map_get_raw"
+        ],
+        vec![
+            "r956-neg-bt-clob-dead-je",
+            None,
+            xav_pol_fns_dump(vec![
+                vec!["xfn_r956c", 0, 0, true, vec![vec![0, "xfn_r956c"], vec![4, 2, 99], vec![4, 0, 7], vec![21]]],
+                vec![
+                    "xfn_r956a",
+                    0,
+                    80,
+                    true,
+                    vec![
+                        vec![0, "xfn_r956a"],
+                        vec![18, 5],
+                        vec![1, 5, 4],
+                        vec![20, 0],
+                        vec![12, 4, 8],
+                        vec![9, "xfn_r956c"],
+                        vec![4, 7, 15],
+                        vec![4, 6, 3],
+                        vec![263, 7, 6],
+                        vec![4, 2, 0],
+                        vec![5, "e", ".Lb"],
+                        vec![4, 0, 7],
+                        vec![1, 4, 5],
+                        vec![19, 5],
+                        vec![21],
+                        vec![0, ".Lb"],
+                        vec![4, 0, 15],
+                        vec![1, 4, 5],
+                        vec![19, 5],
+                        vec![21]
+                    ]
+                ]
+            ]),
+            "condition code 'e' reads non-CF flag after bt-rr (op 263)"
+        ],
+        vec![
+            "r956-neg-bt-clob-dead-cmove",
+            None,
+            xav_pol_fns_dump(vec![
+                vec!["xfn_r956c2", 0, 0, true, vec![vec![0, "xfn_r956c2"], vec![4, 2, 99], vec![4, 0, 7], vec![21]]],
+                vec![
+                    "xfn_r956b",
+                    0,
+                    80,
+                    true,
+                    vec![
+                        vec![0, "xfn_r956b"],
+                        vec![18, 5],
+                        vec![1, 5, 4],
+                        vec![20, 0],
+                        vec![12, 4, 8],
+                        vec![9, "xfn_r956c2"],
+                        vec![4, 7, 15],
+                        vec![4, 6, 3],
+                        vec![263, 7, 6],
+                        vec![4, 2, 0],
+                        vec![76, "e", 0, 7],
+                        vec![4, 0, 7],
+                        vec![1, 4, 5],
+                        vec![19, 5],
+                        vec![21]
+                    ]
+                ]
+            ]),
+            "condition code 'e' reads non-CF flag after bt-rr (op 263)"
         ]
     ]
 }

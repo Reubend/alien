@@ -1723,12 +1723,15 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       case int64_t{188}:
       case int64_t{189}:
       case int64_t{190}:
+      case int64_t{191}:
       case int64_t{207}:
       case int64_t{238}:
       case int64_t{245}:
       case int64_t{246}:
       case int64_t{247}:
       case int64_t{248}:
+      case int64_t{261}:
+      case int64_t{263}:
       {
         return true;
       }
@@ -1819,6 +1822,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       case int64_t{245}:
       case int64_t{246}:
       case int64_t{247}:
+      case int64_t{261}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -1880,6 +1884,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       case int64_t{135}:
       case int64_t{143}:
       case int64_t{245}:
+      case int64_t{261}:
       {
         return al_cons(al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins));
       }

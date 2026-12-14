@@ -2776,7 +2776,7 @@ def xav_amir_clob_dead_step(ins: list[Any], prev_ins, rsp: int, framed: bool, rs
         if (al_num_eq(c1, c0) and al_num_eq(mv1, mv0) and al_num_eq(sp1, (cd & 1048576))):
             return cd
         else:
-            return xav_cd_pack(c1, mv1, (sp1 | (cd & 144115188073758720)))
+            return xav_cd_pack(c1, mv1, (sp1 | (cd & 288230376149614592)))
 
 # True when some 8-byte frame slot from `slot` (8-aligned) below the rbp-relative end `hi` is a `'clob` spill.
 # local

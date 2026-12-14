@@ -2959,7 +2959,7 @@ xav_amir_clob_dead_step(Ins, PrevIns, Rsp, Framed, Rslots, Fpm, Cd, Ubnds, Um, R
             end,
             case ((C1 =:= C0) andalso (Mv1 =:= Mv0) andalso (Sp1 =:= (Cd band 1048576))) of
                 true -> Cd;
-                false -> xav_cd_pack(C1, Mv1, (Sp1 bor (Cd band 144115188073758720)))
+                false -> xav_cd_pack(C1, Mv1, (Sp1 bor (Cd band 288230376149614592)))
             end
     end.
 

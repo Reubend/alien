@@ -350,7 +350,8 @@ xa_be_x64_leaf_pre_ins_ex_p(Ins, FrameLo, FrameHi) ->
                     163,
                     183,
                     191,
-                    207
+                    207,
+                    263
                 ]
             ) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -768,7 +769,34 @@ xa_be_leaf_x64_touches_fp_sp_p(Ins) ->
                         true -> xa_be_leaf_x64_fp_sp_p(al_nth(2, Ins));
                         false -> case al_truthy(xa_be_x64_leaf_in_p(
                             Op,
-                            [1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 38, 56, 69, 77, 78, 135, 139, 143, 163, 189, 245]
+                            [
+                                1,
+                                2,
+                                14,
+                                22,
+                                23,
+                                24,
+                                25,
+                                26,
+                                27,
+                                28,
+                                29,
+                                30,
+                                37,
+                                38,
+                                56,
+                                69,
+                                77,
+                                78,
+                                135,
+                                139,
+                                143,
+                                163,
+                                189,
+                                245,
+                                261,
+                                263
+                            ]
                         )) of
                             true -> case xa_be_leaf_x64_fp_sp_p(al_nth(1, Ins)) of
                                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;

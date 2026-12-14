@@ -637,7 +637,10 @@ func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, 
         } else {
             return -1
         }
-    } else if (xaBeX64LeafInP(op, [1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163])) != nil {
+    } else if (xaBeX64LeafInP(
+        op,
+        [1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263]
+    )) != nil {
         return xaBeX64LeafRbits(ins, [1, 2], rmask, 0)
     } else if (xaBeX64LeafInP(
         op,

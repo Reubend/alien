@@ -739,7 +739,10 @@ xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
                                     true -> xa_be_x64_leaf_rbits(Ins, [1, 2], Rmask, 0);
                                     false -> -1
                                 end;
-                                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163])) of
+                                false -> case al_truthy(xa_be_x64_leaf_in_p(
+                                    Op,
+                                    [1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263]
+                                )) of
                                     true -> xa_be_x64_leaf_rbits(Ins, [1, 2], Rmask, 0);
                                     false -> case al_truthy(xa_be_x64_leaf_in_p(
                                         Op,

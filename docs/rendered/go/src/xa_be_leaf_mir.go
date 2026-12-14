@@ -470,6 +470,7 @@ func xaBeX64LeafPreInsExP(ins any, frameLo any, frameHi any) any {
 						183,
 						191,
 						207,
+						263,
 					},
 				),
 				func() any {
@@ -962,6 +963,8 @@ func xaBeLeafX64TouchesFpSpP(ins any) any {
 			163,
 			189,
 			245,
+			261,
+			263,
 		},
 	)) {
 		return alOr(xaBeLeafX64FpSpP(nth(1, ins)), func() any { return xaBeLeafX64FpSpP(nth(2, ins)) })

@@ -718,7 +718,7 @@ function xaBeX64LeafMirRegs(ins, lm, rmask, win64P, mo) {
     }
   } else if (al_truthy(xaBeX64LeafInP(
     op,
-    [1n, 22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 56n, 69n, 77n, 78n, 189n, 139n, 163n]
+    [1n, 22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 56n, 69n, 77n, 78n, 189n, 139n, 163n, 263n]
   ))) {
     return xaBeX64LeafRbits(ins, [1n, 2n], rmask, 0n);
   } else if (al_truthy(xaBeX64LeafInP(

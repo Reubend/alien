@@ -11042,6 +11042,99 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "raw/unboxed value passed in rdi to rt_b_map_get_raw"
     ),
+    al_list(
+      "r956-neg-bt-clob-dead-je",
+      nullptr,
+      xav_pol_fns_dump(
+        std::vector<AlVal>{
+          al_list(
+            "xfn_r956c",
+            int64_t{0},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_r956c"),
+              sexp(int64_t{4}, int64_t{2}, int64_t{99}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{21})
+            )
+          ),
+          al_list(
+            "xfn_r956a",
+            int64_t{0},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_r956a"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{0}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{9}, "xfn_r956c"),
+              sexp(int64_t{4}, int64_t{7}, int64_t{15}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{3}),
+              sexp(int64_t{263}, int64_t{7}, int64_t{6}),
+              sexp(int64_t{4}, int64_t{2}, int64_t{0}),
+              sexp(int64_t{5}, "e", ".Lb"),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21}),
+              sexp(int64_t{0}, ".Lb"),
+              sexp(int64_t{4}, int64_t{0}, int64_t{15}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+        }
+      ),
+      "condition code 'e' reads non-CF flag after bt-rr (op 263)"
+    ),
+    al_list(
+      "r956-neg-bt-clob-dead-cmove",
+      nullptr,
+      xav_pol_fns_dump(
+        std::vector<AlVal>{
+          al_list(
+            "xfn_r956c2",
+            int64_t{0},
+            int64_t{0},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_r956c2"),
+              sexp(int64_t{4}, int64_t{2}, int64_t{99}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{21})
+            )
+          ),
+          al_list(
+            "xfn_r956b",
+            int64_t{0},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_r956b"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{0}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{9}, "xfn_r956c2"),
+              sexp(int64_t{4}, int64_t{7}, int64_t{15}),
+              sexp(int64_t{4}, int64_t{6}, int64_t{3}),
+              sexp(int64_t{263}, int64_t{7}, int64_t{6}),
+              sexp(int64_t{4}, int64_t{2}, int64_t{0}),
+              sexp(int64_t{76}, "e", int64_t{0}, int64_t{7}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          ),
+        }
+      ),
+      "condition code 'e' reads non-CF flag after bt-rr (op 263)"
+    ),
   };
 }
 

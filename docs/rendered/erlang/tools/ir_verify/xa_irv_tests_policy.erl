@@ -8428,6 +8428,77 @@ xav_pol_neg_r360_cases() ->
                 ]
             ),
             "raw/unboxed value passed in rdi to rt_b_map_get_raw"
+        ],
+        [
+            "r956-neg-bt-clob-dead-je",
+            nil,
+            xav_pol_fns_dump(
+                [
+                    ["xfn_r956c", 0, 0, true, [[0, "xfn_r956c"], [4, 2, 99], [4, 0, 7], [21]]],
+                    [
+                        "xfn_r956a",
+                        0,
+                        80,
+                        true,
+                        [
+                            [0, "xfn_r956a"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [9, "xfn_r956c"],
+                            [4, 7, 15],
+                            [4, 6, 3],
+                            [263, 7, 6],
+                            [4, 2, 0],
+                            [5, "e", ".Lb"],
+                            [4, 0, 7],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21],
+                            [0, ".Lb"],
+                            [4, 0, 15],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            ),
+            "condition code 'e' reads non-CF flag after bt-rr (op 263)"
+        ],
+        [
+            "r956-neg-bt-clob-dead-cmove",
+            nil,
+            xav_pol_fns_dump(
+                [
+                    ["xfn_r956c2", 0, 0, true, [[0, "xfn_r956c2"], [4, 2, 99], [4, 0, 7], [21]]],
+                    [
+                        "xfn_r956b",
+                        0,
+                        80,
+                        true,
+                        [
+                            [0, "xfn_r956b"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [9, "xfn_r956c2"],
+                            [4, 7, 15],
+                            [4, 6, 3],
+                            [263, 7, 6],
+                            [4, 2, 0],
+                            [76, "e", 0, 7],
+                            [4, 0, 7],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ]
+                ]
+            ),
+            "condition code 'e' reads non-CF flag after bt-rr (op 263)"
         ]
     ].
 

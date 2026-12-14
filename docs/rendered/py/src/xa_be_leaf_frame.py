@@ -609,7 +609,10 @@ def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
             return xa_be_x64_leaf_rbits(ins, [1, 2], rmask, 0)
         else:
             return -1
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163])):
+    elif al_truthy(xa_be_x64_leaf_in_p(
+        op,
+        [1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263]
+    )):
         return xa_be_x64_leaf_rbits(ins, [1, 2], rmask, 0)
     elif al_truthy(xa_be_x64_leaf_in_p(
         op,

@@ -3324,7 +3324,7 @@ export function xavAmirClobDeadStep(ins: readonly unknown[], prevIns: unknown, r
     if (((c1 === c0) && (mv1 === mv0) && (sp1 === (cd & 1048576n)))) {
       return cd;
     } else {
-      return xavCdPack(c1, mv1, (sp1 | (cd & 144115188073758720n)));
+      return xavCdPack(c1, mv1, (sp1 | (cd & 288230376149614592n)));
     }
   }
 }

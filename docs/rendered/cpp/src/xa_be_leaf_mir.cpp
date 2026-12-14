@@ -785,7 +785,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
             int64_t{163},
             int64_t{183},
             int64_t{191},
-            int64_t{207}
+            int64_t{207},
+            int64_t{263}
           )
         ),
         [&]() -> AlVal {
@@ -1302,7 +1303,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{143},
       int64_t{163},
       int64_t{189},
-      int64_t{245}
+      int64_t{245},
+      int64_t{261},
+      int64_t{263}
     )
   ))) {
     return al_or(

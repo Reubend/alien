@@ -382,7 +382,8 @@ function xaBeX64LeafPreInsExP(ins, frameLo, frameHi) {
             163n,
             183n,
             191n,
-            207n
+            207n,
+            263n
           ]
         ),
         () => al_or(
@@ -813,7 +814,9 @@ function xaBeLeafX64TouchesFpSpP(ins) {
       143n,
       163n,
       189n,
-      245n
+      245n,
+      261n,
+      263n
     ]
   ))) {
     return al_or(xaBeLeafX64FpSpP(nth(1n, ins)), () => xaBeLeafX64FpSpP(nth(2n, ins)));

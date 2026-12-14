@@ -3935,7 +3935,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if ((c1 == c0) && (mv1 == mv0) && (sp1 == (cd & int64_t{1048576}))) {
       return cd;
     } else {
-      return xav_cd_pack(c1, mv1, (sp1 | (cd & int64_t{144115188073758720LL})));
+      return xav_cd_pack(c1, mv1, (sp1 | (cd & int64_t{288230376149614592LL})));
     }
   }
 }

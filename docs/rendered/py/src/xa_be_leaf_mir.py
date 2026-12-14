@@ -348,7 +348,8 @@ def xa_be_x64_leaf_pre_ins_ex_p(ins, frame_lo, frame_hi):
                     163,
                     183,
                     191,
-                    207
+                    207,
+                    263
                 ]
             ),
             lambda: al_or(
@@ -713,7 +714,34 @@ def xa_be_leaf_x64_touches_fp_sp_p(ins):
         return xa_be_leaf_x64_fp_sp_p(nth(2, ins))
     elif al_truthy(xa_be_x64_leaf_in_p(
         op,
-        [1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 38, 56, 69, 77, 78, 135, 139, 143, 163, 189, 245]
+        [
+            1,
+            2,
+            14,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            37,
+            38,
+            56,
+            69,
+            77,
+            78,
+            135,
+            139,
+            143,
+            163,
+            189,
+            245,
+            261,
+            263
+        ]
     )):
         return al_or(xa_be_leaf_x64_fp_sp_p(nth(1, ins)), lambda: xa_be_leaf_x64_fp_sp_p(nth(2, ins)))
     elif al_truthy(xa_be_x64_leaf_in_p(op, [3, 39, 136, 144])):

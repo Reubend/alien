@@ -1113,12 +1113,15 @@ function xaFsX64OpBaseP(op) {
     case 188n:
     case 189n:
     case 190n:
+    case 191n:
     case 207n:
     case 238n:
     case 245n:
     case 246n:
     case 247n:
     case 248n:
+    case 261n:
+    case 263n:
     {
       return true;
     }
@@ -1206,6 +1209,7 @@ function xaFsX64DefMask(ins) {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }
@@ -1266,6 +1270,7 @@ function xaFsX64MemBd(ins) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return cons(nth(2n, ins), nth(3n, ins));
     }

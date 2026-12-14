@@ -158,7 +158,7 @@ fun xaBeX64LeafPreInsExP(ins: Any?, frameLo: Any?, frameHi: Any?): Any? {
                     0L, 1L, 4L, 5L, 6L, 7L, 8L, 10L, 11L, 12L, 13L, 14L, 21L, 22L, 23L, 24L,
                     25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 52L,
                     56L, 57L, 58L, 61L, 62L, 63L, 64L, 67L, 76L, 77L, 78L, 137L, 138L, 139L,
-                    140L, 141L, 145L, 148L, 163L, 183L, 191L, 207L
+                    140L, 141L, 145L, 148L, 163L, 183L, 191L, 207L, 263L
                 )
             )) != null ||
             (ins.first == 2L &&
@@ -427,7 +427,7 @@ fun xaBeLeafX64TouchesFpSpP(ins: Any?): Any? {
             op,
             listOf(
                 1L, 2L, 14L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 38L, 56L,
-                69L, 77L, 78L, 135L, 139L, 143L, 163L, 189L, 245L
+                69L, 77L, 78L, 135L, 139L, 143L, 163L, 189L, 245L, 261L, 263L
             )
         )) != null -> {
             return ((xaBeLeafX64FpSpP(nth(1L, ins))) != null || (xaBeLeafX64FpSpP(nth(2L, ins))) != null)

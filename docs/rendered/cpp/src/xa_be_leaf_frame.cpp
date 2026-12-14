@@ -1322,7 +1322,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       int64_t{78},
       int64_t{189},
       int64_t{139},
-      int64_t{163}
+      int64_t{163},
+      int64_t{263}
     )
   ))) {
     return xa_be_x64_leaf_rbits(ins, sexp(int64_t{1}, int64_t{2}), rmask, int64_t{0});

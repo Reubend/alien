@@ -710,7 +710,7 @@ fun xaBeX64LeafMirRegs(ins: Any?, lm: Any?, rmask: Any?, win64P: Any?, mo: Any?)
             op,
             listOf(
                 1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L,
-                189L, 139L, 163L
+                189L, 139L, 163L, 263L
             )
         )) != null -> {
             return xaBeX64LeafRbits(ins, listOf(1L, 2L), rmask, 0L)

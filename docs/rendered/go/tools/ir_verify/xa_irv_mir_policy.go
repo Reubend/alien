@@ -2982,7 +2982,7 @@ func xavAmirClobDeadStep(ins []any, prevIns any, rsp int64, framed bool, rslots 
 		if ((c1 == c0) && (mv1 == mv0) && (sp1 == (cd & 1048576))) {
 			return cd
 		} else {
-			return xavCdPack(c1, mv1, (sp1 | (cd & 144115188073758720)))
+			return xavCdPack(c1, mv1, (sp1 | (cd & 288230376149614592)))
 		}
 	}
 }

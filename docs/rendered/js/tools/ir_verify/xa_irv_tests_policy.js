@@ -8070,6 +8070,73 @@ function xavPolNegR360Cases() {
         [21n]
       ]),
       "raw/unboxed value passed in rdi to rt_b_map_get_raw"
+    ],
+    [
+      "r956-neg-bt-clob-dead-je",
+      null,
+      xavPolFnsDump([
+        ["xfn_r956c", 0n, 0n, true, [[0n, "xfn_r956c"], [4n, 2n, 99n], [4n, 0n, 7n], [21n]]],
+        [
+          "xfn_r956a",
+          0n,
+          80n,
+          true,
+          [
+            [0n, "xfn_r956a"],
+            [18n, 5n],
+            [1n, 5n, 4n],
+            [20n, 0n],
+            [12n, 4n, 8n],
+            [9n, "xfn_r956c"],
+            [4n, 7n, 15n],
+            [4n, 6n, 3n],
+            [263n, 7n, 6n],
+            [4n, 2n, 0n],
+            [5n, "e", ".Lb"],
+            [4n, 0n, 7n],
+            [1n, 4n, 5n],
+            [19n, 5n],
+            [21n],
+            [0n, ".Lb"],
+            [4n, 0n, 15n],
+            [1n, 4n, 5n],
+            [19n, 5n],
+            [21n]
+          ]
+        ]
+      ]),
+      "condition code 'e' reads non-CF flag after bt-rr (op 263)"
+    ],
+    [
+      "r956-neg-bt-clob-dead-cmove",
+      null,
+      xavPolFnsDump([
+        ["xfn_r956c2", 0n, 0n, true, [[0n, "xfn_r956c2"], [4n, 2n, 99n], [4n, 0n, 7n], [21n]]],
+        [
+          "xfn_r956b",
+          0n,
+          80n,
+          true,
+          [
+            [0n, "xfn_r956b"],
+            [18n, 5n],
+            [1n, 5n, 4n],
+            [20n, 0n],
+            [12n, 4n, 8n],
+            [9n, "xfn_r956c2"],
+            [4n, 7n, 15n],
+            [4n, 6n, 3n],
+            [263n, 7n, 6n],
+            [4n, 2n, 0n],
+            [76n, "e", 0n, 7n],
+            [4n, 0n, 7n],
+            [1n, 4n, 5n],
+            [19n, 5n],
+            [21n]
+          ]
+        ]
+      ]),
+      "condition code 'e' reads non-CF flag after bt-rr (op 263)"
     ]
   ];
 }

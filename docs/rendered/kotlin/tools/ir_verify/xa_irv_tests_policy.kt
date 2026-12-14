@@ -9866,6 +9866,89 @@ private fun xavPolNegR360Cases(): List<Any?> {
                 )
             ),
             "raw/unboxed value passed in rdi to rt_b_map_get_raw"
+        ),
+        listOf(
+            "r956-neg-bt-clob-dead-je",
+            null,
+            xavPolFnsDump(
+                listOf(
+                    listOf(
+                        "xfn_r956c",
+                        0L,
+                        0L,
+                        true,
+                        listOf(listOf(0L, "xfn_r956c"), listOf(4L, 2L, 99L), listOf(4L, 0L, 7L), listOf(21L))
+                    ),
+                    listOf(
+                        "xfn_r956a",
+                        0L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_r956a"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "xfn_r956c"),
+                            listOf(4L, 7L, 15L),
+                            listOf(4L, 6L, 3L),
+                            listOf(263L, 7L, 6L),
+                            listOf(4L, 2L, 0L),
+                            listOf(5L, "e", ".Lb"),
+                            listOf(4L, 0L, 7L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L),
+                            listOf(0L, ".Lb"),
+                            listOf(4L, 0L, 15L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        )
+                    )
+                )
+            ),
+            "condition code 'e' reads non-CF flag after bt-rr (op 263)"
+        ),
+        listOf(
+            "r956-neg-bt-clob-dead-cmove",
+            null,
+            xavPolFnsDump(
+                listOf(
+                    listOf(
+                        "xfn_r956c2",
+                        0L,
+                        0L,
+                        true,
+                        listOf(listOf(0L, "xfn_r956c2"), listOf(4L, 2L, 99L), listOf(4L, 0L, 7L), listOf(21L))
+                    ),
+                    listOf(
+                        "xfn_r956b",
+                        0L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_r956b"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "xfn_r956c2"),
+                            listOf(4L, 7L, 15L),
+                            listOf(4L, 6L, 3L),
+                            listOf(263L, 7L, 6L),
+                            listOf(4L, 2L, 0L),
+                            listOf(76L, "e", 0L, 7L),
+                            listOf(4L, 0L, 7L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        )
+                    )
+                )
+            ),
+            "condition code 'e' reads non-CF flag after bt-rr (op 263)"
         )
     )
 }
