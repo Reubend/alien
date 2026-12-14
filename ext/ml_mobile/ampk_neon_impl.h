@@ -689,34 +689,34 @@ static void ampk_dp_q4k_4r_tok1(const uint8_t *hdr, size_t h_stride, size_t h_ro
             sc_b = vshrq_n_u32(sc_b, 16);
             int8x16_t al0 = vld1q_s8((const int8_t *)(ap));
             int8x16_t al1 = vld1q_s8((const int8_t *)(ap + 16u));
+            int8x16_t ah0 = vld1q_s8((const int8_t *)(ap + 32u));
+            int8x16_t ah1 = vld1q_s8((const int8_t *)(ap + 48u));
             uint8x16_t b00 = vld1q_u8(q0), b01 = vld1q_u8(q0 + 16u);
             uint8x16_t b10 = vld1q_u8(q1), b11 = vld1q_u8(q1 + 16u);
-            uint8x16_t b20 = vld1q_u8(q2), b21 = vld1q_u8(q2 + 16u);
-            uint8x16_t b30 = vld1q_u8(q3), b31 = vld1q_u8(q3 + 16u);
             int32x4_t d0 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vandq_u8(b00, low_mask)), al0),
                                      vreinterpretq_s8_u8(vandq_u8(b01, low_mask)), al1);
             int32x4_t d1 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vandq_u8(b10, low_mask)), al0),
                                      vreinterpretq_s8_u8(vandq_u8(b11, low_mask)), al1);
-            int32x4_t d2 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vandq_u8(b20, low_mask)), al0),
-                                     vreinterpretq_s8_u8(vandq_u8(b21, low_mask)), al1);
-            int32x4_t d3 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vandq_u8(b30, low_mask)), al0),
-                                     vreinterpretq_s8_u8(vandq_u8(b31, low_mask)), al1);
             vss0 = vmlaq_laneq_s32(vss0, d0, vsc0, 0);
             vss1 = vmlaq_laneq_s32(vss1, d1, vsc0, 1);
-            vss2 = vmlaq_laneq_s32(vss2, d2, vsc0, 2);
-            vss3 = vmlaq_laneq_s32(vss3, d3, vsc0, 3);
-            int8x16_t ah0 = vld1q_s8((const int8_t *)(ap + 32u));
-            int8x16_t ah1 = vld1q_s8((const int8_t *)(ap + 48u));
             d0 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vshrq_n_u8(b00, 4)), ah0),
                            vreinterpretq_s8_u8(vshrq_n_u8(b01, 4)), ah1);
             d1 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vshrq_n_u8(b10, 4)), ah0),
                            vreinterpretq_s8_u8(vshrq_n_u8(b11, 4)), ah1);
+            vss0 = vmlaq_laneq_s32(vss0, d0, vsc1, 0);
+            vss1 = vmlaq_laneq_s32(vss1, d1, vsc1, 1);
+            uint8x16_t b20 = vld1q_u8(q2), b21 = vld1q_u8(q2 + 16u);
+            uint8x16_t b30 = vld1q_u8(q3), b31 = vld1q_u8(q3 + 16u);
+            int32x4_t d2 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vandq_u8(b20, low_mask)), al0),
+                                     vreinterpretq_s8_u8(vandq_u8(b21, low_mask)), al1);
+            int32x4_t d3 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vandq_u8(b30, low_mask)), al0),
+                                     vreinterpretq_s8_u8(vandq_u8(b31, low_mask)), al1);
+            vss2 = vmlaq_laneq_s32(vss2, d2, vsc0, 2);
+            vss3 = vmlaq_laneq_s32(vss3, d3, vsc0, 3);
             d2 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vshrq_n_u8(b20, 4)), ah0),
                            vreinterpretq_s8_u8(vshrq_n_u8(b21, 4)), ah1);
             d3 = vdotq_s32(vdotq_s32(z, vreinterpretq_s8_u8(vshrq_n_u8(b30, 4)), ah0),
                            vreinterpretq_s8_u8(vshrq_n_u8(b31, 4)), ah1);
-            vss0 = vmlaq_laneq_s32(vss0, d0, vsc1, 0);
-            vss1 = vmlaq_laneq_s32(vss1, d1, vsc1, 1);
             vss2 = vmlaq_laneq_s32(vss2, d2, vsc1, 2);
             vss3 = vmlaq_laneq_s32(vss3, d3, vsc1, 3);
             if (p + 1u < 4u) { q0 += 32u; q1 += 32u; q2 += 32u; q3 += 32u; ap += 64u; }
@@ -739,8 +739,9 @@ static void ampk_dp_q4k_4r_tok1(const uint8_t *hdr, size_t h_stride, size_t h_ro
             vmlal_high_s16(vmull_high_s16(m01l, bsl), m01h, bsh),
             vmlal_s16(vmull_s16(vget_low_s16(m23l), vget_low_s16(bsl)), vget_low_s16(m23h), vget_low_s16(bsh)),
             vmlal_high_s16(vmull_high_s16(m23l, bsl), m23h, bsh));
-        float32x4_t vdw = ampk_dp_f16x4_ptrs(h0, h1, h2, h3);
-        float32x4_t vdm = ampk_dp_f16x4_ptrs(h0 + 2u, h1 + 2u, h2 + 2u, h3 + 2u);
+        uint32x4_t dwdm = ampk_dp_u32x4_ptrs(h0, h1, h2, h3);
+        float32x4_t vdw = vcvt_f32_f16(vreinterpret_f16_u16(vmovn_u32(dwdm)));
+        float32x4_t vdm = vcvt_f32_f16(vreinterpret_f16_u16(vshrn_n_u32(dwdm, 16)));
         float da = ampk_bits_f32(ampk_dp_load_u32(ab));
         float32x4_t vt = vsubq_f32(vmulq_f32(vcvtq_f32_s32(vss), vmulq_n_f32(vdw, da)),
                                    vmulq_f32(vcvtq_f32_s32(vsm), vmulq_n_f32(vdm, da)));

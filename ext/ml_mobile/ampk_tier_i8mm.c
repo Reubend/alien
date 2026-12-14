@@ -46,75 +46,10 @@ void i8mm_q4k_load_dm(const uint8_t *h0, const uint8_t *h1, const uint8_t *h2, c
     *vdm = vcvt_f32_f16(vreinterpret_f16_u16(vuzp2_u16(vget_low_u16(u16), vget_high_u16(u16))));
 }
 
-/* Pack 4 int32 lanes into int32x4_t purely in registers (zero stack store-to-load stall). */
-static inline __attribute__((always_inline))
-int32x4_t i8mm_s32x4_regs(int32_t a, int32_t b, int32_t c, int32_t d) {
-    uint64_t lo = (uint64_t)(uint32_t)a | ((uint64_t)(uint32_t)b << 32);
-    uint64_t hi = (uint64_t)(uint32_t)c | ((uint64_t)(uint32_t)d << 32);
-    return vreinterpretq_s32_u64(vcombine_u64(vcreate_u64(lo), vcreate_u64(hi)));
-}
-
-/* One 4-row half (lo: off=0, hi: off=32) of a Layout-2 Q8_0 block for m=8 tokens (32 smmla, 0 spills). */
-static inline __attribute__((always_inline))
-void i8mm_q8_rg_half8(const uint8_t *wb, const uint8_t *ws_h, const int8_t *ap_b, const float *da_b,
-                      float32x4_t *r0, float32x4_t *r1, float32x4_t *r2, float32x4_t *r3,
-                      float32x4_t *r4, float32x4_t *r5, float32x4_t *r6, float32x4_t *r7) {
-    int32x4_t z = vdupq_n_s32(0);
-    int32x4_t a00 = z, a10 = z, a01 = z, a11 = z, a02 = z, a12 = z, a03 = z, a13 = z;
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-    for (unsigned c = 0u; c < 4u; c++) {
-        const int8_t *wc = (const int8_t *)(wb + c * 64u);
-        const int8_t *ac = ap_b + c * 64u;
-        int8x16_t w0 = vld1q_s8(wc), w1 = vld1q_s8(wc + 16u);
-        int8x16_t av0 = vld1q_s8(ac), av1 = vld1q_s8(ac + 16u);
-        a00 = vmmlaq_s32(a00, w0, av0); a10 = vmmlaq_s32(a10, w1, av0);
-        a01 = vmmlaq_s32(a01, w0, av1); a11 = vmmlaq_s32(a11, w1, av1);
-        av0 = vld1q_s8(ac + 32u); av1 = vld1q_s8(ac + 48u);
-        a02 = vmmlaq_s32(a02, w0, av0); a12 = vmmlaq_s32(a12, w1, av0);
-        a03 = vmmlaq_s32(a03, w0, av1); a13 = vmmlaq_s32(a13, w1, av1);
-    }
-    float32x4_t dw = ampk_neon_f16x4_to_f32x4(ws_h);
-    float32x4_t vda = vld1q_f32(da_b);
-    *r0 = vaddq_f32(*r0, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 0)));
-    *r1 = vaddq_f32(*r1, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 1)));
-    *r2 = vaddq_f32(*r2, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 2)));
-    *r3 = vaddq_f32(*r3, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 3)));
-    vda = vld1q_f32(da_b + 4u);
-    *r4 = vaddq_f32(*r4, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a02, a12)), vmulq_laneq_f32(dw, vda, 0)));
-    *r5 = vaddq_f32(*r5, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a02, a12)), vmulq_laneq_f32(dw, vda, 1)));
-    *r6 = vaddq_f32(*r6, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a03, a13)), vmulq_laneq_f32(dw, vda, 2)));
-    *r7 = vaddq_f32(*r7, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a03, a13)), vmulq_laneq_f32(dw, vda, 3)));
-}
-
-/* One 4-row half of a Layout-2 Q8_0 block for m=4 tokens (16 smmla, 0 spills). */
-static inline __attribute__((always_inline))
-void i8mm_q8_rg_half4(const uint8_t *wb, const uint8_t *ws_h, const int8_t *ap_b, float32x4_t vda,
-                      float32x4_t *r0, float32x4_t *r1, float32x4_t *r2, float32x4_t *r3) {
-    int32x4_t z = vdupq_n_s32(0), a00 = z, a10 = z, a01 = z, a11 = z;
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-    for (unsigned c = 0u; c < 4u; c++) {
-        const int8_t *wc = (const int8_t *)(wb + c * 64u);
-        const int8_t *ac = ap_b + c * 64u;
-        int8x16_t av0 = vld1q_s8(ac), av1 = vld1q_s8(ac + 16u);
-        int8x16_t w0 = vld1q_s8(wc), w1 = vld1q_s8(wc + 16u);
-        a00 = vmmlaq_s32(a00, w0, av0); a10 = vmmlaq_s32(a10, w1, av0);
-        a01 = vmmlaq_s32(a01, w0, av1); a11 = vmmlaq_s32(a11, w1, av1);
-    }
-    float32x4_t dw = ampk_neon_f16x4_to_f32x4(ws_h);
-    *r0 = vaddq_f32(*r0, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 0)));
-    *r1 = vaddq_f32(*r1, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 1)));
-    *r2 = vaddq_f32(*r2, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 2)));
-    *r3 = vaddq_f32(*r3, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 3)));
-}
-
-/* Pack m (4 or 8) tokens' K_TILE <= 16 blocks into contiguous 2x8 I8MM slices ap[kb][256] + da[kb][8]. */
+/* Pack m (4 or 8) tokens' K_TILE <= 16 blocks into flat contiguous 2x8 I8MM slices ap[16*256] + da[16*8]. */
 __attribute__((noinline))
 static void i8mm_q8_rg_pack_a(const uint8_t *const *a_ptrs, size_t m, size_t b0, size_t kb,
-                              int8_t ap[16][256], float da[16][8]) {
+                              int8_t *ap, float *da) {
     size_t ao = b0 * AMPK_A8_32_BYTES;
     unsigned n_h = (unsigned)(m >> 2);
 #if defined(__clang__)
@@ -128,31 +63,178 @@ static void i8mm_q8_rg_pack_a(const uint8_t *const *a_ptrs, size_t m, size_t b0,
 #pragma clang loop unroll(disable)
 #endif
         for (size_t b = 0u; b < kb; b++) {
-            vst1q_f32(da[b] + da_o, i8mm_f16x4_ptrs(x0, x1, x2, x3));
+            int8_t *ap_b = ap + b * 256u;
+            vst1q_f32(da + b * 8u + da_o, i8mm_f16x4_ptrs(x0, x1, x2, x3));
             int8x16_t l0, h0, l1, h1;
             i8mm_zip_2x8(vld1q_s8((const int8_t *)(x0 + 4u)),  vld1q_s8((const int8_t *)(x1 + 4u)),  &l0, &h0);
             i8mm_zip_2x8(vld1q_s8((const int8_t *)(x2 + 4u)),  vld1q_s8((const int8_t *)(x3 + 4u)),  &l1, &h1);
-            vst1q_s8(ap[b] + 0u   + ap_o, l0); vst1q_s8(ap[b] + 16u  + ap_o, l1);
-            vst1q_s8(ap[b] + 64u  + ap_o, h0); vst1q_s8(ap[b] + 80u  + ap_o, h1);
+            vst1q_s8(ap_b + 0u   + ap_o, l0); vst1q_s8(ap_b + 16u  + ap_o, l1);
+            vst1q_s8(ap_b + 64u  + ap_o, h0); vst1q_s8(ap_b + 80u  + ap_o, h1);
             i8mm_zip_2x8(vld1q_s8((const int8_t *)(x0 + 20u)), vld1q_s8((const int8_t *)(x1 + 20u)), &l0, &h0);
             i8mm_zip_2x8(vld1q_s8((const int8_t *)(x2 + 20u)), vld1q_s8((const int8_t *)(x3 + 20u)), &l1, &h1);
-            vst1q_s8(ap[b] + 128u + ap_o, l0); vst1q_s8(ap[b] + 144u + ap_o, l1);
-            vst1q_s8(ap[b] + 192u + ap_o, h0); vst1q_s8(ap[b] + 208u + ap_o, h1);
+            vst1q_s8(ap_b + 128u + ap_o, l0); vst1q_s8(ap_b + 144u + ap_o, l1);
+            vst1q_s8(ap_b + 192u + ap_o, h0); vst1q_s8(ap_b + 208u + ap_o, h1);
             x0 += AMPK_A8_32_BYTES; x1 += AMPK_A8_32_BYTES;
             x2 += AMPK_A8_32_BYTES; x3 += AMPK_A8_32_BYTES;
         }
     }
 }
 
+/* Single contiguous pass over kb blocks for one 4-row half of m=8 Layout-2 Q8_0 (unrolled c=0..3). */
+static inline __attribute__((always_inline))
+void i8mm_q8_rg_m8_half(const uint8_t *wqb, const uint8_t *wsb, unsigned half, size_t kb,
+                        int is_first, int is_last, const int8_t *ap, const float *da,
+                        float *dh, float acc_h[8][4]) {
+    float32x4_t zf = vdupq_n_f32(0.0f);
+    const uint8_t *wh = wqb + half * 32u, *sh = wsb + half * 8u;
+    float32x4_t re0, re1, re2, re3, re4, re5, re6, re7;
+    float32x4_t ro0, ro1, ro2, ro3, ro4, ro5, ro6, ro7;
+    if (is_first) {
+        re0 = zf; re1 = zf; re2 = zf; re3 = zf; re4 = zf; re5 = zf; re6 = zf; re7 = zf;
+        ro0 = zf; ro1 = zf; ro2 = zf; ro3 = zf; ro4 = zf; ro5 = zf; ro6 = zf; ro7 = zf;
+    } else {
+        re0 = vld1q_f32(dh + 0u);  re1 = vld1q_f32(dh + 8u);
+        re2 = vld1q_f32(dh + 16u); re3 = vld1q_f32(dh + 24u);
+        re4 = vld1q_f32(dh + 32u); re5 = vld1q_f32(dh + 40u);
+        re6 = vld1q_f32(dh + 48u); re7 = vld1q_f32(dh + 56u);
+        ro0 = vld1q_f32(acc_h[0]); ro1 = vld1q_f32(acc_h[1]);
+        ro2 = vld1q_f32(acc_h[2]); ro3 = vld1q_f32(acc_h[3]);
+        ro4 = vld1q_f32(acc_h[4]); ro5 = vld1q_f32(acc_h[5]);
+        ro6 = vld1q_f32(acc_h[6]); ro7 = vld1q_f32(acc_h[7]);
+    }
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (size_t b = 0u; b < kb; b++) {
+        if (half == 0u && b + 2u < kb) {
+            const uint8_t *pf = wqb + (b + 2u) * 256u;
+            __builtin_prefetch(pf + 0u,   0, 0);
+            __builtin_prefetch(pf + 128u, 0, 0);
+            __builtin_prefetch(wsb + (b + 2u) * 16u, 0, 0);
+        }
+        int32x4_t z = vdupq_n_s32(0);
+        int32x4_t a00 = z, a10 = z, a01 = z, a11 = z, a02 = z, a12 = z, a03 = z, a13 = z;
+        const uint8_t *wb = wh + b * 256u;
+        const int8_t *ap_b = ap + b * 256u;
+        const float *da_b = da + b * 8u;
+        for (unsigned c = 0u; c < 4u; c++) {
+            const int8_t *wc = (const int8_t *)(wb + c * 64u);
+            const int8_t *ac = ap_b + c * 64u;
+            int8x16_t w0 = vld1q_s8(wc), w1 = vld1q_s8(wc + 16u);
+            int8x16_t av0 = vld1q_s8(ac), av1 = vld1q_s8(ac + 16u);
+            a00 = vmmlaq_s32(a00, w0, av0); a10 = vmmlaq_s32(a10, w1, av0);
+            a01 = vmmlaq_s32(a01, w0, av1); a11 = vmmlaq_s32(a11, w1, av1);
+            av0 = vld1q_s8(ac + 32u); av1 = vld1q_s8(ac + 48u);
+            a02 = vmmlaq_s32(a02, w0, av0); a12 = vmmlaq_s32(a12, w1, av0);
+            a03 = vmmlaq_s32(a03, w0, av1); a13 = vmmlaq_s32(a13, w1, av1);
+        }
+        float32x4_t dw = ampk_neon_f16x4_to_f32x4(sh + b * 16u);
+        if ((b & 1u) == 0u) {
+            float32x4_t vda = vld1q_f32(da_b);
+            re0 = vaddq_f32(re0, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 0)));
+            re1 = vaddq_f32(re1, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 1)));
+            re2 = vaddq_f32(re2, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 2)));
+            re3 = vaddq_f32(re3, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 3)));
+            vda = vld1q_f32(da_b + 4u);
+            re4 = vaddq_f32(re4, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a02, a12)), vmulq_laneq_f32(dw, vda, 0)));
+            re5 = vaddq_f32(re5, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a02, a12)), vmulq_laneq_f32(dw, vda, 1)));
+            re6 = vaddq_f32(re6, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a03, a13)), vmulq_laneq_f32(dw, vda, 2)));
+            re7 = vaddq_f32(re7, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a03, a13)), vmulq_laneq_f32(dw, vda, 3)));
+        } else {
+            float32x4_t vda = vld1q_f32(da_b);
+            ro0 = vaddq_f32(ro0, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 0)));
+            ro1 = vaddq_f32(ro1, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 1)));
+            ro2 = vaddq_f32(ro2, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 2)));
+            ro3 = vaddq_f32(ro3, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 3)));
+            vda = vld1q_f32(da_b + 4u);
+            ro4 = vaddq_f32(ro4, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a02, a12)), vmulq_laneq_f32(dw, vda, 0)));
+            ro5 = vaddq_f32(ro5, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a02, a12)), vmulq_laneq_f32(dw, vda, 1)));
+            ro6 = vaddq_f32(ro6, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a03, a13)), vmulq_laneq_f32(dw, vda, 2)));
+            ro7 = vaddq_f32(ro7, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a03, a13)), vmulq_laneq_f32(dw, vda, 3)));
+        }
+    }
+    if (is_last) {
+        vst1q_f32(dh + 0u,  vaddq_f32(re0, ro0)); vst1q_f32(dh + 8u,  vaddq_f32(re1, ro1));
+        vst1q_f32(dh + 16u, vaddq_f32(re2, ro2)); vst1q_f32(dh + 24u, vaddq_f32(re3, ro3));
+        vst1q_f32(dh + 32u, vaddq_f32(re4, ro4)); vst1q_f32(dh + 40u, vaddq_f32(re5, ro5));
+        vst1q_f32(dh + 48u, vaddq_f32(re6, ro6)); vst1q_f32(dh + 56u, vaddq_f32(re7, ro7));
+    } else {
+        vst1q_f32(dh + 0u,  re0); vst1q_f32(dh + 8u,  re1);
+        vst1q_f32(dh + 16u, re2); vst1q_f32(dh + 24u, re3);
+        vst1q_f32(dh + 32u, re4); vst1q_f32(dh + 40u, re5);
+        vst1q_f32(dh + 48u, re6); vst1q_f32(dh + 56u, re7);
+        vst1q_f32(acc_h[0], ro0); vst1q_f32(acc_h[1], ro1);
+        vst1q_f32(acc_h[2], ro2); vst1q_f32(acc_h[3], ro3);
+        vst1q_f32(acc_h[4], ro4); vst1q_f32(acc_h[5], ro5);
+        vst1q_f32(acc_h[6], ro6); vst1q_f32(acc_h[7], ro7);
+    }
+}
+
+/* Single contiguous pass over kb blocks for one 4-row half of m=4 Layout-2 Q8_0 (even+odd accs live, 0 spills). */
+static inline __attribute__((always_inline))
+void i8mm_q8_rg_m4_half(const uint8_t *wqb, const uint8_t *wsb, unsigned half, size_t kb,
+                        int is_first, int is_last, const int8_t *ap, const float *da,
+                        float *dh, float acc_h[8][4]) {
+    float32x4_t zf = vdupq_n_f32(0.0f);
+    const uint8_t *wh = wqb + half * 32u, *sh = wsb + half * 8u;
+    float32x4_t re0, re1, re2, re3, ro0, ro1, ro2, ro3;
+    if (is_first) {
+        re0 = zf; re1 = zf; re2 = zf; re3 = zf;
+        ro0 = zf; ro1 = zf; ro2 = zf; ro3 = zf;
+    } else {
+        re0 = vld1q_f32(dh + 0u);  re1 = vld1q_f32(dh + 8u);
+        re2 = vld1q_f32(dh + 16u); re3 = vld1q_f32(dh + 24u);
+        ro0 = vld1q_f32(acc_h[0]); ro1 = vld1q_f32(acc_h[1]);
+        ro2 = vld1q_f32(acc_h[2]); ro3 = vld1q_f32(acc_h[3]);
+    }
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (size_t b = 0u; b < kb; b++) {
+        int32x4_t z = vdupq_n_s32(0), a00 = z, a10 = z, a01 = z, a11 = z;
+        const uint8_t *wb = wh + b * 256u;
+        const int8_t *ap_b = ap + b * 256u;
+        for (unsigned c = 0u; c < 4u; c++) {
+            const int8_t *wc = (const int8_t *)(wb + c * 64u);
+            const int8_t *ac = ap_b + c * 64u;
+            int8x16_t av0 = vld1q_s8(ac), av1 = vld1q_s8(ac + 16u);
+            int8x16_t w0 = vld1q_s8(wc), w1 = vld1q_s8(wc + 16u);
+            a00 = vmmlaq_s32(a00, w0, av0); a10 = vmmlaq_s32(a10, w1, av0);
+            a01 = vmmlaq_s32(a01, w0, av1); a11 = vmmlaq_s32(a11, w1, av1);
+        }
+        float32x4_t dw = ampk_neon_f16x4_to_f32x4(sh + b * 16u);
+        float32x4_t vda = vld1q_f32(da + b * 8u);
+        if ((b & 1u) == 0u) {
+            re0 = vaddq_f32(re0, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 0)));
+            re1 = vaddq_f32(re1, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 1)));
+            re2 = vaddq_f32(re2, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 2)));
+            re3 = vaddq_f32(re3, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 3)));
+        } else {
+            ro0 = vaddq_f32(ro0, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 0)));
+            ro1 = vaddq_f32(ro1, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a00, a10)), vmulq_laneq_f32(dw, vda, 1)));
+            ro2 = vaddq_f32(ro2, vmulq_f32(vcvtq_f32_s32(vuzp1q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 2)));
+            ro3 = vaddq_f32(ro3, vmulq_f32(vcvtq_f32_s32(vuzp2q_s32(a01, a11)), vmulq_laneq_f32(dw, vda, 3)));
+        }
+    }
+    if (is_last) {
+        vst1q_f32(dh + 0u,  vaddq_f32(re0, ro0)); vst1q_f32(dh + 8u,  vaddq_f32(re1, ro1));
+        vst1q_f32(dh + 16u, vaddq_f32(re2, ro2)); vst1q_f32(dh + 24u, vaddq_f32(re3, ro3));
+    } else {
+        vst1q_f32(dh + 0u,  re0); vst1q_f32(dh + 8u,  re1);
+        vst1q_f32(dh + 16u, re2); vst1q_f32(dh + 24u, re3);
+        vst1q_f32(acc_h[0], ro0); vst1q_f32(acc_h[1], ro1);
+        vst1q_f32(acc_h[2], ro2); vst1q_f32(acc_h[3], ro3);
+    }
+}
+
 /* Static register-resident single-sweep Layout-2 Q8_0 core (requires m in {4, 8}, 1 <= n_rg <= 8, nb > 0;
- * splits 8 rows into lo4/hi4 half-groups and even/odd parity passes so ONLY 8 float accs stay live (0 spills!),
- * storing intermediate even accs directly in out[] and only odd accs in acc_o[8][2][8][4]). */
+ * streams each 4-row half contiguously once per K-tile with both even and odd float accs live in NEON regs). */
 __attribute__((noinline))
 static void i8mm_dot_q8_0_l2_rg_core(const uint8_t *wq, const uint8_t *ws,
                                      size_t q_rg_bytes, size_t s_rg_bytes, size_t n_rg,
                                      const uint8_t *const *a_ptrs, size_t m, size_t nb, float *out) {
-    int8_t ap[16][256];
-    float da[16][8];
+    int8_t ap[16u * 256u];
+    float da[16u * 8u];
     float acc_o[8][2][8][4];
     for (size_t b0 = 0u; b0 < nb; b0 += 16u) {
         size_t kb = (nb - b0 < 16u) ? (nb - b0) : 16u;
@@ -161,7 +243,6 @@ static void i8mm_dot_q8_0_l2_rg_core(const uint8_t *wq, const uint8_t *ws,
         const uint8_t *wqb = wq + b0 * 256u;
         const uint8_t *wsb = ws + b0 * 16u;
         for (size_t rg = 0u; rg < n_rg; rg++) {
-            float32x4_t zf = vdupq_n_f32(0.0f);
             float *dst = out + rg * (m * 8u);
             if (rg + 1u < n_rg) {
                 __builtin_prefetch(wqb + q_rg_bytes, 0, 0);
@@ -172,106 +253,16 @@ static void i8mm_dot_q8_0_l2_rg_core(const uint8_t *wq, const uint8_t *ws,
 #pragma clang loop unroll(disable)
 #endif
                 for (unsigned half = 0u; half < 2u; half++) {
-                    float *dh = dst + half * 4u;
-                    const uint8_t *wh = wqb + half * 32u;
-                    const uint8_t *sh = wsb + half * 8u;
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                    for (unsigned eo = 0u; eo < 2u; eo++) {
-                        float32x4_t r0, r1, r2, r3, r4, r5, r6, r7;
-                        if (is_first) {
-                            r0 = zf; r1 = zf; r2 = zf; r3 = zf; r4 = zf; r5 = zf; r6 = zf; r7 = zf;
-                        } else if (eo == 0u) {
-                            r0 = vld1q_f32(dh + 0u);  r1 = vld1q_f32(dh + 8u);
-                            r2 = vld1q_f32(dh + 16u); r3 = vld1q_f32(dh + 24u);
-                            r4 = vld1q_f32(dh + 32u); r5 = vld1q_f32(dh + 40u);
-                            r6 = vld1q_f32(dh + 48u); r7 = vld1q_f32(dh + 56u);
-                        } else {
-                            r0 = vld1q_f32(acc_o[rg][half][0]); r1 = vld1q_f32(acc_o[rg][half][1]);
-                            r2 = vld1q_f32(acc_o[rg][half][2]); r3 = vld1q_f32(acc_o[rg][half][3]);
-                            r4 = vld1q_f32(acc_o[rg][half][4]); r5 = vld1q_f32(acc_o[rg][half][5]);
-                            r6 = vld1q_f32(acc_o[rg][half][6]); r7 = vld1q_f32(acc_o[rg][half][7]);
-                        }
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                        for (size_t b = eo; b < kb; b += 2u) {
-                            if (half == 0u && eo == 0u && b + 3u < kb) {
-                                const uint8_t *pf = wqb + (b + 2u) * 256u;
-                                __builtin_prefetch(pf + 0u,   0, 0);
-                                __builtin_prefetch(pf + 128u, 0, 0);
-                                __builtin_prefetch(pf + 256u, 0, 0);
-                                __builtin_prefetch(pf + 384u, 0, 0);
-                                __builtin_prefetch(wsb + (b + 2u) * 16u, 0, 0);
-                            }
-                            i8mm_q8_rg_half8(wh + b * 256u, sh + b * 16u, ap[b], da[b],
-                                             &r0, &r1, &r2, &r3, &r4, &r5, &r6, &r7);
-                        }
-                        if (eo == 0u) {
-                            vst1q_f32(dh + 0u,  r0); vst1q_f32(dh + 8u,  r1);
-                            vst1q_f32(dh + 16u, r2); vst1q_f32(dh + 24u, r3);
-                            vst1q_f32(dh + 32u, r4); vst1q_f32(dh + 40u, r5);
-                            vst1q_f32(dh + 48u, r6); vst1q_f32(dh + 56u, r7);
-                        } else if (is_last) {
-                            vst1q_f32(dh + 0u,  vaddq_f32(vld1q_f32(dh + 0u),  r0));
-                            vst1q_f32(dh + 8u,  vaddq_f32(vld1q_f32(dh + 8u),  r1));
-                            vst1q_f32(dh + 16u, vaddq_f32(vld1q_f32(dh + 16u), r2));
-                            vst1q_f32(dh + 24u, vaddq_f32(vld1q_f32(dh + 24u), r3));
-                            vst1q_f32(dh + 32u, vaddq_f32(vld1q_f32(dh + 32u), r4));
-                            vst1q_f32(dh + 40u, vaddq_f32(vld1q_f32(dh + 40u), r5));
-                            vst1q_f32(dh + 48u, vaddq_f32(vld1q_f32(dh + 48u), r6));
-                            vst1q_f32(dh + 56u, vaddq_f32(vld1q_f32(dh + 56u), r7));
-                        } else {
-                            vst1q_f32(acc_o[rg][half][0], r0); vst1q_f32(acc_o[rg][half][1], r1);
-                            vst1q_f32(acc_o[rg][half][2], r2); vst1q_f32(acc_o[rg][half][3], r3);
-                            vst1q_f32(acc_o[rg][half][4], r4); vst1q_f32(acc_o[rg][half][5], r5);
-                            vst1q_f32(acc_o[rg][half][6], r6); vst1q_f32(acc_o[rg][half][7], r7);
-                        }
-                    }
+                    i8mm_q8_rg_m8_half(wqb, wsb, half, kb, is_first, is_last, ap, da,
+                                       dst + half * 4u, acc_o[rg][half]);
                 }
             } else {
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
                 for (unsigned half = 0u; half < 2u; half++) {
-                    float *dh = dst + half * 4u;
-                    const uint8_t *wh = wqb + half * 32u;
-                    const uint8_t *sh = wsb + half * 8u;
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                    for (unsigned eo = 0u; eo < 2u; eo++) {
-                        float32x4_t r0, r1, r2, r3;
-                        if (is_first) {
-                            r0 = zf; r1 = zf; r2 = zf; r3 = zf;
-                        } else if (eo == 0u) {
-                            r0 = vld1q_f32(dh + 0u);  r1 = vld1q_f32(dh + 8u);
-                            r2 = vld1q_f32(dh + 16u); r3 = vld1q_f32(dh + 24u);
-                        } else {
-                            r0 = vld1q_f32(acc_o[rg][half][0]); r1 = vld1q_f32(acc_o[rg][half][1]);
-                            r2 = vld1q_f32(acc_o[rg][half][2]); r3 = vld1q_f32(acc_o[rg][half][3]);
-                        }
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                        for (size_t b = eo; b < kb; b += 2u) {
-                            i8mm_q8_rg_half4(wh + b * 256u, sh + b * 16u, ap[b], vld1q_f32(da[b]),
-                                             &r0, &r1, &r2, &r3);
-                        }
-                        if (eo == 0u) {
-                            vst1q_f32(dh + 0u,  r0); vst1q_f32(dh + 8u,  r1);
-                            vst1q_f32(dh + 16u, r2); vst1q_f32(dh + 24u, r3);
-                        } else if (is_last) {
-                            vst1q_f32(dh + 0u,  vaddq_f32(vld1q_f32(dh + 0u),  r0));
-                            vst1q_f32(dh + 8u,  vaddq_f32(vld1q_f32(dh + 8u),  r1));
-                            vst1q_f32(dh + 16u, vaddq_f32(vld1q_f32(dh + 16u), r2));
-                            vst1q_f32(dh + 24u, vaddq_f32(vld1q_f32(dh + 24u), r3));
-                        } else {
-                            vst1q_f32(acc_o[rg][half][0], r0); vst1q_f32(acc_o[rg][half][1], r1);
-                            vst1q_f32(acc_o[rg][half][2], r2); vst1q_f32(acc_o[rg][half][3], r3);
-                        }
-                    }
+                    i8mm_q8_rg_m4_half(wqb, wsb, half, kb, is_first, is_last, ap, da,
+                                       dst + half * 4u, acc_o[rg][half]);
                 }
             }
             if (rg + 1u < n_rg) {
@@ -454,32 +445,46 @@ static void i8mm_pack_a8_256_8t(const uint8_t *const a_ptrs[8], size_t ao, int16
     }
 }
 
-/* Inline streaming 16-byte 4-row x 8-token packed-A smmla + scale-MLA (16 smmla, 2 temp accs -> 0 spills). */
-#define I8MM_4X8_PK_MLA(W0_, W1_, W2_, W3_, AP_, VSC_) do { \
-    int8x16_t w01a_, w01b_, w23a_, w23b_, a0_, a1_; \
+/* Inline streaming 32-byte (2x16B) 4-row x 8-token packed-A smmla + scale-MLA (32 smmla, 4 uzp/mla pairs). */
+#define I8MM_4X8_PK32_MLA(W0A_, W1A_, W2A_, W3A_, W0B_, W1B_, W2B_, W3B_, AP0_, AP1_, VSC_) do { \
+    int8x16_t w01a_, w01b_, w23a_, w23b_, w01c_, w01d_, w23c_, w23d_, a0_, a1_; \
     int32x4_t m01_, m23_; \
-    const int8_t *p_ = (AP_); \
+    const int8_t *p0_ = (AP0_), *p1_ = (AP1_); \
     int32x4_t vsc_ = (VSC_); \
-    i8mm_zip_2x8((W0_), (W1_), &w01a_, &w01b_); \
-    i8mm_zip_2x8((W2_), (W3_), &w23a_, &w23b_); \
-    a0_ = vld1q_s8(p_ + 0u);  a1_ = vld1q_s8(p_ + 16u); \
+    i8mm_zip_2x8((W0A_), (W1A_), &w01a_, &w01b_); \
+    i8mm_zip_2x8((W2A_), (W3A_), &w23a_, &w23b_); \
+    i8mm_zip_2x8((W0B_), (W1B_), &w01c_, &w01d_); \
+    i8mm_zip_2x8((W2B_), (W3B_), &w23c_, &w23d_); \
+    a0_ = vld1q_s8(p0_ + 0u);  a1_ = vld1q_s8(p0_ + 16u); \
     m01_ = vmmlaq_s32(vmmlaq_s32(z, w01a_, a0_), w01b_, a1_); \
     m23_ = vmmlaq_s32(vmmlaq_s32(z, w23a_, a0_), w23b_, a1_); \
+    a0_ = vld1q_s8(p1_ + 0u);  a1_ = vld1q_s8(p1_ + 16u); \
+    m01_ = vmmlaq_s32(vmmlaq_s32(m01_, w01c_, a0_), w01d_, a1_); \
+    m23_ = vmmlaq_s32(vmmlaq_s32(m23_, w23c_, a0_), w23d_, a1_); \
     vss0 = vmlaq_s32(vss0, vuzp1q_s32(m01_, m23_), vsc_); \
     vss1 = vmlaq_s32(vss1, vuzp2q_s32(m01_, m23_), vsc_); \
-    a0_ = vld1q_s8(p_ + 32u); a1_ = vld1q_s8(p_ + 48u); \
+    a0_ = vld1q_s8(p0_ + 32u); a1_ = vld1q_s8(p0_ + 48u); \
     m01_ = vmmlaq_s32(vmmlaq_s32(z, w01a_, a0_), w01b_, a1_); \
     m23_ = vmmlaq_s32(vmmlaq_s32(z, w23a_, a0_), w23b_, a1_); \
+    a0_ = vld1q_s8(p1_ + 32u); a1_ = vld1q_s8(p1_ + 48u); \
+    m01_ = vmmlaq_s32(vmmlaq_s32(m01_, w01c_, a0_), w01d_, a1_); \
+    m23_ = vmmlaq_s32(vmmlaq_s32(m23_, w23c_, a0_), w23d_, a1_); \
     vss2 = vmlaq_s32(vss2, vuzp1q_s32(m01_, m23_), vsc_); \
     vss3 = vmlaq_s32(vss3, vuzp2q_s32(m01_, m23_), vsc_); \
-    a0_ = vld1q_s8(p_ + 64u); a1_ = vld1q_s8(p_ + 80u); \
+    a0_ = vld1q_s8(p0_ + 64u); a1_ = vld1q_s8(p0_ + 80u); \
     m01_ = vmmlaq_s32(vmmlaq_s32(z, w01a_, a0_), w01b_, a1_); \
     m23_ = vmmlaq_s32(vmmlaq_s32(z, w23a_, a0_), w23b_, a1_); \
+    a0_ = vld1q_s8(p1_ + 64u); a1_ = vld1q_s8(p1_ + 80u); \
+    m01_ = vmmlaq_s32(vmmlaq_s32(m01_, w01c_, a0_), w01d_, a1_); \
+    m23_ = vmmlaq_s32(vmmlaq_s32(m23_, w23c_, a0_), w23d_, a1_); \
     vss4 = vmlaq_s32(vss4, vuzp1q_s32(m01_, m23_), vsc_); \
     vss5 = vmlaq_s32(vss5, vuzp2q_s32(m01_, m23_), vsc_); \
-    a0_ = vld1q_s8(p_ + 96u); a1_ = vld1q_s8(p_ + 112u); \
+    a0_ = vld1q_s8(p0_ + 96u); a1_ = vld1q_s8(p0_ + 112u); \
     m01_ = vmmlaq_s32(vmmlaq_s32(z, w01a_, a0_), w01b_, a1_); \
     m23_ = vmmlaq_s32(vmmlaq_s32(z, w23a_, a0_), w23b_, a1_); \
+    a0_ = vld1q_s8(p1_ + 96u); a1_ = vld1q_s8(p1_ + 112u); \
+    m01_ = vmmlaq_s32(vmmlaq_s32(m01_, w01c_, a0_), w01d_, a1_); \
+    m23_ = vmmlaq_s32(vmmlaq_s32(m23_, w23c_, a0_), w23d_, a1_); \
     vss6 = vmlaq_s32(vss6, vuzp1q_s32(m01_, m23_), vsc_); \
     vss7 = vmlaq_s32(vss7, vuzp2q_s32(m01_, m23_), vsc_); \
 } while (0)
@@ -600,29 +605,32 @@ static void i8mm_dot_q4_k_4r_core(const uint8_t *hdr, size_t h_stride, size_t h_
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
-            for (unsigned p = 0u; p < 4u; p++) {
-                uint16x8_t sc16 = vmovl_u8(vget_low_u8(sc_01));
-                sc_01 = vextq_u8(sc_01, sc_23, 8);
-                sc_23 = vextq_u8(sc_23, sc_23, 8);
-                unsigned qo = p * 32u, sl = p * 4u;
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                for (unsigned h16 = 0u; h16 < 2u; h16++) {
-                    unsigned qoff = qo + h16 * 16u;
-                    uint8x16_t b0 = vld1q_u8(q0 + qoff), b1 = vld1q_u8(q1 + qoff);
-                    uint8x16_t b2 = vld1q_u8(q2 + qoff), b3 = vld1q_u8(q3 + qoff);
-                    I8MM_4X8_PK_MLA(vreinterpretq_s8_u8(vandq_u8(b0, low_mask)),
-                                    vreinterpretq_s8_u8(vandq_u8(b1, low_mask)),
-                                    vreinterpretq_s8_u8(vandq_u8(b2, low_mask)),
-                                    vreinterpretq_s8_u8(vandq_u8(b3, low_mask)),
-                                    ap[sl + h16], vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(sc16))));
-                    I8MM_4X8_PK_MLA(vreinterpretq_s8_u8(vshrq_n_u8(b0, 4)),
-                                    vreinterpretq_s8_u8(vshrq_n_u8(b1, 4)),
-                                    vreinterpretq_s8_u8(vshrq_n_u8(b2, 4)),
-                                    vreinterpretq_s8_u8(vshrq_n_u8(b3, 4)),
-                                    ap[sl + 2u + h16], vreinterpretq_s32_u32(vmovl_u16(vget_high_u16(sc16))));
+            for (unsigned sb = 0u; sb < 8u; sb++) {
+                unsigned qo = (sb >> 1) * 32u, sl = sb * 2u;
+                int32x4_t vsc = vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(vmovl_u8(vget_low_u8(sc_01)))));
+                sc_01 = vextq_u8(sc_01, sc_23, 4);
+                sc_23 = vextq_u8(sc_23, sc_23, 4);
+                int8x16_t w0a, w1a, w2a, w3a, w0b, w1b, w2b, w3b;
+                if ((sb & 1u) == 0u) {
+                    w0a = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q0 + qo),       low_mask));
+                    w1a = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q1 + qo),       low_mask));
+                    w2a = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q2 + qo),       low_mask));
+                    w3a = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q3 + qo),       low_mask));
+                    w0b = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q0 + qo + 16u), low_mask));
+                    w1b = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q1 + qo + 16u), low_mask));
+                    w2b = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q2 + qo + 16u), low_mask));
+                    w3b = vreinterpretq_s8_u8(vandq_u8(vld1q_u8(q3 + qo + 16u), low_mask));
+                } else {
+                    w0a = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q0 + qo),       4));
+                    w1a = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q1 + qo),       4));
+                    w2a = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q2 + qo),       4));
+                    w3a = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q3 + qo),       4));
+                    w0b = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q0 + qo + 16u), 4));
+                    w1b = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q1 + qo + 16u), 4));
+                    w2b = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q2 + qo + 16u), 4));
+                    w3b = vreinterpretq_s8_u8(vshrq_n_u8(vld1q_u8(q3 + qo + 16u), 4));
                 }
+                I8MM_4X8_PK32_MLA(w0a, w1a, w2a, w3a, w0b, w1b, w2b, w3b, ap[sl], ap[sl + 1u], vsc);
             }
             float32x4_t vdw, vdm;
             i8mm_q4k_load_dm(h0, h1, h2, h3, &vdw, &vdm);
@@ -691,39 +699,56 @@ static void i8mm_dot_q6_k_4r_core(const uint8_t *hdr, size_t h_stride, size_t h_
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
-            for (unsigned k = 0u; k < 4u; k++) {
-                unsigned half = k >> 1, is = k & 1u;
-                unsigned ql_base = half * 64u + is * 16u;
-                unsigned qh_off = 128u + half * 32u + is * 16u;
-                unsigned sl_base = half * 8u + is;
-                uint8x16_t qh0 = vld1q_u8(q0 + qh_off), qh1 = vld1q_u8(q1 + qh_off);
-                uint8x16_t qh2 = vld1q_u8(q2 + qh_off), qh3 = vld1q_u8(q3 + qh_off);
+            for (unsigned half = 0u; half < 2u; half++) {
+                int8x8_t s0 = vld1_s8((const int8_t *)(h0 + half * 8u));
+                int8x8_t s1 = vld1_s8((const int8_t *)(h1 + half * 8u));
+                int8x8_t s2 = vld1_s8((const int8_t *)(h2 + half * 8u));
+                int8x8_t s3 = vld1_s8((const int8_t *)(h3 + half * 8u));
+                int8x8_t z01a = vzip1_s8(s0, s1), z01b = vzip2_s8(s0, s1);
+                int8x8_t z23a = vzip1_s8(s2, s3), z23b = vzip2_s8(s2, s3);
+                int32x2_t t01 = vreinterpret_s32_s16(vzip1_s16(vreinterpret_s16_s8(z01a), vreinterpret_s16_s8(z23a)));
+                int32x2_t t23 = vreinterpret_s32_s16(vzip2_s16(vreinterpret_s16_s8(z01a), vreinterpret_s16_s8(z23a)));
+                int32x2_t t45 = vreinterpret_s32_s16(vzip1_s16(vreinterpret_s16_s8(z01b), vreinterpret_s16_s8(z23b)));
+                int32x2_t t67 = vreinterpret_s32_s16(vzip2_s16(vreinterpret_s16_s8(z01b), vreinterpret_s16_s8(z23b)));
+                int8x16_t sc_a = vreinterpretq_s8_s32(vcombine_s32(vzip1_s32(t01, t23), vzip2_s32(t01, t23)));
+                int8x16_t sc_b = vreinterpretq_s8_s32(vcombine_s32(vzip1_s32(t45, t67), vzip2_s32(t45, t67)));
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
-                for (unsigned p2 = 0u; p2 < 2u; p2++) {
-                    unsigned ql_off = ql_base + p2 * 32u;
-                    unsigned sl_a = sl_base + p2 * 2u, sl_b = sl_a + 4u;
-                    uint8x16_t ql0 = vld1q_u8(q0 + ql_off), ql1 = vld1q_u8(q1 + ql_off);
-                    uint8x16_t ql2 = vld1q_u8(q2 + ql_off), ql3 = vld1q_u8(q3 + ql_off);
-                    I8MM_4X8_PK_MLA_SUB(
-                        vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(ql0, qh0, 4), m3f)),
-                        vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(ql1, qh1, 4), m3f)),
-                        vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(ql2, qh2, 4), m3f)),
-                        vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(ql3, qh3, 4), m3f)),
-                        ap[sl_a],
-                        i8mm_s32x4_regs((int8_t)h0[sl_a], (int8_t)h1[sl_a], (int8_t)h2[sl_a], (int8_t)h3[sl_a]),
-                        b32[sl_a]);
-                    I8MM_4X8_PK_MLA_SUB(
-                        vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh0, m30), ql0, 4)),
-                        vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh1, m30), ql1, 4)),
-                        vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh2, m30), ql2, 4)),
-                        vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh3, m30), ql3, 4)),
-                        ap[sl_b],
-                        i8mm_s32x4_regs((int8_t)h0[sl_b], (int8_t)h1[sl_b], (int8_t)h2[sl_b], (int8_t)h3[sl_b]),
-                        b32[sl_b]);
-                    qh0 = vshrq_n_u8(qh0, 2); qh1 = vshrq_n_u8(qh1, 2);
-                    qh2 = vshrq_n_u8(qh2, 2); qh3 = vshrq_n_u8(qh3, 2);
+                for (unsigned is = 0u; is < 2u; is++) {
+                    unsigned ql_base = half * 64u + is * 16u;
+                    unsigned qh_off = 128u + half * 32u + is * 16u;
+                    unsigned sl_base = half * 8u + is;
+                    uint8x16_t qh0 = vld1q_u8(q0 + qh_off), qh1 = vld1q_u8(q1 + qh_off);
+                    uint8x16_t qh2 = vld1q_u8(q2 + qh_off), qh3 = vld1q_u8(q3 + qh_off);
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+                    for (unsigned j = 0u; j < 4u; j++) {
+                        unsigned p2 = j >> 1, ab = j & 1u;
+                        unsigned ql_off = ql_base + p2 * 32u;
+                        unsigned sl = sl_base + p2 * 2u + ab * 4u;
+                        int8x16_t w0, w1, w2, w3;
+                        int32x4_t vsc;
+                        if (ab == 0u) {
+                            w0 = vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(vld1q_u8(q0 + ql_off), qh0, 4), m3f));
+                            w1 = vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(vld1q_u8(q1 + ql_off), qh1, 4), m3f));
+                            w2 = vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(vld1q_u8(q2 + ql_off), qh2, 4), m3f));
+                            w3 = vreinterpretq_s8_u8(vandq_u8(vsliq_n_u8(vld1q_u8(q3 + ql_off), qh3, 4), m3f));
+                            vsc = vmovl_s16(vget_low_s16(vmovl_s8(vget_low_s8(sc_a))));
+                            sc_a = vextq_s8(sc_a, sc_a, 4);
+                        } else {
+                            w0 = vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh0, m30), vld1q_u8(q0 + ql_off), 4));
+                            w1 = vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh1, m30), vld1q_u8(q1 + ql_off), 4));
+                            w2 = vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh2, m30), vld1q_u8(q2 + ql_off), 4));
+                            w3 = vreinterpretq_s8_u8(vsraq_n_u8(vandq_u8(qh3, m30), vld1q_u8(q3 + ql_off), 4));
+                            vsc = vmovl_s16(vget_low_s16(vmovl_s8(vget_low_s8(sc_b))));
+                            sc_b = vextq_s8(sc_b, sc_b, 4);
+                            qh0 = vshrq_n_u8(qh0, 2); qh1 = vshrq_n_u8(qh1, 2);
+                            qh2 = vshrq_n_u8(qh2, 2); qh3 = vshrq_n_u8(qh3, 2);
+                        }
+                        I8MM_4X8_PK_MLA_SUB(w0, w1, w2, w3, ap[sl], vsc, b32[sl]);
+                    }
                 }
             }
             float32x4_t vdw = i8mm_f16x4_ptrs(h0 + 16u, h1 + 16u, h2 + 16u, h3 + 16u);

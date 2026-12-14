@@ -26,7 +26,7 @@
     {
       "name": "qwen2.5-0.5b-q8.ampk",
       "bytes": 675610624,
-      "sha256": "8ce4f1135274392774ecafe836f6a4d29d9710a7c042b7c82b378742c673296f"
+      "sha256": "e61cc41a47ae3a6ebc7a48bb6592191fd7aaf3e86f7cb263f3f43fd974645ba2"
     },
     {
       "name": "llama-3.2-1b-instruct-q4_k_m.gguf",
@@ -36,7 +36,7 @@
     {
       "name": "llama-3.2-1b-q4km.ampk",
       "bytes": 807337984,
-      "sha256": "782cbfd89e215f11251ad47e74945d2d351e826a9aa974444255deefd67ef668"
+      "sha256": "6f77311365750000ce86916f7c083dde0221dd70a0e22b5a49166d3e2fa495c9"
     },
     {
       "name": "ggml-tiny.en.bin",
@@ -46,7 +46,7 @@
     {
       "name": "whisper-tiny-en.ampk",
       "bytes": 79298560,
-      "sha256": "06f1e2ecbde643e504e0e8ad1c0cd86c17d6ad001eaf92f8d8720e43dc90baae"
+      "sha256": "716c134bab4866a1ab736d8b821ed186f3736d04bc677b8e00a34c5a6a11954b"
     },
     {
       "name": "siglip-f16.ampk",
@@ -82,9 +82,9 @@
       "tier": "auto",
       "n_prompt": 128,
       "n_gen": 64,
-      "prefill_tok_s": 306.32,
-      "decode_tok_s": 112.33,
-      "token_hash": "f57681d9689f0425"
+      "prefill_tok_s": 337.05,
+      "decode_tok_s": 124.83,
+      "token_hash": "592249850ba36d0a"
     },
     {
       "model": "qwen2.5-0.5b-q8.ampk",
@@ -93,9 +93,9 @@
       "tier": "auto",
       "n_prompt": 128,
       "n_gen": 64,
-      "prefill_tok_s": 1094.7,
-      "decode_tok_s": 297.86,
-      "token_hash": "f57681d9689f0425"
+      "prefill_tok_s": 1350.61,
+      "decode_tok_s": 323.3,
+      "token_hash": "592249850ba36d0a"
     },
     {
       "model": "qwen2.5-0.5b-q8.ampk",
@@ -104,9 +104,9 @@
       "tier": "auto",
       "n_prompt": 128,
       "n_gen": 64,
-      "prefill_tok_s": 2286.86,
-      "decode_tok_s": 375.15,
-      "token_hash": "f57681d9689f0425"
+      "prefill_tok_s": 2354.8,
+      "decode_tok_s": 379.23,
+      "token_hash": "592249850ba36d0a"
     },
     {
       "model": "qwen2.5-0.5b-q8.ampk",
@@ -163,9 +163,9 @@
       "tier": "auto",
       "n_prompt": 128,
       "n_gen": 64,
-      "prefill_tok_s": 98.12,
-      "decode_tok_s": 30.86,
-      "token_hash": "778c79af1031cb0a"
+      "prefill_tok_s": 111.65,
+      "decode_tok_s": 38.37,
+      "token_hash": "cdfd571f342e778b"
     },
     {
       "model": "llama-3.2-1b-q4km.ampk",
@@ -174,9 +174,9 @@
       "tier": "auto",
       "n_prompt": 128,
       "n_gen": 64,
-      "prefill_tok_s": 377.94,
-      "decode_tok_s": 111.63,
-      "token_hash": "778c79af1031cb0a"
+      "prefill_tok_s": 405.79,
+      "decode_tok_s": 124.58,
+      "token_hash": "cdfd571f342e778b"
     },
     {
       "model": "llama-3.2-1b-q4km.ampk",
@@ -185,9 +185,9 @@
       "tier": "auto",
       "n_prompt": 128,
       "n_gen": 64,
-      "prefill_tok_s": 723.18,
-      "decode_tok_s": 184.71,
-      "token_hash": "778c79af1031cb0a"
+      "prefill_tok_s": 785.66,
+      "decode_tok_s": 195.21,
+      "token_hash": "cdfd571f342e778b"
     },
     {
       "model": "llama-3.2-1b-q4km.ampk",
@@ -351,10 +351,10 @@
       "model": "whisper-tiny-en.ampk",
       "threads": 1,
       "audio_ms": 11000.0,
-      "encode_ms": 797.86,
-      "decode_ms": 60.65,
-      "total_ms": 858.5,
-      "rtf": 0.078,
+      "encode_ms": 757.91,
+      "decode_ms": 48.91,
+      "total_ms": 806.82,
+      "rtf": 0.0733,
       "n_tokens": 28,
       "transcript": "<|0.00|> And so my fellow Americans ask not what your country can do for you<|8.00|><|8.00|> ask what you can do for your country.<|11.00|>",
       "token_hash": "1d37f6810d7476d3",
@@ -364,10 +364,10 @@
       "model": "whisper-tiny-en.ampk",
       "threads": 4,
       "audio_ms": 11000.0,
-      "encode_ms": 205.65,
-      "decode_ms": 23.05,
-      "total_ms": 228.7,
-      "rtf": 0.0208,
+      "encode_ms": 208.75,
+      "decode_ms": 17.23,
+      "total_ms": 225.98,
+      "rtf": 0.0205,
       "n_tokens": 28,
       "transcript": "<|0.00|> And so my fellow Americans ask not what your country can do for you<|8.00|><|8.00|> ask what you can do for your country.<|11.00|>",
       "token_hash": "1d37f6810d7476d3",
@@ -377,10 +377,10 @@
       "model": "whisper-tiny-en.ampk",
       "threads": 8,
       "audio_ms": 11000.0,
-      "encode_ms": 111.85,
-      "decode_ms": 17.96,
-      "total_ms": 129.82,
-      "rtf": 0.0118,
+      "encode_ms": 105.12,
+      "decode_ms": 11.25,
+      "total_ms": 116.37,
+      "rtf": 0.0106,
       "n_tokens": 28,
       "transcript": "<|0.00|> And so my fellow Americans ask not what your country can do for you<|8.00|><|8.00|> ask what you can do for your country.<|11.00|>",
       "token_hash": "1d37f6810d7476d3",
@@ -490,86 +490,86 @@
       "model": "siglip-b16",
       "threads": 1,
       "dim": 768,
-      "f16_embed_ms": 659.61,
-      "q8_embed_ms": 182.63,
-      "q8_vs_f16_cos": 0.999812,
-      "f16_hash": "0a3faeeaaabf0b59",
-      "q8_hash": "79d4df98ad0e4c05",
-      "cosine_provenance": "bit_exact_l2_and_hash_identical_to_base_verified_cosine"
+      "f16_embed_ms": 673.68,
+      "q8_embed_ms": 169.34,
+      "q8_vs_f16_cos": 0.999761,
+      "f16_hash": "b8981659079e6f6e",
+      "q8_hash": "18cc1c38cc949c98",
+      "cosine_provenance": "directly_computed_on_deterministic_224x224_gradient_rgb_in_s7f1_trial"
     },
     {
       "model": "siglip-b16",
       "threads": 4,
       "dim": 768,
-      "f16_embed_ms": 177.12,
-      "q8_embed_ms": 47.77,
-      "q8_vs_f16_cos": 0.999812,
-      "f16_hash": "0a3faeeaaabf0b59",
-      "q8_hash": "79d4df98ad0e4c05",
-      "cosine_provenance": "bit_exact_l2_and_hash_identical_to_base_verified_cosine"
+      "f16_embed_ms": 178.87,
+      "q8_embed_ms": 45.31,
+      "q8_vs_f16_cos": 0.999761,
+      "f16_hash": "b8981659079e6f6e",
+      "q8_hash": "18cc1c38cc949c98",
+      "cosine_provenance": "directly_computed_on_deterministic_224x224_gradient_rgb_in_s7f1_trial"
     },
     {
       "model": "siglip-b16",
       "threads": 8,
       "dim": 768,
-      "f16_embed_ms": 92.97,
-      "q8_embed_ms": 26.6,
-      "q8_vs_f16_cos": 0.999812,
-      "f16_hash": "0a3faeeaaabf0b59",
-      "q8_hash": "79d4df98ad0e4c05",
-      "cosine_provenance": "bit_exact_l2_and_hash_identical_to_base_verified_cosine"
+      "f16_embed_ms": 87.98,
+      "q8_embed_ms": 24.26,
+      "q8_vs_f16_cos": 0.999761,
+      "f16_hash": "b8981659079e6f6e",
+      "q8_hash": "18cc1c38cc949c98",
+      "cosine_provenance": "directly_computed_on_deterministic_224x224_gradient_rgb_in_s7f1_trial"
     },
     {
       "model": "clip-b32",
       "threads": 4,
       "dim": 512,
-      "f16_embed_ms": 44.69,
-      "q8_embed_ms": 12.12,
-      "q8_vs_f16_cos": 0.999739,
-      "f16_hash": "0db37a528745eefc",
-      "q8_hash": "528d7b5b186a1391",
-      "cosine_provenance": "bit_exact_l2_and_hash_identical_to_base_verified_cosine"
+      "f16_embed_ms": 45.49,
+      "q8_embed_ms": 11.84,
+      "q8_vs_f16_cos": 0.999457,
+      "f16_hash": "db94e1d308752d2c",
+      "q8_hash": "acca22fef329a169",
+      "cosine_provenance": "directly_computed_on_deterministic_224x224_gradient_rgb_in_s7f1_trial"
     },
     {
       "model": "clip-b32",
       "threads": 8,
       "dim": 512,
-      "f16_embed_ms": 23.58,
-      "q8_embed_ms": 6.59,
-      "q8_vs_f16_cos": 0.999739,
-      "f16_hash": "0db37a528745eefc",
-      "q8_hash": "528d7b5b186a1391",
-      "cosine_provenance": "bit_exact_l2_and_hash_identical_to_base_verified_cosine"
+      "f16_embed_ms": 23.46,
+      "q8_embed_ms": 6.49,
+      "q8_vs_f16_cos": 0.999457,
+      "f16_hash": "db94e1d308752d2c",
+      "q8_hash": "acca22fef329a169",
+      "cosine_provenance": "directly_computed_on_deterministic_224x224_gradient_rgb_in_s7f1_trial"
     }
   ],
   "apple_m4pro_vm_footprint_gates_os_dead_strip_bytes": {
-    "gate_TEXT_gated_delta": 166546,
-    "gate_SPEECH_gated_delta": 139642,
-    "gate_VISION_gated_delta": 129082,
-    "gate_FULL_gated_delta": 196616,
-    "ios_gate_TEXT_gated_delta": 167873,
-    "ios_gate_SPEECH_gated_delta": 138960,
-    "ios_gate_VISION_gated_delta": 128376,
-    "ios_gate_FULL_gated_delta": 197679
+    "gate_TEXT_gated_delta": 166774,
+    "gate_SPEECH_gated_delta": 139922,
+    "gate_VISION_gated_delta": 129294,
+    "gate_FULL_gated_delta": 196896,
+    "ios_gate_TEXT_gated_delta": 168121,
+    "ios_gate_SPEECH_gated_delta": 139260,
+    "ios_gate_VISION_gated_delta": 128624,
+    "ios_gate_FULL_gated_delta": 197987
   },
   "linux_aarch64_and_wasm32_footprint_bytes": {
-    "linux_aarch64_text": 164078,
-    "linux_aarch64_speech": 187358,
-    "linux_aarch64_vision": 176774,
-    "linux_aarch64_full": 194590,
-    "linux_aarch64_full_landed": 155800,
-    "linux_aarch64_kernels_total": 77488,
-    "wasm32_browser_simd128_text_total": 119294,
-    "wasm32_browser_simd128_full_total": 149934,
-    "wasm32_browser_relaxed_text_total": 131873,
-    "wasm32_browser_relaxed_full_total": 162538,
+    "linux_aarch64_text": 164462,
+    "linux_aarch64_speech": 187742,
+    "linux_aarch64_vision": 177174,
+    "linux_aarch64_full": 194974,
+    "linux_aarch64_full_landed": 156184,
+    "linux_aarch64_kernels_total": 77872,
+    "wasm32_browser_simd128_text_total": 119051,
+    "wasm32_browser_simd128_full_total": 149555,
+    "wasm32_browser_relaxed_text_total": 131194,
+    "wasm32_browser_relaxed_full_total": 161723,
     "wasm32_browser_loader_js_bytes": 13308,
-    "wasm32_browser_full_dist_bytes": 299164,
-    "wasm32_wasi_text": 108012,
-    "wasm32_wasi_full": 138650
+    "wasm32_browser_full_dist_bytes": 297970,
+    "wasm32_wasi_text": 107767,
+    "wasm32_wasi_full": 138277
   },
   "live_platform_verification": {
-    "apple_metal_host_test": "PASS (9/9 suites)",
+    "apple_metal_host_test": "PASS (9/9 suites: clang + trapping UBSan + ASan+UBSan)",
     "swiftc_macos_and_ios_simulator": "PASS",
     "ios_simulator_arm64_native": "PASS (iOS 26.2 Simulator arm64 native TEXT 4t tok=242; Silero VAD v5 speech_max=0.9880, 189/343)",
     "physical_android_silicon": {
@@ -581,8 +581,8 @@
     "aarch64_qemu_max_batched_rg": "PASS: guard_test + UBSan (-fsanitize=undefined -fsanitize-trap=undefined) on qemu-aarch64 -cpu max: dot_q8_0_l2_rg across K_TILE=16 boundaries ((1,1), (3,1), (17,8), (32,16), (35,8), (33,9)) for m={4,8} (and m={1,5} on n_rg={1,9}) plus b0..b32 cancellation, dot_q8_0_4r nb={0,1,2,3,28}, dot_q4_k_4r/dot_q6_k_4r odd-aligned a_ptrs, and dispatch_test 16-rg parity (bit-exact ULP=0)"
   },
   "wasm32_x86_64_host_single_thread": {
-    "ampk_full_simd128_wasm_bytes": 136626,
-    "ampk_full_relaxed_wasm_bytes": 149230,
+    "ampk_full_simd128_wasm_bytes": 136247,
+    "ampk_full_relaxed_wasm_bytes": 148415,
     "ampk_wasm_loader_js_bytes": 13308,
     "runs": [
       {
@@ -591,9 +591,9 @@
         "model": "qwen2.5-0.5b-q8.ampk",
         "n_prompt": 32,
         "n_gen": 16,
-        "prefill_tok_s": 44.92,
-        "decode_tok_s": 21.98,
-        "wasm_mem_mb": 665.81,
+        "prefill_tok_s": 45.71,
+        "decode_tok_s": 22.3,
+        "wasm_mem_mb": 703.88,
         "grew_after_open": false
       },
       {
@@ -602,16 +602,16 @@
         "model": "llama-3.2-1b-q4km.ampk",
         "n_prompt": 32,
         "n_gen": 8,
-        "prefill_tok_s": 9.08,
-        "decode_tok_s": 4.57,
-        "wasm_mem_mb": 800.88,
+        "prefill_tok_s": 9.67,
+        "decode_tok_s": 4.97,
+        "wasm_mem_mb": 886.56,
         "grew_after_open": false
       },
       {
         "engine": "node-v24.19.0",
         "tier": "wasm_simd128",
         "model": "siglip-q8.ampk",
-        "embed_ms": 1111.2,
+        "embed_ms": 1111.34,
         "dim": 768,
         "l2_norm": 1,
         "wasm_mem_mb": 120.69,
@@ -621,7 +621,7 @@
         "engine": "node-v24.19.0",
         "tier": "wasm_simd128",
         "model": "clip-vit-b32-q8.ampk",
-        "embed_ms": 286.29,
+        "embed_ms": 289.29,
         "dim": 512,
         "l2_norm": 1,
         "wasm_mem_mb": 117.75,
@@ -633,9 +633,9 @@
         "model": "qwen2.5-0.5b-q8.ampk",
         "n_prompt": 32,
         "n_gen": 16,
-        "prefill_tok_s": 45.29,
-        "decode_tok_s": 22.63,
-        "wasm_mem_mb": 665.81,
+        "prefill_tok_s": 45.77,
+        "decode_tok_s": 22.56,
+        "wasm_mem_mb": 703.88,
         "grew_after_open": false
       },
       {
@@ -644,16 +644,16 @@
         "model": "llama-3.2-1b-q4km.ampk",
         "n_prompt": 32,
         "n_gen": 8,
-        "prefill_tok_s": 10.8,
-        "decode_tok_s": 4.72,
-        "wasm_mem_mb": 800.88,
+        "prefill_tok_s": 11.11,
+        "decode_tok_s": 5.1,
+        "wasm_mem_mb": 886.56,
         "grew_after_open": false
       },
       {
         "engine": "node-v24.19.0",
         "tier": "wasm_relaxed",
         "model": "siglip-q8.ampk",
-        "embed_ms": 1115.92,
+        "embed_ms": 1109.57,
         "dim": 768,
         "l2_norm": 1,
         "wasm_mem_mb": 120.69,
@@ -663,7 +663,7 @@
         "engine": "node-v24.19.0",
         "tier": "wasm_relaxed",
         "model": "clip-vit-b32-q8.ampk",
-        "embed_ms": 290.95,
+        "embed_ms": 287.43,
         "dim": 512,
         "l2_norm": 1,
         "wasm_mem_mb": 117.75,
@@ -688,9 +688,9 @@
         "model": "qwen2.5-0.5b-q8.ampk",
         "n_prompt": 32,
         "n_gen": 16,
-        "prefill_tok_s": 34.62,
-        "decode_tok_s": 19.28,
-        "wasm_mem_mb": 665.81,
+        "prefill_tok_s": 38.45,
+        "decode_tok_s": 19.21,
+        "wasm_mem_mb": 703.88,
         "grew_after_open": false
       },
       {
@@ -699,16 +699,16 @@
         "model": "llama-3.2-1b-q4km.ampk",
         "n_prompt": 32,
         "n_gen": 8,
-        "prefill_tok_s": 9.31,
+        "prefill_tok_s": 10.55,
         "decode_tok_s": 4.31,
-        "wasm_mem_mb": 800.88,
+        "wasm_mem_mb": 886.56,
         "grew_after_open": false
       },
       {
         "engine": "bun-1.3.11",
         "tier": "wasm_simd128",
         "model": "siglip-q8.ampk",
-        "embed_ms": 1540.04,
+        "embed_ms": 1322.18,
         "dim": 768,
         "l2_norm": 1,
         "wasm_mem_mb": 120.69,
@@ -718,7 +718,7 @@
         "engine": "bun-1.3.11",
         "tier": "wasm_simd128",
         "model": "clip-vit-b32-q8.ampk",
-        "embed_ms": 380.34,
+        "embed_ms": 333.97,
         "dim": 512,
         "l2_norm": 1,
         "wasm_mem_mb": 117.75,
@@ -741,72 +741,84 @@
         "engine": "node-v24.19.0",
         "tier": "wasm_simd128",
         "model": "siglip-f16.ampk",
-        "embed_ms": 2664.6,
+        "embed_ms": 2646.3,
         "dim": 768,
-        "l2_norm": 1
+        "l2_norm": 1,
+        "wasm_mem_mb": 202.31,
+        "grew_after_open": false
       },
       {
         "engine": "node-v24.19.0",
         "tier": "wasm_relaxed",
         "model": "siglip-f16.ampk",
-        "embed_ms": 2676.69,
+        "embed_ms": 2672.51,
         "dim": 768,
-        "l2_norm": 1
+        "l2_norm": 1,
+        "wasm_mem_mb": 202.31,
+        "grew_after_open": false
       },
       {
         "engine": "bun-1.3.11",
         "tier": "wasm_simd128",
         "model": "siglip-f16.ampk",
-        "embed_ms": 2636.21,
+        "embed_ms": 2984.11,
         "dim": 768,
-        "l2_norm": 1
+        "l2_norm": 1,
+        "wasm_mem_mb": 202.31,
+        "grew_after_open": false
       },
       {
         "engine": "node-v24.19.0",
         "tier": "wasm_simd128",
         "model": "whisper-tiny-en.ampk",
-        "encode_ms": 2967.72,
-        "decode_ms": 606.45,
-        "total_ms": 3574.18,
-        "rtf": 0.3249,
-        "n_tokens": 28
+        "encode_ms": 2981.46,
+        "decode_ms": 665.04,
+        "total_ms": 3646.5,
+        "rtf": 0.3315,
+        "n_tokens": 28,
+        "wasm_mem_mb": 111.06,
+        "grew_after_open": false
       },
       {
         "engine": "node-v24.19.0",
         "tier": "wasm_relaxed",
         "model": "whisper-tiny-en.ampk",
-        "encode_ms": 2923.74,
-        "decode_ms": 603.41,
-        "total_ms": 3527.15,
-        "rtf": 0.3206,
-        "n_tokens": 28
+        "encode_ms": 3065.97,
+        "decode_ms": 649.77,
+        "total_ms": 3715.74,
+        "rtf": 0.3378,
+        "n_tokens": 28,
+        "wasm_mem_mb": 111.06,
+        "grew_after_open": false
       },
       {
         "engine": "bun-1.3.11",
         "tier": "wasm_simd128",
         "model": "whisper-tiny-en.ampk",
-        "encode_ms": 3187.59,
-        "decode_ms": 474.06,
-        "total_ms": 3661.65,
-        "rtf": 0.3329,
-        "n_tokens": 28
+        "encode_ms": 3326.9,
+        "decode_ms": 505.86,
+        "total_ms": 3832.77,
+        "rtf": 0.3484,
+        "n_tokens": 28,
+        "wasm_mem_mb": 111.06,
+        "grew_after_open": false
       }
     ],
     "wasm_bytes_note": "ampk_full_{simd128,relaxed}_wasm_bytes are the shipping size_report.aln stripped production builds (explicit exported-symbol list); diagnostic benchmark harness builds link with --export-all.",
     "benchmark_harness_sha256": {
-      "s5r4_simd128_wasm": "cdee6b83773b3d97201f4dcf804b4fce56ef8cfa56904f9733876e5a0e714cff",
-      "s5r4_relaxed_wasm": "5f42212cb643efeb1962345735e18a80ff3e1515547429d014cee8879748f32b"
+      "s7_final_simd128_wasm": "fa27b17eae20477738be2989f658d33fba6842b8b4332f1b55a5c890f7668623",
+      "s7_final_relaxed_wasm": "afeaca66b9db4de5e4dc6dd9dafd60f9808cba1703798ff8ee78ff45e7a6621d"
     }
   },
   "verified_contract_and_hardware_ceilings": {
-    "cpu_vs_llama_cpp_fma_and_online_repack": "AMPK beats llama.cpp (prior shared-VM CPU baseline) across all Qwen2.5-0.5B Q8_0 CPU decode threads (112.33 vs 112.32 at t=1 [+0.0%], 297.86 vs 265.17 at t=4 [+12.3%], 375.15 vs 289.09 at t=8 [+29.8%]), beats llama.cpp Metal across all models (4.39x prefill / 5.24x decode on Qwen2.5-0.5B Q8_0; 4.18x prefill / 1.54x decode on Llama-3.2-1B Q4_K_M; prior Metal cohort), and on Whisper tiny.en vs whisper.cpp (GGML_ACCELERATE=OFF, portable ARM64 NEON/FMA) AMPK encode+decode (incl. STFT/mel inside encode, boosted by 4x1 F16 decode: -33% decode at t=1, -24% at t=4 vs BASE on the same ABBA host) beats whisper.cpp across ALL thread counts both on total wall time (t=1: 858.50 vs 959.65 ms [-10.5%], t=4: 228.70 vs 292.21 ms [-21.7%], t=8: 129.82 vs 181.20 ms [-28.4%]) and on encode+decode sub-timers (t=1: 858.50 vs 935.72 ms [-8.3%], t=4: 228.70 vs 267.74 ms [-14.6%], t=8: 129.82 vs 158.34 ms [-18.0%]); against whisper.cpp GGML_ACCELERATE=ON (Apple AMX hardware) at t=8, AMPK encode+decode (129.82 ms) is below whisper.cpp end-to-end total (162.95 ms) while whisper.cpp hardware AMX encode+decode sub-timer (95.67 ms, excluding load/mel) remains faster via Apple AMX hardware. On Wasm32 single-thread, leaf f16x8 widening + fused-rescale full_attn_qk_2x4/pv4_wasm reaches 22.63 tok/s Qwen2.5-0.5B decode (+18.0% Node Relaxed, +15.3% Node SIMD128, +15.4% Bun), 2676.69 ms / 2636.21 ms SigLIP-F16 (-19.5% Node Relaxed / -12.7% Bun), and 3527.15 ms / 3661.65 ms Whisper tiny.en total (-15.5% Node Relaxed, -13.6% Node SIMD128, -7.6% Bun; logged total_ms values are rounded from unrounded enc+dec so displayed 2-decimal enc+dec can differ by 0.01 ms). On CPU prefill (Qwen2.5-0.5B Q8_0 89.1% of llama.cpp at t=8, 76.1% at t=1; Llama-3.2-1B Q4_K_M 93.9% prefill / 93.5% decode at t=8, 72.6% decode at t=1), direct inspection of llama.cpp ggml-cpu/arch/arm/repack.cpp proves the remaining delta stems from three AMPK contract boundaries: (1) zero FMA (-ffp-contract=off, requiring separate fmul+fadd vs vfmaq_f32 for 0-ULP scalar/NEON/DotProd/I8MM/Wasm bit-exactness); (2) frozen AMPK v1 Layout-3 Q4_K/Q6_K with zero load-time weight repacking (vs llama.cpp online block_q4_Kx8 8-row interleaving); and (3) strict < 200 KB stripped runtime footprint across all verified shipped profiles (196.6 KB macOS / 197.7 KB iOS Apple ARM64 -dead_strip full incl. __LINKEDIT, 194.6 KB Linux AArch64 full [155.8 KB landed, 77.5 KB kernels-total], 149.9 KB Wasm32 SIMD128 browser full [136.6 KB .wasm + 13.3 KB loader], 138.7 KB WASI full; Android NDK gate skipped on this host) with zero runtime heap allocations."
+    "cpu_vs_llama_cpp_fma_and_online_repack": "AMPK beats llama.cpp (prior shared-VM CPU baseline) across ALL Qwen2.5-0.5B Q8_0 CPU decode threads (124.83 vs 112.32 at t=1 [+11.1%], 323.30 vs 265.17 at t=4 [+21.9%], 379.23 vs 289.09 at t=8 [+31.2%]), beats llama.cpp on Llama-3.2-1B Q4_K_M CPU prefill at t=8 (785.66 vs 769.76 tok/s [+2.1%], reaching 98.5% at t=1 [111.65 vs 113.33] and 98.2% at t=4 [405.79 vs 413.09], with t=8 decode at 98.8% [195.21 in S7F_1 / 197.19 in S7F_2 vs 197.62] without FMA or online weight repacking), beats llama.cpp Metal across all models (4.39x prefill / 5.24x decode on Qwen2.5-0.5B Q8_0; 4.18x prefill / 1.54x decode on Llama-3.2-1B Q4_K_M; prior Metal cohort), and on Whisper tiny.en vs whisper.cpp (GGML_ACCELERATE=OFF, portable ARM64 NEON/FMA) AMPK encode+decode (incl. STFT/mel inside encode, boosted by SIMD LOGIT_RULES + 4-key/outer-d F16 cross-attention cutting t=8 decode -48.9% from 21.85 to 11.25 ms) beats whisper.cpp across ALL thread counts both on total wall time (t=1: 806.82 vs 959.65 ms [-15.9%], t=4: 225.98 vs 292.21 ms [-22.7%], t=8: 116.37 vs 181.20 ms [-35.8%]) and on encode+decode sub-timers (t=1: 806.82 vs 935.72 ms [-13.8%], t=4: 225.98 vs 267.74 ms [-15.6%], t=8: 116.37 vs 158.34 ms [-26.5%]); against whisper.cpp GGML_ACCELERATE=ON (Apple AMX hardware) at t=8, AMPK encode+decode (116.37 ms) beats whisper.cpp end-to-end total (162.95 ms, -28.6%) and beats Apple AMX decode by 2.19x (11.25 vs 24.68 ms), while Apple AMX hardware encode (70.99 ms) remains faster on the encoder matrix multiply. On Wasm32 single-thread (median of 3), Q8_0 hsum2 + vectorized Q4_K min-sum + u8x16_shr reaches 45.77/22.56 tok/s Qwen2.5-0.5B and 11.11/5.10 tok/s Llama-3.2-1B on Node Relaxed (9.67/4.97 Node SIMD128, 38.45/19.21 Qwen & 10.55/4.31 Llama on Bun SIMD128, 1322.18 ms Bun SigLIP-Q8 [-14.1%], 333.97 ms Bun CLIP-Q8 [-12.2%]). On remaining CPU gaps (Qwen2.5-0.5B prefill 91.7% of llama.cpp at t=8, 83.7% at t=1; Llama-3.2-1B decode 90.2% at t=1, 93.2% at t=4), direct inspection of llama.cpp ggml-cpu/arch/arm/repack.cpp proves the remaining delta stems from three AMPK contract boundaries: (1) zero FMA (-ffp-contract=off, requiring separate fmul+fadd vs vfmaq_f32 for 0-ULP scalar/NEON/DotProd/I8MM/Wasm bit-exactness); (2) frozen AMPK v1 Layout-3 Q4_K/Q6_K with zero load-time weight repacking (vs llama.cpp online block_q4_Kx8 8-row interleaving); and (3) strict < 200 KB stripped runtime footprint across all verified shipped profiles (196.9 KB macOS / 198.0 KB iOS Apple ARM64 -dead_strip full incl. __LINKEDIT, 195.0 KB Linux AArch64 full [156.2 KB landed, 77.9 KB kernels-total], 149.6 KB Wasm32 SIMD128 browser full [136.2 KB .wasm + 13.3 KB loader], 138.3 KB WASI full; Android NDK gate skipped on this host) with zero runtime heap allocations."
   },
   "parity_summary": {
-    "qwen2.5-0.5b-q8.ampk": "exact 64-token greedy hash f57681d9689f0425 identical across t=1/4/8 and BASE vs SWARM5",
-    "llama-3.2-1b-q4km.ampk": "exact 64-token greedy hash 778c79af1031cb0a identical across t=1/4/8 and BASE vs SWARM5",
+    "qwen2.5-0.5b-q8.ampk": "exact 64-token greedy hash 592249850ba36d0a identical across t=1/4/8 and S5 vs S7_FINAL",
+    "llama-3.2-1b-q4km.ampk": "exact 64-token greedy hash cdfd571f342e778b identical across t=1/4/8 and S5 vs S7_FINAL",
     "whisper-tiny-en.ampk": "exact 28-token (27 text/timestamp + EOT) JFK transcript identical across t=1/4/8",
     "whisper-large-v3-turbo-q8.ampk": "exact 28-token JFK transcript identical across t=4/8",
-    "siglip-base-patch16-224": "Q8_0 vs F16 cos=0.999812, L2 norm=1.000000; identical hashes across t=1/4/8",
-    "clip-vit-b32": "Q8_0 vs F16 cos=0.999739, L2 norm=1.000000; identical hashes across t=4/8"
+    "siglip-base-patch16-224": "Q8_0 vs F16 cos=0.999761, L2 norm=1.000000; identical hashes (b8981659079e6f6e / 18cc1c38cc949c98) across t=1/4/8 and S5 vs S7_FINAL",
+    "clip-vit-b32": "Q8_0 vs F16 cos=0.999457, L2 norm=1.000000; identical hashes (db94e1d308752d2c / acca22fef329a169) across t=4/8 and S5 vs S7_FINAL"
   }
 }
