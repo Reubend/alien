@@ -3672,6 +3672,8 @@ def xct_do_call(c: XaiCfgMap, op: str, args: list[Any], dst: str):
         return (c, None)
     elif (name is None):
         return (xct_viol(c, (where + ": indirect call (unaudited control transfer)")), xct_top())
+    elif al_equal(name, "rt_x64_wr_slow"):
+        return (xct_viol(c, (where + ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xct_top())
     elif ((al_equal(op, "call") or al_equal(op, "tailcall")) and (name in c.get("fns"))):
         return xct_call_fn(c, name, avs)
     else:

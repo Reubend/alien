@@ -1595,29 +1595,51 @@ function acr_quic_sansio_core__buildClientTp(scid) {
 }
 
 /**
- * Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
- * compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+ * Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+ * Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+ * while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+ * duplicate detection and skipped after checking their value length against remaining bytes (end - p).
  */
 // local
-/** @param {string} s @param {bigint} off @param {bigint} end @param {ReadonlyMap<bigint, string>} acc @returns {(ReadonlyMap<bigint, string> | null)} */
-function acr_quic_sansio_core__decodeTp(s, off, end, acc) {
+/** @param {string} s @param {bigint} off @param {bigint} end @param {ReadonlyMap<bigint, string>} acc @param {ReadonlyMap<string, boolean>} seenHi @returns {(ReadonlyMap<bigint, string> | null)} */
+function acr_quic_sansio_core__decodeTp(s, off, end, acc, seenHi) {
   if ((off >= end)) {
     return acc;
   } else {
-    const idR = acr_quic_sansio_core__decVlq(s, off, end);
-    if ((idR === null)) {
-      return null;
-    } else {
-      const lenR = acr_quic_sansio_core__decVlq(s, tail(idR), end);
-      if ((lenR === null)) {
+    const b0 = al_at(s, off);
+    const k = (b0 >> 6n);
+    if (((k === 3n) &&
+      (al_wrap((off + 8n)) <= end) &&
+      ((al_wrap(((b0 & 63n) << 24n)) | (al_wrap((al_at(s, al_wrap((off + 1n))) << 16n)) | bytesU16beAt(s, al_wrap((off + 2n))))) > 268435455n))) {
+      const rawId = al_sub(s, off, al_wrap((off + 8n)));
+      const lenR = acr_quic_sansio_core__decVlq(s, al_wrap((off + 8n)), end);
+      if (((lenR === null) || seenHi.has(rawId))) {
         return null;
       } else {
         const p = tail(lenR);
         const n = head(lenR);
-        if (((n < 0n) || (n > al_wrap((end - p))) || acc.has(head(idR)))) {
+        if (((n < 0n) || (n > al_wrap((end - p))))) {
           return null;
         } else {
-          return acr_quic_sansio_core__decodeTp(s, al_wrap((p + n)), end, mapPut(acc, head(idR), al_sub(s, p, al_wrap((p + n)))));
+          return acr_quic_sansio_core__decodeTp(s, al_wrap((p + n)), end, acc, mapPut(seenHi, rawId, true));
+        }
+      }
+    } else {
+      const idR = acr_quic_sansio_core__decVlq(s, off, end);
+      if ((idR === null)) {
+        return null;
+      } else {
+        const lenR = acr_quic_sansio_core__decVlq(s, tail(idR), end);
+        if ((lenR === null)) {
+          return null;
+        } else {
+          const p = tail(lenR);
+          const n = head(lenR);
+          if (((n < 0n) || (n > al_wrap((end - p))) || acc.has(head(idR)))) {
+            return null;
+          } else {
+            return acr_quic_sansio_core__decodeTp(s, al_wrap((p + n)), end, mapPut(acc, head(idR), al_sub(s, p, al_wrap((p + n)))), seenHi);
+          }
         }
       }
     }
@@ -1627,7 +1649,7 @@ function acr_quic_sansio_core__decodeTp(s, off, end, acc) {
 /** Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates. */
 /** @param {string} s @returns {(ReadonlyMap<bigint, string> | null)} */
 function acr_quic_sansio_core__qsoDecodeTransportParams(s) {
-  return acr_quic_sansio_core__decodeTp(s, 0n, al_len(s), new Map());
+  return acr_quic_sansio_core__decodeTp(s, 0n, al_len(s), new Map(), new Map());
 }
 
 /** Decode integer transport parameter or default/error (-1). */
@@ -1937,11 +1959,7 @@ function acr_quic_sansio_core__finishHsFlight(cr, hs, msgs, pol) {
           ? acr_quic_sansio_core__parseEeLoop(eeB, 2n, al_len(eeB), new Map(), "", "")
           : null
       );
-      const tpm = (
-        (eeR === null)
-          ? null
-          : acr_quic_sansio_core__decodeTp(tail(eeR), 0n, al_len(tail(eeR)), new Map())
-      );
+      const tpm = ((eeR === null) ? null : acr_quic_sansio_core__qsoDecodeTransportParams(tail(eeR)));
       if (((eeR === null) || (tpm === null) || (al_len(tail(eeR)) === 0n))) {
         return r.err("ERR_PROTO");
       } else {

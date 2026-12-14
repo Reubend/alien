@@ -4224,6 +4224,8 @@ pub fn xct_do_call(c: XaiCfgMap, op: String, args: Vec<Val>, dst: String) -> Val
         (c, None)
     } else if name.is_none() {
         (xct_viol(c, concat(where_, ": indirect call (unaudited control transfer)")), xct_top())
+    } else if (name == "rt_x64_wr_slow") {
+        (xct_viol(c, concat(where_, ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xct_top())
     } else if (((op == "call") || (op == "tailcall")) && c.get("fns").contains_key(name)) {
         xct_call_fn(c, name, avs)
     } else {

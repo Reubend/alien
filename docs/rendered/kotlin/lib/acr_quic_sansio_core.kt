@@ -1122,26 +1122,48 @@ object AcrQuicSansioCore {
         return tpInt(1L, 30000L) + tpInt(3L, 1452L) + tpInt(4L, 1048576L) + tpInt(5L, 262144L) + tpInt(6L, 262144L) + tpInt(7L, 262144L) + tpInt(8L, 100L) + tpInt(9L, 100L) + tpInt(14L, 4L) + tpBytes(15L, scid)
     }
 
-    // Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-    // compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
-    private fun decodeTp(s: String, off: Long, end: Long, acc: Map<Long, String>): Map<Long, String>? {
+    // Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+    // Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+    // while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+    // duplicate detection and skipped after checking their value length against remaining bytes (end - p).
+    private fun decodeTp(s: String, off: Long, end: Long, acc: Map<Long, String>, seenHi: Map<String, Boolean>): Map<Long, String>? {
         if (off >= end) {
             return acc
         } else {
-            val idR = decVlq(s, off, end)
-            if (idR == null) {
-                return null
-            } else {
-                val lenR = decVlq(s, idR.second, end)
-                if (lenR == null) {
+            val b0 = byte(s, off)
+            val k = b0 shr 6L
+            if (k == 3L &&
+                (off + 8L) <= end &&
+                (((b0 and 63L) shl 24L) or ((byte(s, off + 1L) shl 16L) or bytesU16beAt(s, off + 2L))) > 268435455L) {
+                val rawId = sub(s, off, off + 8L)
+                val lenR = decVlq(s, off + 8L, end)
+                if (lenR == null || seenHi.containsKey(rawId)) {
                     return null
                 } else {
                     val p = lenR.second
                     val n = lenR.first
-                    if (n < 0L || n > (end - p) || acc.containsKey(idR.first)) {
+                    if (n < 0L || n > (end - p)) {
                         return null
                     } else {
-                        return decodeTp(s, p + n, end, (acc + (idR.first to sub(s, p, p + n))))
+                        return decodeTp(s, p + n, end, acc, (seenHi + (rawId to true)))
+                    }
+                }
+            } else {
+                val idR = decVlq(s, off, end)
+                if (idR == null) {
+                    return null
+                } else {
+                    val lenR = decVlq(s, idR.second, end)
+                    if (lenR == null) {
+                        return null
+                    } else {
+                        val p = lenR.second
+                        val n = lenR.first
+                        if (n < 0L || n > (end - p) || acc.containsKey(idR.first)) {
+                            return null
+                        } else {
+                            return decodeTp(s, p + n, end, (acc + (idR.first to sub(s, p, p + n))), seenHi)
+                        }
                     }
                 }
             }
@@ -1150,7 +1172,7 @@ object AcrQuicSansioCore {
 
     // Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
     fun qsoDecodeTransportParams(s: String): Map<Long, String>? {
-        return decodeTp(s, 0L, s.length, emptyMap())
+        return decodeTp(s, 0L, s.length, emptyMap(), emptyMap())
     }
 
     // Decode integer transport parameter or default/error (-1).
@@ -1198,52 +1220,56 @@ object AcrQuicSansioCore {
                 }
             }
         }
-        if (!(kexPolicy == 1L) && !(xpk.size == 32L)) {
-            return R.err("ERR_PROTO")
-        } else if (kexPolicy == 1L && !(hybPk.size == 1216L)) {
-            return R.err("ERR_PROTO")
-        } else {
-            val sniExt = if (sni.length == 0L) "" else tlsExt(0L, vec16(bytesByte(0L) + vec16(sni)))
-            val alpnExt = tlsExt(16L, vec16(bytesByte(2L) + "h3"))
-            val svExt = tlsExt(43L, bytesByte(2L) + u16be(772L))
-            val saExt = tlsExt(
-                13L,
-                vec16(u16be(2055L) + u16be(1027L) + u16be(1283L) + u16be(2052L) + u16be(2308L) + u16be(2309L) + u16be(2310L))
-            )
-            val useHyb = hybPk.size == 1216L
-            val onlyHyb = (useHyb != null && kexPolicy == 1L)
-            val groups = run {
-                when {
-                    onlyHyb != null -> {
-                        u16be(4588L)
-                    }
-                    useHyb != null -> {
-                        u16be(4588L) + u16be(29L)
-                    }
-                    else -> {
-                        u16be(29L)
+        when {
+            (!(kexPolicy == 1L) && !(xpk.size == 32L)) -> {
+                return R.err("ERR_PROTO")
+            }
+            (kexPolicy == 1L && !(hybPk.size == 1216L)) -> {
+                return R.err("ERR_PROTO")
+            }
+            else -> {
+                val sniExt = if (sni.length == 0L) "" else tlsExt(0L, vec16(bytesByte(0L) + vec16(sni)))
+                val alpnExt = tlsExt(16L, vec16(bytesByte(2L) + "h3"))
+                val svExt = tlsExt(43L, bytesByte(2L) + u16be(772L))
+                val saExt = tlsExt(
+                    13L,
+                    vec16(u16be(2055L) + u16be(1027L) + u16be(1283L) + u16be(2052L) + u16be(2308L) + u16be(2309L) + u16be(2310L))
+                )
+                val useHyb = hybPk.size == 1216L
+                val onlyHyb = (useHyb != null && kexPolicy == 1L)
+                val groups = run {
+                    when {
+                        onlyHyb != null -> {
+                            u16be(4588L)
+                        }
+                        useHyb != null -> {
+                            u16be(4588L) + u16be(29L)
+                        }
+                        else -> {
+                            u16be(29L)
+                        }
                     }
                 }
-            }
-            val shares = run {
-                when {
-                    onlyHyb != null -> {
-                        u16be(4588L) + vec16(hybPk)
-                    }
-                    useHyb != null -> {
-                        u16be(4588L) + vec16(hybPk) + u16be(29L) + vec16(xpk)
-                    }
-                    else -> {
-                        u16be(29L) + vec16(xpk)
+                val shares = run {
+                    when {
+                        onlyHyb != null -> {
+                            u16be(4588L) + vec16(hybPk)
+                        }
+                        useHyb != null -> {
+                            u16be(4588L) + vec16(hybPk) + u16be(29L) + vec16(xpk)
+                        }
+                        else -> {
+                            u16be(29L) + vec16(xpk)
+                        }
                     }
                 }
+                val sgExt = tlsExt(10L, vec16(groups))
+                val ksExt = tlsExt(51L, vec16(shares))
+                val tpExt = tlsExt(57L, buildClientTp(scid))
+                val exts = sniExt + alpnExt + svExt + saExt + sgExt + ksExt + tpExt
+                val body = u16be(771L) + rnd + bytesByte(0L) + vec16(u16be(4865L)) + bytesByte(1L) + bytesByte(0L) + vec16(exts)
+                return R.ok(hsWrap(1L, body))
             }
-            val sgExt = tlsExt(10L, vec16(groups))
-            val ksExt = tlsExt(51L, vec16(shares))
-            val tpExt = tlsExt(57L, buildClientTp(scid))
-            val exts = sniExt + alpnExt + svExt + saExt + sgExt + ksExt + tpExt
-            val body = u16be(771L) + rnd + bytesByte(0L) + vec16(u16be(4865L)) + bytesByte(1L) + bytesByte(0L) + vec16(exts)
-            return R.ok(hsWrap(1L, body))
         }
     }
 
@@ -1496,7 +1522,7 @@ object AcrQuicSansioCore {
             } else {
                 val eeB = mEe.second.first
                 val eeR = if (eeB.size >= 2L && (2L + rd16(eeB, 0L)) == eeB.size) parseEeLoop(eeB, 2L, eeB.size, emptyMap(), "", "") else null
-                val tpm = if (eeR == null) null else decodeTp(eeR.second, 0L, eeR.second.size, emptyMap())
+                val tpm = if (eeR == null) null else qsoDecodeTransportParams(eeR.second)
                 if (eeR == null || tpm == null || eeR.second.size == 0L) {
                     return R.err("ERR_PROTO")
                 } else {

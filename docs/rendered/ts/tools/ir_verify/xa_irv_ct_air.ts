@@ -4291,6 +4291,8 @@ export function xctDoCall(c: XaiCfgMap, op: string, args: readonly unknown[], ds
     return [c, null];
   } else if ((name === null)) {
     return [xctViol(c, (where + ": indirect call (unaudited control transfer)")), xctTop()];
+  } else if (al_equal(name, "rt_x64_wr_slow")) {
+    return [xctViol(c, (where + ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")), xctTop()];
   } else if (((al_equal(op, "call") || al_equal(op, "tailcall")) && (c.get("fns") ?? null).has(name))) {
     return xctCallFn(c, name, avs);
   } else {

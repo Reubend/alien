@@ -771,21 +771,36 @@
          (tp-int 5 262144) (tp-int 6 262144) (tp-int 7 262144)
          (tp-int 8 100) (tp-int 9 100) (tp-int 14 4) (tp-bytes 15 scid)))
 
-  ;; Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-  ;; compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
-  (def- decode-tp ((s str) (off i64) (end i64) (acc (map i64 str))) -> (? (map i64 str))
+  ;; Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+  ;; Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+  ;; while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+  ;; duplicate detection and skipped after checking their value length against remaining bytes (end - p).
+  (def- decode-tp ((s str) (off i64) (end i64) (acc (map i64 str)) (seen-hi (map str bool))) -> (? (map i64 str))
     (if (fx>= off end)
       acc
-      (let ((id-r (dec-vlq s off end)))
-        (if (null id-r) nil
-          (let ((len-r (dec-vlq s (cdr id-r) end)))
-            (if (null len-r) nil
+      (let* ((b0 (byte s off))
+             (k (fxshr b0 6)))
+        (if (and (fx= k 3)
+                 (fx<= (fx+ off 8) end)
+                 (fx> (fxor (fxshl (fxand b0 63) 24)
+                        (fxor (fxshl (byte s (fx+ off 1)) 16) (bytes-u16be-at s (fx+ off 2))))
+                      268435455))
+          (let* ((raw-id (sub s off (fx+ off 8)))
+                 (len-r (dec-vlq s (fx+ off 8) end)))
+            (if (or (null len-r) (has seen-hi raw-id)) nil
               (let ((p (cdr len-r)) (n (car len-r)))
-                (if (or (fx< n 0) (fx> n (fx- end p)) (has acc (car id-r))) nil
-                  (decode-tp s (fx+ p n) end (put acc (car id-r) (sub s p (fx+ p n))))))))))))
+                (if (or (fx< n 0) (fx> n (fx- end p))) nil
+                  (decode-tp s (fx+ p n) end acc (put seen-hi raw-id t))))))
+          (let ((id-r (dec-vlq s off end)))
+            (if (null id-r) nil
+              (let ((len-r (dec-vlq s (cdr id-r) end)))
+                (if (null len-r) nil
+                  (let ((p (cdr len-r)) (n (car len-r)))
+                    (if (or (fx< n 0) (fx> n (fx- end p)) (has acc (car id-r))) nil
+                      (decode-tp s (fx+ p n) end (put acc (car id-r) (sub s p (fx+ p n))) seen-hi)))))))))))
 
   ;; Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
-  (def qso-decode-transport-params ((s str)) -> (? (map i64 str)) (decode-tp s 0 (len s) (map)))
+  (def qso-decode-transport-params ((s str)) -> (? (map i64 str)) (decode-tp s 0 (len s) (map) (map)))
 
   ;; Decode integer transport parameter or default/error (-1).
   (def- tp-get-int ((m (map i64 str)) (id i64) (dflt i64)) -> i64
@@ -803,30 +818,32 @@
                      (let ((ml-seed (tc/hkdf-expand-label-h 32 seed32 "qso mlkem seed" "" 64))
                            (hyb-xsk (tc/hkdf-expand-label-h 32 seed32 "qso hyb x25519" "" 32)))
                        (match (kem/x25519-mlkem768-client-share ml-seed hyb-xsk) ((r/Ok p) p) ((r/Err _) ""))))))
-      (if (and (not (fx= kex-policy 1)) (not (fx= (len xpk) 32)))
-        (r/Err "ERR_PROTO")
-        (if (and (fx= kex-policy 1) (not (fx= (len hyb-pk) 1216)))
-          (r/Err "ERR_PROTO")
-          (let* ((sni-ext (if (fx= (len sni) 0) ""
-                            (tls-ext 0 (vec16 (cat (bytes-byte 0) (vec16 sni))))))
-                 (alpn-ext (tls-ext 16 (vec16 (cat (bytes-byte 2) "h3"))))
-                 (sv-ext (tls-ext 43 (cat (bytes-byte 2) (u16be 772))))
-                 ;; Supported signature algorithms: Ed25519, ECDSA-P256, ECDSA-P384, RSA-PSS-SHA256, ML-DSA-44/65/87
-                 (sa-ext (tls-ext 13 (vec16 (cat (u16be 2055) (u16be 1027) (u16be 1283) (u16be 2052)
-                                                 (u16be 2308) (u16be 2309) (u16be 2310)))))
-                 (use-hyb (fx= (len hyb-pk) 1216))
-                 (only-hyb (and use-hyb (fx= kex-policy 1)))
-                 (groups (cond (only-hyb (u16be 4588)) (use-hyb (cat (u16be 4588) (u16be 29))) (t (u16be 29))))
-                 (shares (cond (only-hyb (cat (u16be 4588) (vec16 hyb-pk)))
-                               (use-hyb (cat (u16be 4588) (vec16 hyb-pk) (u16be 29) (vec16 xpk)))
-                               (t (cat (u16be 29) (vec16 xpk)))))
-                 (sg-ext (tls-ext 10 (vec16 groups)))
-                 (ks-ext (tls-ext 51 (vec16 shares)))
-                 (tp-ext (tls-ext 57 (build-client-tp scid)))
-                 (exts (cat sni-ext alpn-ext sv-ext sa-ext sg-ext ks-ext tp-ext))
-                 (body (cat (u16be 771) rnd (bytes-byte 0) (vec16 (u16be 4865)) (cat (bytes-byte 1) (bytes-byte 0))
-                            (vec16 exts))))
-            (r/Ok (hs-wrap 1 body)))))))
+      (cond
+        ((and (not (fx= kex-policy 1)) (not (fx= (len xpk) 32)))
+         (r/Err "ERR_PROTO"))
+        ((and (fx= kex-policy 1) (not (fx= (len hyb-pk) 1216)))
+         (r/Err "ERR_PROTO"))
+        (t
+         (let* ((sni-ext (if (fx= (len sni) 0) ""
+                           (tls-ext 0 (vec16 (cat (bytes-byte 0) (vec16 sni))))))
+                (alpn-ext (tls-ext 16 (vec16 (cat (bytes-byte 2) "h3"))))
+                (sv-ext (tls-ext 43 (cat (bytes-byte 2) (u16be 772))))
+                ;; Supported signature algorithms: Ed25519, ECDSA-P256, ECDSA-P384, RSA-PSS-SHA256, ML-DSA-44/65/87
+                (sa-ext (tls-ext 13 (vec16 (cat (u16be 2055) (u16be 1027) (u16be 1283) (u16be 2052)
+                                                (u16be 2308) (u16be 2309) (u16be 2310)))))
+                (use-hyb (fx= (len hyb-pk) 1216))
+                (only-hyb (and use-hyb (fx= kex-policy 1)))
+                (groups (cond (only-hyb (u16be 4588)) (use-hyb (cat (u16be 4588) (u16be 29))) (t (u16be 29))))
+                (shares (cond (only-hyb (cat (u16be 4588) (vec16 hyb-pk)))
+                              (use-hyb (cat (u16be 4588) (vec16 hyb-pk) (u16be 29) (vec16 xpk)))
+                              (t (cat (u16be 29) (vec16 xpk)))))
+                (sg-ext (tls-ext 10 (vec16 groups)))
+                (ks-ext (tls-ext 51 (vec16 shares)))
+                (tp-ext (tls-ext 57 (build-client-tp scid)))
+                (exts (cat sni-ext alpn-ext sv-ext sa-ext sg-ext ks-ext tp-ext))
+                (body (cat (u16be 771) rnd (bytes-byte 0) (vec16 (u16be 4865)) (cat (bytes-byte 1) (bytes-byte 0))
+                           (vec16 exts))))
+           (r/Ok (hs-wrap 1 body)))))))
 
   ;; Parse ServerHello extensions rejecting duplicates and malformed lengths on known extensions (43, 51).
   (def- parse-sh-exts ((s str) (p i64) (end i64) (seen (map i64 bool))
@@ -960,7 +977,7 @@
           (let* ((ee-b (car (cdr m-ee)))
                  (ee-r (if (and (fx>= (len ee-b) 2) (fx= (fx+ 2 (rd16 ee-b 0)) (len ee-b)))
                          (parse-ee-loop ee-b 2 (len ee-b) (map) "" "") nil))
-                 (tpm (if (null ee-r) nil (decode-tp (cdr ee-r) 0 (len (cdr ee-r)) (map)))))
+                 (tpm (if (null ee-r) nil (qso-decode-transport-params (cdr ee-r)))))
             (if (or (null ee-r) (null tpm) (fx= (len (cdr ee-r)) 0))
               (r/Err "ERR_PROTO")
               (let* ((alpn (car ee-r))

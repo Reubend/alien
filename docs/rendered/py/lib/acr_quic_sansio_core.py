@@ -1302,31 +1302,50 @@ def acr_quic_sansio_core__tp_int(id: int, v: int) -> str:
 def acr_quic_sansio_core__build_client_tp(scid: str) -> str:
     return (acr_quic_sansio_core__tp_int(1, 30000) + acr_quic_sansio_core__tp_int(3, 1452) + acr_quic_sansio_core__tp_int(4, 1048576) + acr_quic_sansio_core__tp_int(5, 262144) + acr_quic_sansio_core__tp_int(6, 262144) + acr_quic_sansio_core__tp_int(7, 262144) + acr_quic_sansio_core__tp_int(8, 100) + acr_quic_sansio_core__tp_int(9, 100) + acr_quic_sansio_core__tp_int(14, 4) + acr_quic_sansio_core__tp_bytes(15, scid))
 
-# Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-# compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+# Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+# Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+# while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+# duplicate detection and skipped after checking their value length against remaining bytes (end - p).
 # local
-def acr_quic_sansio_core__decode_tp(s: str, off: int, end: int, acc: dict[int, str]) -> dict[int, str] | None:
+def acr_quic_sansio_core__decode_tp(s: str, off: int, end: int, acc: dict[int, str], seen_hi: dict[str, bool]) -> dict[int, str] | None:
     if (off >= end):
         return acc
     else:
-        id_r = acr_quic_sansio_core__dec_vlq(s, off, end)
-        if (id_r is None):
-            return None
-        else:
-            len_r = acr_quic_sansio_core__dec_vlq(s, tail(id_r), end)
-            if (len_r is None):
+        b0 = al_at(s, off)
+        k = (b0 >> 6)
+        if (al_num_eq(k, 3) and
+            (al_wrap((off + 8)) <= end) and
+            ((al_wrap(((b0 & 63) << 24)) | (al_wrap((al_at(s, al_wrap((off + 1))) << 16)) | bytes_u16be_at(s, al_wrap((off + 2))))) > 268435455)):
+            raw_id = al_sub(s, off, al_wrap((off + 8)))
+            len_r = acr_quic_sansio_core__dec_vlq(s, al_wrap((off + 8)), end)
+            if ((len_r is None) or (raw_id in seen_hi)):
                 return None
             else:
                 p = tail(len_r)
                 n = head(len_r)
-                if ((n < 0) or (n > al_wrap((end - p))) or (head(id_r) in acc)):
+                if ((n < 0) or (n > al_wrap((end - p)))):
                     return None
                 else:
-                    return acr_quic_sansio_core__decode_tp(s, al_wrap((p + n)), end, map_put(acc, head(id_r), al_sub(s, p, al_wrap((p + n)))))
+                    return acr_quic_sansio_core__decode_tp(s, al_wrap((p + n)), end, acc, map_put(seen_hi, raw_id, True))
+        else:
+            id_r = acr_quic_sansio_core__dec_vlq(s, off, end)
+            if (id_r is None):
+                return None
+            else:
+                len_r = acr_quic_sansio_core__dec_vlq(s, tail(id_r), end)
+                if (len_r is None):
+                    return None
+                else:
+                    p = tail(len_r)
+                    n = head(len_r)
+                    if ((n < 0) or (n > al_wrap((end - p))) or (head(id_r) in acc)):
+                        return None
+                    else:
+                        return acr_quic_sansio_core__decode_tp(s, al_wrap((p + n)), end, map_put(acc, head(id_r), al_sub(s, p, al_wrap((p + n)))), seen_hi)
 
 # Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
 def acr_quic_sansio_core__qso_decode_transport_params(s: str) -> dict[int, str] | None:
-    return acr_quic_sansio_core__decode_tp(s, 0, al_len(s), {})
+    return acr_quic_sansio_core__decode_tp(s, 0, al_len(s), {}, {})
 
 # Decode integer transport parameter or default/error (-1).
 # local
@@ -1578,11 +1597,7 @@ def acr_quic_sansio_core__finish_hs_flight(cr: AcrQuicSansioCore__QsoCtx, hs: Ac
                     al_num_eq(al_wrap((2 + acr_quic_sansio_core__rd16(ee_b, 0))), al_len(ee_b)))
                 else None
             )
-            tpm = (
-                None
-                if (ee_r is None)
-                else acr_quic_sansio_core__decode_tp(tail(ee_r), 0, al_len(tail(ee_r)), {})
-            )
+            tpm = (None if (ee_r is None) else acr_quic_sansio_core__qso_decode_transport_params(tail(ee_r)))
             if ((ee_r is None) or (tpm is None) or al_num_eq(al_len(tail(ee_r)), 0)):
                 return r.err("ERR_PROTO")
             else:

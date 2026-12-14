@@ -3976,6 +3976,8 @@ func xctDoCall(_ c: XaiCfgMap, _ op: String, _ args: [Any], _ dst: String) -> An
         return (c, nil)
     } else if name == nil {
         return (xctViol(c, `where` + ": indirect call (unaudited control transfer)"), xctTop())
+    } else if name == "rt_x64_wr_slow" {
+        return (xctViol(c, `where` + ": direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)"), xctTop())
     } else if ((op == "call" || op == "tailcall") && (c["fns"].index(forKey: name) != nil)) {
         return xctCallFn(c, name, avs)
     } else {

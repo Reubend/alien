@@ -1455,28 +1455,50 @@ export namespace acr_quic_sansio_core {
   }
 
   /**
-   * Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-   * compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+   * Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+   * Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+   * while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+   * duplicate detection and skipped after checking their value length against remaining bytes (end - p).
    */
   // local
-  function decodeTp(s: string, off: bigint, end: bigint, acc: ReadonlyMap<bigint, string>): ReadonlyMap<bigint, string> | null {
+  function decodeTp(s: string, off: bigint, end: bigint, acc: ReadonlyMap<bigint, string>, seenHi: ReadonlyMap<string, boolean>): ReadonlyMap<bigint, string> | null {
     if ((off >= end)) {
       return acc;
     } else {
-      const idR = decVlq(s, off, end);
-      if ((idR === null)) {
-        return null;
-      } else {
-        const lenR = decVlq(s, tail(idR), end);
-        if ((lenR === null)) {
+      const b0 = al_at(s, off);
+      const k = (b0 >> 6n);
+      if (((k === 3n) &&
+        (al_wrap((off + 8n)) <= end) &&
+        ((al_wrap(((b0 & 63n) << 24n)) | (al_wrap((al_at(s, al_wrap((off + 1n))) << 16n)) | bytesU16beAt(s, al_wrap((off + 2n))))) > 268435455n))) {
+        const rawId = al_sub(s, off, al_wrap((off + 8n)));
+        const lenR = decVlq(s, al_wrap((off + 8n)), end);
+        if (((lenR === null) || seenHi.has(rawId))) {
           return null;
         } else {
           const p = tail(lenR);
           const n = head(lenR);
-          if (((n < 0n) || (n > al_wrap((end - p))) || acc.has(head(idR)))) {
+          if (((n < 0n) || (n > al_wrap((end - p))))) {
             return null;
           } else {
-            return decodeTp(s, al_wrap((p + n)), end, mapPut(acc, head(idR), al_sub(s, p, al_wrap((p + n)))));
+            return decodeTp(s, al_wrap((p + n)), end, acc, mapPut(seenHi, rawId, true));
+          }
+        }
+      } else {
+        const idR = decVlq(s, off, end);
+        if ((idR === null)) {
+          return null;
+        } else {
+          const lenR = decVlq(s, tail(idR), end);
+          if ((lenR === null)) {
+            return null;
+          } else {
+            const p = tail(lenR);
+            const n = head(lenR);
+            if (((n < 0n) || (n > al_wrap((end - p))) || acc.has(head(idR)))) {
+              return null;
+            } else {
+              return decodeTp(s, al_wrap((p + n)), end, mapPut(acc, head(idR), al_sub(s, p, al_wrap((p + n)))), seenHi);
+            }
           }
         }
       }
@@ -1485,7 +1507,7 @@ export namespace acr_quic_sansio_core {
 
   /** Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates. */
   export function qsoDecodeTransportParams(s: string): ReadonlyMap<bigint, string> | null {
-    return decodeTp(s, 0n, al_len(s), new Map());
+    return decodeTp(s, 0n, al_len(s), new Map(), new Map());
   }
 
   /** Decode integer transport parameter or default/error (-1). */
@@ -1781,7 +1803,7 @@ export namespace acr_quic_sansio_core {
             ? parseEeLoop(eeB, 2n, al_len(eeB), new Map(), "", "")
             : null
         );
-        const tpm = ((eeR === null) ? null : decodeTp(tail(eeR), 0n, al_len(tail(eeR)), new Map()));
+        const tpm = ((eeR === null) ? null : qsoDecodeTransportParams(tail(eeR)));
         if (((eeR === null) || (tpm === null) || (al_len(tail(eeR)) === 0n))) {
           return r.err("ERR_PROTO");
         } else {

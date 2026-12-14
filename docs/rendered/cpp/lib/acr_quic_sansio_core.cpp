@@ -1898,32 +1898,55 @@ struct HsState;
   return al_cat(tp_int(int64_t{1}, int64_t{30000}), tp_int(int64_t{3}, int64_t{1452}), tp_int(int64_t{4}, int64_t{1048576}), tp_int(int64_t{5}, int64_t{262144}), tp_int(int64_t{6}, int64_t{262144}), tp_int(int64_t{7}, int64_t{262144}), tp_int(int64_t{8}, int64_t{100}), tp_int(int64_t{9}, int64_t{100}), tp_int(int64_t{14}, int64_t{4}), tp_bytes(int64_t{15}, scid));
 }
 
-/// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-/// compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+/// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+/// Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+/// while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+/// duplicate detection and skipped after checking their value length against remaining bytes (end - p).
 // local
-[[nodiscard]] std::optional<std::unordered_map<int64_t, std::string>> decode_tp(std::string s, int64_t off, int64_t end, std::unordered_map<int64_t, std::string> acc) {
+[[nodiscard]] std::optional<std::unordered_map<int64_t, std::string>> decode_tp(std::string s, int64_t off, int64_t end, std::unordered_map<int64_t, std::string> acc, std::unordered_map<std::string, bool> seen_hi) {
   if (off >= end) {
     return acc;
   } else {
-    const auto id_r = dec_vlq(s, off, end);
-    if (al_is_null(id_r)) {
-      return std::nullopt;
-    } else {
-      const auto len_r = dec_vlq(s, al_tail(id_r), end);
-      if (al_is_null(len_r)) {
+    const auto b0 = al_at(s, off);
+    const auto k = al_shr(b0, int64_t{6});
+    if ((k == int64_t{3}) &&
+      (al_fx_add(off, int64_t{8}) <= end) &&
+      ((al_shl((b0 & int64_t{63}), int64_t{24}) | (al_shl(al_at(s, al_fx_add(off, int64_t{1})), int64_t{16}) | bytes_u16be_at(s, al_fx_add(off, int64_t{2})))) > int64_t{268435455})) {
+      const auto raw_id = al_sub(s, off, al_fx_add(off, int64_t{8}));
+      const auto len_r = dec_vlq(s, al_fx_add(off, int64_t{8}), end);
+      if (al_is_null(len_r) || al_has(seen_hi, raw_id)) {
         return std::nullopt;
       } else {
         const auto p = al_tail(len_r);
         const auto n = al_head(len_r);
-        if ((n < int64_t{0}) || (n > al_fx_sub(end, p)) || al_has(acc, al_head(id_r))) {
+        if ((n < int64_t{0}) || (n > al_fx_sub(end, p))) {
           return std::nullopt;
         } else {
-          return decode_tp(
-            s,
-            al_fx_add(p, n),
-            end,
-            al_put(acc, al_head(id_r), al_sub(s, p, al_fx_add(p, n)))
-          );
+          return decode_tp(s, al_fx_add(p, n), end, acc, al_put(seen_hi, raw_id, true));
+        }
+      }
+    } else {
+      const auto id_r = dec_vlq(s, off, end);
+      if (al_is_null(id_r)) {
+        return std::nullopt;
+      } else {
+        const auto len_r = dec_vlq(s, al_tail(id_r), end);
+        if (al_is_null(len_r)) {
+          return std::nullopt;
+        } else {
+          const auto p = al_tail(len_r);
+          const auto n = al_head(len_r);
+          if ((n < int64_t{0}) || (n > al_fx_sub(end, p)) || al_has(acc, al_head(id_r))) {
+            return std::nullopt;
+          } else {
+            return decode_tp(
+              s,
+              al_fx_add(p, n),
+              end,
+              al_put(acc, al_head(id_r), al_sub(s, p, al_fx_add(p, n))),
+              seen_hi
+            );
+          }
         }
       }
     }
@@ -1932,7 +1955,7 @@ struct HsState;
 
 /// Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
 [[nodiscard]] std::optional<std::unordered_map<int64_t, std::string>> qso_decode_transport_params(std::string s) {
-  return decode_tp(s, int64_t{0}, al_len(s), {});
+  return decode_tp(s, int64_t{0}, al_len(s), {}, {});
 }
 
 /// Decode integer transport parameter or default/error (-1).
@@ -2289,7 +2312,7 @@ struct HsState;
           return nullptr;
         }
       }();
-      const auto tpm = al_if(al_is_null(ee_r), [&]() { return nullptr; }, [&]() { return decode_tp(al_tail(ee_r), int64_t{0}, al_len(al_tail(ee_r)), {}); });
+      const auto tpm = al_if(al_is_null(ee_r), [&]() { return nullptr; }, [&]() { return qso_decode_transport_params(al_tail(ee_r)); });
       if (al_is_null(ee_r) || al_is_null(tpm) || (al_len(al_tail(ee_r)) == int64_t{0})) {
         return r::err("ERR_PROTO");
       } else {

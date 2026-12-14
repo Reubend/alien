@@ -309,7 +309,8 @@
 ;; Test official RFC 9001 Appendix A.2/A.3/A.4 KATs, Qso1RttKeys cached parity + FBIP -into,
 ;; multi-epoch KU 0->1->2->3 phase wraparound, forged token matrix, and PQ-only kex-policy=1 enforcement.
 (def- test-rfc9001-kats-and-epoch-cache ((n0 i64)) -> i64
-  (let* (;; 1. Official RFC 9001 Appendix A.4 Retry Integrity Tag & A.2/A.3 Initial HP mask KATs
+  (let* (
+         ;; 1. Official RFC 9001 Appendix A.4 Retry Integrity Tag & A.2/A.3 Initial HP mask KATs
          (odcid (hx "8394c8f03e515708"))
          (r-body (hx "ff000000010008f067a5502a4262b5746f6b656e"))
          (r-tag (qso/qso-compute-retry-tag odcid r-body))
@@ -323,7 +324,8 @@
                      (equal (c/hex-encode m-srv) "841cf40926"))
                 "RFC 9001 Appendix A.2/A.3/A.4 Initial HP masks & Retry Integrity Tag exact match" n0))
          ;; 2. Full handshake + cached Qso1RttKeys bit-exact parity (string & FBIP -into) + multi-epoch KU 0->1->2->3
-         (cseed (c/sha256 "ep-cache-cli")) (sseed (c/sha256 "ep-cache-srv"))
+         (cseed (c/sha256 "ep-cache-cli"))
+         (sseed (c/sha256 "ep-cache-srv"))
          (cr0 (must (qso/qso-init-ctx 11 3 "ODC99" "CSC99" cseed)))
          (pol0 (qso/make-qsopolicy "cache.example" nil 1))
          (st0 (must (qso/qso-tls-step cr0 (qso/QSO-SPACE-INITIAL) "" pol0 cseed)))
@@ -350,15 +352,21 @@
          (open-f (must (qso/qso-epoch-open-1rtt ek 77 "SHDR77" s-ct)))
          ((sct-u !u8-vec) (u8-vec-copy-str (u8-vec-make (len s-ct) 0) 0 s-ct))
          (open-u (qso/qso-epoch-open-1rtt-into (u8-vec-make (len pt) 0) ek 77 "SHDR77" sct-u (len s-ct)))
-         (n (ck (and (qso/qso-epoch-keys-live-p ek)
-                     (equal ct-fast ct-slow)
-                     (equal (bytes-from-tvec ct-u 0 (fx+ (len pt) 16)) ct-slow)
-                     (equal hp-tx-f hp-tx-s) (equal hp-rx-f hp-rx-s)
-                     (equal hp-tx-b hp-tx-s) (equal hp-rx-b hp-rx-s)
-                     (equal open-f pt)
-                     (and (u8-vecp open-u) (equal (bytes-from-tvec open-u 0 (len pt)) pt))
-                     (r/err-p (qso/qso-epoch-open-1rtt ek 77 "SHDR77" (flip-byte s-ct 0))))
-                "Qso1RttKeys cached seal/open/-into/HP bit-exact parity & tamper rejection" n))
+         (n
+           (ck
+             (and (qso/qso-epoch-keys-live-p ek)
+               (equal ct-fast ct-slow)
+               (equal (bytes-from-tvec ct-u 0 (fx+ (len pt) 16)) ct-slow)
+               (equal hp-tx-f hp-tx-s)
+               (equal hp-rx-f hp-rx-s)
+               (equal hp-tx-b hp-tx-s)
+               (equal hp-rx-b hp-rx-s)
+               (equal open-f pt)
+               (u8-vecp open-u)
+               (equal (bytes-from-tvec open-u 0 (len pt)) pt)
+               (r/err-p (qso/qso-epoch-open-1rtt ek 77 "SHDR77" (flip-byte s-ct 0))))
+             "Qso1RttKeys cached seal/open/-into/HP bit-exact parity & tamper rejection"
+             n))
          (ek-w (qso/qso-epoch-keys-wipe! ek))
          (n (ck (and (qso/qso1rttkeys-wiped ek-w) (not (qso/qso-epoch-keys-live-p ek-w))
                      (r/err-p (qso/qso-epoch-seal-1rtt ek-w 43 "H" "x"))
@@ -391,8 +399,7 @@
          (_ws3 (secret-slot-wipe! srv-a3)))
     n))
 
-;; Entrypoint returning ACR_QUIC_SANSIO_TESTS_PASSED on full pass.
-;; Test QUIC transport parameter decoding bounds: a 60-bit varint length near 2^60 must not wrap past the end check.
+;; Test QUIC transport parameter decoding bounds: 60-bit length non-wrap, full 62-bit unknown IDs, and duplicates.
 (def- test-transport-param-bounds ((n0 i64)) -> i64
   (let* ((ok-m (qso/qso-decode-transport-params (hx "01026162")))
          (n1 (ck (and (not (null ok-m)) (equal (get ok-m 1) "ab")) "transport params decode valid entry" n0))
@@ -402,8 +409,32 @@
          (n4 (ck (null (qso/qso-decode-transport-params (hx "01cffffffffffffff76162")))
                  "transport params reject length reaching 2^60 at the end check" n3))
          (n5 (ck (null (qso/qso-decode-transport-params (hx "01cfffffffffffffee6162")))
-                 "transport params reject non-wrapping huge length" n4)))
-    (ck (null (qso/qso-decode-transport-params (hx "01000100"))) "transport params reject duplicate id" n5)))
+                 "transport params reject non-wrapping huge length" n4))
+         (n6 (ck (null (qso/qso-decode-transport-params (hx "01000100"))) "transport params reject duplicate id" n5))
+         (n7 (ck (null (qso/qso-decode-transport-params (hx "c000000000000001000100")))
+                 "transport params reject non-canonical duplicate fixnum id" n6))
+         (m-rsv (qso/qso-decode-transport-params (hx "d00000000000001a00")))
+         (n8 (ck (and (not (null m-rsv)) (fx= (map-len m-rsv) 0))
+                 "transport params accept reserved 62-bit id 2^60+26 (empty)" n7))
+         (m-mix (qso/qso-decode-transport-params (hx "d00000000000001a02616201026364")))
+         (n9 (ck (and (not (null m-mix)) (fx= (map-len m-mix) 1) (equal (get m-mix 1) "cd"))
+                 "transport params skip non-empty 62-bit id and keep following known id" n8))
+         (n10 (ck (and (null (qso/qso-decode-transport-params (hx "d00000000000001a00d00000000000001a00")))
+                       (null (qso/qso-decode-transport-params (hx "d00000000000001a0161010162d00000000000001a00"))))
+                  "transport params reject duplicate 62-bit id 2^60+26" n9))
+         (m-max (qso/qso-decode-transport-params (hx "ffffffffffffffff00")))
+         (n11 (ck (and (not (null m-max)) (fx= (map-len m-max) 0)
+                       (null (qso/qso-decode-transport-params (hx "ffffffffffffffff0161ffffffffffffffff0162"))))
+                  "transport params accept max 62-bit id 2^62-1 and reject duplicates" n10))
+         (m-fmax (qso/qso-decode-transport-params (hx "cfffffffffffffff026f6b")))
+         (n12 (ck (and (not (null m-fmax)) (equal (get m-fmax 1152921504606846975) "ok")
+                       (null (qso/qso-decode-transport-params (hx "cfffffffffffffff00cfffffffffffffff00"))))
+                  "transport params accept max fixnum id 2^60-1 and reject duplicates" n11)))
+    (ck (and (null (qso/qso-decode-transport-params (hx "d00000000000001a056162")))
+             (null (qso/qso-decode-transport-params (hx "d00000000000001acfffffffffffffff6162")))
+             (null (qso/qso-decode-transport-params (hx "d0000000000000")))
+             (null (qso/qso-decode-transport-params (hx "d00000000000001a"))))
+        "transport params reject truncated or wrapping lengths on 62-bit ids" n12)))
 
 (def main () -> str
   (let* ((n1 (test-handshake-and-ku 0 1 0))

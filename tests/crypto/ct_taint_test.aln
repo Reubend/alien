@@ -1695,11 +1695,11 @@
     (list "a64-v-sub-taint" "(v-dup-gpr d2 1 0) (v-sub d2 2 3 1) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
     (list "a64-v-and-taint" "(v-dup-gpr d2 1 0) (v-and b16 2 1 3) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
     (list "a64-v-fsub-secret" "(v-dup-gpr d2 1 0) (v-fsub d2 2 1 3) (ret)" "secret operand to floating-point MIR opcode v-fsub")
-    (list "a64-v-zip1-d-taint" "(v-dup-gpr d2 1 0) (v-zip1-d 2 3 1) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
+    (list "a64-v-zip1-d-taint" "(v-dup-gpr d2 1 0) (v-zip1-d 2 3 1) (v-umov-d 4 2 1) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
     (list "a64-v-zip1-d-public" "(v-dup-gpr d2 1 9) (v-zip1-d 2 1 3) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "")
     (list "a64-v-smull-s4-taint" "(v-dup-gpr d2 1 0) (v-smull-s4 2 3 1) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
     (list "a64-v-smull2-h8-taint" "(v-dup-gpr d2 1 0) (v-smull2-h8 2 1 3) (v-umov-d 4 2 1) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
-    (list "a64-v-addp-s4-taint" "(v-dup-gpr d2 1 0) (v-addp-s4 2 3 1) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
+    (list "a64-v-addp-s4-taint" "(v-dup-gpr d2 1 0) (v-addp-s4 2 3 1) (v-umov-d 4 2 1) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
     (list "a64-v-saddlp-s4-taint" "(v-dup-gpr d2 1 0) (v-saddlp-s4 2 1) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "cbz on secret register x4")
     (list "a64-v-saddlp-s4-public" "(v-dup-gpr d2 1 9) (v-saddlp-s4 2 1) (v-umov-d 4 2 0) (cbz 4 1) (lbl 1) (ret)" "")
     (list "a64-xq-const-cell-public" "(adr-ldr-x 1 \"xq_1\") (ldur-x 2 1 3) (cbz 2 1) (lbl 1) (ret)" "")
@@ -3090,12 +3090,10 @@
             "secret buffer metadata or length passed to rt_fbip_strbuf_push_str")
       (list "r1c-air-sec-push-str-ok"
             "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (l.store (type i64) p (i 16) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_str) sb s)) (ret r))))"
-            "")
-      (list "r1c-air-wrslow-unaudited"
-            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call.rt (sym rt_x64_wr_slow) k)) (ret r))))"
-            "call to non-CT-summarized function rt_x64_wr_slow with secret input"))))
+            ""))))
 
-;; R1 certification: AIR fail-closed negatives (ill-typed dump, privileged l.ptr.add + l.tag, out-of-range l.tag immediates).
+;; R1 certification: AIR fail-closed negatives (ill-typed dump, privileged l.ptr.add + l.tag, out-of-range l.tag
+;; immediates, and direct AIR call.rt to the MIR-only private leaf rt_x64_wr_slow with secret or public args).
 (def- r1c-air-fc-cases () -> (list (list str))
   (list
     (list "r1c-air-ill-typed-edge"
@@ -3109,7 +3107,13 @@
           "IR-VERIFY failed")
     (list "r1c-air-ltag-bad-imm7"
           "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (p ptr) (l.alloc (i 24) (i 6152))) (= (v val) (l.tag p (i 7))) (ret v))))"
-          "IR-VERIFY failed")))
+          "IR-VERIFY failed")
+    (list "r1c-air-wrslow-unaudited"
+          "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call.rt (sym rt_x64_wr_slow) k)) (ret r))))"
+          "direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")
+    (list "r1c-air-wrslow-pub-arg"
+          "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call.rt (sym rt_x64_wr_slow) (i 0))) (ret r))))"
+          "direct AIR call to MIR-only private leaf rt_x64_wr_slow (fail closed)")))
 
 ;; Verify compiler xa-cc-code accepts canonical "g" (15) and rejects aliases ("z", "nb") and empty strings fail-closed.
 (def- check-r1c-cc-code ((comp str)) -> (pair (list str) i64) !exec

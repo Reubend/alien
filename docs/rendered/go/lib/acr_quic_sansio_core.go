@@ -1566,27 +1566,49 @@ func buildClientTp(scid string) string {
 	return alCat(tpInt(1, 30000), tpInt(3, 1452), tpInt(4, 1048576), tpInt(5, 262144), tpInt(6, 262144), tpInt(7, 262144), tpInt(8, 100), tpInt(9, 100), tpInt(14, 4), tpBytes(15, scid))
 }
 
-// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
-// compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
+// Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+// Parameter IDs span the full RFC 9000 62-bit VLQ range: IDs < 2^60 are stored by numeric i64 key in acc,
+// while unknown IDs in [2^60, 2^62-1] have unique 8-byte wire encodings tracked in seen-hi for exact
+// duplicate detection and skipped after checking their value length against remaining bytes (end - p).
 // local
-func decodeTp(s string, off int64, end int64, acc map[int64]string) *map[int64]string {
+func decodeTp(s string, off int64, end int64, acc map[int64]string, seenHi map[string]bool) *map[int64]string {
 	if (off >= end) {
 		return acc
 	} else {
-		idR := decVlq(s, off, end)
-		if (idR == nil) {
-			return nil
-		} else {
-			lenR := decVlq(s, alTail(idR), end)
-			if (lenR == nil) {
+		b0 := alAt(s, off)
+		k := alShr(b0, 6)
+		if ((k == 3) &&
+			(alWrap((off + 8)) <= end) &&
+			((alWrap(alShl((b0 & 63), 24)) | (alWrap(alShl(alAt(s, alWrap((off + 1))), 16)) | bytesU16beAt(s, alWrap((off + 2))))) > 268435455)) {
+			rawId := alSub(s, off, alWrap((off + 8)))
+			lenR := decVlq(s, alWrap((off + 8)), end)
+			if ((lenR == nil) || alHas(seenHi, rawId)) {
 				return nil
 			} else {
 				p := alTail(lenR)
 				n := alHead(lenR)
-				if ((n < 0) || (n > alWrap((end - p))) || alHas(acc, alHead(idR))) {
+				if ((n < 0) || (n > alWrap((end - p)))) {
 					return nil
 				} else {
-					return decodeTp(s, alWrap((p + n)), end, alPut(acc, alHead(idR), alSub(s, p, alWrap((p + n)))))
+					return decodeTp(s, alWrap((p + n)), end, acc, alPut(seenHi, rawId, true))
+				}
+			}
+		} else {
+			idR := decVlq(s, off, end)
+			if (idR == nil) {
+				return nil
+			} else {
+				lenR := decVlq(s, alTail(idR), end)
+				if (lenR == nil) {
+					return nil
+				} else {
+					p := alTail(lenR)
+					n := alHead(lenR)
+					if ((n < 0) || (n > alWrap((end - p))) || alHas(acc, alHead(idR))) {
+						return nil
+					} else {
+						return decodeTp(s, alWrap((p + n)), end, alPut(acc, alHead(idR), alSub(s, p, alWrap((p + n)))), seenHi)
+					}
 				}
 			}
 		}
@@ -1595,7 +1617,7 @@ func decodeTp(s string, off int64, end int64, acc map[int64]string) *map[int64]s
 
 // Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
 func qsoDecodeTransportParams(s string) *map[int64]string {
-	return decodeTp(s, 0, alLen(s), map[any]any{})
+	return decodeTp(s, 0, alLen(s), map[any]any{}, map[any]any{})
 }
 
 // Decode integer transport parameter or default/error (-1).
@@ -1923,7 +1945,7 @@ func finishHsFlight(cr QsoCtx, hs HsState, msgs []struct{ Head int64; Tail struc
 		} else {
 			eeB := alHead(alTail(mEe))
 			eeR := func() any { if ((alLen(eeB) >= 2) && (alWrap((2 + rd16(eeB, 0))) == alLen(eeB))) { return parseEeLoop(eeB, 2, alLen(eeB), map[any]any{}, "", "") }; return nil }()
-			tpm := func() any { if (eeR == nil) { return nil }; return decodeTp(alTail(eeR), 0, alLen(alTail(eeR)), map[any]any{}) }()
+			tpm := func() any { if (eeR == nil) { return nil }; return qsoDecodeTransportParams(alTail(eeR)) }()
 			if ((eeR == nil) || (tpm == nil) || (alLen(alTail(eeR)) == 0)) {
 				return r.err("ERR_PROTO")
 			} else {
