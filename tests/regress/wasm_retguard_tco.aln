@@ -1,0 +1,41 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; O(1)-stack guarded tail calls (`tailcall.clo` and direct `tailcall` with `(attr ret-guard ...)`),
+;; including nested guarded tail-call chains and MV truncation (`-> any`), across native and Wasm32.
+
+;; Guarded closure tail call returning `i64`.
+(def- clo-i64 ((n i64) (acc i64)) -> i64
+  (if (fx<= n 0)
+    acc
+    (let ((k (lambda (m a) (clo-i64 m a))))
+      (k (fx- n 1) (fx+ acc 1)))))
+
+;; Mutually recursive guarded direct tail calls (`-> i64` <-> dynamic).
+(def- mping ((n i64) (acc i64)) -> i64
+  (if (fx<= n 0) acc (mpong (fx- n 1) (fx+ acc 2))))
+
+;; Dynamic half of the mutual guarded tail-call pair.
+(def- mpong ((n i64) (acc i64))
+  (if (fx<= n 0) acc (mping (fx- n 1) (fx+ acc 3))))
+
+;; Nested guarded `-> f64` closure TCO that periodically invokes an inner guarded `-> i64` chain non-tail.
+(def- nested-f64 ((n i64) (acc f64)) -> f64
+  (if (fx<= n 0)
+    acc
+    (let* ((s (if (fx= (fxand n 1023) 0) (clo-i64 500 0) 1))
+           (k (lambda (m a) (nested-f64 m a))))
+      (k (fx- n 1) (f64+ acc (f64 s))))))
+
+;; Guarded `-> any` closure TCO that truncates multi-value returns to 1 value in O(1) stack.
+(def- mv-trunc ((n i64) k) -> any
+  (if (fx<= n 0)
+    (k)
+    (let ((nxt (lambda (m f) (mv-trunc m f))))
+      (nxt (fx- n 1) k))))
+
+;; Run deep guarded tail-call chains and verify values plus MV truncation.
+(def main ()
+  (list (clo-i64 60000 0)
+        (mping 60000 0)
+        (nested-f64 15000 0.0)
+        (mv-let (a b c) (mv-trunc 60000 (lambda () (values 11 22 33)))
+          (list a b c))))

@@ -1,0 +1,45 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Cross-target parity for f64-vec-sum (16-acc order), f64-vec-dot (FMA prefix + unfused tail),
+;; f64-vec-axpy (allocating + FBIP reuse), and f32-vec-sum / f32-vec-dot (16-acc tiled order).
+
+;; Build a constant f64-vec of length `n` filled with `v`.
+(def- mk-f64v ((n i64) (v f64)) -> f64-vec
+  (f64-vec-make n v))
+
+;; Apply `f64-vec-axpy` in-place via unique FBIP reuse on `y`.
+(def- fbip-axpy ((a f64) (x f64-vec) (y !f64-vec)) -> f64-vec
+  (f64-vec-axpy a x y))
+
+;; Verify exact bit-for-bit parity of float vector reductions and FMA axpy across all backends.
+(def main ()
+  (let* ((p27 (f64+ 1.0 (f64/ 1.0 134217728.0)))
+         (m27 (f64- 1.0 (f64/ 1.0 134217728.0)))
+         ;; f64-vec-sum: 32 lanes with +1e16 at 0, +1.0 at 8, -1e16 at 16 separates 16-acc (1.0) from 8-acc (0.0).
+         (s32 (f64-vec-from-list
+                (list 1.0e16 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+                      1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+                      -1.0e16 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+                      0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))
+         ;; f64-vec-dot: 8 lanes with FMA cancellation (-4 * 2^-54 = -2^-52 vs unfused 0.0) + 3-lane unfused tail.
+         (d8a (f64-vec-from-list (list 1.0 1.0 1.0 1.0 p27 p27 p27 p27)))
+         (d8b (f64-vec-from-list (list -1.0 -1.0 -1.0 -1.0 m27 m27 m27 m27)))
+         (d3a (f64-vec-from-list (list 1.0 p27 1.0)))
+         (d3b (f64-vec-from-list (list -1.0 m27 0.0)))
+         ;; f64-vec-axpy: 5 lanes (4 FMA prefix + 1 unfused tail), allocating and FBIP reuse.
+         (ax5 (f64-vec-axpy p27 (mk-f64v 5 m27) (mk-f64v 5 -1.0)))
+         (fb5 (fbip-axpy p27 (mk-f64v 5 m27) (f64-vec-make 5 -1.0)))
+         ;; f32-vec-sum / f32-vec-dot: 16 lanes with 2^53 at 0, 1.0 at 1, -2^53 at 4 (16-acc = 1.0, 1-acc = 0.0).
+         (big 9007199254740992.0)
+         (f32v (f32-vec-from-list
+                 (list big 1.0 0.0 0.0 (f64- 0.0 big) 0.0 0.0 0.0
+                       0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))
+         (f32o (f32-vec-make 16 1.0)))
+    (list (f64->str (f64-vec-sum s32))
+          (f64->str (f64-vec-dot d8a d8b))
+          (f64->str (f64-vec-dot d3a d3b))
+          (f64->str (f64-vec-ref ax5 0))
+          (f64->str (f64-vec-ref ax5 4))
+          (f64->str (f64-vec-ref fb5 0))
+          (f64->str (f64-vec-ref fb5 4))
+          (f64->str (f32-vec-sum f32v))
+          (f64->str (f32-vec-dot f32v f32o)))))

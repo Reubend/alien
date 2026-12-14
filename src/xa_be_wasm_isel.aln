@@ -1629,7 +1629,8 @@
              (a1 (->> (car r)
                    (xa-be-wasm-host-enter fx mc)
                    (xa-obj-wasm-call (nth 0 imp))
-                   (xa-obj-wasm-call (xa-be-wasm-fidx "rt_wasm_host_return" mc))))
+                   (xa-obj-wasm-call (xa-be-wasm-fidx "rt_wasm_host_return" mc))
+                   (xa-be-wasm-host-leave-tg fx mc)))
              (rvt (nth 2 imp))
              (dsts (xa-air-inst-dsts ins))
              (a2 (cond
@@ -1647,13 +1648,26 @@
     (t (let ((r (xa-be-wasm-op (car ops) (if (fx= (car vts) 127) 126 (car vts)) nil fx mc acc)))
          (xa-be-wasm-ext-args (cdr ops) (cdr vts) fx (cdr r) (if (fx= (car vts) 127) (cons 167 (car r)) (car r)))))))
 
+;; Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+(def- xa-be-wasm-host-leave-tg (fx mc acc)
+  (if (xa-be-wasm-has-tg-p mc)
+    (xa-be-wasm-asm acc
+      (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
+      (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state)))
+    acc))
+
 ;; Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 ;; $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 ;; stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 ;; rt_wasm_host_return pops the record once the import returns.
 (def xa-be-wasm-host-enter (fx mc acc)
-  (let ((ta (get fx "ta")))
-    (xa-be-wasm-asm acc
+  (let* ((ta (get fx "ta"))
+         (a0 (if (xa-be-wasm-has-tg-p mc)
+               (xa-be-wasm-asm acc
+                 (gget (xa-be-wasm-g-tg-ssp)) (lset (get fx "tb"))
+                 (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tc")))
+               acc)))
+    (xa-be-wasm-asm a0
       (gget (xa-be-wasm-g-ssp)) (i64 (xa-be-wasm-host-rec-size)) (op 125) (ltee ta)
       (i64 (xa-be-wasm-shadow-soft-mc mc)) (op 83) (trap-if "rt_sb_stack_err" mc)
       (lget ta) (gset (xa-be-wasm-g-ssp))

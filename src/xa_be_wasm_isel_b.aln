@@ -83,12 +83,17 @@
                 (real-tc (and (not no-tc-p) (not (null info)) (null tg)
                               (equal fn-res (xa-be-wasm-info-rvts info))
                               (not (xa-be-wasm-variadic-p nm mc)))))
-           (if (not real-tc)
-             (let ((ac1 (if (and known-p (not rt-leaf)) (cons nm ac) ac))
-                   (hc1 (if (and known-p (not rt-leaf)) (cons nm hc) hc)))
-               (list (or ab bad) ac1 (or hb bad) hc1 tc))
-             (let ((tc1 (if (and known-p (not rt-leaf)) (cons nm tc) tc)))
-               (list (or ab bad) ac (or hb bad) hc tc1)))))
+           (cond
+             ((not (null tg))
+              (list t (if (and known-p (not rt-leaf)) (cons nm ac) ac) t
+                (if (and known-p (not rt-leaf)) (cons nm hc) hc) tc))
+             ((not real-tc)
+              (let ((ac1 (if (and known-p (not rt-leaf)) (cons nm ac) ac))
+                    (hc1 (if (and known-p (not rt-leaf)) (cons nm hc) hc)))
+                (list (or ab bad) ac1 (or hb bad) hc1 tc)))
+             (t
+              (let ((tc1 (if (and known-p (not rt-leaf)) (cons nm tc) tc)))
+                (list (or ab bad) ac (or hb bad) hc tc1))))))
         ((equal op "tailcall.clo") (list t ac t hc tc))
         (t (list ab ac hb hc tc))))))
 
@@ -444,7 +449,7 @@
     (xa-obj-wasm-return-call-indirect ty acc)))
 
 ;; Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-;; match, else call + return.
+;; match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 (def xa-be-wasm-emit-tailcall (tm fx mc acc)
   (let* ((args (xa-air-term-args tm))
          (nm (xa-air-v-callee-name args))
@@ -452,15 +457,28 @@
          (_ (if (null info) (error (cat "unsupported on wasm32: tail call to unknown function " (str nm))) t))
          (res (get fx "res"))
          (same (equal res (xa-be-wasm-info-rvts info)))
-         (tg (xa-be-wasm-retguard (xa-air-term-attrs tm))))
-    (if (and same (null tg) (not (xa-be-wasm-variadic-p nm mc)))
-      (let ((r (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx mc acc)))
-        (if (xa-be-wasm-o (cdr r) "no-tail-call")
-          (cons (->> (car r) (xa-obj-wasm-call (nth 0 info)) (xa-be-wasm-epi fx (cdr r)) (xa-obj-wasm-return)) (cdr r))
-          (cons (xa-obj-wasm-return-call (nth 0 info) (xa-be-wasm-epi fx (cdr r) (car r))) (cdr r))))
-      (let ((cr (xa-be-wasm-emit-call-core nm (cdr args) fx mc acc)))
-        (cons (xa-be-wasm-guard-ret tg (nth 2 cr) fx (nth 1 cr) (xa-be-wasm-call-legacy info (nth 0 cr)))
-              (nth 1 cr))))))
+         (tg (xa-be-wasm-retguard (xa-air-term-attrs tm)))
+         (non-var (not (xa-be-wasm-variadic-p nm mc))))
+    (cond
+      ((and same (null tg) non-var)
+       (let ((r (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx mc acc)))
+         (if (xa-be-wasm-o (cdr r) "no-tail-call")
+           (cons (->> (car r) (xa-obj-wasm-call (nth 0 info)) (xa-be-wasm-epi fx (cdr r)) (xa-obj-wasm-return)) (cdr r))
+           (cons (xa-obj-wasm-return-call (nth 0 info) (xa-be-wasm-epi fx (cdr r) (car r))) (cdr r)))))
+      ((and same (not (null tg)) non-var (not (xa-be-wasm-o mc "no-tail-call"))
+            (equal res (list 126)) (xa-be-wasm-has-tg-p mc))
+       (let* ((a0 (xa-be-wasm-asm acc (gget (xa-be-wasm-g-tg-ssp)) (xa-be-wasm-tg-after-ssp fx) (op 81) (if 64)))
+              (r1 (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx mc a0))
+              (a1 (->> (car r1) (xa-be-wasm-epi fx (cdr r1)) (xa-be-wasm-tg-upd tg)
+                    (xa-obj-wasm-return-call (nth 0 info)) (xa-obj-wasm-end)))
+              (r2 (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx (cdr r1) a1))
+              (a2 (->> (car r2) (xa-be-wasm-epi fx (cdr r2)) (xa-be-wasm-tg-owner-enter tg fx)
+                    (xa-obj-wasm-call (nth 0 info)) (xa-be-wasm-tg-owner-exit fx (cdr r2)))))
+         (cons a2 (cdr r2))))
+      (t
+       (let ((cr (xa-be-wasm-emit-call-core nm (cdr args) fx mc acc)))
+         (cons (xa-be-wasm-guard-ret tg (nth 2 cr) fx (nth 1 cr) (xa-be-wasm-call-legacy info (nth 0 cr)))
+               (nth 1 cr)))))))
 
 ;; Apply an optional return guard to the call result on the stack, then return it.
 (def xa-be-wasm-guard-ret (tg pvt fx mc acc)
@@ -485,19 +503,37 @@
            (r (xa-be-wasm-op (car args) 126 nil fx mc a0)))
       (xa-be-wasm-stage-tail (cdr args) (fx+ j 1) fx (cdr r) (xa-obj-wasm-mem 55 3 0 (car r))))))
 
-;; Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+;; Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 (def xa-be-wasm-emit-tailcall-clo (tm fx mc acc)
   (let* ((args (xa-air-term-args tm))
          (cargs (cdr args))
          (tg (xa-be-wasm-retguard (xa-air-term-attrs tm)))
          (argc (xa-list-len cargs))
-         (tail-p (and (not (xa-be-wasm-o mc "no-tail-call")) (null tg) (fx<= argc 1024) (equal (get fx "res") (list 126))))
-         (r1 (if tail-p (xa-be-wasm-stage-tail cargs 0 fx mc acc) (xa-be-wasm-stage cargs 0 fx mc acc)))
-         (r2 (xa-be-wasm-clo-callee (car args) argc tail-p fx (cdr r1) (car r1))))
-    (if tail-p
-      (cons (xa-be-wasm-ricall (xa-be-wasm-clo-type) (cdr r2) (xa-be-wasm-epi fx (cdr r2) (car r2))) (cdr r2))
-      (cons (xa-be-wasm-guard-ret tg 126 fx (cdr r2) (xa-obj-wasm-call-indirect (xa-be-wasm-clo-type) (car r2)))
-            (cdr r2)))))
+         (can-tc (and (not (xa-be-wasm-o mc "no-tail-call")) (fx<= argc 1024) (equal (get fx "res") (list 126))))
+         (tail-p (and can-tc (null tg)))
+         (tg-tc (and can-tc (not (null tg)) (xa-be-wasm-has-tg-p mc)))
+         (r1 (if (or tail-p tg-tc) (xa-be-wasm-stage-tail cargs 0 fx mc acc) (xa-be-wasm-stage cargs 0 fx mc acc)))
+         (r2 (xa-be-wasm-clo-callee (car args) argc (or tail-p tg-tc) fx (cdr r1) (car r1))))
+    (cond
+      (tail-p
+       (cons (xa-be-wasm-ricall (xa-be-wasm-clo-type) (cdr r2) (xa-be-wasm-epi fx (cdr r2) (car r2))) (cdr r2)))
+      (tg-tc
+       (let ((ta (get fx "ta")) (ti2 (get fx "ti2")) (cty (xa-be-wasm-clo-type)))
+         (cons (xa-be-wasm-asm (car r2)
+                 (lset ti2) (op 26) (op 26) (op 26)
+                 (xa-be-wasm-epi fx (cdr r2))
+                 (gget (xa-be-wasm-g-tg-ssp)) (gget (xa-be-wasm-g-ssp)) (op 81) (if 64)
+                 (xa-be-wasm-tg-upd tg)
+                 (lget ta) (xa-be-wasm-addr32 "rt_wasm_tail_argv" 0) (i32 argc) (lget ti2)
+                 (xa-obj-wasm-return-call-indirect cty) (end)
+                 (xa-be-wasm-tg-owner-enter tg fx)
+                 (lget ta) (xa-be-wasm-addr32 "rt_wasm_tail_argv" 0) (i32 argc) (lget ti2)
+                 (xa-obj-wasm-call-indirect cty)
+                 (xa-be-wasm-tg-owner-exit fx (cdr r2)))
+               (cdr r2))))
+      (t
+       (cons (xa-be-wasm-guard-ret tg 126 fx (cdr r2) (xa-obj-wasm-call-indirect (xa-be-wasm-clo-type) (car r2)))
+             (cdr r2))))))
 
 ;; Map a trap kind to its runtime error routine.
 (def xa-be-wasm-trap-fn (kind) (if (equal kind "user_str") "rt_wasm_error_str" (xa-be-a64-trap-label kind)))
@@ -866,7 +902,8 @@
                        (and (equal op "call.rt")
                             (or (xa-be-a64-csp-ev-noreturn-p nm)
                                 (and (fx>= (len nm) 8) (equal (sub nm 0 8) "rt_wasm_")
-                                     (not (equal nm "rt_wasm_retguard")))))))
+                                     (not (equal nm "rt_wasm_retguard"))
+                                     (not (equal nm "rt_wasm_retguard_state")))))))
             (xa-be-wasm-nl-blk-calls-ok-p insts (fx+ i 1) n ok-callees)
             nil))))))
 
