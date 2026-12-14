@@ -5,9 +5,18 @@
   (import automata_limits :as lim)
   (import suffix_array :as sa)
 
+  ;; Private unexported challenge key for O(1) unforgeable FmIndex seal verification.
+  (struct FmKey (k i64))
+
+  ;; Private unexported admission token confirming a validated FmIndex's fields.
+  (struct FmTok (ok i64))
+
+  ;; Unforgeable closure binding every derived FmIndex field to assemble.
+  (type FmSeal (fn (FmKey str i64 Occ i64-vec i32-vec i64-vec i64-vec i64-vec i64-vec u8-vec i64 lim/AutomataLimits) (? FmTok)))
+
   ;; Physically omit the sentinel from BWT. Caches c8/base-byte/c5/c5-ovf directly to avoid nested Occ guards on hot count.
   (struct FmIndex (bwt str) (primary i64) (rank Occ) (mark i64-vec) (sample i32-vec) (seeds i64-vec)
-    (seeds5 i64-vec) (c5 i64-vec) (c5-ovf i64-vec) (c8 u8-vec) (base-byte i64) (limits lim/AutomataLimits))
+    (seeds5 i64-vec) (c5 i64-vec) (c5-ovf i64-vec) (c8 u8-vec) (base-byte i64) (limits lim/AutomataLimits) (seal FmSeal))
 
   ;; Internal tuple returned by the single-pass 5-mer table builder.
   (struct S5Bundle (s5 i64-vec) (c5 i64-vec) (ovf i64-vec))
@@ -15,6 +24,40 @@
   ;; w<=16 uses branchless 96B/64-symbol 4-bitplane blocks (bs); w<=32 uses 32B masks; w>32 uses 256B checkpoints.
   (struct Occ (base i32-vec) (codes i32-vec) (codes8 u8-vec) (width i64) (check i32-vec) (offsets u8-vec)
     (masks i64-vec) (bs str))
+
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Creates an O(1) unforgeable seal bound to exact validated FmIndex backing objects.
+  (def- make-fm-seal ((bwt str) (prim i64) (occ Occ) (mk i64-vec) (smp i32-vec) (sd i64-vec)
+                      (s5 i64-vec) (c5 i64-vec) (ovf i64-vec) (c8 u8-vec) (bb i64) (l lim/AutomataLimits)) -> FmSeal
+    (let ((tok (make-fmtok 1)))
+      (lambda ((k FmKey) (sb str) (sp i64) (so Occ) (sm i64-vec) (ss i32-vec) (sd0 i64-vec)
+               (ss5 i64-vec) (sc5 i64-vec) (sov i64-vec) (sc8 u8-vec) (sbb i64) (sl lim/AutomataLimits)) -> (? FmTok)
+        (if (and (fmkey-p k) (fx= (fmkey-k k) 1) (eq sb bwt) (fx= sp prim) (eq so occ) (eq sm mk) (eq ss smp)
+                 (eq sd0 sd) (eq ss5 s5) (eq sc5 c5) (eq sov ovf) (eq sc8 c8) (fx= sbb bb) (eq sl l))
+          tok nil))))
+
+  ;; O(1) unforgeable validation of an FmIndex record before indexing or allocating from its fields.
+  (def- (fm-raw-ok? a) ((idx a)) -> bool
+    (if (vecp idx)
+      (let (((v (vec a)) (unsafe-cast idx)))
+        (if (and (fx= (len v) 14) (fmindex-p (unsafe-cast idx))
+                 (stringp (at v 1)) (fixnump (at v 2)) (occ-p (at v 3))
+                 (i64-vecp (at v 4)) (i32-vecp (at v 5)) (i64-vecp (at v 6)) (i64-vecp (at v 7))
+                 (i64-vecp (at v 8)) (i64-vecp (at v 9)) (u8-vecp (at v 10)) (fixnump (at v 11))
+                 (lim/automata-limits-valid? (at v 12)) (functionp (at v 13)))
+          (let* (((sb str) (unsafe-cast (at v 1))) ((sp i64) (unsafe-cast (at v 2)))
+                 ((so Occ) (unsafe-cast (at v 3))) ((sm i64-vec) (unsafe-cast (at v 4)))
+                 ((ss i32-vec) (unsafe-cast (at v 5))) ((sd0 i64-vec) (unsafe-cast (at v 6)))
+                 ((ss5 i64-vec) (unsafe-cast (at v 7))) ((sc5 i64-vec) (unsafe-cast (at v 8)))
+                 ((sov i64-vec) (unsafe-cast (at v 9))) ((sc8 u8-vec) (unsafe-cast (at v 10)))
+                 ((sbb i64) (unsafe-cast (at v 11))) ((sl lim/AutomataLimits) (unsafe-cast (at v 12)))
+                 ((seal FmSeal) (unsafe-cast (at v 13)))
+                 (tok (funcall seal (make-fmkey 1) sb sp so sm ss sd0 ss5 sc5 sov sc8 sbb sl)))
+            (fmtok-p tok))
+          nil))
+      nil))
 
   ;; Histograms are identical for the original text and its sentinel-free BWT.
   (def- histogram ((s str) (i i64) (end i64) (freq !i32-vec)) -> i32-vec
@@ -451,8 +494,9 @@
                (sink (cond ((fx> c5n 0) (fxxor (warm-i64 c5-raw 0 c5n 0) (warm-i64 ovf-raw 0 ovn 0)))
                            ((fx> s5n 0) (warm-i64 s5-raw 0 s5n 0))
                            (t 0)))
-               (c5 (if (and (fx> c5n 0) (fx= sink -1)) (i64-vec-set c5-raw 0 (i64-vec-ref c5-raw 0)) c5-raw)))
-          (make-fmindex bwt primary occ marks samples seeds s5-raw c5 ovf-raw c8 bbase limits)))))
+               (c5 (if (and (fx> c5n 0) (fx= sink -1)) (i64-vec-set c5-raw 0 (i64-vec-ref c5-raw 0)) c5-raw))
+               (seal (make-fm-seal bwt primary occ marks samples seeds s5-raw c5 ovf-raw c8 bbase limits)))
+          (make-fmindex bwt primary occ marks samples seeds s5-raw c5 ovf-raw c8 bbase limits seal)))))
 
   ;; Copies predecessor bytes in suffix order and records where the implicit sentinel occurs.
   (def- transform ((text str) (order i32-vec) (i i64) (primary i64) (bwt !strbuf)) -> (values str i64)
@@ -466,19 +510,21 @@
     (and (fx<= n (lim/automatalimits-text limits)) (fx< n (lim/automatalimits-lanes limits))
          (fx<= n (lim/automatalimits-bytes limits))))
 
-  ;; Checks the text and alphabet-dependent occurrence table before building the suffix array.
+  ;; Checks limits, text, and alphabet-dependent occurrence table before building the suffix array.
   (def fm-build-with-limits ((text str) (limits lim/AutomataLimits)) -> (res/Result FmIndex str)
-    (let ((n (len text)))
-      (if (not (fits-text n limits)) (res/Err "fm: text limit")
-        (let* ((freq (histogram text 0 n (i32-vec-make 256 0))) (code (codes freq 0 0 (i32-vec-make 257 -1))))
-          (if (fx> (checkpoint-lanes n (i32-vec-ref code 256)) (lim/automatalimits-lanes limits))
-            (res/Err "fm: checkpoint limit")
-            (match (sa/sa-build-with-limits text limits)
-              ((res/Err e) (res/Err e))
-              ((res/Ok idx)
-               (let ((order (sa/sa-order idx)))
-                 (bind ((bwt str) (primary i64)) (transform text order 0 0 (strbuf-new n))
-                   (res/Ok (assemble text bwt primary order freq code limits)))))))))))
+    (if (not (lim/automata-limits-valid? limits))
+      (res/Err "fm: invalid limits")
+      (let ((n (len text)))
+        (if (not (fits-text n limits)) (res/Err "fm: text limit")
+          (let* ((freq (histogram text 0 n (i32-vec-make 256 0))) (code (codes freq 0 0 (i32-vec-make 257 -1))))
+            (if (fx> (checkpoint-lanes n (i32-vec-ref code 256)) (lim/automatalimits-lanes limits))
+              (res/Err "fm: checkpoint limit")
+              (match (sa/sa-build-with-limits text limits)
+                ((res/Err e) (res/Err e))
+                ((res/Ok idx)
+                 (let ((order (sa/sa-order idx)))
+                   (bind ((bwt str) (primary i64)) (transform text order 0 0 (strbuf-new n))
+                     (res/Ok (assemble text bwt primary order freq code limits))))))))))))
 
   ;; Builds an index using the default bounded policy.
   (def fm-build ((text str)) -> (res/Result FmIndex str)
@@ -668,9 +714,12 @@
   ;; Resolves a tagged (bit 58) c5 range entry (rlo, rcnt, 16-bit c2 rpmask) with a 3-step bs64 range count.
   (def- c5-range-count ((idx FmIndex) (meta i64) (pcs i64)) -> i64
     (if (fx= (fxand (fxshr meta 42) (fxshl 1 (fxand (fxshr pcs 8) 15))) 0) 0
-      (let ((lo (fxand meta 2097151)))
-        (bs64-range-count (occ-bs (fmindex-rank idx)) (fmindex-primary idx) lo
-                          (fx+ lo (fxand (fxshr meta 21) 2097151)) (swap3 (fxand pcs 4095)) 3))))
+      (let* ((lo (fxand meta 2097151)) (cnt (fxand (fxshr meta 21) 2097151)) (hi (fx+ lo cnt))
+             (bs (occ-bs (fmindex-rank idx))) (n (len (fmindex-bwt idx))) (p (fmindex-primary idx)))
+        (if (and (fx>= lo 0) (fx>= cnt 0) (fx<= hi (fx+ n 1)) (fx>= p 0) (fx<= p n)
+                 (fx>= (len bs) (fx* (fx+ 1 (fxshr n 6)) 96)))
+          (bs64-range-count bs p lo hi (swap3 (fxand pcs 4095)) 3)
+          0))))
 
   ;; Resolves a negative c5 entry (ovf or bit-58 range) with the exact 16-bit c2 rpmask filter; -1 uses s5 or search-slice.
   (def- c5-count-ovf ((idx FmIndex) (pat str) (start i64) (end i64) (v i64) (pcs i64) (sidx-be i64)) -> i64
@@ -683,55 +732,62 @@
         (cond
           ((fx> meta 288230376151711743) (c5-range-count idx meta pcs))
           ((fx= (fxand (fxshr meta 25) (fxshl 1 c2)) 0) 0)
-          (t (let ((nwm1 (fxand meta 7)) (oi (fxand (fxshr meta 3) 4194303)))
-               (ovf-count (fmindex-c5-ovf idx) oi (fx+ oi (fx+ nwm1 1)) pcs 0)))))))
+          (t (let* ((nwm1 (fxand meta 7)) (oi (fxand (fxshr meta 3) 4194303))
+                    (oend (fx+ oi (fx+ nwm1 1))) (ovf (fmindex-c5-ovf idx)))
+               (if (fx<= oend (i64-vec-len ovf))
+                 (ovf-count ovf oi oend pcs 0)
+                 0)))))))
 
   ;; 8-byte count fallback using c5/c8 when alphabet is non-contiguous or w <= 16 (e.g. DNA w == 4).
   (def- count8-general ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
-    (let* ((c8 (fmindex-c8 idx)) (occ (fmindex-rank idx)) (w (occ-width occ))
-           (w0 (bytes-u32-at pat start)) (w1 (bytes-u32-at pat (fx+ start 4)))
-           (c0 (u8-vec-ref c8 (fxand w0 255)))
-           (c1 (u8-vec-ref c8 (fxand (fxshr w0 8) 255)))
-           (c2 (u8-vec-ref c8 (fxand (fxshr w0 16) 255)))
-           (c3 (u8-vec-ref c8 (fxshr w0 24)))
-           (c4 (u8-vec-ref c8 (fxand w1 255)))
-           (c5b (u8-vec-ref c8 (fxand (fxshr w1 8) 255)))
-           (c6 (u8-vec-ref c8 (fxand (fxshr w1 16) 255)))
-           (c7 (u8-vec-ref c8 (fxshr w1 24))))
-      (if (fx>= (fxor (fxor (fxor c0 c1) (fxor c2 c3)) (fxor (fxor c4 c5b) (fxor c6 c7))) 16) 0
-        (let* ((sidx-be (if (fx= w 16)
-                          (fxor (fxshl c3 16) (fxor (fxshl c4 12) (fxor (fxshl c5b 8) (fxor (fxshl c6 4) c7))))
-                          (fx+ (fx* (fx+ (fx* (fx+ (fx* (fx+ (fx* c3 w) c4) w) c5b) w) c6) w) c7)))
-               (c5 (fmindex-c5 idx)))
-          (if (fx> (i64-vec-len c5) 0)
-            (let* ((ckey (if (fx= w 16)
-                           (fxor (fxshl c7 16) (fxor (fxshl c6 12) (fxor (fxshl c5b 8) (fxor (fxshl c4 4) c3))))
-                           sidx-be))
-                   (v (i64-vec-ref c5 ckey)))
-              (if (fx= v 0) 0
-                (let ((pcs (fxor 4096 (fxor c0 (fxor (fxshl c1 4) (fxshl c2 8))))))
-                  (if (fx> v 0)
-                    (fx+ (fx+ (if (fx= (fxand v 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 13) 8191) pcs) 1 0))
-                         (fx+ (if (fx= (fxand (fxshr v 26) 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 39) 8191) pcs) 1 0)))
-                    (c5-count-ovf idx pat start end v pcs sidx-be)))))
-            (count8-s5 idx pat start end (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8))) sidx-be))))))
+    (if (not (fm-raw-ok? idx))
+      0
+      (let* ((c8 (fmindex-c8 idx)) (occ (fmindex-rank idx)) (w (occ-width occ))
+             (w0 (bytes-u32-at pat start)) (w1 (bytes-u32-at pat (fx+ start 4)))
+             (c0 (u8-vec-ref c8 (fxand w0 255)))
+             (c1 (u8-vec-ref c8 (fxand (fxshr w0 8) 255)))
+             (c2 (u8-vec-ref c8 (fxand (fxshr w0 16) 255)))
+             (c3 (u8-vec-ref c8 (fxshr w0 24)))
+             (c4 (u8-vec-ref c8 (fxand w1 255)))
+             (c5b (u8-vec-ref c8 (fxand (fxshr w1 8) 255)))
+             (c6 (u8-vec-ref c8 (fxand (fxshr w1 16) 255)))
+             (c7 (u8-vec-ref c8 (fxshr w1 24))))
+        (if (fx>= (fxor (fxor (fxor c0 c1) (fxor c2 c3)) (fxor (fxor c4 c5b) (fxor c6 c7))) 16) 0
+          (let* ((sidx-be (if (fx= w 16)
+                            (fxor (fxshl c3 16) (fxor (fxshl c4 12) (fxor (fxshl c5b 8) (fxor (fxshl c6 4) c7))))
+                            (fx+ (fx* (fx+ (fx* (fx+ (fx* (fx+ (fx* c3 w) c4) w) c5b) w) c6) w) c7)))
+                 (c5 (fmindex-c5 idx)))
+            (if (fx> (i64-vec-len c5) 0)
+              (let* ((ckey (if (fx= w 16)
+                             (fxor (fxshl c7 16) (fxor (fxshl c6 12) (fxor (fxshl c5b 8) (fxor (fxshl c4 4) c3))))
+                             sidx-be))
+                     (v (i64-vec-ref c5 ckey)))
+                (if (fx= v 0) 0
+                  (let ((pcs (fxor 4096 (fxor c0 (fxor (fxshl c1 4) (fxshl c2 8))))))
+                    (if (fx> v 0)
+                      (fx+ (fx+ (if (fx= (fxand v 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 13) 8191) pcs) 1 0))
+                           (fx+ (if (fx= (fxand (fxshr v 26) 8191) pcs) 1 0) (if (fx= (fxand (fxshr v 39) 8191) pcs) 1 0)))
+                      (c5-count-ovf idx pat start end v pcs sidx-be)))))
+              (count8-s5 idx pat start end (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8))) sidx-be)))))))
 
   ;; Searches pat[start..end) without allocating a slice; empty patterns count all n+1 byte boundaries.
   (def- search-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
-    (let* ((bwt (fmindex-bwt idx)) (n (len bwt)) (m (fx- end start)))
-      (cond ((or (fx< start 0) (fx> start end) (fx> end (len pat)) (fx> m n)) 0)
-            ((fx= m 0) (fxshl (fx+ n 1) 26))
-            (t (let* ((occ (fmindex-rank idx)) (bs (occ-bs occ)) (p (fmindex-primary idx))
-                      (i (fx- end 1)) (s5 (fmindex-seeds5 idx)) (seeds (fmindex-seeds idx)))
-                 (cond ((and (fx>= m 5) (fx> (len s5) 0)) (seeded5-bs pat start p n occ bs s5 i))
-                       ((and (fx>= m 4) (fx> (len seeds) 0)) (seeded4-bs pat start p occ bs seeds i))
-                       (t (let* ((c (byte pat i)) (base (occ-base occ)) (lo (fx+ 1 (i32-vec-ref base c)))
-                                 (hi (if (fx= c 255) (fx+ n 1) (fx+ 1 (i32-vec-ref base (fx+ c 1))))))
-                            (cond ((fx> (len bs) 0)
-                                   (bs64-interval bs (occ-codes8 occ) pat (fx- i 1) (fxor (fxshl p 26) (fx- m 1)) lo hi))
-                                  ((fx> (len (occ-masks occ)) 0)
-                                   (masked-interval (occ-masks occ) (occ-codes occ) (occ-width occ) p pat start (fx- i 1) lo hi))
-                                  (t (interval occ p pat start (fx- i 1) lo hi)))))))))))
+    (if (not (fm-raw-ok? idx))
+      0
+      (let* ((bwt (fmindex-bwt idx)) (n (len bwt)) (m (fx- end start)))
+        (cond ((or (fx< start 0) (fx> start end) (fx> end (len pat)) (fx> m n)) 0)
+              ((fx= m 0) (fxshl (fx+ n 1) 26))
+              (t (let* ((occ (fmindex-rank idx)) (bs (occ-bs occ)) (p (fmindex-primary idx))
+                        (i (fx- end 1)) (s5 (fmindex-seeds5 idx)) (seeds (fmindex-seeds idx)))
+                   (cond ((and (fx>= m 5) (fx> (len s5) 0)) (seeded5-bs pat start p n occ bs s5 i))
+                         ((and (fx>= m 4) (fx> (len seeds) 0)) (seeded4-bs pat start p occ bs seeds i))
+                         (t (let* ((c (byte pat i)) (base (occ-base occ)) (lo (fx+ 1 (i32-vec-ref base c)))
+                                   (hi (if (fx= c 255) (fx+ n 1) (fx+ 1 (i32-vec-ref base (fx+ c 1))))))
+                              (cond ((fx> (len bs) 0)
+                                     (bs64-interval bs (occ-codes8 occ) pat (fx- i 1) (fxor (fxshl p 26) (fx- m 1)) lo hi))
+                                    ((fx> (len (occ-masks occ)) 0)
+                                     (masked-interval (occ-masks occ) (occ-codes occ) (occ-width occ) p pat start (fx- i 1) lo hi))
+                                    (t (interval occ p pat start (fx- i 1) lo hi))))))))))))
 
   ;; Tail-callable wrapper for fm-count-slice (keeps idx/pat/start/end out of hot registers on the 97.5% inline path).
   (def- c5-count-ovf-le ((idx FmIndex) (pat str) (start i64) (end i64) (v i64) (pcs i64)) -> i64
@@ -742,8 +798,11 @@
         (cond
           ((fx> meta 288230376151711743) (c5-range-count idx meta pcs))
           ((fx= (fxand (fxshr meta 25) (fxshl 1 c2)) 0) 0)
-          (t (let ((nwm1 (fxand meta 7)) (oi (fxand (fxshr meta 3) 4194303)))
-               (ovf-count (fmindex-c5-ovf idx) oi (fx+ oi (fx+ nwm1 1)) pcs 0)))))))
+          (t (let* ((nwm1 (fxand meta 7)) (oi (fxand (fxshr meta 3) 4194303))
+                    (oend (fx+ oi (fx+ nwm1 1))) (ovf (fmindex-c5-ovf idx)))
+               (if (fx<= oend (i64-vec-len ovf))
+                 (ovf-count ovf oi oend pcs 0)
+                 0)))))))
 
   ;; Tail-callable count wrapper around search-slice so fm-count-slice stays a zero-frame leaf on the 97.5% hot path.
   (def- search-count-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
@@ -752,11 +811,11 @@
   ;; Exact substring count for pat[start..end) in O(m) time with zero slice allocation.
   ;; Zero-non-tail-call leaf on the 97.5% inline-cnt<=4 8B c5 path; all slow paths tail-call out.
   (def fm-count-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
-    (if (and (fx= (fx- end start) 8) (fx>= start 0) (fx<= start end) (fx<= end (len pat)))
+    (if (and (fx>= start 0) (fx<= start end) (fx<= end (len pat)) (fx= (fx- end start) 8))
       (let ((b4 (fmindex-base-byte idx))
             (c5 (fmindex-c5 idx)))
         (cond
-          ((and (fx>= b4 0) (fx> (i64-vec-len c5) 0))
+          ((and (fx>= b4 0) (fx>= (i64-vec-len c5) 1048576))
            (let* ((d0 (fx- (bytes-u32-at pat start) b4))
                   (d1 (fx- (bytes-u32-at pat (fx+ start 4)) b4)))
              (if (not (fx= (fxand (fxor d0 d1) -252645136) 0)) 0
@@ -794,17 +853,21 @@
     (if (fx= i (len out)) out
       (locate-rows idx lo (fx+ i 1) (i32-vec-set out i (resolve-row idx (fx+ lo i) 0)))))
 
-  ;; Returns ascending byte offsets, or an error without allocating an oversized result.
+  ;; Returns ascending byte offsets, or an error if the index is forged or would exceed the result cap.
   (def fm-locate ((idx FmIndex) (pat str)) -> (res/Result i32-vec str)
-    (let* ((r (search-slice idx pat 0 (len pat))) (lo (fxand r 67108863)) (count (fx- (fxshr r 26) lo)))
-      (if (fx> count (lim/automatalimits-results (fmindex-limits idx))) (res/Err "fm: result limit")
-        (res/Ok (lim/sort-offsets (locate-rows idx lo 0 (i32-vec-make count 0)) (len (fmindex-bwt idx)))))))
+    (if (not (fm-raw-ok? idx))
+      (res/Err "fm: invalid index")
+      (let* ((r (search-slice idx pat 0 (len pat))) (lo (fxand r 67108863)) (count (fx- (fxshr r 26) lo)))
+        (if (fx> count (lim/automatalimits-results (fmindex-limits idx))) (res/Err "fm: result limit")
+          (res/Ok (lim/sort-offsets (locate-rows idx lo 0 (i32-vec-make count 0)) (len (fmindex-bwt idx))))))))
 
   ;; The canonical v1 snapshot is a 16-byte little-endian header and the sentinel-free BWT.
   (def fm-encode ((idx FmIndex)) -> (res/Result str str)
-    (let* ((s (fmindex-bwt idx)) (n (len s)) (p (fmindex-primary idx)))
-      (if (fx> (fx+ n 16) (lim/automatalimits-bytes (fmindex-limits idx))) (res/Err "fm: snapshot byte limit")
-        (res/Ok (cat (bytes-u32 21841473) (bytes-u32 n) (bytes-u32 p) (bytes-u32 (bytes-xxh32 s 0 n p)) s)))))
+    (if (not (fm-raw-ok? idx))
+      (res/Err "fm: invalid index")
+      (let* ((s (fmindex-bwt idx)) (n (len s)) (p (fmindex-primary idx)))
+        (if (fx> (fx+ n 16) (lim/automatalimits-bytes (fmindex-limits idx))) (res/Err "fm: snapshot byte limit")
+          (res/Ok (cat (bytes-u32 21841473) (bytes-u32 n) (bytes-u32 p) (bytes-u32 (bytes-xxh32 s 0 n p)) s))))))
 
   ;; A stable one-pass counting scatter constructs the LF permutation for linear validation.
   (def- make-lf ((s str) (primary i64) (row i64) (cursor !i32-vec) (lf !i32-vec)) -> i32-vec
@@ -830,15 +893,17 @@
             ((res/Err e) (res/Err e))
             ((res/Ok order) (res/Ok (assemble "" bwt p order freq code limits))))))))
 
-  ;; Rejects bad versions, impossible dimensions, trailing bytes, bad checksum and malformed BWT.
+  ;; Rejects invalid limits, bad versions, impossible dimensions, trailing bytes, bad checksum and malformed BWT.
   (def fm-decode-with-limits ((blob str) (limits lim/AutomataLimits)) -> (res/Result FmIndex str)
-    (let ((size (len blob)))
-      (cond ((or (fx< size 16) (fx> size (lim/automatalimits-bytes limits))) (res/Err "fm: snapshot size"))
-            ((not (fx= (bytes-u32-at blob 0) 21841473)) (res/Err "fm: bad magic/version"))
-            (t (let ((n (bytes-u32-at blob 4)) (p (bytes-u32-at blob 8)))
-                 (cond ((or (not (fx= n (fx- size 16))) (fx> p n) (not (fits-text n limits))) (res/Err "fm: snapshot dimensions"))
-                       ((not (fx= (bytes-u32-at blob 12) (bytes-xxh32 blob 16 size p))) (res/Err "fm: snapshot checksum"))
-                       (t (decode-body blob n p limits))))))))
+    (if (not (lim/automata-limits-valid? limits))
+      (res/Err "fm: invalid limits")
+      (let ((size (len blob)))
+        (cond ((or (fx< size 16) (fx> size (lim/automatalimits-bytes limits))) (res/Err "fm: snapshot size"))
+              ((not (fx= (bytes-u32-at blob 0) 21841473)) (res/Err "fm: bad magic/version"))
+              (t (let ((n (bytes-u32-at blob 4)) (p (bytes-u32-at blob 8)))
+                   (cond ((or (not (fx= n (fx- size 16))) (fx> p n) (not (fits-text n limits))) (res/Err "fm: snapshot dimensions"))
+                         ((not (fx= (bytes-u32-at blob 12) (bytes-xxh32 blob 16 size p))) (res/Err "fm: snapshot checksum"))
+                         (t (decode-body blob n p limits)))))))))
 
   ;; Parses a snapshot under the default policy.
   (def fm-decode ((blob str)) -> (res/Result FmIndex str)

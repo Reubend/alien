@@ -92,12 +92,22 @@
   ;; Overflow-safe check for a * b <= cap with positive fixnum inputs; rejects wide ints cleanly.
   (def stoch-mul-le? ((a int) (b int) (cap int)) -> bool
     (and (fixnump a) (fixnump b) (fixnump cap) (fx> a 0) (fx> b 0) (fx> cap 0) (fx<= a (fx/ cap b))))
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+  ;; Checks an arbitrary boxed field is a fixnum in [1, hi] without monomorphized struct-field guards.
+  (defmacro cap-any? (x hi)
+    `(let ((ca# ,x) (uc# 1))
+       (if (fixnump ca#) (let (((xi# i64) (at (vec 0 ca#) uc#))) (and (fx> xi# 0) (fx<= xi# ,hi))) nil)))
+  ;; Validates raw StochLimits shape, tag, and every ceiling before field access.
+  (def- (limits-raw-ok? a) ((l a)) -> bool
+    (if (vecp l)
+      (let (((v (vec a)) (unsafe-cast l)))
+        (and (fx= (len v) 8) (stochlimits-p (unsafe-cast l)) (cap-any? (at v 1) 33554432) (cap-any? (at v 2) 4096)
+             (cap-any? (at v 3) 33554432) (cap-any? (at v 4) 33554432) (cap-any? (at v 5) 1048576)
+             (cap-any? (at v 6) 1048576) (cap-any? (at v 7) 33554432)))
+      nil))
   ;; Verifies every StochLimits ceiling fits safely inside Alien's 33,554,432 packed-vector limit.
-  (def stoch-limits-valid? ((lim StochLimits)) -> bool
-    (and (stoch-cap? (stochlimits-max-lanes lim) 33554432) (stoch-cap? (stochlimits-max-dim lim) 4096)
-         (stoch-cap? (stochlimits-max-paths lim) 33554432) (stoch-cap? (stochlimits-max-steps lim) 33554432)
-         (stoch-cap? (stochlimits-max-species lim) 1048576) (stoch-cap? (stochlimits-max-reactions lim) 1048576)
-         (stoch-cap? (stochlimits-max-events lim) 33554432)))
+  (def stoch-limits-valid? ((lim StochLimits)) -> bool (limits-raw-ok? lim))
   ;; Constructs a validated resource policy; rejects wide ints and over-cap values.
   (def stoch-limits ((max-lanes int) (max-dim int) (max-paths int) (max-steps int)
                      (max-species int) (max-reactions int) (max-events int)) -> (r/Result StochLimits str)
@@ -271,14 +281,15 @@
   ;; ---------------------------------------------------------------------------
   ;; Checks an exported StochRng carries 8 valid 32-bit limbs not all zero.
   (def- rng-valid-from ((st i64-vec) (i i64) (acc i64)) -> bool
-    (if (fx= i 8)
-      (not (fx= acc 0))
+    (if (fx= i 8) (not (fx= acc 0))
       (let ((w (i64-vec-ref st i)))
         (and (fixnump w) (fx>= w 0) (fx<= w 4294967295) (rng-valid-from st (fx+ i 1) (fxor acc w))))))
+  ;; Validates raw StochRng record tag, arity, and i64-vec state slot before drawing.
+  (def- (rng-raw-ok? a) ((r a)) -> bool
+    (if (vecp r) (let (((v (vec a)) (unsafe-cast r))) (and (fx= (len v) 2) (stochrng-p (unsafe-cast r)) (i64-vecp (at v 1)))) nil))
   ;; Validates a public StochRng before any draw.
   (def- rng-valid? ((rng StochRng)) -> bool
-    (let ((st (stochrng-state rng)))
-      (and (fx= (i64-vec-len st) 8) (rng-valid-from st 0 0))))
+    (and (rng-raw-ok? rng) (let ((st (stochrng-state rng))) (and (fx= (i64-vec-len st) 8) (rng-valid-from st 0 0)))))
   ;; Copies the first 8 words of an internal RNG scratch buffer into an immutable snapshot.
   (def- copy-rng8 ((src i64-vec) (i i64) (dst !i64-vec)) -> i64-vec
     (if (fx= i 8) dst (copy-rng8 src (fx+ i 1) (i64-vec-set dst i (i64-vec-ref src i)))))
@@ -293,37 +304,29 @@
       (r/Err "stoch: rng seed must be fixnum and stream must be non-negative fixnum")))
   ;; Draws a 53-bit uniform f64 in [0, 1) and returns the next generator state.
   (def stoch-rng-uniform ((rng StochRng)) -> (r/Result (pair f64 StochRng) str)
-    (if (not (rng-valid? rng))
-      (r/Err "stoch: invalid rng state")
+    (if (not (rng-valid? rng)) (r/Err "stoch: invalid rng state")
       (let* ((buf (xoshiro-step! (load-rng12 (stochrng-state rng) 0 (i64-vec-make 12 0))))
              (u (stoch-xoshiro-u01 (i64-vec-ref buf 8))))
         (r/Ok (cons u (make-stochrng (copy-rng8 buf 0 (i64-vec-make 8 0))))))))
   ;; Draws a 53-bit strictly positive uniform f64 in (0, 1] safe for logarithms.
   (def stoch-rng-uniform-pos ((rng StochRng)) -> (r/Result (pair f64 StochRng) str)
-    (if (not (rng-valid? rng))
-      (r/Err "stoch: invalid rng state")
+    (if (not (rng-valid? rng)) (r/Err "stoch: invalid rng state")
       (let* ((buf (xoshiro-step! (load-rng12 (stochrng-state rng) 0 (i64-vec-make 12 0))))
              (u (stoch-xoshiro-u01-pos (i64-vec-ref buf 8))))
         (r/Ok (cons u (make-stochrng (copy-rng8 buf 0 (i64-vec-make 8 0))))))))
   ;; Draws one exact N(0, 1) Gaussian via the 256-layer Ziggurat sampler.
   (def stoch-rng-normal ((rng StochRng)) -> (r/Result (pair f64 StochRng) str)
-    (if (not (rng-valid? rng))
-      (r/Err "stoch: invalid rng state")
+    (if (not (rng-valid? rng)) (r/Err "stoch: invalid rng state")
       (let* ((buf (zig-next! (load-rng12 (stochrng-state rng) 0 (i64-vec-make 12 0))))
              (z (zig-decode (i64-vec-ref buf 10) (i64-vec-ref buf 11))))
         (r/Ok (cons z (make-stochrng (copy-rng8 buf 0 (i64-vec-make 8 0))))))))
   ;; Draws two independent exact N(0, 1) Gaussians via Box-Muller transform.
   (def stoch-rng-normal-pair ((rng StochRng)) -> (r/Result (tuple f64 f64 StochRng) str)
-    (if (not (rng-valid? rng))
-      (r/Err "stoch: invalid rng state")
+    (if (not (rng-valid? rng)) (r/Err "stoch: invalid rng state")
       (let* (((b1 !i64-vec) (xoshiro-step! (load-rng12 (stochrng-state rng) 0 (i64-vec-make 12 0))))
-             (u1 (stoch-xoshiro-u01-pos (i64-vec-ref b1 8)))
-             ((b2 !i64-vec) (xoshiro-step! b1))
-             (u2 (stoch-xoshiro-u01 (i64-vec-ref b2 8)))
-             (rad (f64sqrt (f64* -2.0 (m/log u1))))
-             (ang (f64* 6.283185307179586 u2))
-             (z0 (f64* rad (m/cos ang)))
-             (z1 (f64* rad (m/sin ang)))
+             (u1 (stoch-xoshiro-u01-pos (i64-vec-ref b1 8))) ((b2 !i64-vec) (xoshiro-step! b1))
+             (u2 (stoch-xoshiro-u01 (i64-vec-ref b2 8))) (rad (f64sqrt (f64* -2.0 (m/log u1))))
+             (ang (f64* 6.283185307179586 u2)) (z0 (f64* rad (m/cos ang))) (z1 (f64* rad (m/sin ang)))
              ((out (tuple f64 f64 StochRng)) (vec z0 z1 (make-stochrng (copy-rng8 b2 0 (i64-vec-make 8 0))))))
         (r/Ok out))))
   ;; ---------------------------------------------------------------------------
@@ -418,25 +421,17 @@
   ;; while it exceeds v), with v written once at its final slot instead of at every level.
   (def- f64-sift-down! ((a !f64-vec) (i i64) (n i64) (v f64)) -> !f64-vec
     (let ((l (fx+ (fxshl i 1) 1)))
-      (if (fx>= l n)
-        (f64-vec-set a i v)
-        (let* ((r (fx+ l 1))
-               (vl (f64-vec-ref a l))
-               (best (if (and (fx< r n) (f64> (f64-vec-ref a r) vl)) r l))
-               (vb (f64-vec-ref a best)))
-          (if (f64> vb v)
-            (f64-sift-down! (f64-vec-set a i vb) best n v)
-            (f64-vec-set a i v))))))
+      (if (fx>= l n) (f64-vec-set a i v)
+        (let* ((r (fx+ l 1)) (vl (f64-vec-ref a l))
+               (best (if (and (fx< r n) (f64> (f64-vec-ref a r) vl)) r l)) (vb (f64-vec-ref a best)))
+          (if (f64> vb v) (f64-sift-down! (f64-vec-set a i vb) best n v) (f64-vec-set a i v))))))
   ;; Builds a max-heap bottom-up over [0, n) in O(n).
   (def- f64-heapify! ((a !f64-vec) (i i64) (n i64)) -> !f64-vec
     (if (fx< i 0) a (let ((v (f64-vec-ref a i))) (f64-heapify! (f64-sift-down! a i n v) (fx- i 1) n))))
   ;; Extracts elements in ascending order via deterministic O(n log n) in-place heapsort.
   (def- f64-heapsort-loop! ((a !f64-vec) (end i64)) -> f64-vec
-    (if (fx<= end 0)
-      a
-      (let* ((top (f64-vec-ref a 0))
-             (last (f64-vec-ref a end))
-             ((a1 !f64-vec) (f64-vec-set a end top)))
+    (if (fx<= end 0) a
+      (let* ((top (f64-vec-ref a 0)) (last (f64-vec-ref a end)) ((a1 !f64-vec) (f64-vec-set a end top)))
         (f64-heapsort-loop! (f64-sift-down! a1 0 end last) (fx- end 1)))))
   ;; Sorts an owned finite !f64-vec of length n deterministically in O(n log n) with O(1) stack.
   (def- sort-f64-owned ((a !f64-vec) (n i64)) -> f64-vec
@@ -1556,9 +1551,17 @@
                  (or (not has-barrier) (stoch-finite? barrier))))
        (r/Err "sde: non-finite or non-positive ensemble float parameter"))
       (t (r/Ok (make-ensembleconfig n-paths steps dt t0 seed method barrier has-barrier barrier-up threads)))))
+  ;; Validates raw EnsembleConfig tag, arity, and field runtime types before reading typed fields.
+  (def- (cfg-raw-ok? a) ((c a)) -> bool
+    (if (vecp c)
+      (let (((v (vec a)) (unsafe-cast c)))
+        (and (fx= (len v) 11) (ensembleconfig-p (unsafe-cast c)) (fixnump (at v 1)) (fixnump (at v 2))
+             (f64p (at v 3)) (f64p (at v 4)) (fixnump (at v 5)) (sdemethod-p (at v 6))
+             (f64p (at v 7)) (or (eq (at v 8) t) (eq (at v 8) nil)) (or (eq (at v 9) t) (eq (at v 9) nil)) (fixnump (at v 10))))
+      nil))
   ;; Re-validates EnsembleConfig against StochLimits on every solver call.
   (def- config-ok? ((cfg EnsembleConfig) (lim StochLimits)) -> bool
-    (and (stoch-limits-valid? lim)
+    (and (stoch-limits-valid? lim) (cfg-raw-ok? cfg)
          (stoch-cap? (ensembleconfig-n-paths cfg) (stoch-narrow (stochlimits-max-paths lim)))
          (stoch-cap? (ensembleconfig-steps cfg) (stoch-narrow (stochlimits-max-steps lim)))
          (fixnump (ensembleconfig-seed cfg)) (fixnump (ensembleconfig-threads cfg))
