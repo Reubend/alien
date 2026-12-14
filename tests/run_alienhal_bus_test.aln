@@ -1529,13 +1529,33 @@
 ;; Main entrypoint
 ;; ---------------------------------------------------------------------------
 
+;; Helper: build n disjoint 4 KiB DMA ranges starting at base.
+(def- mk-dma-scale-ranges ((i i64) (n i64) (base i64) (acc (list dma/DmaRange))) -> (list dma/DmaRange)
+  (if (fx>= i n) (reverse acc)
+    (mk-dma-scale-ranges (fx+ i 1) n base (cons (dma/make-dmarange (fx+ base (fx* i 4096)) 4096) acc))))
+
+;; Regression: 2048-bounce + 256-forbidden O(N log N) DMA config validation and conflict rejection.
+(def- test-dma-scale () -> (list (pair str bool))
+  (let* ((bs (mk-dma-scale-ranges 0 2048 65536 nil))
+         (forb (mk-dma-scale-ranges 0 256 16777216 nil))
+         (fs (list (dma/make-dmafifo 33554432 4 0 3)))
+         (cfg-ok (dma/make-dmacfg (dma/DMA-KIND-PL080) 0 0 64 4096 10 100 0 bs fs forb))
+         (cfg-ov (dma/make-dmacfg (dma/DMA-KIND-PL080) 0 0 64 4096 10 100 0 (cons (dma/make-dmarange 65536 4096) bs) fs forb))
+         (cfg-fb (dma/make-dmacfg (dma/DMA-KIND-PL080) 0 0 64 4096 10 100 0 bs fs (cons (dma/make-dmarange 69632 4096) forb)))
+         (cfg-ff (dma/make-dmacfg (dma/DMA-KIND-PL080) 0 0 64 4096 10 100 0 bs (list (dma/make-dmafifo 65536 4 0 3)) forb)))
+    (list (ck "DMA 2048-bounce + 256-forbidden O(N log N) validation & overlap/FIFO rejection"
+              (and (dma/dma-cfg-ok-p cfg-ok)
+                   (not (dma/dma-cfg-ok-p cfg-ov))
+                   (not (dma/dma-cfg-ok-p cfg-fb))
+                   (not (dma/dma-cfg-ok-p cfg-ff)))))))
+
 ;; Run all bus and read-only raw-flash sections and exit non-zero on any failure.
 (def xa-cli-main () -> i64 !io
   (let* ((s1 (section "UART (PL011, 16550 w1/w4)" (append (test-uart) (test-uart-extra))))
          (s2 (section "GPIO (PL061, BCM2835)" (test-gpio)))
          (s3 (section "SPI (PL022+GPIO CS, DW, BCM2835)" (append (test-spi) (append (test-spi-extra) (test-spi-r5)))))
          (s4 (section "I2C (DesignWare, BCM2835 BSC)" (append (test-i2c) (append (test-i2c-extra) (test-i2c-r5)))))
-         (s5 (section "DMA (ARM PL080 PrimeCell DMAC)" (append (test-dma) (append (test-dma-extra) (test-dma-r5)))))
+         (s5 (section "DMA (ARM PL080 PrimeCell DMAC)" (append (test-dma) (append (test-dma-extra) (append (test-dma-r5) (test-dma-scale))))))
          (s6 (section "SPI-NOR (read-only v1)" (append (test-spinor) (test-spinor-extra))))
          (s7 (section "SPI-NAND (read-only v1)" (append (test-spinand) (append (test-spinand-extra) (append (test-flash-r5) (test-flash-r6))))))
          (s8 (section "MMIO contract & fault-cut probes" (test-mmio-probes)))
