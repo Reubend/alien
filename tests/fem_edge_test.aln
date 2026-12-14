@@ -246,10 +246,39 @@
          (fx= (sp/solveresult-status h1) 0) (fx= (sp/solveresult-status h4k) 0)
          (fx= (m/fem-triangle-count mref) 8194))))
 
+;; Reinterprets a raw struct vector for forged FemMesh error-norm regressions.
+(def- (forge-fem a b) ((x a)) -> b (let ((k 1)) (at (vec 0 x) k)))
+
+;; Regression: fem-l2-error and fem-h1-error reject forged P1/P2 FemMesh records with OOB midpoints or mismatched order.
+(def- forged-error-norm-rejected ((lim m/FemLimits)) -> bool
+  (let* ((p1 (ok (m/fem-mesh-rect 1 1 0.0 0.0 1.0 1.0 lim)))
+         (p2 (ok (m/fem-mesh-p2-upgrade p1 lim)))
+         ((raw1 (vec m/FemMesh)) (forge-fem p1))
+         ((raw2 (vec m/FemMesh)) (forge-fem p2))
+         (bad-p2-hi (vec (at raw2 0) (at raw2 1) (at raw2 2)
+                         (i32-vec-from-list (list 0 1 2 99999 4 5 0 2 3 6 7 8))
+                         (at raw2 4) (at raw2 5) (at raw2 6) (at raw2 7) (at raw2 8)))
+         (bad-p2-neg (vec (at raw2 0) (at raw2 1) (at raw2 2)
+                          (i32-vec-from-list (list 0 1 2 -99 4 5 0 2 3 6 7 8))
+                          (at raw2 4) (at raw2 5) (at raw2 6) (at raw2 7) (at raw2 8)))
+         (bad-order (vec (at raw1 0) (at raw1 1) (at raw1 2) (at raw1 3) 2
+                         (at raw1 5) (at raw1 6) (at raw1 7) (at raw1 8)))
+         (u1 (f64-vec-make (m/fem-node-count p1) 1.0))
+         (u2 (f64-vec-make (m/fem-node-count p2) 1.0))
+         (z (lambda ((_x f64) (_y f64)) -> f64 0.0)))
+    (and (fails (m/fem-l2-error bad-p2-hi u2 z))
+         (fails (m/fem-h1-error bad-p2-hi u2 z z z))
+         (fails (m/fem-l2-error bad-p2-neg u2 z))
+         (fails (m/fem-h1-error bad-p2-neg u2 z z z))
+         (fails (m/fem-l2-error bad-order u1 z))
+         (fails (m/fem-h1-error bad-order u1 z z z))
+         (fails (m/fem-l2-error (car (parse-lisp "#(__struct_fem_mesh/femmesh 1 2)")) u1 z)))))
+
 ;; Runs the named regressions and 52,000 randomized challenges in one process.
 (def main () -> str
   (let* ((lim (m/fem-limits)) (mesh (ok (m/fem-mesh-rect 2 2 0.0 0.0 1.0 1.0 lim))))
     (if (and (explicit-cases mesh lim) (wide-and-polish-cases mesh lim) (disjoint lim)
-             (pcg-overflow-rejected lim) (spmv-signed-zero-ok lim) (wasm-stack-regress-ok lim) (fuzz mesh lim 0 731199))
+             (pcg-overflow-rejected lim) (spmv-signed-zero-ok lim) (wasm-stack-regress-ok lim)
+             (forged-error-norm-rejected lim) (fuzz mesh lim 0 731199))
       "FEM_EDGE_OK 52000 trials, zero raises"
       (error "FEM edge suite failed"))))

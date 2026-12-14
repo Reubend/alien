@@ -199,7 +199,55 @@
              (ok (and (= (f64->bits (at p 1)) (f64->bits w1)) (= (f64->bits (at p 2)) (f64->bits w2)))))
         (check "m4 extreme norm3 parity" (if ok 0.0 1.0) 0.5)))))
 
+;; Reinterprets a raw struct vector for forged NURBS seal-transplant regressions.
+(def- (forge-nurbs a b) ((x a)) -> b (let ((k 1)) (at (vec 0 x) k)))
+
+;; Forged NurbsLimits, NurbsAxis, NurbsCurve, and NurbsSurface records (including seal transplants) must fail closed.
+(def- forged-nurbs-structs () -> Report
+  (let ((lim (b/nurbs-default-limits)))
+    (checked "forged axis fixture" (b/nurbs-axis 1 2 (f64-vec-from-list (list 0.0 0.0 1.0 1.0)) lim) ax
+      (checked "forged curve fixture" (c/nurbs-circle 1.0 lim) crv
+        (checked "forged surface fixture" (s/nurbs-sphere 1.0 lim) srf
+          (let* (((araw (vec b/NurbsAxis)) (forge-nurbs ax))
+                 ((bad-ax b/NurbsAxis) (forge-nurbs (vec (at araw 0) 99 2 (f64-vec-make 0 0.0) (at araw 4) (at araw 5))))
+                 ((craw (vec c/NurbsCurve)) (forge-nurbs crv))
+                 ((bad-crv c/NurbsCurve) (forge-nurbs (vec (at craw 0) (at craw 1) (f64-vec-make 0 0.0) (at craw 3))))
+                 ((sraw (vec s/NurbsSurface)) (forge-nurbs srf))
+                 ((bad-srf s/NurbsSurface) (forge-nurbs (vec (at sraw 0) (at sraw 1) (at sraw 2) (f64-vec-make 0 0.0) (at sraw 4))))
+                 (q (f64-vec-from-list (list 0.0 0.0 0.0)))
+                 (ok (and (b/nurbs-limits-valid? lim) (b/nurbs-axis-valid? ax)
+                          (not (b/nurbs-limits-valid? (car (parse-lisp "#(__struct_nurbs_basis/nurbslimits -1 99)"))))
+                          (not (b/nurbs-axis-valid? (car (parse-lisp "#(__struct_nurbs_basis/nurbsaxis 1 2 3 4 5)"))))
+                          (not (b/nurbs-axis-valid? bad-ax))
+                          (f64= (b/nurbs-axis-min bad-ax) 0.0) (f64= (b/nurbs-axis-max bad-ax) 0.0)
+                          (not (b/nurbs-axis-clamped? bad-ax))
+                          (result/err-p (b/nurbs-find-span bad-ax 0.5))
+                          (result/err-p (b/nurbs-basis-funs bad-ax 0.5))
+                          (result/err-p (b/nurbs-ders-basis-funs bad-ax 0.5 1))
+                          (result/err-p (b/nurbs-basis-levels bad-ax 0.5 1))
+                          (result/err-p (b/nurbs-knot-multiplicity bad-ax 0.5))
+                          (result/err-p (b/nurbs-insert-axis bad-ax (f64-vec-make 8 1.0) 0.5 1 1 1))
+                          (result/err-p (c/nurbs-curve bad-ax (f64-vec-make 8 1.0)))
+                          (result/err-p (c/nurbs-curve-eval bad-crv 0.5))
+                          (result/err-p (c/nurbs-curve-eval-many bad-crv (f64-vec-from-list (list 0.5))))
+                          (result/err-p (c/nurbs-curve-ders bad-crv 0.5 1))
+                          (result/err-p (c/nurbs-curve-diffgeom bad-crv 0.5))
+                          (result/err-p (c/nurbs-curve-insert-knot bad-crv 0.5 1))
+                          (result/err-p (c/nurbs-curve-split bad-crv 0.5))
+                          (result/err-p (c/nurbs-curve-elevate-degree bad-crv))
+                          (result/err-p (c/nurbs-curve-length bad-crv 0.0 1.0))
+                          (result/err-p (c/nurbs-curve-closest-point bad-crv q))
+                          (result/err-p (s/nurbs-surface bad-ax ax (f64-vec-make 16 1.0)))
+                          (result/err-p (s/nurbs-surface-eval bad-srf 0.5 0.5))
+                          (result/err-p (s/nurbs-surface-ders bad-srf 0.5 0.5))
+                          (result/err-p (s/nurbs-surface-diffgeom bad-srf 0.5 0.5))
+                          (result/err-p (s/nurbs-surface-insert-knot-u bad-srf 0.5 1))
+                          (result/err-p (s/nurbs-surface-insert-knot-v bad-srf 0.5 1))
+                          (result/err-p (s/nurbs-surface-tessellate bad-srf 3 3))
+                          (result/err-p (s/nurbs-surface-closest-point bad-srf q)))))
+            (cons ok (if ok "forged-nurbs-structs: ok\n" "forged-nurbs-structs: FAIL\n"))))))))
+
 ;; The runner hashes the complete transcript and rejects missing success markers.
 (def main () -> str
-  (let ((r (join (h1) (join (h2) (join (h3) (join (m4) (join (l6) (join (m2-zero-weight) (m4-norm3-parity)))))))))
+  (let ((r (join (h1) (join (h2) (join (h3) (join (m4) (join (l6) (join (m2-zero-weight) (join (m4-norm3-parity) (forged-nurbs-structs))))))))))
     (cat (cdr r) (if (car r) "NURBS_REVIEW_ALL_TESTS_PASSED" "NURBS_REVIEW_FAILED"))))
