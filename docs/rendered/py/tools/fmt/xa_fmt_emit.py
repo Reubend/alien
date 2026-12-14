@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 75 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 77 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1728,6 +1728,42 @@ def xaf_ind_apply_loop(src: str, i: int, n: int, m: dict[int, int], instr, acc: 
             w = al_wrap((al_wrap((p - i)) + d))
             return xaf_ind_apply_loop(src, nxt, n, m, instr2, cons((xaf_spaces((0 if (w < 0) else w)) + al_sub(src, p, nxt)), acc))
 
+# Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`.
+# local
+def xaf_ast_eq_push_vec(a, b, i: int, n: int, stk):
+    if (i >= n):
+        return stk
+    else:
+        return xaf_ast_eq_push_vec(a, b, al_wrap((i + 1)), n, cons(cons(al_at(a, i), al_at(b, i)), stk))
+
+# Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps.
+# local
+def xaf_ast_eq_loop(stk) -> bool:
+    if (stk is None):
+        return True
+    else:
+        pr = head(stk)
+        a = head(pr)
+        b = tail(pr)
+        rem = tail(stk)
+        if al_eq(a, b):
+            return xaf_ast_eq_loop(rem)
+        elif (pairp(a) and pairp(b)):
+            return xaf_ast_eq_loop(cons(cons(head(a), head(b)), cons(cons(tail(a), tail(b)), rem)))
+        elif (vecp(a) and vecp(b)):
+            na = al_len(a)
+            if (not al_num_eq(na, al_len(b))):
+                return None
+            else:
+                return xaf_ast_eq_loop(xaf_ast_eq_push_vec(a, b, 0, na, rem))
+        elif (pairp(a) or pairp(b) or vecp(a) or vecp(b)):
+            return None
+        else:
+            if al_equal(a, b):
+                return xaf_ast_eq_loop(rem)
+            else:
+                return None
+
 # One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
 # builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
 def xaf_ind_same_forms_p(a: str, b: str) -> bool:
@@ -1735,8 +1771,13 @@ def xaf_ind_same_forms_p(a: str, b: str) -> bool:
     ra = try_parse_lisp(a)
     rb = try_parse_lisp(b)
     return (
-        al_eq(al_at(ra, 0), sym("ok")) and
-        (al_eq(al_at(rb, 0), sym("ok")) and al_equal(al_at(ra, 1), al_at(rb, 1)))
+        (
+            xaf_ast_eq_loop([cons(al_at(ra, 1), al_at(rb, 1))])
+            if al_eq(al_at(rb, 0), sym("ok"))
+            else None
+        )
+        if al_eq(al_at(ra, 0), sym("ok"))
+        else None
     )
 
 # Canonicalize structural indentation: nil when `src` already conforms (no byte would change), the symbol err when it

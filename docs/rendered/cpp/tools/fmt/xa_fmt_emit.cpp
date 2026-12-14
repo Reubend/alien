@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 77 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -334,6 +334,12 @@ template <typename T> inline bool al_is_pair(const T& x) {
   if constexpr (requires { x.head; x.tail; } || requires { x.first; x.second; }) { (void)x; return true; }
   else if constexpr (requires { x.empty(); } && !std::is_same_v<D, std::string>) return !x.empty();
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_pair(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_vec(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (requires { x.size(); x.data(); } && !std::is_same_v<D, std::string>) { (void)x; return true; }
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_vec(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -2716,6 +2722,55 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
+/// Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`.
+// local
+[[nodiscard]] AlVal xaf_ast_eq_push_vec(auto a, auto b, int64_t i, int64_t n, auto stk) {
+  if (i >= n) {
+    return stk;
+  } else {
+    return xaf_ast_eq_push_vec(
+      a,
+      b,
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_cons(al_cons(al_at(a, i), al_at(b, i)), stk)
+    );
+  }
+}
+
+/// Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps.
+// local
+[[nodiscard]] bool xaf_ast_eq_loop(auto stk) {
+  if (al_is_null(stk)) {
+    return true;
+  } else {
+    const auto pr = al_head(stk);
+    const auto a = al_head(pr);
+    const auto b = al_tail(pr);
+    const auto rem = al_tail(stk);
+    if (al_eq(a, b)) {
+      return xaf_ast_eq_loop(rem);
+    } else if (al_is_pair(a) && al_is_pair(b)) {
+      return xaf_ast_eq_loop(al_cons(al_cons(al_head(a), al_head(b)), al_cons(al_cons(al_tail(a), al_tail(b)), rem)));
+    } else if (al_is_vec(a) && al_is_vec(b)) {
+      const auto na = al_len(a);
+      if (!(na == al_len(b))) {
+        return false;
+      } else {
+        return xaf_ast_eq_loop(xaf_ast_eq_push_vec(a, b, int64_t{0}, na, rem));
+      }
+    } else if (al_is_pair(a) || al_is_pair(b) || al_is_vec(a) || al_is_vec(b)) {
+      return false;
+    } else {
+      if (al_equal(a, b)) {
+        return xaf_ast_eq_loop(rem);
+      } else {
+        return false;
+      }
+    }
+  }
+}
+
 /// One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
 /// builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
 [[nodiscard]] bool xaf_ind_same_forms_p(std::string a, std::string b) {
@@ -2724,7 +2779,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   const auto rb = al_try_parse_lisp(b);
   return (al_eq(al_at_c<0>(ra), al_sym("ok")) &&
     al_eq(al_at_c<0>(rb), al_sym("ok")) &&
-    al_equal(al_at_c<1>(ra), al_at_c<1>(rb)));
+    xaf_ast_eq_loop(al_list(al_cons(al_at_c<1>(ra), al_at_c<1>(rb)))));
 }
 
 /// Canonicalize structural indentation: nil when `src` already conforms (no byte would change), the symbol err when it

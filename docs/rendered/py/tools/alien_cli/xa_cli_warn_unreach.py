@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 80 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 81 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -622,41 +622,42 @@ def xac_wu_cond_catchall_p(tst: list[Any], env: XacStrset) -> bool:
             al_bool((not (nm in env)))
         )
 
-# True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
-# local
-def xac_wu_match_catchall_p(pat: list[Any], dvars: XacStrset, unqual: bool) -> bool:
-    if (al_eq(al_at(pat, 0), sym("sym")) or al_eq(al_at(pat, 0), sym("bsym"))):
-        raw = al_at(pat, 1)
-        low = string_downcase(raw)
-        c0 = (al_at(raw, 0) if (al_len(raw) > 0) else 0)
-        if (al_equal(low, "_") or al_equal(low, "else")):
-            return True
-        elif (al_equal(low, "nil") or al_equal(low, "t") or al_equal(low, ".")):
-            return None
-        elif (al_truthy(xac_starts_with_p(low, ":")) or (string_find(raw, "/", 0) >= 0)):
-            return None
-        elif (low in dvars):
-            return None
-        elif ((c0 >= 65) and (c0 <= 90)):
-            return None
-        elif al_truthy(unqual):
-            return None
-        else:
-            return True
-    elif (al_eq(al_at(pat, 0), sym("list")) and al_equal(xac_wu_head(pat), "or")):
-        return xac_wu_any_catchall_p(tail(al_at(pat, 1)), dvars, unqual)
-    else:
-        return None
-
-# True when any pattern in `ps` is an unconditional catch-all.
+# True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all.
 # local
 def xac_wu_any_catchall_p(ps: list[list[Any]], dvars: XacStrset, unqual: bool) -> bool:
     if (ps is None):
         return None
-    elif al_truthy(xac_wu_match_catchall_p(head(ps), dvars, unqual)):
-        return True
     else:
-        return xac_wu_any_catchall_p(tail(ps), dvars, unqual)
+        pat = head(ps)
+        rest = tail(ps)
+        pk = al_at(pat, 0)
+        if (al_eq(pk, sym("sym")) or al_eq(pk, sym("bsym"))):
+            raw = al_at(pat, 1)
+            low = string_downcase(raw)
+            c0 = (al_at(raw, 0) if (al_len(raw) > 0) else 0)
+            if (al_equal(low, "_") or al_equal(low, "else")):
+                return True
+            elif (al_equal(low, "nil") or al_equal(low, "t") or al_equal(low, ".")):
+                return xac_wu_any_catchall_p(rest, dvars, unqual)
+            elif (al_truthy(xac_starts_with_p(low, ":")) or (string_find(raw, "/", 0) >= 0)):
+                return xac_wu_any_catchall_p(rest, dvars, unqual)
+            elif (low in dvars):
+                return xac_wu_any_catchall_p(rest, dvars, unqual)
+            elif ((c0 >= 65) and (c0 <= 90)):
+                return xac_wu_any_catchall_p(rest, dvars, unqual)
+            elif al_truthy(unqual):
+                return xac_wu_any_catchall_p(rest, dvars, unqual)
+            else:
+                return True
+        elif (al_eq(pk, sym("list")) and al_equal(xac_wu_head(pat), "or")):
+            return xac_wu_any_catchall_p(append(tail(al_at(pat, 1)), rest), dvars, unqual)
+        else:
+            return xac_wu_any_catchall_p(rest, dvars, unqual)
+
+# True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
+# local
+def xac_wu_match_catchall_p(pat: list[Any], dvars: XacStrset, unqual: bool) -> bool:
+    return xac_wu_any_catchall_p([pat], dvars, unqual)
 
 # Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`.
 # local
@@ -1045,18 +1046,20 @@ def xac_wne_reg_ctors(ctors: list[list[Any]], tlow: str, m: dict[Any, Any]) -> d
         val = (tlow if (prev is None) else (tlow if al_equal(prev, tlow) else ""))
         return xac_wne_reg_ctors(tail(ctors), tlow, map_put(m, c, val))
 
-# Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
-# `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+# Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack.
 # local
-def xac_wne_collect_adts(forms: list[list[Any]], adt_m: dict[Any, Any], c2a: dict[Any, Any]) -> tuple[dict[Any, Any], dict[Any, Any]]:
+def xac_wne_collect_adts_stk(forms: list[list[Any]], stk: list[list[list[Any]]], adt_m: dict[Any, Any], c2a: dict[Any, Any]) -> tuple[dict[Any, Any], dict[Any, Any]]:
     if (forms is None):
-        return cons(adt_m, c2a)
+        if (stk is None):
+            return cons(adt_m, c2a)
+        else:
+            return xac_wne_collect_adts_stk(head(stk), tail(stk), adt_m, c2a)
     else:
         nd = head(forms)
+        rem = tail(forms)
         h = xac_wu_head(nd)
         if (al_equal(h, "module") and al_eq(al_at(nd, 0), sym("list")) and pairp(tail(al_at(nd, 1)))):
-            sub = xac_wne_collect_adts(tail(tail(al_at(nd, 1))), adt_m, c2a)
-            return xac_wne_collect_adts(tail(forms), head(sub), tail(sub))
+            return xac_wne_collect_adts_stk(tail(tail(al_at(nd, 1))), (stk if (rem is None) else cons(rem, stk)), adt_m, c2a)
         elif (al_equal(h, "data") and
             al_eq(al_at(nd, 0), sym("list")) and
             pairp(tail(al_at(nd, 1))) and
@@ -1070,11 +1073,17 @@ def xac_wne_collect_adts(forms: list[list[Any]], adt_m: dict[Any, Any], c2a: dic
             ctors = xac_wne_data_ctors(tail(tail(al_at(nd, 1))), None)
             if ((al_len(tlow) > 0) and pairp(ctors)):
                 dup = al_bool((tlow in adt_m))
-                return xac_wne_collect_adts(tail(forms), map_put(adt_m, tlow, (None if al_truthy(dup) else [orig, ctors])), xac_wne_reg_ctors(ctors, ("" if al_truthy(dup) else tlow), c2a))
+                return xac_wne_collect_adts_stk(rem, stk, map_put(adt_m, tlow, (None if al_truthy(dup) else [orig, ctors])), xac_wne_reg_ctors(ctors, ("" if al_truthy(dup) else tlow), c2a))
             else:
-                return xac_wne_collect_adts(tail(forms), adt_m, c2a)
+                return xac_wne_collect_adts_stk(rem, stk, adt_m, c2a)
         else:
-            return xac_wne_collect_adts(tail(forms), adt_m, c2a)
+            return xac_wne_collect_adts_stk(rem, stk, adt_m, c2a)
+
+# Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+# `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+# local
+def xac_wne_collect_adts(forms: list[list[Any]], adt_m: dict[Any, Any], c2a: dict[Any, Any]) -> tuple[dict[Any, Any], dict[Any, Any]]:
+    return xac_wne_collect_adts_stk(forms, None, adt_m, c2a)
 
 # True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1.
 # local
@@ -1297,22 +1306,31 @@ def xac_wne_splice_col(row: list[list[Any]], col: int, rep: list[list[Any]], acc
     else:
         return xac_wne_splice_col(tail(row), al_wrap((col - 1)), rep, cons(head(row), acc))
 
-# Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`).
+# Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+# deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
 # local
-def xac_wne_match_ctor_pats(ps: list[list[Any]], clow: str, arity: int, c2a: dict[Any, Any], acc: list[list[list[Any]]]) -> list[list[list[Any]]]:
-    if (ps is None):
+def xac_wne_match_ctor_pats(ps: list[list[Any]], clow: str, arity: int, c2a: dict[Any, Any], cap: int, cnt: int, acc: list[list[list[Any]]]) -> Any:
+    if (cnt > cap):
+        return sym("overflow")
+    elif (ps is None):
         return reverse(acc)
     else:
         p = head(ps)
         pk = al_at(p, 0)
         if al_truthy(xac_wne_irrefut_p(p, c2a)):
-            return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cons(xac_wne_wild_n(arity, None), acc))
+            if (al_num_eq(arity, 0) and pairp(acc)):
+                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
+            else:
+                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1)), cons(xac_wne_wild_n(arity, None), acc))
         elif (al_eq(pk, sym("sym")) or al_eq(pk, sym("bsym"))):
             nm = string_downcase(al_at(p, 1))
             if (al_equal(nm, clow) and al_num_eq(arity, 0)):
-                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cons(None, acc))
+                if pairp(acc):
+                    return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
+                else:
+                    return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1)), cons(None, acc))
             else:
-                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, acc)
+                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
         elif (al_eq(pk, sym("list")) and
             pairp(al_at(p, 1)) and
             (al_eq(al_at(head(al_at(p, 1)), 0), sym("sym")) or
@@ -1321,32 +1339,46 @@ def xac_wne_match_ctor_pats(ps: list[list[Any]], clow: str, arity: int, c2a: dic
             cn = string_downcase(al_at(head(elems), 1))
             fargs = tail(elems)
             if al_equal(cn, "or"):
-                return xac_wne_match_ctor_pats(append(fargs, tail(ps)), clow, arity, c2a, acc)
+                return xac_wne_match_ctor_pats(append(fargs, tail(ps)), clow, arity, c2a, cap, cnt, acc)
             elif (al_equal(cn, clow) and al_num_eq(al_len(fargs), arity)):
-                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cons(fargs, acc))
+                if (al_num_eq(arity, 0) and pairp(acc)):
+                    return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
+                else:
+                    return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1)), cons(fargs, acc))
             else:
-                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, acc)
+                return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
         else:
-            return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, acc)
+            return xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
 
-# Append spliced rows for each replacement subpattern list in `reps`.
+# Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`.
 # local
-def xac_wne_push_spliced(row: list[list[Any]], col: int, reps: list[list[list[Any]]], acc: list[list[list[Any]]]) -> list[list[list[Any]]]:
-    if (reps is None):
-        return acc
+def xac_wne_push_spliced(row: list[list[Any]], col: int, reps: list[list[list[Any]]], cap: int, cnt: int, acc: list[list[list[Any]]]) -> Any:
+    if (cnt > cap):
+        return sym("overflow")
+    elif (reps is None):
+        return cons(cnt, acc)
     else:
-        return xac_wne_push_spliced(row, col, tail(reps), cons(xac_wne_splice_col(row, col, head(reps), None), acc))
+        return xac_wne_push_spliced(row, col, tail(reps), cap, al_wrap((cnt + 1)), cons(xac_wne_splice_col(row, col, head(reps), None), acc))
 
-# Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`.
+# Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows.
 # local
-def xac_wne_spec_ctor(rows: list[list[list[Any]]], col: int, clow: str, arity: int, c2a: dict[Any, Any], acc: list[list[list[Any]]]) -> list[list[list[Any]]]:
-    if (rows is None):
+def xac_wne_spec_ctor(rows: list[list[list[Any]]], col: int, clow: str, arity: int, c2a: dict[Any, Any], cap: int, cnt: int, acc: list[list[list[Any]]]) -> Any:
+    if (cnt > cap):
+        return sym("overflow")
+    elif (rows is None):
         return reverse(acc)
     else:
         row = head(rows)
         p = xac_wne_row_at(row, col)
-        reps = (None if (p is None) else xac_wne_match_ctor_pats([p], clow, arity, c2a, None))
-        return xac_wne_spec_ctor(tail(rows), col, clow, arity, c2a, xac_wne_push_spliced(row, col, reps, acc))
+        reps = (None if (p is None) else xac_wne_match_ctor_pats([p], clow, arity, c2a, cap, 0, None))
+        if al_eq(reps, sym("overflow")):
+            return sym("overflow")
+        else:
+            pr = xac_wne_push_spliced(row, col, reps, cap, cnt, acc)
+            if al_eq(pr, sym("overflow")):
+                return sym("overflow")
+            else:
+                return xac_wne_spec_ctor(tail(rows), col, clow, arity, c2a, cap, head(pr), tail(pr))
 
 # True when pattern worklist `ps` (expanding `(or ...)`) matches boolean value `want-t`.
 # local
@@ -1375,18 +1407,20 @@ def xac_wne_match_bool_p(ps: list[list[Any]], want_t: bool, c2a: dict[Any, Any])
         else:
             return xac_wne_match_bool_p(tail(ps), want_t, c2a)
 
-# Specialize pattern matrix `rows` on column `col` for boolean `want-t`.
+# Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows.
 # local
-def xac_wne_spec_bool(rows: list[list[list[Any]]], col: int, want_t: bool, c2a: dict[Any, Any], acc: list[list[list[Any]]]) -> list[list[list[Any]]]:
-    if (rows is None):
+def xac_wne_spec_bool(rows: list[list[list[Any]]], col: int, want_t: bool, c2a: dict[Any, Any], cap: int, cnt: int, acc: list[list[list[Any]]]) -> Any:
+    if (cnt > cap):
+        return sym("overflow")
+    elif (rows is None):
         return reverse(acc)
     else:
         row = head(rows)
         p = xac_wne_row_at(row, col)
         if ((not (p is None)) and al_truthy(xac_wne_match_bool_p([p], want_t, c2a))):
-            return xac_wne_spec_bool(tail(rows), col, want_t, c2a, cons(xac_wne_splice_col(row, col, None, None), acc))
+            return xac_wne_spec_bool(tail(rows), col, want_t, c2a, cap, al_wrap((cnt + 1)), cons(xac_wne_splice_col(row, col, None, None), acc))
         else:
-            return xac_wne_spec_bool(tail(rows), col, want_t, c2a, acc)
+            return xac_wne_spec_bool(tail(rows), col, want_t, c2a, cap, cnt, acc)
 
 # Return string element at 0-based index `idx` of `xs`, or "".
 # local
@@ -1408,38 +1442,40 @@ def xac_wne_splice_fts(fts: list[str], col: int, rep: list[str], acc: list[str])
     else:
         return xac_wne_splice_fts(tail(fts), al_wrap((col - 1)), rep, cons(head(fts), acc))
 
-# Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`.
+# Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`.
 # local
-def xac_wne_ctors_exhaust_p(ctors: list[list[Any]], rows: list[list[list[Any]]], fts: list[str], col: int, adt_m: dict[Any, Any], c2a: dict[Any, Any], depth: int) -> bool:
+def xac_wne_ctors_exhaust_p(ctors: list[list[Any]], rows: list[list[list[Any]]], fts: list[str], col: int, adt_m: dict[Any, Any], c2a: dict[Any, Any], depth: int, fuel: int) -> tuple[bool, int]:
     if (ctors is None):
-        return True
+        return cons(True, fuel)
+    elif (fuel <= 0):
+        return cons(None, 0)
     else:
         cd = head(ctors)
-        spec = xac_wne_spec_ctor(rows, col, al_at(cd, 0), al_at(cd, 2), c2a, None)
-        fts1 = xac_wne_splice_fts(fts, col, al_at(cd, 3), None)
-        return (
-            (
-                xac_wne_ctors_exhaust_p(tail(ctors), rows, fts, col, adt_m, c2a, depth)
-                if al_truthy(xac_wne_rows_exhaust_p(spec, fts1, adt_m, c2a, al_wrap((depth - 1))))
-                else None
-            )
-            if pairp(spec)
-            else None
-        )
+        spec = xac_wne_spec_ctor(rows, col, al_at(cd, 0), al_at(cd, 2), c2a, 256, 0, None)
+        if (al_eq(spec, sym("overflow")) or (not pairp(spec))):
+            return cons(None, al_wrap((fuel - 1)))
+        else:
+            fts1 = xac_wne_splice_fts(fts, col, al_at(cd, 3), None)
+            r1 = xac_wne_rows_exhaust_p(spec, fts1, adt_m, c2a, al_wrap((depth - 1)), al_wrap((fuel - 1)))
+            if (not al_truthy(head(r1))):
+                return r1
+            else:
+                return xac_wne_ctors_exhaust_p(tail(ctors), rows, fts, col, adt_m, c2a, depth, tail(r1))
 
-# Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant.
+# Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+# returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
 # local
-def xac_wne_rows_exhaust_p(rows: list[list[list[Any]]], fts: list[str], adt_m: dict[Any, Any], c2a: dict[Any, Any], depth: int) -> bool:
+def xac_wne_rows_exhaust_p(rows: list[list[list[Any]]], fts: list[str], adt_m: dict[Any, Any], c2a: dict[Any, Any], depth: int, fuel: int) -> tuple[bool, int]:
     if (rows is None):
-        return None
+        return cons(None, fuel)
     elif al_truthy(xac_wne_any_wild_row_p(rows, c2a)):
-        return True
-    elif (depth <= 0):
-        return None
+        return cons(True, fuel)
+    elif ((depth <= 0) or (fuel <= 0)):
+        return cons(None, 0)
     else:
         col = xac_wne_first_refut_col(rows, c2a, -1)
         if (col < 0):
-            return True
+            return cons(True, fuel)
         else:
             ci = xac_wne_col_info(rows, col, c2a, "", None, None)
             adt = al_at(ci, 0)
@@ -1447,22 +1483,30 @@ def xac_wne_rows_exhaust_p(rows: list[list[list[Any]]], fts: list[str], adt_m: d
             hoth = al_at(ci, 2)
             ft = xac_wne_str_at(fts, col)
             if al_truthy(hoth):
-                return None
+                return cons(None, al_wrap((fuel - 1)))
             elif ((not al_equal(adt, "")) and (not al_truthy(hbool)) and al_equal(ft, adt)):
                 rec = al_map_get_or(adt_m, adt, None)
                 if (rec is None):
-                    return None
+                    return cons(None, al_wrap((fuel - 1)))
                 else:
-                    return xac_wne_ctors_exhaust_p(al_at(rec, 1), rows, fts, col, adt_m, c2a, depth)
+                    return xac_wne_ctors_exhaust_p(al_at(rec, 1), rows, fts, col, adt_m, c2a, depth, al_wrap((fuel - 1)))
             elif (al_truthy(hbool) and al_equal(adt, "") and al_equal(ft, "bool")):
                 fts1 = xac_wne_splice_fts(fts, col, None, None)
-                return (
-                    xac_wne_rows_exhaust_p(xac_wne_spec_bool(rows, col, None, c2a, None), fts1, adt_m, c2a, al_wrap((depth - 1)))
-                    if al_truthy(xac_wne_rows_exhaust_p(xac_wne_spec_bool(rows, col, True, c2a, None), fts1, adt_m, c2a, al_wrap((depth - 1))))
-                    else None
-                )
+                st = xac_wne_spec_bool(rows, col, True, c2a, 256, 0, None)
+                if al_eq(st, sym("overflow")):
+                    return cons(None, 0)
+                else:
+                    r1 = xac_wne_rows_exhaust_p(st, fts1, adt_m, c2a, al_wrap((depth - 1)), al_wrap((fuel - 1)))
+                    if (not al_truthy(head(r1))):
+                        return r1
+                    else:
+                        sf = xac_wne_spec_bool(rows, col, None, c2a, 256, 0, None)
+                        if al_eq(sf, sym("overflow")):
+                            return cons(None, 0)
+                        else:
+                            return xac_wne_rows_exhaust_p(sf, fts1, adt_m, c2a, al_wrap((depth - 1)), tail(r1))
             else:
-                return None
+                return cons(None, al_wrap((fuel - 1)))
 
 # Resolve referenced constructor keys to a single unambiguous lowercased ADT type name, or "".
 # local
@@ -1494,7 +1538,7 @@ def xac_wne_missing(ctors: list[list[Any]], seen: dict[Any, Any], rows_m: dict[A
             if (not (seen.get(clow) is None))
             else (
                 lambda rs:
-                    (xac_wne_rows_exhaust_p(rs, al_at(cd, 3), adt_m, c2a, 8) if pairp(rs) else None)
+                    (head(xac_wne_rows_exhaust_p(rs, al_at(cd, 3), adt_m, c2a, 8, 1024)) if pairp(rs) else None)
             )(al_map_get_or(rows_m, clow, None))
         )
         return xac_wne_missing(tail(ctors), seen, rows_m, adt_m, c2a, (acc if al_truthy(cov) else cons(orig, acc)))

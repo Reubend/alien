@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 80 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 81 fns, 0 structs | 3 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -674,45 +674,46 @@ fn xac_wu_cond_catchall_p(tst: Vec<Val>, env: XacStrset) -> bool {
     }
 }
 
-/// True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
-// local
-fn xac_wu_match_catchall_p(pat: Vec<Val>, dvars: XacStrset, unqual: bool) -> bool {
-    if (al_eq(al_at(pat, 0), sym("sym")) || al_eq(al_at(pat, 0), sym("bsym"))) {
-        let raw = al_at(pat, 1);
-        let low = string_downcase(raw);
-        let c0 = (if (raw.len() > 0) { al_at(raw, 0) } else { 0 });
-        if ((low == "_") || (low == "else")) {
-            true
-        } else if ((low == "nil") || (low == "t") || (low == ".")) {
-            None
-        } else if (al_truthy(&(xac_starts_with_p(low, ":"))) || (string_find(raw, "/", 0) >= 0)) {
-            None
-        } else if dvars.contains_key(low) {
-            None
-        } else if ((c0 >= 65) && (c0 <= 90)) {
-            None
-        } else if al_truthy(&(unqual)) {
-            None
-        } else {
-            true
-        }
-    } else if (al_eq(al_at(pat, 0), sym("list")) && (xac_wu_head(pat) == "or")) {
-        xac_wu_any_catchall_p(tail(al_at(pat, 1)), dvars, unqual)
-    } else {
-        None
-    }
-}
-
-/// True when any pattern in `ps` is an unconditional catch-all.
+/// True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all.
 // local
 fn xac_wu_any_catchall_p(ps: Vec<Vec<Val>>, dvars: XacStrset, unqual: bool) -> bool {
     if ps.is_none() {
         None
-    } else if al_truthy(&(xac_wu_match_catchall_p(head(ps), dvars, unqual))) {
-        true
     } else {
-        xac_wu_any_catchall_p(tail(ps), dvars, unqual)
+        let pat = head(ps);
+        let rest = tail(ps);
+        let pk = al_at(pat, 0);
+        if (al_eq(pk, sym("sym")) || al_eq(pk, sym("bsym"))) {
+            let raw = al_at(pat, 1);
+            let low = string_downcase(raw);
+            let c0 = (if (raw.len() > 0) { al_at(raw, 0) } else { 0 });
+            if ((low == "_") || (low == "else")) {
+                true
+            } else if ((low == "nil") || (low == "t") || (low == ".")) {
+                xac_wu_any_catchall_p(rest, dvars, unqual)
+            } else if (al_truthy(&(xac_starts_with_p(low, ":"))) || (string_find(raw, "/", 0) >= 0)) {
+                xac_wu_any_catchall_p(rest, dvars, unqual)
+            } else if dvars.contains_key(low) {
+                xac_wu_any_catchall_p(rest, dvars, unqual)
+            } else if ((c0 >= 65) && (c0 <= 90)) {
+                xac_wu_any_catchall_p(rest, dvars, unqual)
+            } else if al_truthy(&(unqual)) {
+                xac_wu_any_catchall_p(rest, dvars, unqual)
+            } else {
+                true
+            }
+        } else if (al_eq(pk, sym("list")) && (xac_wu_head(pat) == "or")) {
+            xac_wu_any_catchall_p(append(tail(al_at(pat, 1)), rest), dvars, unqual)
+        } else {
+            xac_wu_any_catchall_p(rest, dvars, unqual)
+        }
     }
+}
+
+/// True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
+// local
+fn xac_wu_match_catchall_p(pat: Vec<Val>, dvars: XacStrset, unqual: bool) -> bool {
+    xac_wu_any_catchall_p(vec![pat], dvars, unqual)
 }
 
 /// Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`.
@@ -1144,18 +1145,21 @@ fn xac_wne_reg_ctors(ctors: Vec<Vec<Val>>, tlow: String, m: HashMap<Val, Val>) -
     }
 }
 
-/// Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
-/// `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+/// Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack.
 // local
-fn xac_wne_collect_adts(forms: Vec<Vec<Val>>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>) -> (HashMap<Val, Val>, HashMap<Val, Val>) {
+fn xac_wne_collect_adts_stk(forms: Vec<Vec<Val>>, stk: Vec<Vec<Vec<Val>>>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>) -> (HashMap<Val, Val>, HashMap<Val, Val>) {
     if forms.is_none() {
-        cons(adt_m, c2a)
+        if stk.is_none() {
+            cons(adt_m, c2a)
+        } else {
+            xac_wne_collect_adts_stk(head(stk), tail(stk), adt_m, c2a)
+        }
     } else {
         let nd = head(forms);
+        let rem = tail(forms);
         let h = xac_wu_head(nd);
         if ((h == "module") && al_eq(al_at(nd, 0), sym("list")) && pairp(tail(al_at(nd, 1)))) {
-            let sub = xac_wne_collect_adts(tail(tail(al_at(nd, 1))), adt_m, c2a);
-            xac_wne_collect_adts(tail(forms), head(sub), tail(sub))
+            xac_wne_collect_adts_stk(tail(tail(al_at(nd, 1))), (if rem.is_none() { stk } else { cons(rem, stk) }), adt_m, c2a)
         } else if ((h == "data") &&
             al_eq(al_at(nd, 0), sym("list")) &&
             pairp(tail(al_at(nd, 1))) &&
@@ -1169,14 +1173,21 @@ fn xac_wne_collect_adts(forms: Vec<Vec<Val>>, adt_m: HashMap<Val, Val>, c2a: Has
             let ctors = xac_wne_data_ctors(tail(tail(al_at(nd, 1))), None);
             if ((tlow.len() > 0) && pairp(ctors)) {
                 let dup = adt_m.contains_key(tlow);
-                xac_wne_collect_adts(tail(forms), map_put(adt_m, tlow, (if al_truthy(&(dup)) { None } else { vec![orig, ctors] })), xac_wne_reg_ctors(ctors, (if al_truthy(&(dup)) { "" } else { tlow }), c2a))
+                xac_wne_collect_adts_stk(rem, stk, map_put(adt_m, tlow, (if al_truthy(&(dup)) { None } else { vec![orig, ctors] })), xac_wne_reg_ctors(ctors, (if al_truthy(&(dup)) { "" } else { tlow }), c2a))
             } else {
-                xac_wne_collect_adts(tail(forms), adt_m, c2a)
+                xac_wne_collect_adts_stk(rem, stk, adt_m, c2a)
             }
         } else {
-            xac_wne_collect_adts(tail(forms), adt_m, c2a)
+            xac_wne_collect_adts_stk(rem, stk, adt_m, c2a)
         }
     }
+}
+
+/// Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+/// `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+// local
+fn xac_wne_collect_adts(forms: Vec<Vec<Val>>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>) -> (HashMap<Val, Val>, HashMap<Val, Val>) {
+    xac_wne_collect_adts_stk(forms, None, adt_m, c2a)
 }
 
 /// True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1.
@@ -1443,22 +1454,33 @@ fn xac_wne_splice_col(row: Vec<Vec<Val>>, col: i64, rep: Vec<Vec<Val>>, acc: Vec
     }
 }
 
-/// Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`).
+/// Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+/// deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
 // local
-fn xac_wne_match_ctor_pats(ps: Vec<Vec<Val>>, clow: String, arity: i64, c2a: HashMap<Val, Val>, acc: Vec<Vec<Vec<Val>>>) -> Vec<Vec<Vec<Val>>> {
-    if ps.is_none() {
+fn xac_wne_match_ctor_pats(ps: Vec<Vec<Val>>, clow: String, arity: i64, c2a: HashMap<Val, Val>, cap: i64, cnt: i64, acc: Vec<Vec<Vec<Val>>>) -> Val {
+    if (cnt > cap) {
+        sym("overflow")
+    } else if ps.is_none() {
         reverse(acc)
     } else {
         let p = head(ps);
         let pk = al_at(p, 0);
         if al_truthy(&(xac_wne_irrefut_p(p, c2a))) {
-            xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cons(xac_wne_wild_n(arity, None), acc))
+            if ((arity == 0) && pairp(acc)) {
+                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
+            } else {
+                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1)), cons(xac_wne_wild_n(arity, None), acc))
+            }
         } else if (al_eq(pk, sym("sym")) || al_eq(pk, sym("bsym"))) {
             let nm = string_downcase(al_at(p, 1));
             if ((nm == clow) && (arity == 0)) {
-                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cons(None, acc))
+                if pairp(acc) {
+                    xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
+                } else {
+                    xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1)), cons(None, acc))
+                }
             } else {
-                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, acc)
+                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
             }
         } else if (al_eq(pk, sym("list")) &&
             pairp(al_at(p, 1)) &&
@@ -1468,38 +1490,59 @@ fn xac_wne_match_ctor_pats(ps: Vec<Vec<Val>>, clow: String, arity: i64, c2a: Has
             let cn = string_downcase(al_at(head(elems), 1));
             let fargs = tail(elems);
             if (cn == "or") {
-                xac_wne_match_ctor_pats(append(fargs, tail(ps)), clow, arity, c2a, acc)
+                xac_wne_match_ctor_pats(append(fargs, tail(ps)), clow, arity, c2a, cap, cnt, acc)
             } else if ((cn == clow) && (fargs.len() == arity)) {
-                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cons(fargs, acc))
+                if ((arity == 0) && pairp(acc)) {
+                    xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
+                } else {
+                    xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1)), cons(fargs, acc))
+                }
             } else {
-                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, acc)
+                xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
             }
         } else {
-            xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, acc)
+            xac_wne_match_ctor_pats(tail(ps), clow, arity, c2a, cap, cnt, acc)
         }
     }
 }
 
-/// Append spliced rows for each replacement subpattern list in `reps`.
+/// Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`.
 // local
-fn xac_wne_push_spliced(row: Vec<Vec<Val>>, col: i64, reps: Vec<Vec<Vec<Val>>>, acc: Vec<Vec<Vec<Val>>>) -> Vec<Vec<Vec<Val>>> {
-    if reps.is_none() {
-        acc
+fn xac_wne_push_spliced(row: Vec<Vec<Val>>, col: i64, reps: Vec<Vec<Vec<Val>>>, cap: i64, cnt: i64, acc: Vec<Vec<Vec<Val>>>) -> Val {
+    if (cnt > cap) {
+        sym("overflow")
+    } else if reps.is_none() {
+        cons(cnt, acc)
     } else {
-        xac_wne_push_spliced(row, col, tail(reps), cons(xac_wne_splice_col(row, col, head(reps), None), acc))
+        xac_wne_push_spliced(row, col, tail(reps), cap, al_wrap((cnt + 1)), cons(xac_wne_splice_col(row, col, head(reps), None), acc))
     }
 }
 
-/// Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`.
+/// Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows.
 // local
-fn xac_wne_spec_ctor(rows: Vec<Vec<Vec<Val>>>, col: i64, clow: String, arity: i64, c2a: HashMap<Val, Val>, acc: Vec<Vec<Vec<Val>>>) -> Vec<Vec<Vec<Val>>> {
-    if rows.is_none() {
+fn xac_wne_spec_ctor(rows: Vec<Vec<Vec<Val>>>, col: i64, clow: String, arity: i64, c2a: HashMap<Val, Val>, cap: i64, cnt: i64, acc: Vec<Vec<Vec<Val>>>) -> Val {
+    if (cnt > cap) {
+        sym("overflow")
+    } else if rows.is_none() {
         reverse(acc)
     } else {
         let row = head(rows);
         let p = xac_wne_row_at(row, col);
-        let reps = (if p.is_none() { None } else { xac_wne_match_ctor_pats(vec![p], clow, arity, c2a, None) });
-        xac_wne_spec_ctor(tail(rows), col, clow, arity, c2a, xac_wne_push_spliced(row, col, reps, acc))
+        let reps = if p.is_none() {
+            None
+        } else {
+            xac_wne_match_ctor_pats(vec![p], clow, arity, c2a, cap, 0, None)
+        };
+        if al_eq(reps, sym("overflow")) {
+            sym("overflow")
+        } else {
+            let pr = xac_wne_push_spliced(row, col, reps, cap, cnt, acc);
+            if al_eq(pr, sym("overflow")) {
+                sym("overflow")
+            } else {
+                xac_wne_spec_ctor(tail(rows), col, clow, arity, c2a, cap, head(pr), tail(pr))
+            }
+        }
     }
 }
 
@@ -1532,18 +1575,20 @@ fn xac_wne_match_bool_p(ps: Vec<Vec<Val>>, want_t: bool, c2a: HashMap<Val, Val>)
     }
 }
 
-/// Specialize pattern matrix `rows` on column `col` for boolean `want-t`.
+/// Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows.
 // local
-fn xac_wne_spec_bool(rows: Vec<Vec<Vec<Val>>>, col: i64, want_t: bool, c2a: HashMap<Val, Val>, acc: Vec<Vec<Vec<Val>>>) -> Vec<Vec<Vec<Val>>> {
-    if rows.is_none() {
+fn xac_wne_spec_bool(rows: Vec<Vec<Vec<Val>>>, col: i64, want_t: bool, c2a: HashMap<Val, Val>, cap: i64, cnt: i64, acc: Vec<Vec<Vec<Val>>>) -> Val {
+    if (cnt > cap) {
+        sym("overflow")
+    } else if rows.is_none() {
         reverse(acc)
     } else {
         let row = head(rows);
         let p = xac_wne_row_at(row, col);
         if ((!p.is_none()) && al_truthy(&(xac_wne_match_bool_p(vec![p], want_t, c2a)))) {
-            xac_wne_spec_bool(tail(rows), col, want_t, c2a, cons(xac_wne_splice_col(row, col, None, None), acc))
+            xac_wne_spec_bool(tail(rows), col, want_t, c2a, cap, al_wrap((cnt + 1)), cons(xac_wne_splice_col(row, col, None, None), acc))
         } else {
-            xac_wne_spec_bool(tail(rows), col, want_t, c2a, acc)
+            xac_wne_spec_bool(tail(rows), col, want_t, c2a, cap, cnt, acc)
         }
     }
 }
@@ -1572,40 +1617,44 @@ fn xac_wne_splice_fts(fts: Vec<String>, col: i64, rep: Vec<String>, acc: Vec<Str
     }
 }
 
-/// Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`.
+/// Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`.
 // local
-fn xac_wne_ctors_exhaust_p(ctors: Vec<Vec<Val>>, rows: Vec<Vec<Vec<Val>>>, fts: Vec<String>, col: i64, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>, depth: i64) -> bool {
+fn xac_wne_ctors_exhaust_p(ctors: Vec<Vec<Val>>, rows: Vec<Vec<Vec<Val>>>, fts: Vec<String>, col: i64, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>, depth: i64, fuel: i64) -> (bool, i64) {
     if ctors.is_none() {
-        true
+        cons(true, fuel)
+    } else if (fuel <= 0) {
+        cons(None, 0)
     } else {
         let cd = head(ctors);
-        let spec = xac_wne_spec_ctor(rows, col, al_at(cd, 0), al_at(cd, 2), c2a, None);
-        let fts1 = xac_wne_splice_fts(fts, col, al_at(cd, 3), None);
-        if pairp(spec) {
-            if al_truthy(&(xac_wne_rows_exhaust_p(spec, fts1, adt_m, c2a, al_wrap((depth - 1))))) {
-                xac_wne_ctors_exhaust_p(tail(ctors), rows, fts, col, adt_m, c2a, depth)
-            } else {
-                None
-            }
+        let spec = xac_wne_spec_ctor(rows, col, al_at(cd, 0), al_at(cd, 2), c2a, 256, 0, None);
+        if (al_eq(spec, sym("overflow")) || (!pairp(spec))) {
+            cons(None, al_wrap((fuel - 1)))
         } else {
-            None
+            let fts1 = xac_wne_splice_fts(fts, col, al_at(cd, 3), None);
+            let r1 = xac_wne_rows_exhaust_p(spec, fts1, adt_m, c2a, al_wrap((depth - 1)), al_wrap((fuel - 1)));
+            if (!al_truthy(&(head(r1)))) {
+                r1
+            } else {
+                xac_wne_ctors_exhaust_p(tail(ctors), rows, fts, col, adt_m, c2a, depth, tail(r1))
+            }
         }
     }
 }
 
-/// Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant.
+/// Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+/// returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
 // local
-fn xac_wne_rows_exhaust_p(rows: Vec<Vec<Vec<Val>>>, fts: Vec<String>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>, depth: i64) -> bool {
+fn xac_wne_rows_exhaust_p(rows: Vec<Vec<Vec<Val>>>, fts: Vec<String>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>, depth: i64, fuel: i64) -> (bool, i64) {
     if rows.is_none() {
-        None
+        cons(None, fuel)
     } else if al_truthy(&(xac_wne_any_wild_row_p(rows, c2a))) {
-        true
-    } else if (depth <= 0) {
-        None
+        cons(true, fuel)
+    } else if ((depth <= 0) || (fuel <= 0)) {
+        cons(None, 0)
     } else {
         let col = xac_wne_first_refut_col(rows, c2a, -1);
         if (col < 0) {
-            true
+            cons(true, fuel)
         } else {
             let ci = xac_wne_col_info(rows, col, c2a, "", None, None);
             let adt = al_at(ci, 0);
@@ -1613,23 +1662,34 @@ fn xac_wne_rows_exhaust_p(rows: Vec<Vec<Vec<Val>>>, fts: Vec<String>, adt_m: Has
             let hoth = al_at(ci, 2);
             let ft = xac_wne_str_at(fts, col);
             if al_truthy(&(hoth)) {
-                None
+                cons(None, al_wrap((fuel - 1)))
             } else if ((!(adt == "")) && (!al_truthy(&(hbool))) && (ft == adt)) {
                 let rec = al_map_get_or(adt_m, adt, None);
                 if rec.is_none() {
-                    None
+                    cons(None, al_wrap((fuel - 1)))
                 } else {
-                    xac_wne_ctors_exhaust_p(al_at(rec, 1), rows, fts, col, adt_m, c2a, depth)
+                    xac_wne_ctors_exhaust_p(al_at(rec, 1), rows, fts, col, adt_m, c2a, depth, al_wrap((fuel - 1)))
                 }
             } else if (al_truthy(&(hbool)) && (adt == "") && (ft == "bool")) {
                 let fts1 = xac_wne_splice_fts(fts, col, None, None);
-                if al_truthy(&(xac_wne_rows_exhaust_p(xac_wne_spec_bool(rows, col, true, c2a, None), fts1, adt_m, c2a, al_wrap((depth - 1))))) {
-                    xac_wne_rows_exhaust_p(xac_wne_spec_bool(rows, col, None, c2a, None), fts1, adt_m, c2a, al_wrap((depth - 1)))
+                let st = xac_wne_spec_bool(rows, col, true, c2a, 256, 0, None);
+                if al_eq(st, sym("overflow")) {
+                    cons(None, 0)
                 } else {
-                    None
+                    let r1 = xac_wne_rows_exhaust_p(st, fts1, adt_m, c2a, al_wrap((depth - 1)), al_wrap((fuel - 1)));
+                    if (!al_truthy(&(head(r1)))) {
+                        r1
+                    } else {
+                        let sf = xac_wne_spec_bool(rows, col, None, c2a, 256, 0, None);
+                        if al_eq(sf, sym("overflow")) {
+                            cons(None, 0)
+                        } else {
+                            xac_wne_rows_exhaust_p(sf, fts1, adt_m, c2a, al_wrap((depth - 1)), tail(r1))
+                        }
+                    }
                 }
             } else {
-                None
+                cons(None, al_wrap((fuel - 1)))
             }
         }
     }
@@ -1668,7 +1728,11 @@ fn xac_wne_missing(ctors: Vec<Vec<Val>>, seen: HashMap<Val, Val>, rows_m: HashMa
         } else {
             {
                 let rs = al_map_get_or(rows_m, clow, None);
-                (if pairp(rs) { xac_wne_rows_exhaust_p(rs, al_at(cd, 3), adt_m, c2a, 8) } else { None })
+                if pairp(rs) {
+                    head(xac_wne_rows_exhaust_p(rs, al_at(cd, 3), adt_m, c2a, 8, 1024))
+                } else {
+                    None
+                }
             }
         };
         xac_wne_missing(tail(ctors), seen, rows_m, adt_m, c2a, (if al_truthy(&(cov)) { acc } else { cons(orig, acc) }))

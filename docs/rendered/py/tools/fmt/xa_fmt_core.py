@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 145 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -232,36 +232,68 @@ def xaf_splice_at_p(s: str, i: int, end: int) -> bool:
         (al_bool((al_wrap((i + 1)) < end)) and al_bool(al_num_eq(al_at(s, al_wrap((i + 1))), 64)))
     )
 
-# Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end.
+# True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom.
+# local
+def xaf_bar_opens_lit_p(s: str, i: int, lit: int, m: Any) -> bool:
+    if al_num_eq(lit, i):
+        return al_bool((not al_eq(m, 1)))
+    else:
+        return al_or(
+            xaf_delim_p(al_at(s, al_wrap((lit - 1)))),
+            lambda: (
+                al_bool((al_wrap((lit - 2)) >= i)) and
+                (
+                    al_bool(al_num_eq(al_at(s, al_wrap((lit - 2))), 44)) and
+                    al_bool(al_num_eq(al_at(s, al_wrap((lit - 1))), 64))
+                )
+            )
+        )
+
+# SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`.
 def xaf_scan_mode(s, i, end, m, esc):
     if (i >= end):
         if al_eq(m, 1):
             return None
         else:
             return m
-    else:
-        c = al_at(s, i)
-        if al_truthy(xaf_lit_p(m)):
-            if al_truthy(esc):
-                return xaf_scan_mode(s, al_wrap((i + 1)), end, m, None)
-            elif al_num_eq(c, 92):
-                return xaf_scan_mode(s, al_wrap((i + 1)), end, m, True)
-            elif al_num_eq(c, m):
-                return xaf_scan_mode(s, al_wrap((i + 1)), end, None, None)
-            else:
-                return xaf_scan_mode(s, al_wrap((i + 1)), end, m, None)
-        elif al_num_eq(c, 59):
-            nl = bytes_find_byte(s, i, 10)
-            if ((nl < 0) or (nl >= end)):
-                return None
-            else:
-                return xaf_scan_mode(s, nl, end, None, None)
-        elif al_truthy(xaf_splice_at_p(s, i, end)):
-            return xaf_scan_mode(s, al_wrap((i + 2)), end, None, None)
-        elif (al_eq(m, 1) and al_num_eq(c, 124)):
-            return xaf_scan_mode(s, al_wrap((i + 1)), end, 1, None)
+    elif al_truthy(xaf_lit_p(m)):
+        start = (al_wrap((i + 1)) if al_truthy(esc) else i)
+        if (start >= end):
+            return m
         else:
-            return xaf_scan_mode(s, al_wrap((i + 1)), end, xaf_step_mode(c), None)
+            ok, nxt, _ls = xaf_skip_lit_loop_q(s, start, end, m, -1, -1)
+            if al_truthy(ok):
+                return xaf_scan_mode(s, nxt, end, None, None)
+            else:
+                return m
+    else:
+        q = bytes_find_byte_in(s, i, end, 34)
+        b = bytes_find_byte_in(s, i, end, 124)
+        if ((q < 0) and (b < 0)):
+            return None
+        else:
+            lit = (b if (q < 0) else (q if (b < 0) else (q if (q < b) else b)))
+            sc = bytes_find_byte_in(s, i, lit, 59)
+            if (sc >= 0):
+                nl = bytes_find_byte_in(s, sc, end, 10)
+                if (nl < 0):
+                    return None
+                else:
+                    return xaf_scan_mode(s, al_wrap((nl + 1)), end, None, None)
+            elif al_num_eq(lit, q):
+                ok, nxt, _ls = xaf_skip_lit_loop_q(s, al_wrap((lit + 1)), end, 34, -1, -1)
+                if al_truthy(ok):
+                    return xaf_scan_mode(s, nxt, end, None, None)
+                else:
+                    return 34
+            elif al_truthy(xaf_bar_opens_lit_p(s, i, lit, m)):
+                ok, nxt, _ls = xaf_skip_lit_loop_q(s, al_wrap((lit + 1)), end, 124, -1, -1)
+                if al_truthy(ok):
+                    return xaf_scan_mode(s, nxt, end, None, None)
+                else:
+                    return 124
+            else:
+                return xaf_scan_mode(s, al_wrap((lit + 1)), end, 1, None)
 
 # Does s[i,n) (one line, starting in mode m) contain a `;` comment outside any literal?
 def xaf_line_has_cmt_loop(s, i, n, m, esc):
@@ -288,15 +320,19 @@ def xaf_line_has_cmt_loop(s, i, n, m, esc):
             return xaf_line_has_cmt_loop(s, al_wrap((i + 1)), n, xaf_step_mode(c), None)
 
 # Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+# Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
 def xaf_has_trailing_line_cmt(s):
-    if (bytes_find_byte(s, 0, 59) < 0):
+    n = al_len(s)
+    if al_num_eq(n, 0):
         return None
     else:
-        n = al_len(s)
         ls = xaf_find_last_nl(s, al_wrap((n - 1)))
         st = al_wrap((ls + 1))
-        m0 = xaf_scan_mode(s, 0, st, None, None)
-        return xaf_line_has_cmt_loop(s, st, n, m0, None)
+        if ((st >= n) or (bytes_find_byte(s, st, 59) < 0)):
+            return None
+        else:
+            m0 = xaf_scan_mode(s, 0, st, None, None)
+            return xaf_line_has_cmt_loop(s, st, n, m0, None)
 
 # Scan backward for the final newline byte to isolate a string's last line.
 def xaf_find_last_nl(s: str, i: int) -> int:

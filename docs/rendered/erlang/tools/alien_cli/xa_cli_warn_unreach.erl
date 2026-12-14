@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 80 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 81 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xac_warn_analyze_unreachable/1, xac_warn_analyze_non_exhaustive/1, xac_warn_analyze_implicit_any/1]).
 
@@ -853,53 +853,54 @@ xac_wu_cond_catchall_p(Tst, Env) ->
                 (not maps:is_key(Nm, Env)))
     end.
 
-%% True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
-% local
-% -spec xac_wu_match_catchall_p(list(), xac_strset(), boolean()) -> boolean().
-xac_wu_match_catchall_p(Pat, Dvars, Unqual) ->
-    case ((al_at(Pat, 0) =:= sym) orelse (al_at(Pat, 0) =:= bsym)) of
-        true -> Raw = al_at(Pat, 1),
-        Low = string:lowercase(Raw),
-        C0 = case (al_len(Raw) > 0) of
-            true -> al_at(Raw, 0);
-            false -> 0
-        end,
-        case ((Low =:= "_") orelse (Low =:= "else")) of
-            true -> true;
-            false -> case ((Low =:= "nil") orelse (Low =:= "t") orelse (Low =:= ".")) of
-                true -> nil;
-                false -> case (al_truthy(xac_starts_with_p(Low, ":")) orelse (string_find(Raw, "/", 0) >= 0)) of
-                    true -> nil;
-                    false -> case maps:is_key(Low, Dvars) of
-                        true -> nil;
-                        false -> case ((C0 >= 65) andalso (C0 =< 90)) of
-                            true -> nil;
-                            false -> case al_truthy(Unqual) of
-                                true -> nil;
-                                false -> true
-                            end
-                        end
-                    end
-                end
-            end
-        end;
-        false -> case ((al_at(Pat, 0) =:= list) andalso (xac_wu_head(Pat) =:= "or")) of
-            true -> xac_wu_any_catchall_p(al_cdr(al_at(Pat, 1)), Dvars, Unqual);
-            false -> nil
-        end
-    end.
-
-%% True when any pattern in `ps` is an unconditional catch-all.
+%% True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all.
 % local
 % -spec xac_wu_any_catchall_p(list(list()), xac_strset(), boolean()) -> boolean().
 xac_wu_any_catchall_p(Ps, Dvars, Unqual) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> nil;
-        false -> case al_truthy(xac_wu_match_catchall_p(al_car(Ps), Dvars, Unqual)) of
-            true -> true;
-            false -> xac_wu_any_catchall_p(al_cdr(Ps), Dvars, Unqual)
-        end
+        false ->
+            Pat = al_car(Ps),
+            Rest = al_cdr(Ps),
+            Pk = al_at(Pat, 0),
+            case ((Pk =:= sym) orelse (Pk =:= bsym)) of
+                true -> Raw = al_at(Pat, 1),
+                Low = string:lowercase(Raw),
+                C0 = case (al_len(Raw) > 0) of
+                    true -> al_at(Raw, 0);
+                    false -> 0
+                end,
+                case ((Low =:= "_") orelse (Low =:= "else")) of
+                    true -> true;
+                    false -> case ((Low =:= "nil") orelse (Low =:= "t") orelse (Low =:= ".")) of
+                        true -> xac_wu_any_catchall_p(Rest, Dvars, Unqual);
+                        false -> case (al_truthy(xac_starts_with_p(Low, ":")) orelse (string_find(Raw, "/", 0) >= 0)) of
+                            true -> xac_wu_any_catchall_p(Rest, Dvars, Unqual);
+                            false -> case maps:is_key(Low, Dvars) of
+                                true -> xac_wu_any_catchall_p(Rest, Dvars, Unqual);
+                                false -> case ((C0 >= 65) andalso (C0 =< 90)) of
+                                    true -> xac_wu_any_catchall_p(Rest, Dvars, Unqual);
+                                    false -> case al_truthy(Unqual) of
+                                        true -> xac_wu_any_catchall_p(Rest, Dvars, Unqual);
+                                        false -> true
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end;
+                false -> case ((Pk =:= list) andalso (xac_wu_head(Pat) =:= "or")) of
+                    true -> xac_wu_any_catchall_p((al_cdr(al_at(Pat, 1)) ++ Rest), Dvars, Unqual);
+                    false -> xac_wu_any_catchall_p(Rest, Dvars, Unqual)
+                end
+            end
     end.
+
+%% True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
+% local
+% -spec xac_wu_match_catchall_p(list(), xac_strset(), boolean()) -> boolean().
+xac_wu_match_catchall_p(Pat, Dvars, Unqual) ->
+    xac_wu_any_catchall_p([Pat], Dvars, Unqual).
 
 %% Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`.
 % local
@@ -1450,19 +1451,30 @@ xac_wne_reg_ctors(Ctors, Tlow, M) ->
             xac_wne_reg_ctors(al_cdr(Ctors), Tlow, al_put(M, C, Val))
     end.
 
-%% Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
-%% `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+%% Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack.
 % local
-% -spec xac_wne_collect_adts(list(list()), map(), map()) -> {map(), map()}.
-xac_wne_collect_adts(Forms, AdtM, C2a) ->
+% -spec xac_wne_collect_adts_stk(list(list()), list(list(list())), map(), map()) -> {map(), map()}.
+xac_wne_collect_adts_stk(Forms, Stk, AdtM, C2a) ->
     case (Forms =:= nil orelse Forms =:= []) of
-        true -> al_cons(AdtM, C2a);
+        true ->
+            case (Stk =:= nil orelse Stk =:= []) of
+                true -> al_cons(AdtM, C2a);
+                false -> xac_wne_collect_adts_stk(al_car(Stk), al_cdr(Stk), AdtM, C2a)
+            end;
         false ->
             Nd = al_car(Forms),
+            Rem = al_cdr(Forms),
             H = xac_wu_head(Nd),
             case ((H =:= "module") andalso (al_at(Nd, 0) =:= list) andalso al_pairp(al_cdr(al_at(Nd, 1)))) of
-                true -> Sub = xac_wne_collect_adts(al_cdr(al_cdr(al_at(Nd, 1))), AdtM, C2a),
-                xac_wne_collect_adts(al_cdr(Forms), al_car(Sub), al_cdr(Sub));
+                true -> xac_wne_collect_adts_stk(
+                    al_cdr(al_cdr(al_at(Nd, 1))),
+                    case (Rem =:= nil orelse Rem =:= []) of
+                        true -> Stk;
+                        false -> al_cons(Rem, Stk)
+                    end,
+                    AdtM,
+                    C2a
+                );
                 false -> case ((H =:= "data") andalso
                     (al_at(Nd, 0) =:= list) andalso
                     al_pairp(al_cdr(al_at(Nd, 1))) andalso
@@ -1482,8 +1494,9 @@ xac_wne_collect_adts(Forms, AdtM, C2a) ->
                     case ((al_len(Tlow) > 0) andalso (is_list(Ctors) andalso Ctors =/= [])) of
                         true ->
                             Dup = maps:is_key(Tlow, AdtM),
-                            xac_wne_collect_adts(
-                                al_cdr(Forms),
+                            xac_wne_collect_adts_stk(
+                                Rem,
+                                Stk,
                                 al_put(AdtM, Tlow, case al_truthy(Dup) of
                                     true -> nil;
                                     false -> al_vec([Orig, Ctors])
@@ -1497,12 +1510,19 @@ xac_wne_collect_adts(Forms, AdtM, C2a) ->
                                     C2a
                                 )
                             );
-                        false -> xac_wne_collect_adts(al_cdr(Forms), AdtM, C2a)
+                        false -> xac_wne_collect_adts_stk(Rem, Stk, AdtM, C2a)
                     end;
-                    false -> xac_wne_collect_adts(al_cdr(Forms), AdtM, C2a)
+                    false -> xac_wne_collect_adts_stk(Rem, Stk, AdtM, C2a)
                 end
             end
     end.
+
+%% Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+%% `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+% local
+% -spec xac_wne_collect_adts(list(list()), map(), map()) -> {map(), map()}.
+xac_wne_collect_adts(Forms, AdtM, C2a) ->
+    xac_wne_collect_adts_stk(Forms, nil, AdtM, C2a).
 
 %% True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1.
 % local
@@ -1806,22 +1826,40 @@ xac_wne_splice_col(Row, Col, Rep, Acc) ->
         end
     end.
 
-%% Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`).
+%% Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+%% deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
 % local
-% -spec xac_wne_match_ctor_pats(list(list()), string(), integer(), map(), list(list(list()))) -> list(list(list())).
-xac_wne_match_ctor_pats(Ps, Clow, Arity, C2a, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            P = al_car(Ps),
+% -spec xac_wne_match_ctor_pats(list(list()), string(), integer(), map(), integer(), integer(), list(list(list()))) -> any().
+xac_wne_match_ctor_pats(Ps, Clow, Arity, C2a, Cap, Cnt, Acc) ->
+    case (Cnt > Cap) of
+        true -> overflow;
+        false -> case (Ps =:= nil orelse Ps =:= []) of
+            true -> lists:reverse(Acc);
+            false -> P = al_car(Ps),
             Pk = al_at(P, 0),
             case al_truthy(xac_wne_irrefut_p(P, C2a)) of
-                true -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, al_cons(xac_wne_wild_n(Arity, nil), Acc));
+                true -> case ((Arity =:= 0) andalso (is_list(Acc) andalso Acc =/= [])) of
+                    true -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, Cnt, Acc);
+                    false ->
+                        xac_wne_match_ctor_pats(
+                            al_cdr(Ps),
+                            Clow,
+                            Arity,
+                            C2a,
+                            Cap,
+                            al_wrap((Cnt + 1)),
+                            al_cons(xac_wne_wild_n(Arity, nil), Acc)
+                        )
+                end;
                 false -> case ((Pk =:= sym) orelse (Pk =:= bsym)) of
                     true -> Nm = string:lowercase(al_at(P, 1)),
                     case ((Nm =:= Clow) andalso (Arity =:= 0)) of
-                        true -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, al_cons(nil, Acc));
-                        false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Acc)
+                        true ->
+                            case (is_list(Acc) andalso Acc =/= []) of
+                                true -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, Cnt, Acc);
+                                false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, al_wrap((Cnt + 1)), al_cons(nil, Acc))
+                            end;
+                        false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, Cnt, Acc)
                     end;
                     false -> case ((Pk =:= list) andalso
                         al_pairp(al_at(P, 1)) andalso
@@ -1830,47 +1868,65 @@ xac_wne_match_ctor_pats(Ps, Clow, Arity, C2a, Acc) ->
                         Cn = string:lowercase(al_at(al_car(Elems), 1)),
                         Fargs = al_cdr(Elems),
                         case (Cn =:= "or") of
-                            true -> xac_wne_match_ctor_pats((Fargs ++ al_cdr(Ps)), Clow, Arity, C2a, Acc);
+                            true -> xac_wne_match_ctor_pats((Fargs ++ al_cdr(Ps)), Clow, Arity, C2a, Cap, Cnt, Acc);
                             false -> case ((Cn =:= Clow) andalso (al_len(Fargs) =:= Arity)) of
-                                true -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, al_cons(Fargs, Acc));
-                                false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Acc)
+                                true -> case ((Arity =:= 0) andalso (is_list(Acc) andalso Acc =/= [])) of
+                                    true -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, Cnt, Acc);
+                                    false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, al_wrap((Cnt + 1)), al_cons(Fargs, Acc))
+                                end;
+                                false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, Cnt, Acc)
                             end
                         end;
-                        false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Acc)
+                        false -> xac_wne_match_ctor_pats(al_cdr(Ps), Clow, Arity, C2a, Cap, Cnt, Acc)
                     end
                 end
             end
+        end
     end.
 
-%% Append spliced rows for each replacement subpattern list in `reps`.
+%% Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`.
 % local
-% -spec xac_wne_push_spliced(list(list()), integer(), list(list(list())), list(list(list()))) -> list(list(list())).
-xac_wne_push_spliced(Row, Col, Reps, Acc) ->
-    case (Reps =:= nil orelse Reps =:= []) of
-        true -> Acc;
-        false ->
-            xac_wne_push_spliced(
+% -spec xac_wne_push_spliced(list(list()), integer(), list(list(list())), integer(), integer(), list(list(list()))) -> any().
+xac_wne_push_spliced(Row, Col, Reps, Cap, Cnt, Acc) ->
+    case (Cnt > Cap) of
+        true -> overflow;
+        false -> case (Reps =:= nil orelse Reps =:= []) of
+            true -> al_cons(Cnt, Acc);
+            false -> xac_wne_push_spliced(
                 Row,
                 Col,
                 al_cdr(Reps),
+                Cap,
+                al_wrap((Cnt + 1)),
                 al_cons(xac_wne_splice_col(Row, Col, al_car(Reps), nil), Acc)
             )
+        end
     end.
 
-%% Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`.
+%% Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows.
 % local
-% -spec xac_wne_spec_ctor(list(list(list())), integer(), string(), integer(), map(), list(list(list()))) -> list(list(list())).
-xac_wne_spec_ctor(Rows, Col, Clow, Arity, C2a, Acc) ->
-    case (Rows =:= nil orelse Rows =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Row = al_car(Rows),
+% -spec xac_wne_spec_ctor(list(list(list())), integer(), string(), integer(), map(), integer(), integer(), list(list(list()))) -> any().
+xac_wne_spec_ctor(Rows, Col, Clow, Arity, C2a, Cap, Cnt, Acc) ->
+    case (Cnt > Cap) of
+        true -> overflow;
+        false -> case (Rows =:= nil orelse Rows =:= []) of
+            true -> lists:reverse(Acc);
+            false -> Row = al_car(Rows),
             P = xac_wne_row_at(Row, Col),
             Reps = case (P =:= nil orelse P =:= []) of
                 true -> nil;
-                false -> xac_wne_match_ctor_pats([P], Clow, Arity, C2a, nil)
+                false -> xac_wne_match_ctor_pats([P], Clow, Arity, C2a, Cap, 0, nil)
             end,
-            xac_wne_spec_ctor(al_cdr(Rows), Col, Clow, Arity, C2a, xac_wne_push_spliced(Row, Col, Reps, Acc))
+            case (Reps =:= overflow) of
+                true -> overflow;
+                false ->
+                    Pr = xac_wne_push_spliced(Row, Col, Reps, Cap, Cnt, Acc),
+                    case (Pr =:= overflow) of
+                        true -> overflow;
+                        false -> xac_wne_spec_ctor(al_cdr(Rows), Col, Clow, Arity, C2a, Cap, al_car(Pr), al_cdr(Pr))
+                    end
+            end
+        end
     end.
 
 %% True when pattern worklist `ps` (expanding `(or ...)`) matches boolean value `want-t`.
@@ -1903,14 +1959,15 @@ xac_wne_match_bool_p(Ps, WantT, C2a) ->
             end
     end.
 
-%% Specialize pattern matrix `rows` on column `col` for boolean `want-t`.
+%% Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows.
 % local
-% -spec xac_wne_spec_bool(list(list(list())), integer(), boolean(), map(), list(list(list()))) -> list(list(list())).
-xac_wne_spec_bool(Rows, Col, WantT, C2a, Acc) ->
-    case (Rows =:= nil orelse Rows =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Row = al_car(Rows),
+% -spec xac_wne_spec_bool(list(list(list())), integer(), boolean(), map(), integer(), integer(), list(list(list()))) -> any().
+xac_wne_spec_bool(Rows, Col, WantT, C2a, Cap, Cnt, Acc) ->
+    case (Cnt > Cap) of
+        true -> overflow;
+        false -> case (Rows =:= nil orelse Rows =:= []) of
+            true -> lists:reverse(Acc);
+            false -> Row = al_car(Rows),
             P = xac_wne_row_at(Row, Col),
             case ((not (P =:= nil orelse P =:= [])) andalso al_truthy(xac_wne_match_bool_p([P], WantT, C2a))) of
                 true ->
@@ -1919,10 +1976,13 @@ xac_wne_spec_bool(Rows, Col, WantT, C2a, Acc) ->
                         Col,
                         WantT,
                         C2a,
+                        Cap,
+                        al_wrap((Cnt + 1)),
                         al_cons(xac_wne_splice_col(Row, Col, nil, nil), Acc)
                     );
-                false -> xac_wne_spec_bool(al_cdr(Rows), Col, WantT, C2a, Acc)
+                false -> xac_wne_spec_bool(al_cdr(Rows), Col, WantT, C2a, Cap, Cnt, Acc)
             end
+        end
     end.
 
 %% Return string element at 0-based index `idx` of `xs`, or "".
@@ -1949,40 +2009,43 @@ xac_wne_splice_fts(Fts, Col, Rep, Acc) ->
         end
     end.
 
-%% Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`.
+%% Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`.
 % local
-% -spec xac_wne_ctors_exhaust_p(list(list()), list(list(list())), list(string()), integer(), map(), map(), integer()) -> boolean().
-xac_wne_ctors_exhaust_p(Ctors, Rows, Fts, Col, AdtM, C2a, Depth) ->
+% -spec xac_wne_ctors_exhaust_p(list(list()), list(list(list())), list(string()), integer(), map(), map(), integer(), integer()) -> {boolean(), integer()}.
+xac_wne_ctors_exhaust_p(Ctors, Rows, Fts, Col, AdtM, C2a, Depth, Fuel) ->
     case (Ctors =:= nil orelse Ctors =:= []) of
-        true -> true;
-        false ->
-            Cd = al_car(Ctors),
-            Spec = xac_wne_spec_ctor(Rows, Col, al_at(Cd, 0), al_at(Cd, 2), C2a, nil),
-            Fts1 = xac_wne_splice_fts(Fts, Col, al_at(Cd, 3), nil),
-            case (is_list(Spec) andalso Spec =/= []) of
-                true ->
-                    case al_truthy(xac_wne_rows_exhaust_p(Spec, Fts1, AdtM, C2a, al_wrap((Depth - 1)))) of
-                        true ->
-                            xac_wne_ctors_exhaust_p(al_cdr(Ctors), Rows, Fts, Col, AdtM, C2a, Depth);
-                        false -> nil
-                    end;
-                false -> nil
+        true -> al_cons(true, Fuel);
+        false -> case (Fuel =< 0) of
+            true -> al_cons(nil, 0);
+            false -> Cd = al_car(Ctors),
+            Spec = xac_wne_spec_ctor(Rows, Col, al_at(Cd, 0), al_at(Cd, 2), C2a, 256, 0, nil),
+            case ((Spec =:= overflow) orelse (not (is_list(Spec) andalso Spec =/= []))) of
+                true -> al_cons(nil, al_wrap((Fuel - 1)));
+                false ->
+                    Fts1 = xac_wne_splice_fts(Fts, Col, al_at(Cd, 3), nil),
+                    R1 = xac_wne_rows_exhaust_p(Spec, Fts1, AdtM, C2a, al_wrap((Depth - 1)), al_wrap((Fuel - 1))),
+                    case (not al_truthy(al_car(R1))) of
+                        true -> R1;
+                        false -> xac_wne_ctors_exhaust_p(al_cdr(Ctors), Rows, Fts, Col, AdtM, C2a, Depth, al_cdr(R1))
+                    end
             end
+        end
     end.
 
-%% Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant.
+%% Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+%% returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
 % local
-% -spec xac_wne_rows_exhaust_p(list(list(list())), list(string()), map(), map(), integer()) -> boolean().
-xac_wne_rows_exhaust_p(Rows, Fts, AdtM, C2a, Depth) ->
+% -spec xac_wne_rows_exhaust_p(list(list(list())), list(string()), map(), map(), integer(), integer()) -> {boolean(), integer()}.
+xac_wne_rows_exhaust_p(Rows, Fts, AdtM, C2a, Depth, Fuel) ->
     case (Rows =:= nil orelse Rows =:= []) of
-        true -> nil;
+        true -> al_cons(nil, Fuel);
         false -> case al_truthy(xac_wne_any_wild_row_p(Rows, C2a)) of
-            true -> true;
-            false -> case (Depth =< 0) of
-                true -> nil;
+            true -> al_cons(true, Fuel);
+            false -> case ((Depth =< 0) orelse (Fuel =< 0)) of
+                true -> al_cons(nil, 0);
                 false -> Col = xac_wne_first_refut_col(Rows, C2a, -1),
                 case (Col < 0) of
-                    true -> true;
+                    true -> al_cons(true, Fuel);
                     false ->
                         Ci = xac_wne_col_info(Rows, Col, C2a, "", nil, nil),
                         Adt = al_at(Ci, 0),
@@ -1990,33 +2053,31 @@ xac_wne_rows_exhaust_p(Rows, Fts, AdtM, C2a, Depth) ->
                         Hoth = al_at(Ci, 2),
                         Ft = xac_wne_str_at(Fts, Col),
                         case al_truthy(Hoth) of
-                            true -> nil;
+                            true -> al_cons(nil, al_wrap((Fuel - 1)));
                             false -> case ((not (Adt =:= "")) andalso (not al_truthy(Hbool)) andalso (Ft =:= Adt)) of
                                 true -> Rec = al_map_get_or(AdtM, Adt, nil),
                                 case (Rec =:= nil orelse Rec =:= []) of
-                                    true -> nil;
-                                    false -> xac_wne_ctors_exhaust_p(al_at(Rec, 1), Rows, Fts, Col, AdtM, C2a, Depth)
+                                    true -> al_cons(nil, al_wrap((Fuel - 1)));
+                                    false -> xac_wne_ctors_exhaust_p(al_at(Rec, 1), Rows, Fts, Col, AdtM, C2a, Depth, al_wrap((Fuel - 1)))
                                 end;
                                 false -> case (al_truthy(Hbool) andalso (Adt =:= "") andalso (Ft =:= "bool")) of
                                     true -> Fts1 = xac_wne_splice_fts(Fts, Col, nil, nil),
-                                    case al_truthy(xac_wne_rows_exhaust_p(
-                                        xac_wne_spec_bool(Rows, Col, true, C2a, nil),
-                                        Fts1,
-                                        AdtM,
-                                        C2a,
-                                        al_wrap((Depth - 1))
-                                    )) of
-                                        true ->
-                                            xac_wne_rows_exhaust_p(
-                                                xac_wne_spec_bool(Rows, Col, nil, C2a, nil),
-                                                Fts1,
-                                                AdtM,
-                                                C2a,
-                                                al_wrap((Depth - 1))
-                                            );
-                                        false -> nil
+                                    St = xac_wne_spec_bool(Rows, Col, true, C2a, 256, 0, nil),
+                                    case (St =:= overflow) of
+                                        true -> al_cons(nil, 0);
+                                        false ->
+                                            R1 = xac_wne_rows_exhaust_p(St, Fts1, AdtM, C2a, al_wrap((Depth - 1)), al_wrap((Fuel - 1))),
+                                            case (not al_truthy(al_car(R1))) of
+                                                true -> R1;
+                                                false ->
+                                                    Sf = xac_wne_spec_bool(Rows, Col, nil, C2a, 256, 0, nil),
+                                                    case (Sf =:= overflow) of
+                                                        true -> al_cons(nil, 0);
+                                                        false -> xac_wne_rows_exhaust_p(Sf, Fts1, AdtM, C2a, al_wrap((Depth - 1)), al_cdr(R1))
+                                                    end
+                                            end
                                     end;
-                                    false -> nil
+                                    false -> al_cons(nil, al_wrap((Fuel - 1)))
                                 end
                             end
                         end
@@ -2062,7 +2123,7 @@ xac_wne_missing(Ctors, Seen, RowsM, AdtM, C2a, Acc) ->
                         Rs = al_map_get_or(RowsM, Clow, nil),
                         case (is_list(Rs) andalso Rs =/= []) of
                             true ->
-                                xac_wne_rows_exhaust_p(Rs, al_at(Cd, 3), AdtM, C2a, 8);
+                                al_car(xac_wne_rows_exhaust_p(Rs, al_at(Cd, 3), AdtM, C2a, 8, 1024));
                             false -> nil
                         end
                     end

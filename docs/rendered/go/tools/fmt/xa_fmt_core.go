@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -428,7 +428,20 @@ func xafSpliceAtP(s string, i int64, end int64) bool {
 	return ((alAt(s, i) == 44) && (alWrap((i + 1)) < end) && (alAt(s, alWrap((i + 1))) == 64))
 }
 
-// Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end.
+// True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom.
+// local
+func xafBarOpensLitP(s string, i int64, lit int64, m any) bool {
+	if (lit == i) {
+		return (!(alEq(m, 1)))
+	} else {
+		return (alTruthy(xafDelimP(alAt(s, alWrap((lit - 1))))) ||
+			((alWrap((lit - 2)) >= i) &&
+				(alAt(s, alWrap((lit - 2))) == 44) &&
+				(alAt(s, alWrap((lit - 1))) == 64)))
+	}
+}
+
+// SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`.
 func xafScanMode(s any, i any, end any, m any, esc any) any {
 	if (i >= end) {
 		if alEq(m, 1) {
@@ -436,31 +449,60 @@ func xafScanMode(s any, i any, end any, m any, esc any) any {
 		} else {
 			return m
 		}
-	} else {
-		c := alAt(s, i)
-		if alTruthy(xafLitP(m)) {
-			if alTruthy(esc) {
-				return xafScanMode(s, alWrap((i + 1)), end, m, nil)
-			} else if (c == 92) {
-				return xafScanMode(s, alWrap((i + 1)), end, m, true)
-			} else if (c == m) {
-				return xafScanMode(s, alWrap((i + 1)), end, nil, nil)
-			} else {
-				return xafScanMode(s, alWrap((i + 1)), end, m, nil)
-			}
-		} else if (c == 59) {
-			nl := bytesFindByte(s, i, 10)
-			if ((nl < 0) || (nl >= end)) {
-				return nil
-			} else {
-				return xafScanMode(s, nl, end, nil, nil)
-			}
-		} else if alTruthy(xafSpliceAtP(s, i, end)) {
-			return xafScanMode(s, alWrap((i + 2)), end, nil, nil)
-		} else if (alEq(m, 1) && (c == 124)) {
-			return xafScanMode(s, alWrap((i + 1)), end, 1, nil)
+	} else if alTruthy(xafLitP(m)) {
+		start := func() any { if alTruthy(esc) { return alWrap((i + 1)) }; return i }()
+		if (start >= end) {
+			return m
 		} else {
-			return xafScanMode(s, alWrap((i + 1)), end, xafStepMode(c), nil)
+			ok, nxt, _ := xafSkipLitLoopQ(s, start, end, m, -1, -1)
+			if alTruthy(ok) {
+				return xafScanMode(s, nxt, end, nil, nil)
+			} else {
+				return m
+			}
+		}
+	} else {
+		q := bytesFindByteIn(s, i, end, 34)
+		b := bytesFindByteIn(s, i, end, 124)
+		if ((q < 0) && (b < 0)) {
+			return nil
+		} else {
+			lit := func() any {
+				if (q < 0) {
+					return b
+				} else if (b < 0) {
+					return q
+				} else if (q < b) {
+					return q
+				} else {
+					return b
+				}
+			}()
+			sc := bytesFindByteIn(s, i, lit, 59)
+			if (sc >= 0) {
+				nl := bytesFindByteIn(s, sc, end, 10)
+				if (nl < 0) {
+					return nil
+				} else {
+					return xafScanMode(s, alWrap((nl + 1)), end, nil, nil)
+				}
+			} else if (lit == q) {
+				ok, nxt, _ := xafSkipLitLoopQ(s, alWrap((lit + 1)), end, 34, -1, -1)
+				if alTruthy(ok) {
+					return xafScanMode(s, nxt, end, nil, nil)
+				} else {
+					return 34
+				}
+			} else if alTruthy(xafBarOpensLitP(s, i, lit, m)) {
+				ok, nxt, _ := xafSkipLitLoopQ(s, alWrap((lit + 1)), end, 124, -1, -1)
+				if alTruthy(ok) {
+					return xafScanMode(s, nxt, end, nil, nil)
+				} else {
+					return 124
+				}
+			} else {
+				return xafScanMode(s, alWrap((lit + 1)), end, 1, nil)
+			}
 		}
 	}
 }
@@ -494,15 +536,20 @@ func xafLineHasCmtLoop(s any, i any, n any, m any, esc any) any {
 }
 
 // Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+// Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
 func xafHasTrailingLineCmt(s any) any {
-	if (bytesFindByte(s, 0, 59) < 0) {
+	n := alLen(s)
+	if (n == 0) {
 		return nil
 	} else {
-		n := alLen(s)
 		ls := xafFindLastNl(s, alWrap((n - 1)))
 		st := alWrap((ls + 1))
-		m0 := xafScanMode(s, 0, st, nil, nil)
-		return xafLineHasCmtLoop(s, st, n, m0, nil)
+		if ((st >= n) || (bytesFindByte(s, st, 59) < 0)) {
+			return nil
+		} else {
+			m0 := xafScanMode(s, 0, st, nil, nil)
+			return xafLineHasCmtLoop(s, st, n, m0, nil)
+		}
 	}
 }
 

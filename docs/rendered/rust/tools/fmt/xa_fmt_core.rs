@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -223,7 +223,23 @@ pub fn xaf_splice_at_p(s: String, i: i64, end: i64) -> bool {
     ((al_at(s, i) == 44) && ((al_wrap((i + 1)) < end) && (al_at(s, al_wrap((i + 1))) == 64)))
 }
 
-/// Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end.
+/// True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom.
+// local
+fn xaf_bar_opens_lit_p(s: String, i: i64, lit: i64, m: Val) -> bool {
+    if (lit == i) {
+        (!(al_eq(m, 1)))
+    } else {
+        al_or(
+            xaf_delim_p(al_at(s, al_wrap((lit - 1)))),
+            || (
+                (al_wrap((lit - 2)) >= i) &&
+                ((al_at(s, al_wrap((lit - 2))) == 44) && (al_at(s, al_wrap((lit - 1))) == 64))
+            )
+        )
+    }
+}
+
+/// SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`.
 pub fn xaf_scan_mode(s: Val, i: Val, end: Val, m: Val, esc: Val) -> Val {
     if (i >= end) {
         if al_eq(m, 1) {
@@ -231,31 +247,50 @@ pub fn xaf_scan_mode(s: Val, i: Val, end: Val, m: Val, esc: Val) -> Val {
         } else {
             m
         }
-    } else {
-        let c = al_at(s, i);
-        if al_truthy(&(xaf_lit_p(m))) {
-            if al_truthy(&(esc)) {
-                xaf_scan_mode(s, al_wrap((i + 1)), end, m, None)
-            } else if (c == 92) {
-                xaf_scan_mode(s, al_wrap((i + 1)), end, m, true)
-            } else if (c == m) {
-                xaf_scan_mode(s, al_wrap((i + 1)), end, None, None)
-            } else {
-                xaf_scan_mode(s, al_wrap((i + 1)), end, m, None)
-            }
-        } else if (c == 59) {
-            let nl = bytes_find_byte(s, i, 10);
-            if ((nl < 0) || (nl >= end)) {
-                None
-            } else {
-                xaf_scan_mode(s, nl, end, None, None)
-            }
-        } else if al_truthy(&(xaf_splice_at_p(s, i, end))) {
-            xaf_scan_mode(s, al_wrap((i + 2)), end, None, None)
-        } else if (al_eq(m, 1) && (c == 124)) {
-            xaf_scan_mode(s, al_wrap((i + 1)), end, 1, None)
+    } else if al_truthy(&(xaf_lit_p(m))) {
+        let start = (if al_truthy(&(esc)) { al_wrap((i + 1)) } else { i });
+        if (start >= end) {
+            m
         } else {
-            xaf_scan_mode(s, al_wrap((i + 1)), end, xaf_step_mode(c), None)
+            let (ok, nxt, _ls) = xaf_skip_lit_loop_q(s, start, end, m, -1, -1);
+            if al_truthy(&(ok)) {
+                xaf_scan_mode(s, nxt, end, None, None)
+            } else {
+                m
+            }
+        }
+    } else {
+        let q = bytes_find_byte_in(s, i, end, 34);
+        let b = bytes_find_byte_in(s, i, end, 124);
+        if ((q < 0) && (b < 0)) {
+            None
+        } else {
+            let lit = (if (q < 0) { b } else { (if (b < 0) { q } else { (if (q < b) { q } else { b }) }) });
+            let sc = bytes_find_byte_in(s, i, lit, 59);
+            if (sc >= 0) {
+                let nl = bytes_find_byte_in(s, sc, end, 10);
+                if (nl < 0) {
+                    None
+                } else {
+                    xaf_scan_mode(s, al_wrap((nl + 1)), end, None, None)
+                }
+            } else if (lit == q) {
+                let (ok, nxt, _ls) = xaf_skip_lit_loop_q(s, al_wrap((lit + 1)), end, 34, -1, -1);
+                if al_truthy(&(ok)) {
+                    xaf_scan_mode(s, nxt, end, None, None)
+                } else {
+                    34
+                }
+            } else if al_truthy(&(xaf_bar_opens_lit_p(s, i, lit, m))) {
+                let (ok, nxt, _ls) = xaf_skip_lit_loop_q(s, al_wrap((lit + 1)), end, 124, -1, -1);
+                if al_truthy(&(ok)) {
+                    xaf_scan_mode(s, nxt, end, None, None)
+                } else {
+                    124
+                }
+            } else {
+                xaf_scan_mode(s, al_wrap((lit + 1)), end, 1, None)
+            }
         }
     }
 }
@@ -289,15 +324,20 @@ pub fn xaf_line_has_cmt_loop(s: Val, i: Val, n: Val, m: Val, esc: Val) -> Val {
 }
 
 /// Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+/// Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
 pub fn xaf_has_trailing_line_cmt(s: Val) -> Val {
-    if (bytes_find_byte(s, 0, 59) < 0) {
+    let n = s.len();
+    if (n == 0) {
         None
     } else {
-        let n = s.len();
         let ls = xaf_find_last_nl(s, al_wrap((n - 1)));
         let st = al_wrap((ls + 1));
-        let m0 = xaf_scan_mode(s, 0, st, None, None);
-        xaf_line_has_cmt_loop(s, st, n, m0, None)
+        if ((st >= n) || (bytes_find_byte(s, st, 59) < 0)) {
+            None
+        } else {
+            let m0 = xaf_scan_mode(s, 0, st, None, None);
+            xaf_line_has_cmt_loop(s, st, n, m0, None)
+        }
     }
 }
 

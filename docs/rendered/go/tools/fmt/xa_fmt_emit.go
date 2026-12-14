@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 77 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2157,6 +2157,49 @@ func xafIndApplyLoop(src string, i int64, n int64, m map[int64]int64, instr any,
 	}
 }
 
+// Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`.
+// local
+func xafAstEqPushVec(a any, b any, i int64, n int64, stk any) any {
+	if (i >= n) {
+		return stk
+	} else {
+		return xafAstEqPushVec(a, b, alWrap((i + 1)), n, alCons(alCons(alAt(a, i), alAt(b, i)), stk))
+	}
+}
+
+// Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps.
+// local
+func xafAstEqLoop(stk any) bool {
+	if (stk == nil) {
+		return true
+	} else {
+		pr := alHead(stk)
+		a := alHead(pr)
+		b := alTail(pr)
+		rem := alTail(stk)
+		if alEq(a, b) {
+			return xafAstEqLoop(rem)
+		} else if (pairp(a) && pairp(b)) {
+			return xafAstEqLoop(alCons(alCons(alHead(a), alHead(b)), alCons(alCons(alTail(a), alTail(b)), rem)))
+		} else if (vecp(a) && vecp(b)) {
+			na := alLen(a)
+			if (!(na == alLen(b))) {
+				return nil
+			} else {
+				return xafAstEqLoop(xafAstEqPushVec(a, b, 0, na, rem))
+			}
+		} else if (pairp(a) || pairp(b) || vecp(a) || vecp(b)) {
+			return nil
+		} else {
+			if alEqual(a, b) {
+				return xafAstEqLoop(rem)
+			} else {
+				panic("non-exhaustive")
+			}
+		}
+	}
+}
+
 // One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
 // builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
 func xafIndSameFormsP(a string, b string) bool {
@@ -2165,7 +2208,7 @@ func xafIndSameFormsP(a string, b string) bool {
 	rb := tryParseLisp(b)
 	return (alEq(alAt(ra, 0), alSym("ok")) &&
 		alEq(alAt(rb, 0), alSym("ok")) &&
-		alEqual(alAt(ra, 1), alAt(rb, 1)))
+		alTruthy(xafAstEqLoop([]any{alCons(alAt(ra, 1), alAt(rb, 1))})))
 }
 
 // Canonicalize structural indentation: nil when `src` already conforms (no byte would change), the symbol err when it

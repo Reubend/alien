@@ -1,5 +1,5 @@
-// [Alien pure view (go) | 20 fns, 0 structs | 11 effectful]
-// effects: sys-exec=16
+// [Alien pure view (go) | 21 fns, 0 structs | 11 effectful]
+// effects: sys-exec=18
 package alien
 
 // Alien semantics helpers used below
@@ -178,14 +178,20 @@ func xafWriteStdout(s string) any {
 	}
 }
 
-// Check via shell test whether a path is a symlink or non-regular file so `-i` refuses to clobber it.
+// POSIX shell helper checking that no ancestor directory or leaf of `$1` is a symlink (allowing macOS /tmp and /var via os_lnk).
+// local
+func xafShChkPfx() string {
+	return "chk_pfx() { p=\"$1\"; while [ \"${#p}\" -gt 1 ]; do case \"$p\" in */) p=\"${p%/}\";; *) break;; esac; done; case \"$p\" in /*) ;; *) lp=$(pwd -L 2>/dev/null) || return 1; case \"$lp\" in /) p=\"/$p\";; *) p=\"$lp/$p\";; esac ;; esac; cur=\"/\"; p=\"${p#/}\"; while [ -n \"$p\" ]; do seg=\"${p%%/*}\"; if [ \"$seg\" = \"$p\" ]; then p=\"\"; else p=\"${p#*/}\"; fi; case \"$seg\" in ''|.) continue ;; ..) if [ \"$cur\" != \"/\" ]; then cur=\"${cur%/*}\"; [ -n \"$cur\" ] || cur=\"/\"; fi; continue ;; esac; if [ \"$cur\" = \"/\" ]; then cur=\"/$seg\"; else cur=\"$cur/$seg\"; fi; if [ -L \"$cur\" ]; then os_lnk \"$cur\" || return 1; cur=\"/private$cur\"; fi; done; return 0; }; "
+}
+
+// Check via shell test whether a path is a symlink, traverses a symlinked ancestor, or is a non-regular file so `-i` refuses to clobber it.
 // !caps: !exec
 func xafNotRegularP(path string) bool {
 	ex := sysExec(
 		[]any{
 			"/bin/sh",
 			"-c",
-			"if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then exit 0; else exit 1; fi",
+			alCat("PATH=/usr/bin:/bin; ", xafShPortableFns(), xafShChkPfx(), "if ! chk_pfx \"$1\" || [ -L \"$1\" ] || [ ! -f \"$1\" ]; then exit 0; else exit 1; fi"),
 			"_",
 			path,
 		},
@@ -201,9 +207,9 @@ func xafShPortableFns() string {
 	return "xp_bsd() { [ ! -e /proc/self ] && [ -f /System/Library/CoreServices/SystemVersion.plist ]; }; st() { _sf=$1; shift; if ! xp_bsd; then stat -c \"$_sf\" \"$@\"; return; fi; _so=; _sa=0; while [ -n \"$_sf\" ]; do case $_sf in %a*) _so=\"$_so@%Mp%Lp\"; _sa=1;; %h*) _so=\"$_so%l\";; %Y*) _so=\"$_so%m\";; %Z*) _so=\"$_so%c\";; %s*) _so=\"$_so%z\";; %f*) _so=\"$_so%Xp\";; %A*) _so=\"$_so%Sp\";; %?*) _so=\"$_so${_sf%\"${_sf#??}\"}\";; *) _so=\"$_so${_sf%\"${_sf#?}\"}\"; _sf=${_sf#?}; continue;; esac; _sf=${_sf#??}; done; if [ \"$_sa\" = 0 ]; then stat -f \"$_so\" \"$@\"; return; fi; _sr=$(stat -f \"$_so\" \"$@\") || return 1; printf '%s\\n' \"$_sr\" | sed 's/@0*\\([0-7]\\)/\\1/g'; }; cm_d() { chmod -- \"0$1\" \"$2\" 2>/dev/null || chmod -- \"$1\" \"$2\"; }; mv_t() { if xp_bsd; then if [ -d \"$2\" ] && [ ! -L \"$2\" ]; then return 1; fi; mv -fh -- \"$1\" \"$2\"; else mv -fT -- \"$1\" \"$2\"; fi; }; cp_mode() { if xp_bsd; then _cm=$(stat -f %Mp%Lp -- \"$1\") && chmod -- \"$_cm\" \"$2\"; else chmod --reference=\"$1\" -- \"$2\"; fi; }; os_lnk() { case $1 in /tmp|/var) ;; *) return 1;; esac; xp_bsd || return 1; _ot=$(readlink -- \"$1\" 2>/dev/null) || return 1; case $_ot in \"private$1\"|\"/private$1\") ;; *) return 1;; esac; [ ! -L /private ] && [ -d \"/private$1\" ] && [ ! -L \"/private$1\" ]; }; sha256_() { if xp_bsd; then shasum -a 256; else sha256sum; fi; }; "
 }
 
-// Return the POSIX shell script that safely writes via temp-file + chmod + atomic rename with symlink/hardlink/RO guards.
+// Return the POSIX shell script that safely writes via temp-file + chmod + atomic rename with symlink/ancestor/hardlink/RO guards.
 func xafAtomicScript() string {
-	return alCat("PATH=/usr/bin:/bin; ", xafShPortableFns(), "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
+	return alCat("PATH=/usr/bin:/bin; ", xafShPortableFns(), xafShChkPfx(), "if ! chk_pfx \"$1\" || [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
 }
 
 // Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
@@ -565,12 +571,21 @@ func xafStCliCleanErrors(self string) bool {
 		badF := alCat(td, "/bad.aln")
 		dirtyF := alCat(td, "/dirty.aln")
 		symF := alCat(td, "/sym.aln")
+		realD := alCat(td, "/reald")
+		symD := alCat(td, "/symd")
+		ancF := alCat(realD, "/a.aln")
+		symAncF := alCat(symD, "/a.aln")
+		_md := sysMkdir(realD)
 		_w1 := writeFile(badF, "(def f (x)\n")
 		_w2 := writeFile(dirtyF, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n")
+		_w3 := writeFile(ancF, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n")
 		_ln := sysExec([]any{"/bin/ln", "-s", dirtyF, symF}, "")
+		_ln2 := sysExec([]any{"/bin/ln", "-s", realD, symD}, "")
 		rBad := sysExec([]any{self, badF}, "")
 		rChk := sysExec([]any{self, "--check", dirtyF}, "")
 		rSym := sysExec([]any{self, "-i", symF}, "")
+		rAnc := sysExec([]any{self, "-i", symAncF}, "")
+		ancUntouched := alEqual(readFile(ancF), "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n")
 		rDsc := sysExec([]any{self, "--discover-macros", badF}, "")
 		_rm := sysExec([]any{"rm", "-rf", "--", td}, "")
 		noBt := func(r any) bool {
@@ -593,7 +608,22 @@ func xafStCliCleanErrors(self string) bool {
 										return alAnd(
 											noBt(rSym),
 											func() any {
-												return alAnd((stringFind(nth(2, rSym), "symlink", 0) >= 0), func() any { return noBt(rDsc) })
+												return alAnd(
+													(stringFind(nth(2, rSym), "symlink", 0) >= 0),
+													func() any {
+														return alAnd(
+															noBt(rAnc),
+															func() any {
+																return alAnd(
+																	(stringFind(nth(2, rAnc), "symlink", 0) >= 0),
+																	func() any {
+																		return alAnd(ancUntouched, func() any { return noBt(rDsc) })
+																	},
+																)
+															},
+														)
+													},
+												)
 											},
 										)
 									},

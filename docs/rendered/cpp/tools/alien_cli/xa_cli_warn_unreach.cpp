@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 80 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 81 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -491,8 +491,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 
-[[nodiscard]] bool xac_wu_any_catchall_p(std::vector<std::vector<AlVal>> ps, XacStrset dvars, bool unqual);
-[[nodiscard]] bool xac_wne_rows_exhaust_p(std::vector<std::vector<std::vector<AlVal>>> rows, std::vector<std::string> fts, AlMap adt_m, AlMap c2a, int64_t depth);
+[[nodiscard]] std::pair<bool, int64_t> xac_wne_rows_exhaust_p(std::vector<std::vector<std::vector<AlVal>>> rows, std::vector<std::string> fts, AlMap adt_m, AlMap c2a, int64_t depth, int64_t fuel);
 
 /// True when byte `c` is a Lisp delimiter matching `xa-std-is-delim` in `src/xa_stdlib.aln`.
 // local
@@ -1409,46 +1408,47 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
-// local
-[[nodiscard]] bool xac_wu_match_catchall_p(std::vector<AlVal> pat, XacStrset dvars, bool unqual) {
-  if (al_eq(al_at_c<0>(pat), al_sym("sym")) || al_eq(al_at_c<0>(pat), al_sym("bsym"))) {
-    const auto raw = al_at_c<1>(pat);
-    const auto low = al_string_downcase(raw);
-    const auto c0 = al_if((al_len(raw) > int64_t{0}), [&]() { return al_at_c<0>(raw); }, [&]() { return int64_t{0}; });
-    if (al_equal(low, "_") || al_equal(low, "else")) {
-      return true;
-    } else if (al_equal(low, "nil") || al_equal(low, "t") || al_equal(low, ".")) {
-      return false;
-    } else if (al_truthy(xac_starts_with_p(low, ":")) ||
-      (al_string_find(raw, "/", int64_t{0}) >= int64_t{0})) {
-      return false;
-    } else if (al_has(dvars, low)) {
-      return false;
-    } else if ((c0 >= int64_t{65}) && (c0 <= int64_t{90})) {
-      return false;
-    } else if (unqual) {
-      return false;
-    } else {
-      return true;
-    }
-  } else if (al_eq(al_at_c<0>(pat), al_sym("list")) && al_equal(xac_wu_head(pat), "or")) {
-    return xac_wu_any_catchall_p(al_tail(al_at_c<1>(pat)), dvars, unqual);
-  } else {
-    return false;
-  }
-}
-
-/// True when any pattern in `ps` is an unconditional catch-all.
+/// True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all.
 // local
 [[nodiscard]] bool xac_wu_any_catchall_p(std::vector<std::vector<AlVal>> ps, XacStrset dvars, bool unqual) {
   if (al_list_empty(ps)) {
     return false;
-  } else if (xac_wu_match_catchall_p(al_head(ps), dvars, unqual)) {
-    return true;
   } else {
-    return xac_wu_any_catchall_p(al_tail(ps), dvars, unqual);
+    const auto pat = al_head(ps);
+    const auto rest = al_tail(ps);
+    const auto pk = al_at_c<0>(pat);
+    if (al_eq(pk, al_sym("sym")) || al_eq(pk, al_sym("bsym"))) {
+      const auto raw = al_at_c<1>(pat);
+      const auto low = al_string_downcase(raw);
+      const auto c0 = al_if((al_len(raw) > int64_t{0}), [&]() { return al_at_c<0>(raw); }, [&]() { return int64_t{0}; });
+      if (al_equal(low, "_") || al_equal(low, "else")) {
+        return true;
+      } else if (al_equal(low, "nil") || al_equal(low, "t") || al_equal(low, ".")) {
+        return xac_wu_any_catchall_p(rest, dvars, unqual);
+      } else if (al_truthy(xac_starts_with_p(low, ":")) ||
+        (al_string_find(raw, "/", int64_t{0}) >= int64_t{0})) {
+        return xac_wu_any_catchall_p(rest, dvars, unqual);
+      } else if (al_has(dvars, low)) {
+        return xac_wu_any_catchall_p(rest, dvars, unqual);
+      } else if ((c0 >= int64_t{65}) && (c0 <= int64_t{90})) {
+        return xac_wu_any_catchall_p(rest, dvars, unqual);
+      } else if (unqual) {
+        return xac_wu_any_catchall_p(rest, dvars, unqual);
+      } else {
+        return true;
+      }
+    } else if (al_eq(pk, al_sym("list")) && al_equal(xac_wu_head(pat), "or")) {
+      return xac_wu_any_catchall_p(al_append(al_tail(al_at_c<1>(pat)), rest), dvars, unqual);
+    } else {
+      return xac_wu_any_catchall_p(rest, dvars, unqual);
+    }
   }
+}
+
+/// True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
+// local
+[[nodiscard]] bool xac_wu_match_catchall_p(std::vector<AlVal> pat, XacStrset dvars, bool unqual) {
+  return xac_wu_any_catchall_p(std::vector<std::vector<AlVal>>{pat}, dvars, unqual);
 }
 
 /// Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`.
@@ -1980,20 +1980,28 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
-/// `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+/// Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack.
 // local
-[[nodiscard]] std::pair<AlMap, AlMap> xac_wne_collect_adts(std::vector<std::vector<AlVal>> forms, AlMap adt_m, AlMap c2a) {
+[[nodiscard]] std::pair<AlMap, AlMap> xac_wne_collect_adts_stk(std::vector<std::vector<AlVal>> forms, std::vector<std::vector<std::vector<AlVal>>> stk, AlMap adt_m, AlMap c2a) {
   if (al_list_empty(forms)) {
-    return std::pair<AlMap, AlMap>{adt_m, c2a};
+    if (al_list_empty(stk)) {
+      return std::pair<AlMap, AlMap>{adt_m, c2a};
+    } else {
+      return xac_wne_collect_adts_stk(al_head(stk), al_tail(stk), adt_m, c2a);
+    }
   } else {
     const auto nd = al_head(forms);
+    const auto rem = al_tail(forms);
     const auto h = xac_wu_head(nd);
     if (al_equal(h, "module") &&
       al_eq(al_at_c<0>(nd), al_sym("list")) &&
       al_is_pair(al_tail(al_at_c<1>(nd)))) {
-      const auto sub = xac_wne_collect_adts(al_tail(al_tail(al_at_c<1>(nd))), adt_m, c2a);
-      return xac_wne_collect_adts(al_tail(forms), al_head(sub), al_tail(sub));
+      return xac_wne_collect_adts_stk(
+        al_tail(al_tail(al_at_c<1>(nd))),
+        al_if(al_list_empty(rem), [&]() { return stk; }, [&]() { return al_cons(rem, stk); }),
+        adt_m,
+        c2a
+      );
     } else if (al_equal(h, "data") &&
       al_eq(al_at_c<0>(nd), al_sym("list")) &&
       al_is_pair(al_tail(al_at_c<1>(nd))) &&
@@ -2015,18 +2023,26 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       const auto ctors = xac_wne_data_ctors(al_tail(al_tail(al_at_c<1>(nd))), {});
       if ((al_len(tlow) > int64_t{0}) && al_is_pair(ctors)) {
         const auto dup = al_has(adt_m, tlow);
-        return xac_wne_collect_adts(
-          al_tail(forms),
+        return xac_wne_collect_adts_stk(
+          rem,
+          stk,
           al_put(adt_m, tlow, al_if(al_truthy(dup), [&]() { return nullptr; }, [&]() { return std::vector<AlVal>{orig, ctors}; })),
           xac_wne_reg_ctors(ctors, (al_truthy(dup) ? al_str("") : al_str(tlow)), c2a)
         );
       } else {
-        return xac_wne_collect_adts(al_tail(forms), adt_m, c2a);
+        return xac_wne_collect_adts_stk(rem, stk, adt_m, c2a);
       }
     } else {
-      return xac_wne_collect_adts(al_tail(forms), adt_m, c2a);
+      return xac_wne_collect_adts_stk(rem, stk, adt_m, c2a);
     }
   }
+}
+
+/// Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+/// `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+// local
+[[nodiscard]] std::pair<AlMap, AlMap> xac_wne_collect_adts(std::vector<std::vector<AlVal>> forms, AlMap adt_m, AlMap c2a) {
+  return xac_wne_collect_adts_stk(forms, {}, adt_m, c2a);
 }
 
 /// True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1.
@@ -2359,28 +2375,49 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`).
+/// Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+/// deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
 // local
-[[nodiscard]] std::vector<std::vector<std::vector<AlVal>>> xac_wne_match_ctor_pats(std::vector<std::vector<AlVal>> ps, std::string clow, int64_t arity, AlMap c2a, std::vector<std::vector<std::vector<AlVal>>> acc) {
-  if (al_list_empty(ps)) {
+[[nodiscard]] AlVal xac_wne_match_ctor_pats(std::vector<std::vector<AlVal>> ps, std::string clow, int64_t arity, AlMap c2a, int64_t cap, int64_t cnt, std::vector<std::vector<std::vector<AlVal>>> acc) {
+  if (cnt > cap) {
+    return al_sym("overflow");
+  } else if (al_list_empty(ps)) {
     return al_reverse(acc);
   } else {
     const auto p = al_head(ps);
     const auto pk = al_at_c<0>(p);
     if (xac_wne_irrefut_p(p, c2a)) {
-      return xac_wne_match_ctor_pats(
-        al_tail(ps),
-        clow,
-        arity,
-        c2a,
-        al_cons(xac_wne_wild_n(arity, {}), acc)
-      );
+      if ((arity == int64_t{0}) && al_is_pair(acc)) {
+        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, cap, cnt, acc);
+      } else {
+        return xac_wne_match_ctor_pats(
+          al_tail(ps),
+          clow,
+          arity,
+          c2a,
+          cap,
+          al_fx_add(cnt, int64_t{1}),
+          al_cons(xac_wne_wild_n(arity, {}), acc)
+        );
+      }
     } else if (al_eq(pk, al_sym("sym")) || al_eq(pk, al_sym("bsym"))) {
       const auto nm = al_string_downcase(al_at_c<1>(p));
       if (al_equal(nm, clow) && (arity == int64_t{0})) {
-        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, al_cons(nullptr, acc));
+        if (al_is_pair(acc)) {
+          return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, cap, cnt, acc);
+        } else {
+          return xac_wne_match_ctor_pats(
+            al_tail(ps),
+            clow,
+            arity,
+            c2a,
+            cap,
+            al_fx_add(cnt, int64_t{1}),
+            al_cons(nullptr, acc)
+          );
+        }
       } else {
-        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, acc);
+        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, cap, cnt, acc);
       }
     } else if (al_eq(pk, al_sym("list")) &&
       al_is_pair(al_at_c<1>(p)) &&
@@ -2390,50 +2427,84 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       const auto cn = al_string_downcase(al_at_c<1>(al_head(elems)));
       const auto fargs = al_tail(elems);
       if (al_equal(cn, "or")) {
-        return xac_wne_match_ctor_pats(al_append(fargs, al_tail(ps)), clow, arity, c2a, acc);
+        return xac_wne_match_ctor_pats(al_append(fargs, al_tail(ps)), clow, arity, c2a, cap, cnt, acc);
       } else if (al_equal(cn, clow) && (al_len(fargs) == arity)) {
-        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, al_cons(fargs, acc));
+        if ((arity == int64_t{0}) && al_is_pair(acc)) {
+          return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, cap, cnt, acc);
+        } else {
+          return xac_wne_match_ctor_pats(
+            al_tail(ps),
+            clow,
+            arity,
+            c2a,
+            cap,
+            al_fx_add(cnt, int64_t{1}),
+            al_cons(fargs, acc)
+          );
+        }
       } else {
-        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, acc);
+        return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, cap, cnt, acc);
       }
     } else {
-      return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, acc);
+      return xac_wne_match_ctor_pats(al_tail(ps), clow, arity, c2a, cap, cnt, acc);
     }
   }
 }
 
-/// Append spliced rows for each replacement subpattern list in `reps`.
+/// Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`.
 // local
-[[nodiscard]] std::vector<std::vector<std::vector<AlVal>>> xac_wne_push_spliced(std::vector<std::vector<AlVal>> row, int64_t col, std::vector<std::vector<std::vector<AlVal>>> reps, std::vector<std::vector<std::vector<AlVal>>> acc) {
-  if (al_list_empty(reps)) {
-    return acc;
+[[nodiscard]] AlVal xac_wne_push_spliced(std::vector<std::vector<AlVal>> row, int64_t col, std::vector<std::vector<std::vector<AlVal>>> reps, int64_t cap, int64_t cnt, std::vector<std::vector<std::vector<AlVal>>> acc) {
+  if (cnt > cap) {
+    return al_sym("overflow");
+  } else if (al_list_empty(reps)) {
+    return al_cons(cnt, acc);
   } else {
     return xac_wne_push_spliced(
       row,
       col,
       al_tail(reps),
+      cap,
+      al_fx_add(cnt, int64_t{1}),
       al_cons(xac_wne_splice_col(row, col, al_head(reps), {}), acc)
     );
   }
 }
 
-/// Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`.
+/// Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows.
 // local
-[[nodiscard]] std::vector<std::vector<std::vector<AlVal>>> xac_wne_spec_ctor(std::vector<std::vector<std::vector<AlVal>>> rows, int64_t col, std::string clow, int64_t arity, AlMap c2a, std::vector<std::vector<std::vector<AlVal>>> acc) {
-  if (al_list_empty(rows)) {
+[[nodiscard]] AlVal xac_wne_spec_ctor(std::vector<std::vector<std::vector<AlVal>>> rows, int64_t col, std::string clow, int64_t arity, AlMap c2a, int64_t cap, int64_t cnt, std::vector<std::vector<std::vector<AlVal>>> acc) {
+  if (cnt > cap) {
+    return al_sym("overflow");
+  } else if (al_list_empty(rows)) {
     return al_reverse(acc);
   } else {
     const auto row = al_head(rows);
     const auto p = xac_wne_row_at(row, col);
-    const auto reps = al_if(al_is_null(p), [&]() { return nullptr; }, [&]() { return xac_wne_match_ctor_pats(std::vector<std::vector<AlVal>>{p}, clow, arity, c2a, {}); });
-    return xac_wne_spec_ctor(
-      al_tail(rows),
-      col,
-      clow,
-      arity,
-      c2a,
-      xac_wne_push_spliced(row, col, reps, acc)
-    );
+    const auto reps = [&]() -> AlVal {
+      if (al_is_null(p)) {
+        return nullptr;
+      } else {
+        return xac_wne_match_ctor_pats(
+          std::vector<std::vector<AlVal>>{p},
+          clow,
+          arity,
+          c2a,
+          cap,
+          int64_t{0},
+          {}
+        );
+      }
+    }();
+    if (al_eq(reps, al_sym("overflow"))) {
+      return al_sym("overflow");
+    } else {
+      const auto pr = xac_wne_push_spliced(row, col, reps, cap, cnt, acc);
+      if (al_eq(pr, al_sym("overflow"))) {
+        return al_sym("overflow");
+      } else {
+        return xac_wne_spec_ctor(al_tail(rows), col, clow, arity, c2a, cap, al_head(pr), al_tail(pr));
+      }
+    }
   }
 }
 
@@ -2464,10 +2535,12 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Specialize pattern matrix `rows` on column `col` for boolean `want-t`.
+/// Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows.
 // local
-[[nodiscard]] std::vector<std::vector<std::vector<AlVal>>> xac_wne_spec_bool(std::vector<std::vector<std::vector<AlVal>>> rows, int64_t col, bool want_t, AlMap c2a, std::vector<std::vector<std::vector<AlVal>>> acc) {
-  if (al_list_empty(rows)) {
+[[nodiscard]] AlVal xac_wne_spec_bool(std::vector<std::vector<std::vector<AlVal>>> rows, int64_t col, bool want_t, AlMap c2a, int64_t cap, int64_t cnt, std::vector<std::vector<std::vector<AlVal>>> acc) {
+  if (cnt > cap) {
+    return al_sym("overflow");
+  } else if (al_list_empty(rows)) {
     return al_reverse(acc);
   } else {
     const auto row = al_head(rows);
@@ -2478,10 +2551,12 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         col,
         want_t,
         c2a,
+        cap,
+        al_fx_add(cnt, int64_t{1}),
         al_cons(xac_wne_splice_col(row, col, {}, {}), acc)
       );
     } else {
-      return xac_wne_spec_bool(al_tail(rows), col, want_t, c2a, acc);
+      return xac_wne_spec_bool(al_tail(rows), col, want_t, c2a, cap, cnt, acc);
     }
   }
 }
@@ -2515,34 +2590,60 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`.
+/// Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`.
 // local
-[[nodiscard]] bool xac_wne_ctors_exhaust_p(std::vector<std::vector<AlVal>> ctors, std::vector<std::vector<std::vector<AlVal>>> rows, std::vector<std::string> fts, int64_t col, AlMap adt_m, AlMap c2a, int64_t depth) {
+[[nodiscard]] std::pair<bool, int64_t> xac_wne_ctors_exhaust_p(std::vector<std::vector<AlVal>> ctors, std::vector<std::vector<std::vector<AlVal>>> rows, std::vector<std::string> fts, int64_t col, AlMap adt_m, AlMap c2a, int64_t depth, int64_t fuel) {
   if (al_list_empty(ctors)) {
-    return true;
+    return std::pair<bool, int64_t>{true, fuel};
+  } else if (fuel <= int64_t{0}) {
+    return std::pair<bool, int64_t>{nullptr, int64_t{0}};
   } else {
     const auto cd = al_head(ctors);
-    const auto spec = xac_wne_spec_ctor(rows, col, al_at_c<0>(cd), al_at_c<2>(cd), c2a, {});
-    const auto fts1 = xac_wne_splice_fts(fts, col, al_at_c<3>(cd), {});
-    return (al_is_pair(spec) &&
-      xac_wne_rows_exhaust_p(spec, fts1, adt_m, c2a, al_fx_sub(depth, int64_t{1})) &&
-      xac_wne_ctors_exhaust_p(al_tail(ctors), rows, fts, col, adt_m, c2a, depth));
+    const auto spec = xac_wne_spec_ctor(
+      rows,
+      col,
+      al_at_c<0>(cd),
+      al_at_c<2>(cd),
+      c2a,
+      int64_t{256},
+      int64_t{0},
+      {}
+    );
+    if (al_eq(spec, al_sym("overflow")) || (!al_is_pair(spec))) {
+      return std::pair<bool, int64_t>{nullptr, al_fx_sub(fuel, int64_t{1})};
+    } else {
+      const auto fts1 = xac_wne_splice_fts(fts, col, al_at_c<3>(cd), {});
+      const auto r1 = xac_wne_rows_exhaust_p(
+        spec,
+        fts1,
+        adt_m,
+        c2a,
+        al_fx_sub(depth, int64_t{1}),
+        al_fx_sub(fuel, int64_t{1})
+      );
+      if (!al_truthy(al_head(r1))) {
+        return r1;
+      } else {
+        return xac_wne_ctors_exhaust_p(al_tail(ctors), rows, fts, col, adt_m, c2a, depth, al_tail(r1));
+      }
+    }
   }
 }
 
-/// Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant.
+/// Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+/// returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
 // local
-[[nodiscard]] bool xac_wne_rows_exhaust_p(std::vector<std::vector<std::vector<AlVal>>> rows, std::vector<std::string> fts, AlMap adt_m, AlMap c2a, int64_t depth) {
+[[nodiscard]] std::pair<bool, int64_t> xac_wne_rows_exhaust_p(std::vector<std::vector<std::vector<AlVal>>> rows, std::vector<std::string> fts, AlMap adt_m, AlMap c2a, int64_t depth, int64_t fuel) {
   if (al_list_empty(rows)) {
-    return false;
+    return std::pair<bool, int64_t>{nullptr, fuel};
   } else if (xac_wne_any_wild_row_p(rows, c2a)) {
-    return true;
-  } else if (depth <= int64_t{0}) {
-    return false;
+    return std::pair<bool, int64_t>{true, fuel};
+  } else if ((depth <= int64_t{0}) || (fuel <= int64_t{0})) {
+    return std::pair<bool, int64_t>{nullptr, int64_t{0}};
   } else {
     const auto col = xac_wne_first_refut_col(rows, c2a, int64_t{-1});
     if (col < int64_t{0}) {
-      return true;
+      return std::pair<bool, int64_t>{true, fuel};
     } else {
       const auto ci = xac_wne_col_info(rows, col, c2a, "", false, false);
       const auto adt = al_at_c<0>(ci);
@@ -2550,32 +2651,50 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       const auto hoth = al_at_c<2>(ci);
       const auto ft = xac_wne_str_at(fts, col);
       if (al_truthy(hoth)) {
-        return false;
+        return std::pair<bool, int64_t>{nullptr, al_fx_sub(fuel, int64_t{1})};
       } else if ((!(al_equal(adt, ""))) && (!al_truthy(hbool)) && al_equal(ft, adt)) {
         const auto rec = al_map_get_or(adt_m, adt, nullptr);
         if (al_is_null(rec)) {
-          return false;
+          return std::pair<bool, int64_t>{nullptr, al_fx_sub(fuel, int64_t{1})};
         } else {
-          return xac_wne_ctors_exhaust_p(al_at_c<1>(rec), rows, fts, col, adt_m, c2a, depth);
+          return xac_wne_ctors_exhaust_p(
+            al_at_c<1>(rec),
+            rows,
+            fts,
+            col,
+            adt_m,
+            c2a,
+            depth,
+            al_fx_sub(fuel, int64_t{1})
+          );
         }
       } else if (al_truthy(hbool) && al_equal(adt, "") && al_equal(ft, "bool")) {
         const auto fts1 = xac_wne_splice_fts(fts, col, {}, {});
-        return (xac_wne_rows_exhaust_p(
-            xac_wne_spec_bool(rows, col, true, c2a, {}),
+        const auto st = xac_wne_spec_bool(rows, col, true, c2a, int64_t{256}, int64_t{0}, {});
+        if (al_eq(st, al_sym("overflow"))) {
+          return std::pair<bool, int64_t>{nullptr, int64_t{0}};
+        } else {
+          const auto r1 = xac_wne_rows_exhaust_p(
+            st,
             fts1,
             adt_m,
             c2a,
-            al_fx_sub(depth, int64_t{1})
-          ) &&
-          xac_wne_rows_exhaust_p(
-            xac_wne_spec_bool(rows, col, false, c2a, {}),
-            fts1,
-            adt_m,
-            c2a,
-            al_fx_sub(depth, int64_t{1})
-          ));
+            al_fx_sub(depth, int64_t{1}),
+            al_fx_sub(fuel, int64_t{1})
+          );
+          if (!al_truthy(al_head(r1))) {
+            return r1;
+          } else {
+            const auto sf = xac_wne_spec_bool(rows, col, false, c2a, int64_t{256}, int64_t{0}, {});
+            if (al_eq(sf, al_sym("overflow"))) {
+              return std::pair<bool, int64_t>{nullptr, int64_t{0}};
+            } else {
+              return xac_wne_rows_exhaust_p(sf, fts1, adt_m, c2a, al_fx_sub(depth, int64_t{1}), al_tail(r1));
+            }
+          }
+        }
       } else {
-        return false;
+        return std::pair<bool, int64_t>{nullptr, al_fx_sub(fuel, int64_t{1})};
       }
     }
   }
@@ -2614,7 +2733,12 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       [&]() -> AlVal {
         return [&]() -> AlVal {
           const auto rs = al_map_get_or(rows_m, clow, nullptr);
-          return (al_is_pair(rs) && xac_wne_rows_exhaust_p(rs, al_at_c<3>(cd), adt_m, c2a, int64_t{8}));
+          return al_and(
+            al_is_pair(rs),
+            [&]() -> AlVal {
+              return al_head(xac_wne_rows_exhaust_p(rs, al_at_c<3>(cd), adt_m, c2a, int64_t{8}, int64_t{1024}));
+            }
+          );
         }();
       }
     );

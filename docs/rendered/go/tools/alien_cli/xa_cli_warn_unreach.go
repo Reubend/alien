@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 80 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 81 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -947,45 +947,46 @@ func xacWuCondCatchallP(tst []any, env XacStrset) bool {
 	}
 }
 
-// True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
-// local
-func xacWuMatchCatchallP(pat []any, dvars XacStrset, unqual bool) bool {
-	if (alEq(alAt(pat, 0), alSym("sym")) || alEq(alAt(pat, 0), alSym("bsym"))) {
-		raw := alAt(pat, 1)
-		low := stringDowncase(raw)
-		c0 := func() any { if (alLen(raw) > 0) { return alAt(raw, 0) }; return 0 }()
-		if (alEqual(low, "_") || alEqual(low, "else")) {
-			return true
-		} else if (alEqual(low, "nil") || alEqual(low, "t") || alEqual(low, ".")) {
-			return nil
-		} else if (alTruthy(xacStartsWithP(low, ":")) || (stringFind(raw, "/", 0) >= 0)) {
-			return nil
-		} else if alHas(dvars, low) {
-			return nil
-		} else if ((c0 >= 65) && (c0 <= 90)) {
-			return nil
-		} else if alTruthy(unqual) {
-			return nil
-		} else {
-			return true
-		}
-	} else if (alEq(alAt(pat, 0), alSym("list")) && alEqual(xacWuHead(pat), "or")) {
-		return xacWuAnyCatchallP(alTail(alAt(pat, 1)), dvars, unqual)
-	} else {
-		return nil
-	}
-}
-
-// True when any pattern in `ps` is an unconditional catch-all.
+// True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all.
 // local
 func xacWuAnyCatchallP(ps [][]any, dvars XacStrset, unqual bool) bool {
 	if (ps == nil) {
 		return nil
-	} else if alTruthy(xacWuMatchCatchallP(alHead(ps), dvars, unqual)) {
-		return true
 	} else {
-		return xacWuAnyCatchallP(alTail(ps), dvars, unqual)
+		pat := alHead(ps)
+		rest := alTail(ps)
+		pk := alAt(pat, 0)
+		if (alEq(pk, alSym("sym")) || alEq(pk, alSym("bsym"))) {
+			raw := alAt(pat, 1)
+			low := stringDowncase(raw)
+			c0 := func() any { if (alLen(raw) > 0) { return alAt(raw, 0) }; return 0 }()
+			if (alEqual(low, "_") || alEqual(low, "else")) {
+				return true
+			} else if (alEqual(low, "nil") || alEqual(low, "t") || alEqual(low, ".")) {
+				return xacWuAnyCatchallP(rest, dvars, unqual)
+			} else if (alTruthy(xacStartsWithP(low, ":")) || (stringFind(raw, "/", 0) >= 0)) {
+				return xacWuAnyCatchallP(rest, dvars, unqual)
+			} else if alHas(dvars, low) {
+				return xacWuAnyCatchallP(rest, dvars, unqual)
+			} else if ((c0 >= 65) && (c0 <= 90)) {
+				return xacWuAnyCatchallP(rest, dvars, unqual)
+			} else if alTruthy(unqual) {
+				return xacWuAnyCatchallP(rest, dvars, unqual)
+			} else {
+				return true
+			}
+		} else if (alEq(pk, alSym("list")) && alEqual(xacWuHead(pat), "or")) {
+			return xacWuAnyCatchallP(append(alTail(alAt(pat, 1)), rest), dvars, unqual)
+		} else {
+			return xacWuAnyCatchallP(rest, dvars, unqual)
+		}
 	}
+}
+
+// True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one).
+// local
+func xacWuMatchCatchallP(pat []any, dvars XacStrset, unqual bool) bool {
+	return xacWuAnyCatchallP([]any{pat}, dvars, unqual)
 }
 
 // Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`.
@@ -1443,18 +1444,26 @@ func xacWneRegCtors(ctors [][]any, tlow string, m map[any]any) map[any]any {
 	}
 }
 
-// Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
-// `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+// Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack.
 // local
-func xacWneCollectAdts(forms [][]any, adtM map[any]any, c2a map[any]any) struct{ Head map[any]any; Tail map[any]any } {
+func xacWneCollectAdtsStk(forms [][]any, stk [][][]any, adtM map[any]any, c2a map[any]any) struct{ Head map[any]any; Tail map[any]any } {
 	if (forms == nil) {
-		return struct{ Head map[any]any; Tail map[any]any }{Head: adtM, Tail: c2a}
+		if (stk == nil) {
+			return struct{ Head map[any]any; Tail map[any]any }{Head: adtM, Tail: c2a}
+		} else {
+			return xacWneCollectAdtsStk(alHead(stk), alTail(stk), adtM, c2a)
+		}
 	} else {
 		nd := alHead(forms)
+		rem := alTail(forms)
 		h := xacWuHead(nd)
 		if (alEqual(h, "module") && alEq(alAt(nd, 0), alSym("list")) && pairp(alTail(alAt(nd, 1)))) {
-			sub := xacWneCollectAdts(alTail(alTail(alAt(nd, 1))), adtM, c2a)
-			return xacWneCollectAdts(alTail(forms), alHead(sub), alTail(sub))
+			return xacWneCollectAdtsStk(
+				alTail(alTail(alAt(nd, 1))),
+				func() any { if (rem == nil) { return stk }; return alCons(rem, stk) }(),
+				adtM,
+				c2a,
+			)
 		} else if (alEqual(h, "data") &&
 			alEq(alAt(nd, 0), alSym("list")) &&
 			pairp(alTail(alAt(nd, 1))) &&
@@ -1476,18 +1485,26 @@ func xacWneCollectAdts(forms [][]any, adtM map[any]any, c2a map[any]any) struct{
 			ctors := xacWneDataCtors(alTail(alTail(alAt(nd, 1))), nil)
 			if ((alLen(tlow) > 0) && pairp(ctors)) {
 				dup := alHas(adtM, tlow)
-				return xacWneCollectAdts(
-					alTail(forms),
+				return xacWneCollectAdtsStk(
+					rem,
+					stk,
 					alPut(adtM, tlow, func() any { if alTruthy(dup) { return nil }; return []any{orig, ctors} }()),
 					xacWneRegCtors(ctors, func() any { if alTruthy(dup) { return "" }; return tlow }(), c2a),
 				)
 			} else {
-				return xacWneCollectAdts(alTail(forms), adtM, c2a)
+				return xacWneCollectAdtsStk(rem, stk, adtM, c2a)
 			}
 		} else {
-			return xacWneCollectAdts(alTail(forms), adtM, c2a)
+			return xacWneCollectAdtsStk(rem, stk, adtM, c2a)
 		}
 	}
+}
+
+// Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+// `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+// local
+func xacWneCollectAdts(forms [][]any, adtM map[any]any, c2a map[any]any) struct{ Head map[any]any; Tail map[any]any } {
+	return xacWneCollectAdtsStk(forms, nil, adtM, c2a)
 }
 
 // True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1.
@@ -1776,22 +1793,41 @@ func xacWneSpliceCol(row [][]any, col int64, rep [][]any, acc [][]any) [][]any {
 	}
 }
 
-// Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`).
+// Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+// deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
 // local
-func xacWneMatchCtorPats(ps [][]any, clow string, arity int64, c2a map[any]any, acc [][][]any) [][][]any {
-	if (ps == nil) {
+func xacWneMatchCtorPats(ps [][]any, clow string, arity int64, c2a map[any]any, cap_2 int64, cnt int64, acc [][][]any) any {
+	if (cnt > cap_2) {
+		return alSym("overflow")
+	} else if (ps == nil) {
 		return reverse(acc)
 	} else {
 		p := alHead(ps)
 		pk := alAt(p, 0)
 		if alTruthy(xacWneIrrefutP(p, c2a)) {
-			return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, alCons(xacWneWildN(arity, nil), acc))
+			if ((arity == 0) && pairp(acc)) {
+				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, cnt, acc)
+			} else {
+				return xacWneMatchCtorPats(
+					alTail(ps),
+					clow,
+					arity,
+					c2a,
+					cap_2,
+					alWrap((cnt + 1)),
+					alCons(xacWneWildN(arity, nil), acc),
+				)
+			}
 		} else if (alEq(pk, alSym("sym")) || alEq(pk, alSym("bsym"))) {
 			nm := stringDowncase(alAt(p, 1))
 			if (alEqual(nm, clow) && (arity == 0)) {
-				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, alCons(nil, acc))
+				if pairp(acc) {
+					return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, cnt, acc)
+				} else {
+					return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, alWrap((cnt + 1)), alCons(nil, acc))
+				}
 			} else {
-				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, acc)
+				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, cnt, acc)
 			}
 		} else if (alEq(pk, alSym("list")) &&
 			pairp(alAt(p, 1)) &&
@@ -1801,43 +1837,62 @@ func xacWneMatchCtorPats(ps [][]any, clow string, arity int64, c2a map[any]any, 
 			cn := stringDowncase(alAt(alHead(elems), 1))
 			fargs := alTail(elems)
 			if alEqual(cn, "or") {
-				return xacWneMatchCtorPats(append(fargs, alTail(ps)), clow, arity, c2a, acc)
+				return xacWneMatchCtorPats(append(fargs, alTail(ps)), clow, arity, c2a, cap_2, cnt, acc)
 			} else if (alEqual(cn, clow) && (alLen(fargs) == arity)) {
-				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, alCons(fargs, acc))
+				if ((arity == 0) && pairp(acc)) {
+					return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, cnt, acc)
+				} else {
+					return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, alWrap((cnt + 1)), alCons(fargs, acc))
+				}
 			} else {
-				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, acc)
+				return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, cnt, acc)
 			}
 		} else {
-			return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, acc)
+			return xacWneMatchCtorPats(alTail(ps), clow, arity, c2a, cap_2, cnt, acc)
 		}
 	}
 }
 
-// Append spliced rows for each replacement subpattern list in `reps`.
+// Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`.
 // local
-func xacWnePushSpliced(row [][]any, col int64, reps [][][]any, acc [][][]any) [][][]any {
-	if (reps == nil) {
-		return acc
+func xacWnePushSpliced(row [][]any, col int64, reps [][][]any, cap_2 int64, cnt int64, acc [][][]any) any {
+	if (cnt > cap_2) {
+		return alSym("overflow")
+	} else if (reps == nil) {
+		return alCons(cnt, acc)
 	} else {
 		return xacWnePushSpliced(
 			row,
 			col,
 			alTail(reps),
+			cap_2,
+			alWrap((cnt + 1)),
 			alCons(xacWneSpliceCol(row, col, alHead(reps), nil), acc),
 		)
 	}
 }
 
-// Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`.
+// Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows.
 // local
-func xacWneSpecCtor(rows [][][]any, col int64, clow string, arity int64, c2a map[any]any, acc [][][]any) [][][]any {
-	if (rows == nil) {
+func xacWneSpecCtor(rows [][][]any, col int64, clow string, arity int64, c2a map[any]any, cap_2 int64, cnt int64, acc [][][]any) any {
+	if (cnt > cap_2) {
+		return alSym("overflow")
+	} else if (rows == nil) {
 		return reverse(acc)
 	} else {
 		row := alHead(rows)
 		p := xacWneRowAt(row, col)
-		reps := func() any { if (p == nil) { return nil }; return xacWneMatchCtorPats([]any{p}, clow, arity, c2a, nil) }()
-		return xacWneSpecCtor(alTail(rows), col, clow, arity, c2a, xacWnePushSpliced(row, col, reps, acc))
+		reps := func() any { if (p == nil) { return nil }; return xacWneMatchCtorPats([]any{p}, clow, arity, c2a, cap_2, 0, nil) }()
+		if alEq(reps, alSym("overflow")) {
+			return alSym("overflow")
+		} else {
+			pr := xacWnePushSpliced(row, col, reps, cap_2, cnt, acc)
+			if alEq(pr, alSym("overflow")) {
+				return alSym("overflow")
+			} else {
+				return xacWneSpecCtor(alTail(rows), col, clow, arity, c2a, cap_2, alHead(pr), alTail(pr))
+			}
+		}
 	}
 }
 
@@ -1866,18 +1921,28 @@ func xacWneMatchBoolP(ps [][]any, wantT bool, c2a map[any]any) bool {
 	}
 }
 
-// Specialize pattern matrix `rows` on column `col` for boolean `want-t`.
+// Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows.
 // local
-func xacWneSpecBool(rows [][][]any, col int64, wantT bool, c2a map[any]any, acc [][][]any) [][][]any {
-	if (rows == nil) {
+func xacWneSpecBool(rows [][][]any, col int64, wantT bool, c2a map[any]any, cap_2 int64, cnt int64, acc [][][]any) any {
+	if (cnt > cap_2) {
+		return alSym("overflow")
+	} else if (rows == nil) {
 		return reverse(acc)
 	} else {
 		row := alHead(rows)
 		p := xacWneRowAt(row, col)
 		if ((!(p == nil)) && alTruthy(xacWneMatchBoolP([]any{p}, wantT, c2a))) {
-			return xacWneSpecBool(alTail(rows), col, wantT, c2a, alCons(xacWneSpliceCol(row, col, nil, nil), acc))
+			return xacWneSpecBool(
+				alTail(rows),
+				col,
+				wantT,
+				c2a,
+				cap_2,
+				alWrap((cnt + 1)),
+				alCons(xacWneSpliceCol(row, col, nil, nil), acc),
+			)
 		} else {
-			return xacWneSpecBool(alTail(rows), col, wantT, c2a, acc)
+			return xacWneSpecBool(alTail(rows), col, wantT, c2a, cap_2, cnt, acc)
 		}
 	}
 }
@@ -1906,34 +1971,44 @@ func xacWneSpliceFts(fts []string, col int64, rep []string, acc []string) []stri
 	}
 }
 
-// Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`.
+// Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`.
 // local
-func xacWneCtorsExhaustP(ctors [][]any, rows [][][]any, fts []string, col int64, adtM map[any]any, c2a map[any]any, depth int64) bool {
+func xacWneCtorsExhaustP(ctors [][]any, rows [][][]any, fts []string, col int64, adtM map[any]any, c2a map[any]any, depth int64, fuel int64) struct{ Head bool; Tail int64 } {
 	if (ctors == nil) {
-		return true
+		return struct{ Head bool; Tail int64 }{Head: true, Tail: fuel}
+	} else if (fuel <= 0) {
+		return struct{ Head bool; Tail int64 }{Head: nil, Tail: 0}
 	} else {
 		cd := alHead(ctors)
-		spec := xacWneSpecCtor(rows, col, alAt(cd, 0), alAt(cd, 2), c2a, nil)
-		fts1 := xacWneSpliceFts(fts, col, alAt(cd, 3), nil)
-		return (pairp(spec) &&
-			alTruthy(xacWneRowsExhaustP(spec, fts1, adtM, c2a, alWrap((depth - 1)))) &&
-			alTruthy(xacWneCtorsExhaustP(alTail(ctors), rows, fts, col, adtM, c2a, depth)))
+		spec := xacWneSpecCtor(rows, col, alAt(cd, 0), alAt(cd, 2), c2a, 256, 0, nil)
+		if (alEq(spec, alSym("overflow")) || (!pairp(spec))) {
+			return struct{ Head bool; Tail int64 }{Head: nil, Tail: alWrap((fuel - 1))}
+		} else {
+			fts1 := xacWneSpliceFts(fts, col, alAt(cd, 3), nil)
+			r1 := xacWneRowsExhaustP(spec, fts1, adtM, c2a, alWrap((depth - 1)), alWrap((fuel - 1)))
+			if (!alTruthy(alHead(r1))) {
+				return r1
+			} else {
+				return xacWneCtorsExhaustP(alTail(ctors), rows, fts, col, adtM, c2a, depth, alTail(r1))
+			}
+		}
 	}
 }
 
-// Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant.
+// Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+// returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
 // local
-func xacWneRowsExhaustP(rows [][][]any, fts []string, adtM map[any]any, c2a map[any]any, depth int64) bool {
+func xacWneRowsExhaustP(rows [][][]any, fts []string, adtM map[any]any, c2a map[any]any, depth int64, fuel int64) struct{ Head bool; Tail int64 } {
 	if (rows == nil) {
-		return nil
+		return struct{ Head bool; Tail int64 }{Head: nil, Tail: fuel}
 	} else if alTruthy(xacWneAnyWildRowP(rows, c2a)) {
-		return true
-	} else if (depth <= 0) {
-		return nil
+		return struct{ Head bool; Tail int64 }{Head: true, Tail: fuel}
+	} else if ((depth <= 0) || (fuel <= 0)) {
+		return struct{ Head bool; Tail int64 }{Head: nil, Tail: 0}
 	} else {
 		col := xacWneFirstRefutCol(rows, c2a, -1)
 		if (col < 0) {
-			return true
+			return struct{ Head bool; Tail int64 }{Head: true, Tail: fuel}
 		} else {
 			ci := xacWneColInfo(rows, col, c2a, "", nil, nil)
 			adt := alAt(ci, 0)
@@ -1941,32 +2016,34 @@ func xacWneRowsExhaustP(rows [][][]any, fts []string, adtM map[any]any, c2a map[
 			hoth := alAt(ci, 2)
 			ft := xacWneStrAt(fts, col)
 			if alTruthy(hoth) {
-				return nil
+				return struct{ Head bool; Tail int64 }{Head: nil, Tail: alWrap((fuel - 1))}
 			} else if ((!(alEqual(adt, ""))) && (!alTruthy(hbool)) && alEqual(ft, adt)) {
 				rec := alMapGetOr(adtM, adt, nil)
 				if (rec == nil) {
-					return nil
+					return struct{ Head bool; Tail int64 }{Head: nil, Tail: alWrap((fuel - 1))}
 				} else {
-					return xacWneCtorsExhaustP(alAt(rec, 1), rows, fts, col, adtM, c2a, depth)
+					return xacWneCtorsExhaustP(alAt(rec, 1), rows, fts, col, adtM, c2a, depth, alWrap((fuel - 1)))
 				}
 			} else if (alTruthy(hbool) && alEqual(adt, "") && alEqual(ft, "bool")) {
 				fts1 := xacWneSpliceFts(fts, col, nil, nil)
-				return (alTruthy(xacWneRowsExhaustP(
-						xacWneSpecBool(rows, col, true, c2a, nil),
-						fts1,
-						adtM,
-						c2a,
-						alWrap((depth - 1)),
-					)) &&
-					alTruthy(xacWneRowsExhaustP(
-						xacWneSpecBool(rows, col, nil, c2a, nil),
-						fts1,
-						adtM,
-						c2a,
-						alWrap((depth - 1)),
-					)))
+				st := xacWneSpecBool(rows, col, true, c2a, 256, 0, nil)
+				if alEq(st, alSym("overflow")) {
+					return struct{ Head bool; Tail int64 }{Head: nil, Tail: 0}
+				} else {
+					r1 := xacWneRowsExhaustP(st, fts1, adtM, c2a, alWrap((depth - 1)), alWrap((fuel - 1)))
+					if (!alTruthy(alHead(r1))) {
+						return r1
+					} else {
+						sf := xacWneSpecBool(rows, col, nil, c2a, 256, 0, nil)
+						if alEq(sf, alSym("overflow")) {
+							return struct{ Head bool; Tail int64 }{Head: nil, Tail: 0}
+						} else {
+							return xacWneRowsExhaustP(sf, fts1, adtM, c2a, alWrap((depth - 1)), alTail(r1))
+						}
+					}
+				}
 			} else {
-				return nil
+				return struct{ Head bool; Tail int64 }{Head: nil, Tail: alWrap((fuel - 1))}
 			}
 		}
 	}
@@ -2005,7 +2082,12 @@ func xacWneMissing(ctors [][]any, seen map[any]any, rowsM map[any]any, adtM map[
 			func() any {
 				return func() any {
 					rs := alMapGetOr(rowsM, clow, nil)
-					return alAnd(pairp(rs), func() any { return xacWneRowsExhaustP(rs, alAt(cd, 3), adtM, c2a, 8) })
+					return alAnd(
+						pairp(rs),
+						func() any {
+							return alHead(xacWneRowsExhaustP(rs, alAt(cd, 3), adtM, c2a, 8, 1024))
+						},
+					)
 				}()
 			},
 		)

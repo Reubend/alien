@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 146 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -297,7 +297,27 @@ function xafSpliceAtP(s, i, end) {
   );
 }
 
-/** Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end. */
+/** True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom. */
+// local
+/** @param {string} s @param {bigint} i @param {bigint} lit @param {unknown} m @returns {boolean} */
+function xafBarOpensLitP(s, i, lit, m) {
+  if ((lit === i)) {
+    return al_bool((!(al_eq(m, 1n))));
+  } else {
+    return al_or(
+      xafDelimP(al_at(s, al_wrap((lit - 1n)))),
+      () => (
+        al_bool((al_wrap((lit - 2n)) >= i)) &&
+        (
+          al_bool((al_at(s, al_wrap((lit - 2n))) === 44n)) &&
+          al_bool((al_at(s, al_wrap((lit - 1n))) === 64n))
+        )
+      )
+    );
+  }
+}
+
+/** SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`. */
 function xafScanMode(s, i, end, m, esc) {
   if ((i >= end)) {
     if (al_eq(m, 1n)) {
@@ -305,31 +325,50 @@ function xafScanMode(s, i, end, m, esc) {
     } else {
       return m;
     }
-  } else {
-    const c = al_at(s, i);
-    if (al_truthy(xafLitP(m))) {
-      if (al_truthy(esc)) {
-        return xafScanMode(s, al_wrap((i + 1n)), end, m, null);
-      } else if ((c === 92n)) {
-        return xafScanMode(s, al_wrap((i + 1n)), end, m, true);
-      } else if ((c === m)) {
-        return xafScanMode(s, al_wrap((i + 1n)), end, null, null);
-      } else {
-        return xafScanMode(s, al_wrap((i + 1n)), end, m, null);
-      }
-    } else if ((c === 59n)) {
-      const nl = bytesFindByte(s, i, 10n);
-      if (((nl < 0n) || (nl >= end))) {
-        return null;
-      } else {
-        return xafScanMode(s, nl, end, null, null);
-      }
-    } else if (al_truthy(xafSpliceAtP(s, i, end))) {
-      return xafScanMode(s, al_wrap((i + 2n)), end, null, null);
-    } else if ((al_eq(m, 1n) && (c === 124n))) {
-      return xafScanMode(s, al_wrap((i + 1n)), end, 1n, null);
+  } else if (al_truthy(xafLitP(m))) {
+    const start = (al_truthy(esc) ? al_wrap((i + 1n)) : i);
+    if ((start >= end)) {
+      return m;
     } else {
-      return xafScanMode(s, al_wrap((i + 1n)), end, xafStepMode(c), null);
+      const [ok, nxt, _ls] = xafSkipLitLoopQ(s, start, end, m, -1n, -1n);
+      if (al_truthy(ok)) {
+        return xafScanMode(s, nxt, end, null, null);
+      } else {
+        return m;
+      }
+    }
+  } else {
+    const q = bytesFindByteIn(s, i, end, 34n);
+    const b = bytesFindByteIn(s, i, end, 124n);
+    if (((q < 0n) && (b < 0n))) {
+      return null;
+    } else {
+      const lit = ((q < 0n) ? b : ((b < 0n) ? q : ((q < b) ? q : b)));
+      const sc = bytesFindByteIn(s, i, lit, 59n);
+      if ((sc >= 0n)) {
+        const nl = bytesFindByteIn(s, sc, end, 10n);
+        if ((nl < 0n)) {
+          return null;
+        } else {
+          return xafScanMode(s, al_wrap((nl + 1n)), end, null, null);
+        }
+      } else if ((lit === q)) {
+        const [ok, nxt, _ls] = xafSkipLitLoopQ(s, al_wrap((lit + 1n)), end, 34n, -1n, -1n);
+        if (al_truthy(ok)) {
+          return xafScanMode(s, nxt, end, null, null);
+        } else {
+          return 34n;
+        }
+      } else if (al_truthy(xafBarOpensLitP(s, i, lit, m))) {
+        const [ok, nxt, _ls] = xafSkipLitLoopQ(s, al_wrap((lit + 1n)), end, 124n, -1n, -1n);
+        if (al_truthy(ok)) {
+          return xafScanMode(s, nxt, end, null, null);
+        } else {
+          return 124n;
+        }
+      } else {
+        return xafScanMode(s, al_wrap((lit + 1n)), end, 1n, null);
+      }
     }
   }
 }
@@ -362,16 +401,23 @@ function xafLineHasCmtLoop(s, i, n, m, esc) {
   }
 }
 
-/** Detect a live `;` comment on a rendered block's final line so closing parens break safely. */
+/**
+ * Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+ * Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
+ */
 function xafHasTrailingLineCmt(s) {
-  if ((bytesFindByte(s, 0n, 59n) < 0n)) {
+  const n = al_len(s);
+  if ((n === 0n)) {
     return null;
   } else {
-    const n = al_len(s);
     const ls = xafFindLastNl(s, al_wrap((n - 1n)));
     const st = al_wrap((ls + 1n));
-    const m0 = xafScanMode(s, 0n, st, null, null);
-    return xafLineHasCmtLoop(s, st, n, m0, null);
+    if (((st >= n) || (bytesFindByte(s, st, 59n) < 0n))) {
+      return null;
+    } else {
+      const m0 = xafScanMode(s, 0n, st, null, null);
+      return xafLineHasCmtLoop(s, st, n, m0, null);
+    }
   }
 }
 

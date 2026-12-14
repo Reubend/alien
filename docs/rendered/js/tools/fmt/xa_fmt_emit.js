@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 77 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1997,6 +1997,51 @@ function xafIndApplyLoop(src, i, n, m, instr, acc) {
   }
 }
 
+/** Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`. */
+// local
+/** @param {bigint} i @param {bigint} n */
+function xafAstEqPushVec(a, b, i, n, stk) {
+  if ((i >= n)) {
+    return stk;
+  } else {
+    return xafAstEqPushVec(a, b, al_wrap((i + 1n)), n, cons(cons(al_at(a, i), al_at(b, i)), stk));
+  }
+}
+
+/** Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps. */
+// local
+/** @returns {boolean} */
+function xafAstEqLoop(stk) {
+  if ((stk === null)) {
+    return true;
+  } else {
+    const pr = head(stk);
+    const a = head(pr);
+    const b = tail(pr);
+    const rem = tail(stk);
+    if (al_eq(a, b)) {
+      return xafAstEqLoop(rem);
+    } else if ((pairp(a) && pairp(b))) {
+      return xafAstEqLoop(cons(cons(head(a), head(b)), cons(cons(tail(a), tail(b)), rem)));
+    } else if ((vecp(a) && vecp(b))) {
+      const na = al_len(a);
+      if ((!(na === al_len(b)))) {
+        return null;
+      } else {
+        return xafAstEqLoop(xafAstEqPushVec(a, b, 0n, na, rem));
+      }
+    } else if ((pairp(a) || pairp(b) || vecp(a) || vecp(b))) {
+      return null;
+    } else {
+      if (al_equal(a, b)) {
+        return xafAstEqLoop(rem);
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
 /**
  * One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
  * builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
@@ -2008,8 +2053,9 @@ function xafIndSameFormsP(a, b) {
     const ra = tryParseLisp(a);
     const rb = tryParseLisp(b);
     return (
-      al_eq(al_at(ra, 0n), sym("ok")) &&
-      (al_eq(al_at(rb, 0n), sym("ok")) && al_equal(al_at(ra, 1n), al_at(rb, 1n)))
+      al_eq(al_at(ra, 0n), sym("ok"))
+        ? (al_eq(al_at(rb, 0n), sym("ok")) ? xafAstEqLoop([cons(al_at(ra, 1n), al_at(rb, 1n))]) : null)
+        : null
     );
   }
 }

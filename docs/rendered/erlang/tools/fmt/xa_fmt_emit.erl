@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 75 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 77 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xaf_count_lead_spaces/3, xaf_reindent_lines/6, xaf_reindent_span/5, xaf_emit_triv/3, xaf_emit_close/3, xaf_emit_item_body/3, xaf_emit_lines_loop/4, xaf_emit_let_bnds/5, xaf_try_emit_item_single/5, xaf_try_emit_inline_args/5, xaf_try_emit_single/4, xaf_emit_cond_clause/3, xaf_emit_cond_clauses/4, xaf_find_last_slash/2, xaf_base_sym_name/1, xaf_emit_inline_args/4, xaf_emit_defun_hdr/4, xaf_emit_trait_impl/6, xaf_emit_node/3, xaf_emit_top_loop/3, xaf_emit_checked/4, xaf_ref_parse/1, xaf_bar_escape_atom/4, xaf_guard_lead_shebang/2, xaf_format_checked/2, xaf_checked_out/2, xaf_ind_same_forms_p/2, xaf_indent_normalize/1, xaf_format_source/2]).
 
@@ -2221,6 +2221,52 @@ xaf_ind_apply_loop(Src, I, N, M, Instr, Acc) ->
             end
     end.
 
+%% Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`.
+% local
+% -spec xaf_ast_eq_push_vec(any(), any(), integer(), integer(), any()) -> any().
+xaf_ast_eq_push_vec(A, B, I, N, Stk) ->
+    case (I >= N) of
+        true -> Stk;
+        false -> xaf_ast_eq_push_vec(A, B, al_wrap((I + 1)), N, al_cons(al_cons(al_at(A, I), al_at(B, I)), Stk))
+    end.
+
+%% Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps.
+% local
+% -spec xaf_ast_eq_loop(any()) -> boolean().
+xaf_ast_eq_loop(Stk) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> true;
+        false ->
+            Pr = al_car(Stk),
+            A = al_car(Pr),
+            B = al_cdr(Pr),
+            Rem = al_cdr(Stk),
+            case (A =:= B) of
+                true -> xaf_ast_eq_loop(Rem);
+                false -> case ((is_list(A) andalso A =/= []) andalso (is_list(B) andalso B =/= [])) of
+                    true -> xaf_ast_eq_loop([al_cons(al_car(A), al_car(B)) | al_cons(al_cons(al_cdr(A), al_cdr(B)), Rem)]);
+                    false -> case ((is_tuple(A) andalso element(1, A) =:= al_vec) andalso
+                        (is_tuple(B) andalso element(1, B) =:= al_vec)) of
+                        true -> Na = al_len(A),
+                        case (not (Na =:= al_len(B))) of
+                            true -> nil;
+                            false -> xaf_ast_eq_loop(xaf_ast_eq_push_vec(A, B, 0, Na, Rem))
+                        end;
+                        false -> case ((is_list(A) andalso A =/= []) orelse
+                            (is_list(B) andalso B =/= []) orelse
+                            (is_tuple(A) andalso element(1, A) =:= al_vec) orelse
+                            (is_tuple(B) andalso element(1, B) =:= al_vec)) of
+                            true -> nil;
+                            false -> case (A =:= B) of
+                                true -> xaf_ast_eq_loop(Rem);
+                                false -> nil
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
 %% One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
 %% builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
 % -spec xaf_ind_same_forms_p(string(), string()) -> boolean().
@@ -2228,7 +2274,15 @@ xaf_ind_same_forms_p(A, B) ->
     % with-arena
     Ra = al_try_parse_lisp(A),
     Rb = al_try_parse_lisp(B),
-    ((al_at(Ra, 0) =:= ok) andalso (al_at(Rb, 0) =:= ok) andalso (al_at(Ra, 1) =:= al_at(Rb, 1))).
+    case (al_at(Ra, 0) =:= ok) of
+        true ->
+            case (al_at(Rb, 0) =:= ok) of
+                true ->
+                    xaf_ast_eq_loop([al_cons(al_at(Ra, 1), al_at(Rb, 1))]);
+                false -> nil
+            end;
+        false -> nil
+    end.
 
 %% Canonicalize structural indentation: nil when `src` already conforms (no byte would change), the symbol err when it
 %% does not parse, the symbol drift when re-indenting would change what the reader sees (fail closed), else the

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 77 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1940,6 +1940,49 @@ fn xaf_ind_apply_loop(src: String, i: i64, n: i64, m: HashMap<i64, i64>, instr: 
     }
 }
 
+/// Push element pairs of equal-length vectors `a` and `b` onto explicit structural-equality worklist `stk`.
+// local
+fn xaf_ast_eq_push_vec(a: Val, b: Val, i: i64, n: i64, stk: Val) -> Val {
+    if (i >= n) {
+        stk
+    } else {
+        xaf_ast_eq_push_vec(a, b, al_wrap((i + 1)), n, cons(cons(al_at(a, i), al_at(b, i)), stk))
+    }
+}
+
+/// Explicit-stack O(1)-call-stack structural equality over reader ASTs (pairs, vectors, atoms) so deep nesting never traps.
+// local
+fn xaf_ast_eq_loop(stk: Val) -> bool {
+    if stk.is_none() {
+        true
+    } else {
+        let pr = head(stk);
+        let a = head(pr);
+        let b = tail(pr);
+        let rem = tail(stk);
+        if al_eq(a, b) {
+            xaf_ast_eq_loop(rem)
+        } else if (pairp(a) && pairp(b)) {
+            xaf_ast_eq_loop(cons(cons(head(a), head(b)), cons(cons(tail(a), tail(b)), rem)))
+        } else if (vecp(a) && vecp(b)) {
+            let na = a.len();
+            if (!(na == b.len())) {
+                None
+            } else {
+                xaf_ast_eq_loop(xaf_ast_eq_push_vec(a, b, 0, na, rem))
+            }
+        } else if (pairp(a) || pairp(b) || vecp(a) || vecp(b)) {
+            None
+        } else {
+            if (a == b) {
+                xaf_ast_eq_loop(rem)
+            } else {
+                None
+            }
+        }
+    }
+}
+
 /// One-Reader backstop for Section 5c: true when the re-indented text reads to exactly the forms of the source under the
 /// builtin reader (both parse, same AST), so a scanner/reader disagreement can never silently change a literal.
 pub fn xaf_ind_same_forms_p(a: String, b: String) -> bool {
@@ -1947,10 +1990,15 @@ pub fn xaf_ind_same_forms_p(a: String, b: String) -> bool {
         // with-arena
         let ra = try_parse_lisp(a);
         let rb = try_parse_lisp(b);
-        (
-            al_eq(al_at(ra, 0), sym("ok")) &&
-            (al_eq(al_at(rb, 0), sym("ok")) && (al_at(ra, 1) == al_at(rb, 1)))
-        )
+        if al_eq(al_at(ra, 0), sym("ok")) {
+            if al_eq(al_at(rb, 0), sym("ok")) {
+                xaf_ast_eq_loop(vec![cons(al_at(ra, 1), al_at(rb, 1))])
+            } else {
+                None
+            }
+        } else {
+            None
+        }
     }
 }
 

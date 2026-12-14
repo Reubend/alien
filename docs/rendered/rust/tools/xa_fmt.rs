@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 20 fns, 0 structs | 11 effectful]
-// effects: sys-exec=16
+// [Alien pure view (rust) | 21 fns, 0 structs | 11 effectful]
+// effects: sys-exec=18
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -26,14 +26,20 @@ pub fn xaf_write_stdout(s: String) -> Val {
     }
 }
 
-/// Check via shell test whether a path is a symlink or non-regular file so `-i` refuses to clobber it.
+/// POSIX shell helper checking that no ancestor directory or leaf of `$1` is a symlink (allowing macOS /tmp and /var via os_lnk).
+// local
+fn xaf_sh_chk_pfx() -> String {
+    "chk_pfx() { p=\"$1\"; while [ \"${#p}\" -gt 1 ]; do case \"$p\" in */) p=\"${p%/}\";; *) break;; esac; done; case \"$p\" in /*) ;; *) lp=$(pwd -L 2>/dev/null) || return 1; case \"$lp\" in /) p=\"/$p\";; *) p=\"$lp/$p\";; esac ;; esac; cur=\"/\"; p=\"${p#/}\"; while [ -n \"$p\" ]; do seg=\"${p%%/*}\"; if [ \"$seg\" = \"$p\" ]; then p=\"\"; else p=\"${p#*/}\"; fi; case \"$seg\" in ''|.) continue ;; ..) if [ \"$cur\" != \"/\" ]; then cur=\"${cur%/*}\"; [ -n \"$cur\" ] || cur=\"/\"; fi; continue ;; esac; if [ \"$cur\" = \"/\" ]; then cur=\"/$seg\"; else cur=\"$cur/$seg\"; fi; if [ -L \"$cur\" ]; then os_lnk \"$cur\" || return 1; cur=\"/private$cur\"; fi; done; return 0; }; "
+}
+
+/// Check via shell test whether a path is a symlink, traverses a symlinked ancestor, or is a non-regular file so `-i` refuses to clobber it.
 // !caps: !exec
 pub fn xaf_not_regular_p(path: String) -> bool {
     let ex = sys_exec(
         vec![
             "/bin/sh",
             "-c",
-            "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then exit 0; else exit 1; fi",
+            concat("PATH=/usr/bin:/bin; ", xaf_sh_portable_fns(), xaf_sh_chk_pfx(), "if ! chk_pfx \"$1\" || [ -L \"$1\" ] || [ ! -f \"$1\" ]; then exit 0; else exit 1; fi"),
             "_",
             path
         ],
@@ -49,9 +55,9 @@ pub fn xaf_sh_portable_fns() -> String {
     "xp_bsd() { [ ! -e /proc/self ] && [ -f /System/Library/CoreServices/SystemVersion.plist ]; }; st() { _sf=$1; shift; if ! xp_bsd; then stat -c \"$_sf\" \"$@\"; return; fi; _so=; _sa=0; while [ -n \"$_sf\" ]; do case $_sf in %a*) _so=\"$_so@%Mp%Lp\"; _sa=1;; %h*) _so=\"$_so%l\";; %Y*) _so=\"$_so%m\";; %Z*) _so=\"$_so%c\";; %s*) _so=\"$_so%z\";; %f*) _so=\"$_so%Xp\";; %A*) _so=\"$_so%Sp\";; %?*) _so=\"$_so${_sf%\"${_sf#??}\"}\";; *) _so=\"$_so${_sf%\"${_sf#?}\"}\"; _sf=${_sf#?}; continue;; esac; _sf=${_sf#??}; done; if [ \"$_sa\" = 0 ]; then stat -f \"$_so\" \"$@\"; return; fi; _sr=$(stat -f \"$_so\" \"$@\") || return 1; printf '%s\\n' \"$_sr\" | sed 's/@0*\\([0-7]\\)/\\1/g'; }; cm_d() { chmod -- \"0$1\" \"$2\" 2>/dev/null || chmod -- \"$1\" \"$2\"; }; mv_t() { if xp_bsd; then if [ -d \"$2\" ] && [ ! -L \"$2\" ]; then return 1; fi; mv -fh -- \"$1\" \"$2\"; else mv -fT -- \"$1\" \"$2\"; fi; }; cp_mode() { if xp_bsd; then _cm=$(stat -f %Mp%Lp -- \"$1\") && chmod -- \"$_cm\" \"$2\"; else chmod --reference=\"$1\" -- \"$2\"; fi; }; os_lnk() { case $1 in /tmp|/var) ;; *) return 1;; esac; xp_bsd || return 1; _ot=$(readlink -- \"$1\" 2>/dev/null) || return 1; case $_ot in \"private$1\"|\"/private$1\") ;; *) return 1;; esac; [ ! -L /private ] && [ -d \"/private$1\" ] && [ ! -L \"/private$1\" ]; }; sha256_() { if xp_bsd; then shasum -a 256; else sha256sum; fi; }; "
 }
 
-/// Return the POSIX shell script that safely writes via temp-file + chmod + atomic rename with symlink/hardlink/RO guards.
+/// Return the POSIX shell script that safely writes via temp-file + chmod + atomic rename with symlink/ancestor/hardlink/RO guards.
 pub fn xaf_atomic_script() -> String {
-    concat("PATH=/usr/bin:/bin; ", xaf_sh_portable_fns(), "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
+    concat("PATH=/usr/bin:/bin; ", xaf_sh_portable_fns(), xaf_sh_chk_pfx(), "if ! chk_pfx \"$1\" || [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
 }
 
 /// Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
@@ -353,12 +359,21 @@ fn xaf_st_cli_clean_errors(self_: String) -> bool {
         let bad_f = concat(td, "/bad.aln");
         let dirty_f = concat(td, "/dirty.aln");
         let sym_f = concat(td, "/sym.aln");
+        let real_d = concat(td, "/reald");
+        let sym_d = concat(td, "/symd");
+        let anc_f = concat(real_d, "/a.aln");
+        let sym_anc_f = concat(sym_d, "/a.aln");
+        let _md = sys_mkdir(real_d);
         let _w1 = write_file(bad_f, "(def f (x)\n");
         let _w2 = write_file(dirty_f, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n");
+        let _w3 = write_file(anc_f, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n");
         let _ln = sys_exec(vec!["/bin/ln", "-s", dirty_f, sym_f], "");
+        let _ln2 = sys_exec(vec!["/bin/ln", "-s", real_d, sym_d], "");
         let r_bad = sys_exec(vec![self_, bad_f], "");
         let r_chk = sys_exec(vec![self_, "--check", dirty_f], "");
         let r_sym = sys_exec(vec![self_, "-i", sym_f], "");
+        let r_anc = sys_exec(vec![self_, "-i", sym_anc_f], "");
+        let anc_untouched = (read_file(anc_f) == "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n");
         let r_dsc = sys_exec(vec![self_, "--discover-macros", bad_f], "");
         let _rm = sys_exec(vec!["rm", "-rf", "--", td], "");
         let no_bt = (|r: Val| -> bool {
@@ -372,7 +387,19 @@ fn xaf_st_cli_clean_errors(self_: String) -> bool {
                 if al_truthy(&(no_bt(r_chk))) {
                     if (string_find(nth(1, r_chk), "[DIFF]", 0) >= 0) {
                         if al_truthy(&(no_bt(r_sym))) {
-                            (if (string_find(nth(2, r_sym), "symlink", 0) >= 0) { no_bt(r_dsc) } else { None })
+                            if (string_find(nth(2, r_sym), "symlink", 0) >= 0) {
+                                if al_truthy(&(no_bt(r_anc))) {
+                                    if (string_find(nth(2, r_anc), "symlink", 0) >= 0) {
+                                        (if al_truthy(&(anc_untouched)) { no_bt(r_dsc) } else { None })
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
                         } else {
                             None
                         }

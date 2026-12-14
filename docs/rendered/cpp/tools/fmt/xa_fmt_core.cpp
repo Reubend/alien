@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -520,6 +520,7 @@ template <typename A = AlVal>
 using XafCmp = std::function<bool(A, A)>;
 
 [[nodiscard]] int64_t xaf_find_last_nl(std::string s, int64_t i);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xaf_skip_lit_loop_q(std::string src, int64_t i, int64_t n, int64_t term, int64_t ls, int64_t q0);
 [[nodiscard]] AlVal xaf_is_core_fn_p(auto hn);
 [[nodiscard]] AlVal xaf_node_struct_eq(auto a, auto b);
 [[nodiscard]] bool xaf_t18c_bor_param_p(auto pn);
@@ -760,7 +761,20 @@ template <typename A = AlVal>
     (al_at(s, al_fx_add(i, int64_t{1})) == int64_t{64}));
 }
 
-/// Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end.
+/// True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom.
+// local
+[[nodiscard]] bool xaf_bar_opens_lit_p(std::string s, int64_t i, int64_t lit, AlVal m) {
+  if (lit == i) {
+    return (!(al_eq(m, int64_t{1})));
+  } else {
+    return (xaf_delim_p(al_at(s, al_fx_sub(lit, int64_t{1}))) ||
+      ((al_fx_sub(lit, int64_t{2}) >= i) &&
+        (al_at(s, al_fx_sub(lit, int64_t{2})) == int64_t{44}) &&
+        (al_at(s, al_fx_sub(lit, int64_t{1})) == int64_t{64})));
+  }
+}
+
+/// SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`.
 [[nodiscard]] AlVal xaf_scan_mode(auto s, auto i, auto end, auto m, auto esc) {
   if (i >= end) {
     if (al_eq(m, int64_t{1})) {
@@ -768,35 +782,81 @@ template <typename A = AlVal>
     } else {
       return m;
     }
-  } else {
-    const auto c = al_at(s, i);
-    if (al_truthy(xaf_lit_p(m))) {
-      if (al_truthy(esc)) {
-        return xaf_scan_mode(s, al_fx_add(i, int64_t{1}), end, m, nullptr);
-      } else if (c == int64_t{92}) {
-        return xaf_scan_mode(s, al_fx_add(i, int64_t{1}), end, m, true);
-      } else if (c == m) {
-        return xaf_scan_mode(s, al_fx_add(i, int64_t{1}), end, nullptr, nullptr);
-      } else {
-        return xaf_scan_mode(s, al_fx_add(i, int64_t{1}), end, m, nullptr);
-      }
-    } else if (c == int64_t{59}) {
-      const auto nl = al_bytes_find_byte(s, i, int64_t{10});
-      if ((nl < int64_t{0}) || (nl >= end)) {
-        return nullptr;
-      } else {
-        return xaf_scan_mode(s, nl, end, nullptr, nullptr);
-      }
-    } else if (xaf_splice_at_p(
-      al_narrow<std::string>(s),
-      al_narrow<int64_t>(i),
-      al_narrow<int64_t>(end)
-    )) {
-      return xaf_scan_mode(s, al_fx_add(i, int64_t{2}), end, nullptr, nullptr);
-    } else if (al_eq(m, int64_t{1}) && (c == int64_t{124})) {
-      return xaf_scan_mode(s, al_fx_add(i, int64_t{1}), end, int64_t{1}, nullptr);
+  } else if (al_truthy(xaf_lit_p(m))) {
+    const auto start = al_if(al_truthy(esc), [&]() { return al_fx_add(i, int64_t{1}); }, [&]() { return i; });
+    if (start >= end) {
+      return m;
     } else {
-      return xaf_scan_mode(s, al_fx_add(i, int64_t{1}), end, xaf_step_mode(c), nullptr);
+      const auto [ok, nxt, _ls] = xaf_skip_lit_loop_q(
+        al_narrow<std::string>(s),
+        start,
+        al_narrow<int64_t>(end),
+        al_narrow<int64_t>(m),
+        int64_t{-1},
+        int64_t{-1}
+      );
+      if (al_truthy(ok)) {
+        return xaf_scan_mode(s, nxt, end, nullptr, nullptr);
+      } else {
+        return m;
+      }
+    }
+  } else {
+    const auto q = bytes_find_byte_in(s, i, end, int64_t{34});
+    const auto b = bytes_find_byte_in(s, i, end, int64_t{124});
+    if ((q < int64_t{0}) && (b < int64_t{0})) {
+      return nullptr;
+    } else {
+      const auto lit = [&]() -> AlVal {
+        if (q < int64_t{0}) {
+          return b;
+        } else if (b < int64_t{0}) {
+          return q;
+        } else if (q < b) {
+          return q;
+        } else {
+          return b;
+        }
+      }();
+      const auto sc = bytes_find_byte_in(s, i, lit, int64_t{59});
+      if (sc >= int64_t{0}) {
+        const auto nl = bytes_find_byte_in(s, sc, end, int64_t{10});
+        if (nl < int64_t{0}) {
+          return nullptr;
+        } else {
+          return xaf_scan_mode(s, al_fx_add(nl, int64_t{1}), end, nullptr, nullptr);
+        }
+      } else if (lit == q) {
+        const auto [ok, nxt, _ls] = xaf_skip_lit_loop_q(
+          al_narrow<std::string>(s),
+          al_fx_add(lit, int64_t{1}),
+          al_narrow<int64_t>(end),
+          int64_t{34},
+          int64_t{-1},
+          int64_t{-1}
+        );
+        if (al_truthy(ok)) {
+          return xaf_scan_mode(s, nxt, end, nullptr, nullptr);
+        } else {
+          return int64_t{34};
+        }
+      } else if (xaf_bar_opens_lit_p(al_narrow<std::string>(s), al_narrow<int64_t>(i), lit, m)) {
+        const auto [ok, nxt, _ls] = xaf_skip_lit_loop_q(
+          al_narrow<std::string>(s),
+          al_fx_add(lit, int64_t{1}),
+          al_narrow<int64_t>(end),
+          int64_t{124},
+          int64_t{-1},
+          int64_t{-1}
+        );
+        if (al_truthy(ok)) {
+          return xaf_scan_mode(s, nxt, end, nullptr, nullptr);
+        } else {
+          return int64_t{124};
+        }
+      } else {
+        return xaf_scan_mode(s, al_fx_add(lit, int64_t{1}), end, int64_t{1}, nullptr);
+      }
     }
   }
 }
@@ -830,15 +890,20 @@ template <typename A = AlVal>
 }
 
 /// Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+/// Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
 [[nodiscard]] AlVal xaf_has_trailing_line_cmt(auto s) {
-  if (al_bytes_find_byte(s, int64_t{0}, int64_t{59}) < int64_t{0}) {
+  const auto n = al_len(s);
+  if (n == int64_t{0}) {
     return nullptr;
   } else {
-    const auto n = al_len(s);
     const auto ls = xaf_find_last_nl(al_narrow<std::string>(s), al_fx_sub(n, int64_t{1}));
     const auto st = al_fx_add(ls, int64_t{1});
-    const auto m0 = xaf_scan_mode(s, int64_t{0}, st, nullptr, nullptr);
-    return xaf_line_has_cmt_loop(s, st, n, m0, nullptr);
+    if ((st >= n) || (al_bytes_find_byte(s, st, int64_t{59}) < int64_t{0})) {
+      return nullptr;
+    } else {
+      const auto m0 = xaf_scan_mode(s, int64_t{0}, st, nullptr, nullptr);
+      return xaf_line_has_cmt_loop(s, st, n, m0, nullptr);
+    }
   }
 }
 
@@ -2297,22 +2362,22 @@ template <typename A = AlVal>
   ));
 }
 
-[[maybe_unused]] static const int xar_init_66 = []() -> int {
+[[maybe_unused]] static const int xar_init_67 = []() -> int {
   (void)(xaf_define_parse_add(nullptr, xaf_parse_add_fast, xaf_parse_loop));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_67 = []() -> int {
+[[maybe_unused]] static const int xar_init_68 = []() -> int {
   (void)(xaf_define_parse_loop(nullptr, xaf_parse_loop, xaf_parse_add_fast));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_68 = []() -> int {
+[[maybe_unused]] static const int xar_init_69 = []() -> int {
   (void)(xaf_define_parse_add(true, xaf_parse_one_add, xaf_parse_one_loop));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_69 = []() -> int {
+[[maybe_unused]] static const int xar_init_70 = []() -> int {
   (void)(xaf_define_parse_loop(true, xaf_parse_one_loop, xaf_parse_one_add));
   return 0;
 }();

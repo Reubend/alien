@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 145 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 146 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xaf_ws_p/1, xaf_delim_p/1, xaf_list_len_loop/2, xaf_list_len/1, xaf_rev_append/2, xaf_append/2, xaf_any_p/2, xaf_all_p/2, xaf_spaces_loop/2, xaf_spaces/1, xaf_line_col_loop/3, xaf_line_col/2, xaf_has_nl/1, xaf_trim_right_loop/2, xaf_trim_right/1, xaf_first_nl_pos/1, xaf_lit_p/1, xaf_step_mode/1, xaf_splice_at_p/3, xaf_scan_mode/5, xaf_line_has_cmt_loop/5, xaf_has_trailing_line_cmt/1, xaf_find_last_nl/2, xaf_node_start/1, xaf_node_end/1, xaf_node_col/1, xaf_digits_end/3, xaf_exp_end/3, xaf_atom_is_num_p/1, xaf_bar_name_loop/4, xaf_bar_low/1, xaf_list_head_low/1, xaf_skip_lit_loop/5, xaf_scan_eol_cmt/3, xaf_scan_trivia_loop/6, xaf_bare_dot_item_p/1, xaf_dot_penult_p/1, xaf_merge_dot_tail/2, xaf_shebang_end/1, xaf_parse_cst/1, xaf_thread_bad_head_p/1, xaf_is_kw_sym_p/1, xaf_has_kw_arg_p/1, xaf_is_user_mac_p/2, xaf_is_core_fn_p/1, xaf_add_mac_names/3, xaf_collect_mod_macs/2, xaf_collect_export_syms/2, xaf_collect_mod_exports/2, xaf_collect_top_pass1/4, xaf_collect_imports_pass2/3, xaf_collect_scope_types/3, xaf_collect_mod_raw_types/2, xaf_merge_map_keys/3, xaf_bind_imp_types_loop/7, xaf_apply_type_imports/4, xaf_build_mod_type_maps/5, xaf_collect_hdr_evars/2, xaf_collect_evars_items/2, xaf_attach_type_maps/3, xaf_collect_macros_with_mods/2, xaf_collect_macros_with_mmods/2, xaf_collect_macros_loop/2, xaf_push_item_nodes/2, xaf_push_item_nodes_qq/3, xaf_mentions_push_children/3, xaf_mentions_sym_loop/2, xaf_mentions_sym/2, xaf_mentions_any_loop/2, xaf_mentions_any/2, xaf_has_user_mac_call_loop/2, xaf_has_user_mac_call_p/2, xaf_items_have_user_mac_call_p/2, xaf_has_internal_sym_loop/1, xaf_items_have_internal_sym_p/1, xaf_items_mention_sym/2, xaf_pure_atom_p/1, xaf_all_pure_atoms_p/1, xaf_pure_literal_p/1, xaf_node_struct_eq_list/2, xaf_node_struct_eq/2, xaf_bnd_lhs_sym/1, xaf_bnd_plain_sym/1, xaf_bnd_rhs_item/1, xaf_bnd_valid_p/1, xaf_all_bnds_valid_p/1, xaf_par_let_seq_safe_loop/3, xaf_par_let_seq_safe_p/2, xaf_cap_sym_p/1, xaf_is_builtin_type_name_p/1, xaf_bang_type_sym_p/1, xaf_push_type_items/5, xaf_nominal_entry_p/1, xaf_is_singleton_type_p/1, xaf_items_have_singleton_type_p/1, xaf_is_atomic_base_type_p/1, xaf_is_type_ctor_head_p/1, xaf_is_refinement_base_sym_p/2, xaf_is_refinement_type_p/2, xaf_node_over_col_p/3, xaf_type_alias_arg_top_p/3, xaf_evar_sym_p/2, xaf_node_has_bang_type_loop/5, xaf_lhs_is_uniq_p/2, xaf_bind_params_map/2, xaf_bind_let_bnds_map/2, xaf_bind_bnds_map/2, xaf_strip_blank_triv/2, xaf_prepend_triv_to_item/2, xaf_item_extra_cmts/1, xaf_mk_sym_item/1, xaf_mk_list_node/2, xaf_mk_type_or_node/2, xaf_split_last_loop/2, xaf_item_has_cmts_p/1, xaf_items_have_cmts_p/1, xaf_match_thread_step/4, xaf_pairs_to_step_items/5, xaf_thread_suffix_loop/6, xaf_peel_leaf_safe_sym/2, xaf_maybe_peel_init/4, xaf_match_thread_body/4, xaf_try_thread_letstar/5, xaf_node_depth_gt_p/2, xaf_flatten_let_loop/5, xaf_cond_test_safe_p/1, xaf_collect_elseif_loop/3, xaf_try_elseif_to_cond/2, xaf_and_splice_ok_p/1, xaf_and_parts/1, xaf_try_then_guard/2, xaf_t18c_bor_name_p/1, xaf_t18c_bor_param_p/1, al_toplevel/0]).
 -export_type([xaf_strlist/0, xaf_strset/0, xaf_strmap/0, xaf_parseres/0, xaf_pred/1, xaf_cmp/1]).
@@ -207,42 +207,83 @@ xaf_splice_at_p(S, I, End) ->
         (al_wrap((I + 1)) < End) andalso
         (al_at(S, al_wrap((I + 1))) =:= 64)).
 
-%% Mode after consuming s[i,end). A `;` outside a literal skips to the end of its line. Mode 1 never survives a line end.
+%% True when a `|` at offset `lit` in `s[i..end)` starts a `|symbol|` literal rather than sitting mid-atom.
+% local
+% -spec xaf_bar_opens_lit_p(string(), integer(), integer(), any()) -> boolean().
+xaf_bar_opens_lit_p(S, I, Lit, M) ->
+    case (Lit =:= I) of
+        true -> (not (M =:= 1));
+        false ->
+            case xaf_delim_p(al_at(S, al_wrap((Lit - 1)))) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    ((al_wrap((Lit - 2)) >= I) andalso
+                        (al_at(S, al_wrap((Lit - 2))) =:= 44) andalso
+                        (al_at(S, al_wrap((Lit - 1))) =:= 64))
+            end
+    end.
+
+%% SIMD-accelerated mode after consuming s[i,end). A `;` outside a literal skips to `\n`; mode 1 never survives `end`.
 xaf_scan_mode(S, I, End, M, Esc) ->
     case (I >= End) of
-        true ->
-            case (M =:= 1) of
-                true -> nil;
-                false -> M
+        true -> case (M =:= 1) of
+            true -> nil;
+            false -> M
+        end;
+        false -> case al_truthy(xaf_lit_p(M)) of
+            true -> Start = case al_truthy(Esc) of
+                true -> al_wrap((I + 1));
+                false -> I
+            end,
+            case (Start >= End) of
+                true -> M;
+                false ->
+                    {values, Ok, Nxt, _Ls} = xaf_skip_lit_loop_q(S, Start, End, M, -1, -1),
+                    case al_truthy(Ok) of
+                        true -> xaf_scan_mode(S, Nxt, End, nil, nil);
+                        false -> M
+                    end
             end;
-        false ->
-            C = al_at(S, I),
-            case al_truthy(xaf_lit_p(M)) of
-                true -> case al_truthy(Esc) of
-                    true -> xaf_scan_mode(S, al_wrap((I + 1)), End, M, nil);
-                    false -> case (C =:= 92) of
-                        true -> xaf_scan_mode(S, al_wrap((I + 1)), End, M, true);
-                        false -> case (C =:= M) of
-                            true -> xaf_scan_mode(S, al_wrap((I + 1)), End, nil, nil);
-                            false -> xaf_scan_mode(S, al_wrap((I + 1)), End, M, nil)
+            false -> Q = bytes_find_byte_in(S, I, End, 34),
+            B = bytes_find_byte_in(S, I, End, 124),
+            case ((Q < 0) andalso (B < 0)) of
+                true -> nil;
+                false ->
+                    Lit = case (Q < 0) of
+                        true -> B;
+                        false -> case (B < 0) of
+                            true -> Q;
+                            false -> case (Q < B) of
+                                true -> Q;
+                                false -> B
+                            end
+                        end
+                    end,
+                    Sc = bytes_find_byte_in(S, I, Lit, 59),
+                    case (Sc >= 0) of
+                        true -> Nl = bytes_find_byte_in(S, Sc, End, 10),
+                        case (Nl < 0) of
+                            true -> nil;
+                            false -> xaf_scan_mode(S, al_wrap((Nl + 1)), End, nil, nil)
+                        end;
+                        false -> case (Lit =:= Q) of
+                            true -> {values, Ok_1, Nxt_1, _Ls_1} = xaf_skip_lit_loop_q(S, al_wrap((Lit + 1)), End, 34, -1, -1),
+                            case al_truthy(Ok_1) of
+                                true -> xaf_scan_mode(S, Nxt_1, End, nil, nil);
+                                false -> 34
+                            end;
+                            false -> case al_truthy(xaf_bar_opens_lit_p(S, I, Lit, M)) of
+                                true -> {values, Ok_2, Nxt_2, _Ls_2} = xaf_skip_lit_loop_q(S, al_wrap((Lit + 1)), End, 124, -1, -1),
+                                case al_truthy(Ok_2) of
+                                    true -> xaf_scan_mode(S, Nxt_2, End, nil, nil);
+                                    false -> 124
+                                end;
+                                false -> xaf_scan_mode(S, al_wrap((Lit + 1)), End, 1, nil)
+                            end
                         end
                     end
-                end;
-                false -> case (C =:= 59) of
-                    true -> Nl = bytes_find_byte(S, I, 10),
-                    case ((Nl < 0) orelse (Nl >= End)) of
-                        true -> nil;
-                        false -> xaf_scan_mode(S, Nl, End, nil, nil)
-                    end;
-                    false -> case al_truthy(xaf_splice_at_p(S, I, End)) of
-                        true -> xaf_scan_mode(S, al_wrap((I + 2)), End, nil, nil);
-                        false -> case ((M =:= 1) andalso (C =:= 124)) of
-                            true -> xaf_scan_mode(S, al_wrap((I + 1)), End, 1, nil);
-                            false -> xaf_scan_mode(S, al_wrap((I + 1)), End, xaf_step_mode(C), nil)
-                        end
-                    end
-                end
             end
+        end
     end.
 
 %% Does s[i,n) (one line, starting in mode m) contain a `;` comment outside any literal?
@@ -276,15 +317,20 @@ xaf_line_has_cmt_loop(S, I, N, M, Esc) ->
     end.
 
 %% Detect a live `;` comment on a rendered block's final line so closing parens break safely.
+%% Checks the final line for `;` first so deeply nested forms with earlier `;` bytes stay O(1).
 xaf_has_trailing_line_cmt(S) ->
-    case (bytes_find_byte(S, 0, 59) < 0) of
+    N = al_len(S),
+    case (N =:= 0) of
         true -> nil;
         false ->
-            N = al_len(S),
             Ls = xaf_find_last_nl(S, al_wrap((N - 1))),
             St = al_wrap((Ls + 1)),
-            M0 = xaf_scan_mode(S, 0, St, nil, nil),
-            xaf_line_has_cmt_loop(S, St, N, M0, nil)
+            case ((St >= N) orelse (bytes_find_byte(S, St, 59) < 0)) of
+                true -> nil;
+                false ->
+                    M0 = xaf_scan_mode(S, 0, St, nil, nil),
+                    xaf_line_has_cmt_loop(S, St, N, M0, nil)
+            end
     end.
 
 %% Scan backward for the final newline byte to isolate a string's last line.

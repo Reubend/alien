@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 80 fns, 0 structs | 3 effectful]
+// [Alien pure view (js) | 81 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -737,47 +737,48 @@ function xacWuCondCatchallP(tst, env) {
   }
 }
 
-/** True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one). */
-// local
-/** @param {readonly unknown[]} pat @param {XacStrset} dvars @param {boolean} unqual @returns {boolean} */
-function xacWuMatchCatchallP(pat, dvars, unqual) {
-  if ((al_eq(al_at(pat, 0n), sym("sym")) || al_eq(al_at(pat, 0n), sym("bsym")))) {
-    const raw = al_at(pat, 1n);
-    const low = stringDowncase(raw);
-    const c0 = ((al_len(raw) > 0n) ? al_at(raw, 0n) : 0n);
-    if ((al_equal(low, "_") || al_equal(low, "else"))) {
-      return true;
-    } else if ((al_equal(low, "nil") || al_equal(low, "t") || al_equal(low, "."))) {
-      return null;
-    } else if ((al_truthy(xacStartsWithP(low, ":")) || (stringFind(raw, "/", 0n) >= 0n))) {
-      return null;
-    } else if (dvars.has(low)) {
-      return null;
-    } else if (((c0 >= 65n) && (c0 <= 90n))) {
-      return null;
-    } else if (al_truthy(unqual)) {
-      return null;
-    } else {
-      return true;
-    }
-  } else if ((al_eq(al_at(pat, 0n), sym("list")) && al_equal(xacWuHead(pat), "or"))) {
-    return xacWuAnyCatchallP(tail(al_at(pat, 1n)), dvars, unqual);
-  } else {
-    return null;
-  }
-}
-
-/** True when any pattern in `ps` is an unconditional catch-all. */
+/** True when any pattern in worklist `ps` (expanding `(or ...)` iteratively) is an unconditional catch-all. */
 // local
 /** @param {readonly (readonly unknown[])[]} ps @param {XacStrset} dvars @param {boolean} unqual @returns {boolean} */
 function xacWuAnyCatchallP(ps, dvars, unqual) {
   if ((ps === null)) {
     return null;
-  } else if (al_truthy(xacWuMatchCatchallP(head(ps), dvars, unqual))) {
-    return true;
   } else {
-    return xacWuAnyCatchallP(tail(ps), dvars, unqual);
+    const pat = head(ps);
+    const rest = tail(ps);
+    const pk = al_at(pat, 0n);
+    if ((al_eq(pk, sym("sym")) || al_eq(pk, sym("bsym")))) {
+      const raw = al_at(pat, 1n);
+      const low = stringDowncase(raw);
+      const c0 = ((al_len(raw) > 0n) ? al_at(raw, 0n) : 0n);
+      if ((al_equal(low, "_") || al_equal(low, "else"))) {
+        return true;
+      } else if ((al_equal(low, "nil") || al_equal(low, "t") || al_equal(low, "."))) {
+        return xacWuAnyCatchallP(rest, dvars, unqual);
+      } else if ((al_truthy(xacStartsWithP(low, ":")) || (stringFind(raw, "/", 0n) >= 0n))) {
+        return xacWuAnyCatchallP(rest, dvars, unqual);
+      } else if (dvars.has(low)) {
+        return xacWuAnyCatchallP(rest, dvars, unqual);
+      } else if (((c0 >= 65n) && (c0 <= 90n))) {
+        return xacWuAnyCatchallP(rest, dvars, unqual);
+      } else if (al_truthy(unqual)) {
+        return xacWuAnyCatchallP(rest, dvars, unqual);
+      } else {
+        return true;
+      }
+    } else if ((al_eq(pk, sym("list")) && al_equal(xacWuHead(pat), "or"))) {
+      return xacWuAnyCatchallP(append(tail(al_at(pat, 1n)), rest), dvars, unqual);
+    } else {
+      return xacWuAnyCatchallP(rest, dvars, unqual);
+    }
   }
+}
+
+/** True when a spanned `match` pattern is an unconditional catch-all (`_`, `else`, safe bare variable, or `or` with one). */
+// local
+/** @param {readonly unknown[]} pat @param {XacStrset} dvars @param {boolean} unqual @returns {boolean} */
+function xacWuMatchCatchallP(pat, dvars, unqual) {
+  return xacWuAnyCatchallP([pat], dvars, unqual);
 }
 
 /** Push `(vec node env qq)` frames for reversed spanned nodes `rxs` onto `stk`. */
@@ -1228,21 +1229,22 @@ function xacWneRegCtors(ctors, tlow, m) {
   }
 }
 
-/**
- * Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
- * `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
- */
+/** Explicit-stack collector over top-level and `(module ...)` forms building `(cons adt-m c2a)` in O(1) call stack. */
 // local
-/** @param {readonly (readonly unknown[])[]} forms @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @returns {[ReadonlyMap<unknown, unknown>, ReadonlyMap<unknown, unknown>]} */
-function xacWneCollectAdts(forms, adtM, c2a) {
+/** @param {readonly (readonly unknown[])[]} forms @param {readonly (readonly (readonly unknown[])[])[]} stk @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @returns {[ReadonlyMap<unknown, unknown>, ReadonlyMap<unknown, unknown>]} */
+function xacWneCollectAdtsStk(forms, stk, adtM, c2a) {
   if ((forms === null)) {
-    return cons(adtM, c2a);
+    if ((stk === null)) {
+      return cons(adtM, c2a);
+    } else {
+      return xacWneCollectAdtsStk(head(stk), tail(stk), adtM, c2a);
+    }
   } else {
     const nd = head(forms);
+    const rem = tail(forms);
     const h = xacWuHead(nd);
     if ((al_equal(h, "module") && al_eq(al_at(nd, 0n), sym("list")) && pairp(tail(al_at(nd, 1n))))) {
-      const sub = xacWneCollectAdts(tail(tail(al_at(nd, 1n))), adtM, c2a);
-      return xacWneCollectAdts(tail(forms), head(sub), tail(sub));
+      return xacWneCollectAdtsStk(tail(tail(al_at(nd, 1n))), ((rem === null) ? stk : cons(rem, stk)), adtM, c2a);
     } else if ((al_equal(h, "data") &&
       al_eq(al_at(nd, 0n), sym("list")) &&
       pairp(tail(al_at(nd, 1n))) &&
@@ -1256,14 +1258,24 @@ function xacWneCollectAdts(forms, adtM, c2a) {
       const ctors = xacWneDataCtors(tail(tail(al_at(nd, 1n))), null);
       if (((al_len(tlow) > 0n) && pairp(ctors))) {
         const dup = al_bool(adtM.has(tlow));
-        return xacWneCollectAdts(tail(forms), mapPut(adtM, tlow, (al_truthy(dup) ? null : [orig, ctors])), xacWneRegCtors(ctors, (al_truthy(dup) ? "" : tlow), c2a));
+        return xacWneCollectAdtsStk(rem, stk, mapPut(adtM, tlow, (al_truthy(dup) ? null : [orig, ctors])), xacWneRegCtors(ctors, (al_truthy(dup) ? "" : tlow), c2a));
       } else {
-        return xacWneCollectAdts(tail(forms), adtM, c2a);
+        return xacWneCollectAdtsStk(rem, stk, adtM, c2a);
       }
     } else {
-      return xacWneCollectAdts(tail(forms), adtM, c2a);
+      return xacWneCollectAdtsStk(rem, stk, adtM, c2a);
     }
   }
+}
+
+/**
+ * Collect `(cons adt-m c2a)` from top-level `(data ...)` forms (descending into `(module ...)` bodies);
+ * `adt-m` maps lowercased type name -> `(vec orig-tname ctors)` (or `nil` on cross-module duplicate).
+ */
+// local
+/** @param {readonly (readonly unknown[])[]} forms @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @returns {[ReadonlyMap<unknown, unknown>, ReadonlyMap<unknown, unknown>]} */
+function xacWneCollectAdts(forms, adtM, c2a) {
+  return xacWneCollectAdtsStk(forms, null, adtM, c2a);
 }
 
 /** True when match arm `elems` carries a `:when` guard keyword (case-insensitive) at position 1. */
@@ -1543,23 +1555,36 @@ function xacWneSpliceCol(row, col, rep, acc) {
   }
 }
 
-/** Collect all subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`). */
+/**
+ * Collect subpattern lists matching constructor `(clow, arity)` from pattern worklist `ps` (expanding `(or ...)`),
+ * deduplicating 0-arity matches and returning `'overflow` if expansion exceeds `cap` to prevent exponential DoS.
+ */
 // local
-/** @param {readonly (readonly unknown[])[]} ps @param {string} clow @param {bigint} arity @param {ReadonlyMap<unknown, unknown>} c2a @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {readonly (readonly (readonly unknown[])[])[]} */
-function xacWneMatchCtorPats(ps, clow, arity, c2a, acc) {
-  if ((ps === null)) {
+/** @param {readonly (readonly unknown[])[]} ps @param {string} clow @param {bigint} arity @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} cap @param {bigint} cnt @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {unknown} */
+function xacWneMatchCtorPats(ps, clow, arity, c2a, cap, cnt, acc) {
+  if ((cnt > cap)) {
+    return sym("overflow");
+  } else if ((ps === null)) {
     return reverse(acc);
   } else {
     const p = head(ps);
     const pk = al_at(p, 0n);
     if (al_truthy(xacWneIrrefutP(p, c2a))) {
-      return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cons(xacWneWildN(arity, null), acc));
+      if (((arity === 0n) && pairp(acc))) {
+        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, cnt, acc);
+      } else {
+        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1n)), cons(xacWneWildN(arity, null), acc));
+      }
     } else if ((al_eq(pk, sym("sym")) || al_eq(pk, sym("bsym")))) {
       const nm = stringDowncase(al_at(p, 1n));
       if ((al_equal(nm, clow) && (arity === 0n))) {
-        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cons(null, acc));
+        if (pairp(acc)) {
+          return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, cnt, acc);
+        } else {
+          return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1n)), cons(null, acc));
+        }
       } else {
-        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, acc);
+        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, cnt, acc);
       }
     } else if ((al_eq(pk, sym("list")) &&
       pairp(al_at(p, 1n)) &&
@@ -1569,40 +1594,57 @@ function xacWneMatchCtorPats(ps, clow, arity, c2a, acc) {
       const cn = stringDowncase(al_at(head(elems), 1n));
       const fargs = tail(elems);
       if (al_equal(cn, "or")) {
-        return xacWneMatchCtorPats(append(fargs, tail(ps)), clow, arity, c2a, acc);
+        return xacWneMatchCtorPats(append(fargs, tail(ps)), clow, arity, c2a, cap, cnt, acc);
       } else if ((al_equal(cn, clow) && (al_len(fargs) === arity))) {
-        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cons(fargs, acc));
+        if (((arity === 0n) && pairp(acc))) {
+          return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, cnt, acc);
+        } else {
+          return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, al_wrap((cnt + 1n)), cons(fargs, acc));
+        }
       } else {
-        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, acc);
+        return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, cnt, acc);
       }
     } else {
-      return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, acc);
+      return xacWneMatchCtorPats(tail(ps), clow, arity, c2a, cap, cnt, acc);
     }
   }
 }
 
-/** Append spliced rows for each replacement subpattern list in `reps`. */
+/** Append spliced rows for each replacement subpattern list in `reps`, tracking row count against `cap`. */
 // local
-/** @param {readonly (readonly unknown[])[]} row @param {bigint} col @param {readonly (readonly (readonly unknown[])[])[]} reps @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {readonly (readonly (readonly unknown[])[])[]} */
-function xacWnePushSpliced(row, col, reps, acc) {
-  if ((reps === null)) {
-    return acc;
+/** @param {readonly (readonly unknown[])[]} row @param {bigint} col @param {readonly (readonly (readonly unknown[])[])[]} reps @param {bigint} cap @param {bigint} cnt @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {unknown} */
+function xacWnePushSpliced(row, col, reps, cap, cnt, acc) {
+  if ((cnt > cap)) {
+    return sym("overflow");
+  } else if ((reps === null)) {
+    return cons(cnt, acc);
   } else {
-    return xacWnePushSpliced(row, col, tail(reps), cons(xacWneSpliceCol(row, col, head(reps), null), acc));
+    return xacWnePushSpliced(row, col, tail(reps), cap, al_wrap((cnt + 1n)), cons(xacWneSpliceCol(row, col, head(reps), null), acc));
   }
 }
 
-/** Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`. */
+/** Specialize pattern matrix `rows` on column `col` for ADT constructor `(clow, arity)`, returning `'overflow` past `cap` rows. */
 // local
-/** @param {readonly (readonly (readonly unknown[])[])[]} rows @param {bigint} col @param {string} clow @param {bigint} arity @param {ReadonlyMap<unknown, unknown>} c2a @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {readonly (readonly (readonly unknown[])[])[]} */
-function xacWneSpecCtor(rows, col, clow, arity, c2a, acc) {
-  if ((rows === null)) {
+/** @param {readonly (readonly (readonly unknown[])[])[]} rows @param {bigint} col @param {string} clow @param {bigint} arity @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} cap @param {bigint} cnt @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {unknown} */
+function xacWneSpecCtor(rows, col, clow, arity, c2a, cap, cnt, acc) {
+  if ((cnt > cap)) {
+    return sym("overflow");
+  } else if ((rows === null)) {
     return reverse(acc);
   } else {
     const row = head(rows);
     const p = xacWneRowAt(row, col);
-    const reps = ((p === null) ? null : xacWneMatchCtorPats([p], clow, arity, c2a, null));
-    return xacWneSpecCtor(tail(rows), col, clow, arity, c2a, xacWnePushSpliced(row, col, reps, acc));
+    const reps = ((p === null) ? null : xacWneMatchCtorPats([p], clow, arity, c2a, cap, 0n, null));
+    if (al_eq(reps, sym("overflow"))) {
+      return sym("overflow");
+    } else {
+      const pr = xacWnePushSpliced(row, col, reps, cap, cnt, acc);
+      if (al_eq(pr, sym("overflow"))) {
+        return sym("overflow");
+      } else {
+        return xacWneSpecCtor(tail(rows), col, clow, arity, c2a, cap, head(pr), tail(pr));
+      }
+    }
   }
 }
 
@@ -1638,19 +1680,21 @@ function xacWneMatchBoolP(ps, wantT, c2a) {
   }
 }
 
-/** Specialize pattern matrix `rows` on column `col` for boolean `want-t`. */
+/** Specialize pattern matrix `rows` on column `col` for boolean `want-t`, returning `'overflow` past `cap` rows. */
 // local
-/** @param {readonly (readonly (readonly unknown[])[])[]} rows @param {bigint} col @param {boolean} wantT @param {ReadonlyMap<unknown, unknown>} c2a @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {readonly (readonly (readonly unknown[])[])[]} */
-function xacWneSpecBool(rows, col, wantT, c2a, acc) {
-  if ((rows === null)) {
+/** @param {readonly (readonly (readonly unknown[])[])[]} rows @param {bigint} col @param {boolean} wantT @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} cap @param {bigint} cnt @param {readonly (readonly (readonly unknown[])[])[]} acc @returns {unknown} */
+function xacWneSpecBool(rows, col, wantT, c2a, cap, cnt, acc) {
+  if ((cnt > cap)) {
+    return sym("overflow");
+  } else if ((rows === null)) {
     return reverse(acc);
   } else {
     const row = head(rows);
     const p = xacWneRowAt(row, col);
     if (((!(p === null)) && al_truthy(xacWneMatchBoolP([p], wantT, c2a)))) {
-      return xacWneSpecBool(tail(rows), col, wantT, c2a, cons(xacWneSpliceCol(row, col, null, null), acc));
+      return xacWneSpecBool(tail(rows), col, wantT, c2a, cap, al_wrap((cnt + 1n)), cons(xacWneSpliceCol(row, col, null, null), acc));
     } else {
-      return xacWneSpecBool(tail(rows), col, wantT, c2a, acc);
+      return xacWneSpecBool(tail(rows), col, wantT, c2a, cap, cnt, acc);
     }
   }
 }
@@ -1681,42 +1725,48 @@ function xacWneSpliceFts(fts, col, rep, acc) {
   }
 }
 
-/** Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`. */
+/** Check whether all ADT constructors `ctors` are exhausted by `rows` at column `col`, threading work `fuel`. */
 // local
-/** @param {readonly (readonly unknown[])[]} ctors @param {readonly (readonly (readonly unknown[])[])[]} rows @param {readonly string[]} fts @param {bigint} col @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} depth @returns {boolean} */
-function xacWneCtorsExhaustP(ctors, rows, fts, col, adtM, c2a, depth) {
+/** @param {readonly (readonly unknown[])[]} ctors @param {readonly (readonly (readonly unknown[])[])[]} rows @param {readonly string[]} fts @param {bigint} col @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} depth @param {bigint} fuel @returns {[boolean, bigint]} */
+function xacWneCtorsExhaustP(ctors, rows, fts, col, adtM, c2a, depth, fuel) {
   if ((ctors === null)) {
-    return true;
+    return cons(true, fuel);
+  } else if ((fuel <= 0n)) {
+    return cons(null, 0n);
   } else {
     const cd = head(ctors);
-    const spec = xacWneSpecCtor(rows, col, al_at(cd, 0n), al_at(cd, 2n), c2a, null);
-    const fts1 = xacWneSpliceFts(fts, col, al_at(cd, 3n), null);
-    return (
-      pairp(spec)
-        ? (
-          al_truthy(xacWneRowsExhaustP(spec, fts1, adtM, c2a, al_wrap((depth - 1n))))
-            ? xacWneCtorsExhaustP(tail(ctors), rows, fts, col, adtM, c2a, depth)
-            : null
-        )
-        : null
-    );
+    const spec = xacWneSpecCtor(rows, col, al_at(cd, 0n), al_at(cd, 2n), c2a, 256n, 0n, null);
+    if ((al_eq(spec, sym("overflow")) || (!pairp(spec)))) {
+      return cons(null, al_wrap((fuel - 1n)));
+    } else {
+      const fts1 = xacWneSpliceFts(fts, col, al_at(cd, 3n), null);
+      const r1 = xacWneRowsExhaustP(spec, fts1, adtM, c2a, al_wrap((depth - 1n)), al_wrap((fuel - 1n)));
+      if ((!al_truthy(head(r1)))) {
+        return r1;
+      } else {
+        return xacWneCtorsExhaustP(tail(ctors), rows, fts, col, adtM, c2a, depth, tail(r1));
+      }
+    }
   }
 }
 
-/** Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant. */
+/**
+ * Bounded Maranget matrix exhaustiveness check over unguarded refutable field-pattern rows for one variant,
+ * returning `(cons exhausted-p rem-fuel)` capped at 256 rows/step and bounded total work `fuel`.
+ */
 // local
-/** @param {readonly (readonly (readonly unknown[])[])[]} rows @param {readonly string[]} fts @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} depth @returns {boolean} */
-function xacWneRowsExhaustP(rows, fts, adtM, c2a, depth) {
+/** @param {readonly (readonly (readonly unknown[])[])[]} rows @param {readonly string[]} fts @param {ReadonlyMap<unknown, unknown>} adtM @param {ReadonlyMap<unknown, unknown>} c2a @param {bigint} depth @param {bigint} fuel @returns {[boolean, bigint]} */
+function xacWneRowsExhaustP(rows, fts, adtM, c2a, depth, fuel) {
   if ((rows === null)) {
-    return null;
+    return cons(null, fuel);
   } else if (al_truthy(xacWneAnyWildRowP(rows, c2a))) {
-    return true;
-  } else if ((depth <= 0n)) {
-    return null;
+    return cons(true, fuel);
+  } else if (((depth <= 0n) || (fuel <= 0n))) {
+    return cons(null, 0n);
   } else {
     const col = xacWneFirstRefutCol(rows, c2a, -1n);
     if ((col < 0n)) {
-      return true;
+      return cons(true, fuel);
     } else {
       const ci = xacWneColInfo(rows, col, c2a, "", null, null);
       const adt = al_at(ci, 0n);
@@ -1724,23 +1774,34 @@ function xacWneRowsExhaustP(rows, fts, adtM, c2a, depth) {
       const hoth = al_at(ci, 2n);
       const ft = xacWneStrAt(fts, col);
       if (al_truthy(hoth)) {
-        return null;
+        return cons(null, al_wrap((fuel - 1n)));
       } else if (((!(al_equal(adt, ""))) && (!al_truthy(hbool)) && al_equal(ft, adt))) {
         const rec = al_map_get_or(adtM, adt, null);
         if ((rec === null)) {
-          return null;
+          return cons(null, al_wrap((fuel - 1n)));
         } else {
-          return xacWneCtorsExhaustP(al_at(rec, 1n), rows, fts, col, adtM, c2a, depth);
+          return xacWneCtorsExhaustP(al_at(rec, 1n), rows, fts, col, adtM, c2a, depth, al_wrap((fuel - 1n)));
         }
       } else if ((al_truthy(hbool) && al_equal(adt, "") && al_equal(ft, "bool"))) {
         const fts1 = xacWneSpliceFts(fts, col, null, null);
-        return (
-          al_truthy(xacWneRowsExhaustP(xacWneSpecBool(rows, col, true, c2a, null), fts1, adtM, c2a, al_wrap((depth - 1n))))
-            ? xacWneRowsExhaustP(xacWneSpecBool(rows, col, null, c2a, null), fts1, adtM, c2a, al_wrap((depth - 1n)))
-            : null
-        );
+        const st = xacWneSpecBool(rows, col, true, c2a, 256n, 0n, null);
+        if (al_eq(st, sym("overflow"))) {
+          return cons(null, 0n);
+        } else {
+          const r1 = xacWneRowsExhaustP(st, fts1, adtM, c2a, al_wrap((depth - 1n)), al_wrap((fuel - 1n)));
+          if ((!al_truthy(head(r1)))) {
+            return r1;
+          } else {
+            const sf = xacWneSpecBool(rows, col, null, c2a, 256n, 0n, null);
+            if (al_eq(sf, sym("overflow"))) {
+              return cons(null, 0n);
+            } else {
+              return xacWneRowsExhaustP(sf, fts1, adtM, c2a, al_wrap((depth - 1n)), tail(r1));
+            }
+          }
+        }
       } else {
-        return null;
+        return cons(null, al_wrap((fuel - 1n)));
       }
     }
   }
@@ -1781,7 +1842,7 @@ function xacWneMissing(ctors, seen, rowsM, adtM, c2a, acc) {
         ? true
         : (() => {
           const rs = al_map_get_or(rowsM, clow, null);
-          return (pairp(rs) ? xacWneRowsExhaustP(rs, al_at(cd, 3n), adtM, c2a, 8n) : null);
+          return (pairp(rs) ? head(xacWneRowsExhaustP(rs, al_at(cd, 3n), adtM, c2a, 8n, 1024n)) : null);
         })()
     );
     return xacWneMissing(tail(ctors), seen, rowsM, adtM, c2a, (al_truthy(cov) ? acc : cons(orig, acc)));
