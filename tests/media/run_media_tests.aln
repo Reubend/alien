@@ -594,7 +594,7 @@
         (list "warning counts that do not sum" "warning counts do not sum" "\"0,0,0,0\"" "\"0,88,10,12\"")
         (list "an oracle run from a different source tree" "ran from different source trees" "\"source\":{\"bench_media_tree\":\"" "\"source\":{\"bench_media_tree\":\"0")
         (list "a libyuv source tree that is not the pinned one" "not exactly the pinned sources" "\"tree_sha256\":\"4808a48c" "\"tree_sha256\":\"5808a48c")
-        (list "uneven rounds with the right total" "samples in each round" "\"samples_per_round\":[3,3,3]" "\"samples_per_round\":[2,4,3]")
+        (list "uneven rounds with the right total" "samples in each round" "\"samples_per_round\":[3,3," "\"samples_per_round\":[2,4,")
         (list "a scored PNG rejected by the strict libpng track" "rejected by a libpng track" "[\"447c2637b982e200\",\"acc\",\"acc\",\"acc\"" "[\"447c2637b982e200\",\"acc\",\"acc\",\"rej\"")))
 
 ;; Runs the results validator on the checked-in results (which must print MEDIA_RESULTS_VALID) and on each tampered

@@ -1811,8 +1811,8 @@
     (cons '(ldr-x 6 31 1120)) (cons '(str-x 6 31 232)) (cons '(ldr-x 6 31 1128)) (cons '(str-b 6 31 240))
     (cons '(movz 7 2 0)) (cons '(b ".Lr5a_vf_fin"))
     (cons '(lbl ".Lr5a_vf_ok")) (cons '(movz 7 1 0))
-    (cons '(lbl ".Lr5a_vf_fin"))
-    (cons '(movn 1 6 0)) (cons '(cmp-r 26 1)) (cons '(bcond "ge" ".Lr5a_vf_sho")) (cons '(movz 24 0 0)) (cons '(b ".Lr5a_vf_shod"))
+    (cons '(lbl ".Lr5a_vf_fin")) (cons '(cmp-i 26 52)) (cons '(bcond "le" ".Lr5a_vf_fok")) (cons '(ldr-x 2 31 0)) (cons '(cmp-r 23 2)) (cons '(bcond "ls" ".Lr5a_vf_fok")) (cons '(sub-i 26 26 8)) (cons '(sub-i 23 23 1))
+    (cons '(lbl ".Lr5a_vf_fok")) (cons '(movn 1 6 0)) (cons '(cmp-r 26 1)) (cons '(bcond "ge" ".Lr5a_vf_sho")) (cons '(movz 24 0 0)) (cons '(b ".Lr5a_vf_shod"))
     (cons '(lbl ".Lr5a_vf_sho")) (cons '(movz 1 56 0)) (cons '(sub-r 1 1 26)) (cons '(lsrv 24 24 1))
     (cons '(lbl ".Lr5a_vf_shod"))
     ;; Pack 9B nl_b[0..8] -> u16 nl in x6!
