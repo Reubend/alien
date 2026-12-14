@@ -450,7 +450,9 @@
           ((and (fx= i 0) (fx= j 0) (fx= n 5)) (all-if (fx= (f64-vec-len l) 25) (lower5? l)))
           (t (and (fx= i 0) (fx= j 0) (fx= (f64-vec-len l) (fx* n n)) (fin-vec? l) (pivots? l n 0) (upper-zero? l n 0 1)))))
   ;; Checks Gaussian shape without taking a square root or multiplying a caller-supplied dimension.
-  (def- order? ((n i64) (budget NfiltBudget)) -> bool (and (fx> n 0) (fx<= n (at budget 1)) (fits? n n (at budget 0))))
+  (def- order? ((n i64) (budget NfiltBudget)) -> bool
+    (let ((cells (at budget 0)) (lim (at budget 1)))
+      (and (fx> n 0) (fx<= n 128) (fx<= n lim) (fx> cells 0) (fx<= cells 33554432) (fits? n n cells))))
   ;; Zero-allocation column-order 5x5 Cholesky acceptance with chol!'s exact verdict (same arithmetic as chol-5).
   (def- chol5-ok-k? ((a &f64-vec) (g i64)) -> bool (if (fx< g 0) (chol5-ok-k? a 0) (chol-col-n a 5 ok)))
   ;; Entry wrapper keeping the exact 5x5 Cholesky verdict out of line (callers such as syl5-ok-k? stay compact).

@@ -154,19 +154,21 @@
            (fuse-fcode (i32-vec-set code pc 40) tgts (fx+ pc 8) end))
           (t (fuse-fcode code tgts (fx+ pc 4) end))))))
 
-  ;; Runs jump-target-safe second-pass superinstruction fusion on a compiled FastPlan.
+  ;; Runs jump-target-safe second-pass superinstruction fusion on a compiled FastPlan (unchanged on malformed code).
   (def optimize-fastplan ((fp opt/FastPlan)) -> opt/FastPlan
     (let* ((code0 (opt/fastplan-code fp))
-           (end (i32-vec-len code0))
-           (rpcs (opt/fastplan-rule-pcs fp))
-           (luts (opt/fastplan-luts fp))
-           ((t0 !u8-vec) (mark-vec-tgts rpcs 0 (i32-vec-len rpcs) end (u8-vec-make end 0)))
-           ((t1 !u8-vec) (mark-vec-tgts luts 0 (i32-vec-len luts) end t0))
-           (tgts (mark-code-tgts code0 0 end t1))
-           ((c1 !i32-vec) (fcopy-i32 (i32-vec-make end 0) code0 0 end))
-           (code1 (fuse-fcode c1 tgts 8 end)))
-      (opt/make-fastplan code1 (opt/fastplan-bsets fp) luts (opt/fastplan-lits fp)
-        (opt/fastplan-cap-names fp) rpcs (opt/fastplan-start-rule fp) (opt/fastplan-has-lr fp))))
+           (end (i32-vec-len code0)))
+      (if (or (fx< end 8) (not (fx= (fxand end 3) 0)))
+        fp
+        (let* ((rpcs (opt/fastplan-rule-pcs fp))
+               (luts (opt/fastplan-luts fp))
+               ((t0 !u8-vec) (mark-vec-tgts rpcs 0 (i32-vec-len rpcs) end (u8-vec-make end 0)))
+               ((t1 !u8-vec) (mark-vec-tgts luts 0 (i32-vec-len luts) end t0))
+               (tgts (mark-code-tgts code0 0 end t1))
+               ((c1 !i32-vec) (fcopy-i32 (i32-vec-make end 0) code0 0 end))
+               (code1 (fuse-fcode c1 tgts 8 end)))
+          (opt/make-fastplan code1 (opt/fastplan-bsets fp) luts (opt/fastplan-lits fp)
+            (opt/fastplan-cap-names fp) rpcs (opt/fastplan-start-rule fp) (opt/fastplan-has-lr fp))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Buffer growth & tight leaf scanning kernels
@@ -763,21 +765,30 @@
            (30 (fop-cap-delim-go! code sets luts inp n aux op pc pos sp clen rem stk cap))
            (else (fop-opt-cr-go! code sets luts inp n aux pc pos sp clen rem stk cap)))))))
 
-  ;; Executes FastPlan fp from start-pos on rule sidx under sanitized limits.
-  (def run-fast-vm ((fp opt/FastPlan) (inp str) (start-pos i64) (sidx i64) (lim syn/PegLimits)) -> FastOut
-    (let* ((n (string-length inp))
+  ;; Executes FastPlan fp from start-pos on rule sidx under sanitized limits (fails closed on malformed plan/bounds).
+  (def run-fast-vm ((fp opt/FastPlan) (inp str) (start-pos i64) (sidx i64) (lim0 syn/PegLimits)) -> FastOut
+    (let* ((lim (syn/sanitize-peg-limits lim0))
+           (n (string-length inp))
            (code0 (opt/fastplan-code fp))
-           (code (if (fx= sidx (opt/fastplan-start-rule fp))
-                   code0
-                   (i32-vec-set (i32-vec-set (i32-vec-set code0 1 (i32-vec-ref (opt/fastplan-rule-pcs fp) sidx)) 2 4) 3 0)))
-           (max-stk (fx* (syn/peglimits-max-stack-depth lim) 4))
-           (init-stk (syn/min-i64 max-stk 2048))
-           (max-cap (syn/min-i64 (fx* (syn/peglimits-max-nodes lim) 8) 33554430))
-           (init-cap (syn/min-i64 max-cap (syn/max-i64 256 (syn/min-i64 (fx+ n (fxshr n 3)) 1200000))))
-           (msteps (syn/peglimits-max-steps lim))
-           (aux (make-fastaux (opt/fastplan-lits fp) max-stk max-cap msteps)))
-      (vm-fast-loop code (opt/fastplan-bsets fp) (opt/fastplan-luts fp) inp aux 0 start-pos 0 0 msteps
-        (i32-vec-make init-stk 0) (i32-vec-make init-cap 0))))
+           (cl (i32-vec-len code0))
+           (rpcs (opt/fastplan-rule-pcs fp)))
+      (if (or (fx< start-pos 0) (fx> start-pos n) (fx< cl 8) (not (fx= (fxand cl 3) 0))
+              (fx< sidx 0) (fx>= sidx (i32-vec-len rpcs)))
+        (make-fastout -1 0 1 0 0 (i32-vec-make 0 0))
+        (let ((rpc (i32-vec-ref rpcs sidx)))
+          (if (or (fx< rpc 0) (fx>= rpc cl) (not (fx= (fxand rpc 3) 0)))
+            (make-fastout -1 0 1 0 0 (i32-vec-make 0 0))
+            (let* ((code (if (fx= sidx (opt/fastplan-start-rule fp))
+                           code0
+                           (i32-vec-set (i32-vec-set (i32-vec-set code0 1 rpc) 2 4) 3 0)))
+                   (max-stk (fx* (syn/peglimits-max-stack-depth lim) 4))
+                   (init-stk (syn/min-i64 max-stk 2048))
+                   (max-cap (syn/min-i64 (fx* (syn/peglimits-max-nodes lim) 8) 33554430))
+                   (init-cap (syn/min-i64 max-cap (syn/max-i64 256 (syn/min-i64 (fx+ n (fxshr n 3)) 1200000))))
+                   (msteps (syn/peglimits-max-steps lim))
+                   (aux (make-fastaux (opt/fastplan-lits fp) max-stk max-cap msteps)))
+              (vm-fast-loop code (opt/fastplan-bsets fp) (opt/fastplan-luts fp) inp aux 0 start-pos 0 0 msteps
+                (i32-vec-make init-stk 0) (i32-vec-make init-cap 0))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Zero-cons flat-kpool AST materializer with short-leaf interning & 2-leaf fusion
@@ -1090,22 +1101,25 @@
   (def build-ast-flat ((cnames (vec str)) (inp str) (cap i32-vec) (clen i64)
                        (max-n i64) (max-d i64) (max-tb i64) (tmode sym) (has-lr bool))
                        -> (r/Result (tuple (vec syn/PegNode) i64 i64) str)
-    (let* ((emp (vec))
-           (dummy (syn/make-pegnode "" 0 0 "" emp))
-           (init-kp (syn/min-i64 (syn/max-i64 256 (fxshr clen 7)) (syn/max-i64 256 max-n))))
-      (if (and (not has-lr) (eq tmode 'leaf) (fx<= (fxshr clen 1) max-n) (fx<= (string-length inp) max-tb)
-               (fx<= clen 67108863))
-        (build-leaf-loop (make-leafctx cnames emp clen max-d) cap inp
-          0 0 (i32-vec-make 256 0) 0 (vec-make (syn/min-i64 init-kp 1024) dummy) (i64-vec-make 8193 0) (vec-make 4096 "") 0)
-        (let* (((l0 !i32-vec) (i32-vec-make 6 0))
-               ((l1 !i32-vec) (i32-vec-set l0 0 clen))
-               ((l2 !i32-vec) (i32-vec-set l1 1 max-n))
-               ((l3 !i32-vec) (i32-vec-set l2 2 max-d))
-               ((l4 !i32-vec) (i32-vec-set l3 3 max-tb))
-               ((l5 !i32-vec) (i32-vec-set l4 4 (if (eq tmode 'none) 0 1)))
-               ((lims !i32-vec) (i32-vec-set l5 5 (if (eq tmode 'all) 1 0))))
-          (build-flat-loop cap (make-flatctx cnames inp emp lims)
-            0 0 (i32-vec-make 256 0) 0 (vec-make init-kp dummy) (i32-vec-make init-kp 0) 0 0)))))
+    (if (or (fx< clen 0) (not (fx= (fxand clen 1) 0)) (fx> clen (i32-vec-len cap))
+            (fx< max-n 0) (fx> max-n 16777216) (fx< max-d 0) (fx< max-tb 0))
+      (r/Err "peg: invalid capture log or limits")
+      (let* ((emp (vec))
+             (dummy (syn/make-pegnode "" 0 0 "" emp))
+             (init-kp (syn/min-i64 (syn/max-i64 256 (fxshr clen 7)) (syn/max-i64 256 max-n))))
+        (if (and (not has-lr) (eq tmode 'leaf) (fx<= (fxshr clen 1) max-n) (fx<= (string-length inp) max-tb)
+                 (fx<= clen 67108863))
+          (build-leaf-loop (make-leafctx cnames emp clen max-d) cap inp
+            0 0 (i32-vec-make 256 0) 0 (vec-make (syn/min-i64 init-kp 1024) dummy) (i64-vec-make 8193 0) (vec-make 4096 "") 0)
+          (let* (((l0 !i32-vec) (i32-vec-make 6 0))
+                 ((l1 !i32-vec) (i32-vec-set l0 0 clen))
+                 ((l2 !i32-vec) (i32-vec-set l1 1 max-n))
+                 ((l3 !i32-vec) (i32-vec-set l2 2 max-d))
+                 ((l4 !i32-vec) (i32-vec-set l3 3 max-tb))
+                 ((l5 !i32-vec) (i32-vec-set l4 4 (if (eq tmode 'none) 0 1)))
+                 ((lims !i32-vec) (i32-vec-set l5 5 (if (eq tmode 'all) 1 0))))
+            (build-flat-loop cap (make-flatctx cnames inp emp lims)
+              0 0 (i32-vec-make 256 0) 0 (vec-make init-kp dummy) (i32-vec-make init-kp 0) 0 0))))))
 
   ;; Builds a PegError for a FastPlan resource limit abort (ec >= 2).
   (def fast-limit-error ((inp str) (ec i64) (epos i64)) -> syn/PegError

@@ -372,9 +372,11 @@
     (let ((v (vm/peggrammar-rule-names g)))
       (vec-str-to-list v (fx- (vec-len v) 1) nil)))
 
-  ;; Returns the default start rule name of compiled grammar g.
+  ;; Returns the default start rule name of compiled grammar g ("" on invalid/forged start-rule index).
   (def peg-grammar-start ((g PegGrammar)) -> str
-    (vec-ref (vm/peggrammar-rule-names g) (vm/peggrammar-start-rule g)))
+    (let ((names (vm/peggrammar-rule-names g))
+          (sr (vm/peggrammar-start-rule g)))
+      (if (and (fx>= sr 0) (fx< sr (vec-len names))) (vec-ref names sr) "")))
 
   ;; Collects names of rules statically marked left-recursive in g.
   (def- collect-lr-loop ((names (vec str)) (lr i32-vec) (i i64) (acc (list str))) -> (list str)
@@ -385,8 +387,10 @@
 
   ;; Returns all direct and indirect left-recursive rule names detected in g.
   (def peg-grammar-lr-rules ((g PegGrammar)) -> (list str)
-    (let ((names (vm/peggrammar-rule-names g)))
-      (collect-lr-loop names (vm/peggrammar-rule-lr g) (fx- (vec-len names) 1) nil)))
+    (let* ((names (vm/peggrammar-rule-names g))
+           (lr (vm/peggrammar-rule-lr g))
+           (n (syn/min-i64 (vec-len names) (i32-vec-len lr))))
+      (collect-lr-loop names lr (fx- n 1) nil)))
 
   ;; Returns the number of compiled VM instructions in grammar g.
   (def peg-grammar-insns ((g PegGrammar)) -> i64

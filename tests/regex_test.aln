@@ -677,6 +677,21 @@
     (ck "sub-literal on repeated GET lines" "840,860 858,860"
         (fg "GET /api/v2/users/(\\d+)" (cat (rep "GET /static/app.js HTTP/1.1\n" 30) "GET /api/v2/users/42 HTTP/1.1\n")))))
 
+;; Direct hostile boundary checks for regex_dfa exported kernels (empty DFA, short mem, OOB pos, short pre).
+(def- t-dfa-hostile ((tl Tally)) -> Tally
+  (let* ((empty-d (dfa/dfa-empty))
+         (m0 (dfa/dfa-setup empty-d (i32-vec-make 0 0) 0 nil))
+         (m1 (dfa/dfa-find empty-d "abc" (i32-vec-make 0 0) 0 nil))
+         (m2 (dfa/dfa-match-start empty-d "abc" (i32-vec-make 0 0) 2 0))
+         (k3 (dfa/dfa-find-kind3 "abc" "b" 98 "x" 0 3 1 -1 -1))
+         (k3-oob (dfa/dfa-find-kind3 "abc" "b" 98 "" -1 99 0 -1 -1)))
+    (->> tl
+      (ck "dfa-setup short mem no-op" "0" (str (i32-vec-len m0)))
+      (ck "dfa-find empty dfa/mem no-op" "0" (str (i32-vec-len m1)))
+      (ck "dfa-match-start empty dfa/mem no-op" "0" (str (i32-vec-len m2)))
+      (ck "dfa-find-kind3 short pre returns -1" "-1" (str k3))
+      (ck "dfa-find-kind3 OOB bounds returns -1" "-1" (str k3-oob)))))
+
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
               (t-literals)
@@ -698,7 +713,8 @@
               (t-redos)
               (t-wasm-stack)
               (t-speed-regress)
-              (t-review-fallbacks))))
+              (t-review-fallbacks)
+              (t-dfa-hostile))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks")
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))

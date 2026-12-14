@@ -303,24 +303,26 @@
                 (h-arena) arena)
            (h-tab) (fx+ arena asz))))
 
-  ;; Initializes the DFA header and regions of mem from offset base (mem holds dfa-words words from there); pf
-  ;; enables the prefilter on idle start states.
+  ;; Initializes the DFA header and regions of mem from offset base (no-op on undersized mem or invalid base).
   (def dfa-setup ((d Dfa) (mem !i32-vec) (base i64) (pf bool)) -> !i32-vec
-    (let* ((mm (dfa-mm d))
-           (st2 (fx+ base mm))
-           (stk (fx+ st2 mm))
-           (nw (fx+ stk (fx+ (fx* 3 mm) 16)))
-           (fixed-end (fx+ nw (fx+ mm 4)))
-           ((m1 !i32-vec) (put (put (put (put (put (put (put (put (put (put mem (h-nst) 0) (h-aused) 0) (h-gen) 0)
-                                                   (h-st1) base)
-                                              (h-st2) st2)
-                                         (h-stk) stk)
-                                    (h-new) nw)
-                               (h-pf) (if pf 1 0))
-                               85 -1)
-                               86 -1))
-           ((m2 !i32-vec) (fill (set-grow-offsets m1 fixed-end 32 (asz0 mm)) (h-start) 85 (no-entry))))
-      (fill m2 fixed-end (fx+ fixed-end 128) -1)))
+    (let ((w (dfa-words d)) (ml (len mem)))
+      (if (or (fx< base (dfa-base)) (fx< w 0) (fx< ml base) (fx> w (fx- ml base)))
+        mem
+        (let* ((mm (dfa-mm d))
+               (st2 (fx+ base mm))
+               (stk (fx+ st2 mm))
+               (nw (fx+ stk (fx+ (fx* 3 mm) 16)))
+               (fixed-end (fx+ nw (fx+ mm 4)))
+               ((m1 !i32-vec) (put (put (put (put (put (put (put (put (put (put mem (h-nst) 0) (h-aused) 0) (h-gen) 0)
+                                                       (h-st1) base)
+                                                  (h-st2) st2)
+                                             (h-stk) stk)
+                                        (h-new) nw)
+                                   (h-pf) (if pf 1 0))
+                                   85 -1)
+                                   86 -1))
+               ((m2 !i32-vec) (fill (set-grow-offsets m1 fixed-end 32 (asz0 mm)) (h-start) 85 (no-entry))))
+          (fill m2 fixed-end (fx+ fixed-end 128) -1)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Cache: index, growth and clearing
@@ -798,12 +800,12 @@
            ((string-eq-at s (fx- j mn) full-lit) j)
            (t (find-lit-full s sub-lit full-lit (fx+ j 1) n mn (fx+ miss 1))))))))
 
-  ;; Finds first occurrence of kind-3 required literal lit/b1 at or after from passing prefix-byte and follow-range checks.
-  (def dfa-find-kind3 ((s str) (lit str) (b1 i64) (pre str) (from i64) (n i64) (mn i64) (alo i64) (ahi i64)) -> i64
+  ;; Inner tail-recursive kind-3 literal scanner on validated bounds (zero per-step check overhead).
+  (def- find-kind3-loop ((s str) (lit str) (b1 i64) (pre str) (from i64) (n i64) (mn i64) (alo i64) (ahi i64)) -> i64
     (if (fx>= from n) -1
       (let* ((ll (len lit))
              (j (if (fx>= ll 2) (string-find s lit from) (bytes-find-byte s from b1))))
-        (if (fx< j 0) -1
+        (if (or (fx< j 0) (fx>= j n)) -1
           (let* ((l1 (if (fx>= ll 2) ll 1))
                  (p2 (fx+ j l1)))
             (cond
@@ -811,7 +813,14 @@
               ((and (or (fx= mn 0) (fx= (len pre) 0) (and (fx> j 0) (fx= (byte pre (byte s (fx- j 1))) 1)))
                     (or (fx< alo 0) (let ((b (byte s p2))) (and (fx>= b alo) (fx<= b ahi)))))
                j)
-              (t (dfa-find-kind3 s lit b1 pre (fx+ j 1) n mn alo ahi))))))))
+              (t (find-kind3-loop s lit b1 pre (fx+ j 1) n mn alo ahi))))))))
+
+  ;; Finds first occurrence of kind-3 required literal lit/b1 at or after from passing prefix-byte and follow-range checks.
+  (def dfa-find-kind3 ((s str) (lit str) (b1 i64) (pre str) (from i64) (n i64) (mn i64) (alo i64) (ahi i64)) -> i64
+    (if (or (fx< from 0) (fx< n 0) (fx> n (len s)) (fx>= from n)
+            (and (fx> (len pre) 0) (fx< (len pre) 256)))
+      -1
+      (find-kind3-loop s lit b1 pre from n mn alo ahi)))
 
   ;; Walks backward from k down to pos while s[k - 1] belongs to the 256-byte prefix charset table pre.
   (def- back-prefix ((s str) (pre str) (k i64) (pos i64)) -> i64
@@ -1066,24 +1075,24 @@
                (f-run-find d s (dfa-bcls d) m0 pos n1 (row-of e) -2)
                (f-run d s (dfa-bcls d) m0 pos n1 (row-of e))))))))
 
-  ;; Leftmost-first forward search of s from offset pos (an empty match at pos is not accepted when noempty):
-  ;; afterwards word dfa-last (33) holds the end of the first match (-1 for none), dfa-stop (39) the scan stop, and
-  ;; word 87 holds the proven exact start offset (or -1 when reverse DFA is needed).
+  ;; Leftmost-first forward search of s from offset pos (no-op on empty DFA, undersized mem, or OOB pos).
   (def dfa-find ((d Dfa) (s str) (mem !i32-vec) (pos i64) (noempty bool)) -> !i32-vec
-    (let (((m0 !i32-vec) (put (put (put (put (put (put mem 33 -1) 36 0) 39 pos) 85 -1) 86 -1) 87 -1)))
-      (cond
-        ((and (dfa-anch d) (fx> pos 0)) m0)
-        ((and (dfa-no-assert d) (not (dfa-anch d)) (not noempty))
-         (let ((cached (at m0 60)))
-           (if (not (fx= cached -3))
-             (f-start d s m0 pos cached)
-             (let* (((m1 !i32-vec) (start-state d s m0 0 pos nil nil t))
-                    (e (at m1 30)))
-               (f-start d s m1 pos e)))))
-        (t
-         (let* (((m1 !i32-vec) (start-state d s m0 0 pos noempty nil (not (dfa-anch d))))
-                (e (at m1 30)))
-           (f-start d s m1 pos e))))))
+    (if (or (fx< pos 0) (fx> pos (len s)) (fx<= (dfa-mm d) 0) (fx< (len mem) (fx+ (dfa-base) (dfa-words d))))
+      mem
+      (let (((m0 !i32-vec) (put (put (put (put (put (put mem 33 -1) 36 0) 39 pos) 85 -1) 86 -1) 87 -1)))
+        (cond
+          ((and (dfa-anch d) (fx> pos 0)) m0)
+          ((and (dfa-no-assert d) (not (dfa-anch d)) (not noempty))
+           (let ((cached (at m0 60)))
+             (if (not (fx= cached -3))
+               (f-start d s m0 pos cached)
+               (let* (((m1 !i32-vec) (start-state d s m0 0 pos nil nil t))
+                      (e (at m1 30)))
+                 (f-start d s m1 pos e)))))
+          (t
+           (let* (((m1 !i32-vec) (start-state d s m0 0 pos noempty nil (not (dfa-anch d))))
+                  (e (at m1 30)))
+             (f-start d s m1 pos e)))))))
 
   ;; True when DFA d matches somewhere in s (or all of s when full), stopping at the first accepting offset.
   (def dfa-yes-no ((d Dfa) (s str) (full bool)) -> bool
@@ -1160,25 +1169,26 @@
            (e (at m1 30)))
       (if (and (fx< e 0) (fx= (fxand (fx- -2 e) 1) 1)) (put m1 33 lo) m1)))
 
-  ;; Start of the leftmost match that ends at offset e, no earlier than lo: the reversed program runs backwards from
-  ;; e and keeps its smallest accepting offset; afterwards word dfa-last holds it.
+  ;; Start of the leftmost match ending at e, no earlier than lo (no-op on empty DFA, undersized mem, or OOB range).
   (def dfa-match-start ((d Dfa) (s str) (mem !i32-vec) (e i64) (lo i64)) -> !i32-vec
-    (let* (((m0 !i32-vec) (put mem 33 -1))
-           (r80 (at m0 80))
-           ((m1 !i32-vec) (if (and (dfa-no-assert d) (not (fx= r80 -3)))
-                            (put m0 30 r80)
-                            (start-state d s m0 1 e nil nil nil)))
-           (e0 (at m1 30)))
-      (cond
-        ((dead-p e0) m1)
-        ((and (fx= e (len s)) (fx> e lo) (fx= (byte s (fx- e 1)) 10))
-         (let* ((row (row-of e0))
-                (sym (fx- (dfa-nsym d) 2))
-                (x (at m1 (fx+ row sym)))
-                ((m2 !i32-vec) (if (fx= x -1) (step d m1 row sym) (put m1 30 x)))
-                (e2 (at m2 30)))
-           (r-entry d s (dfa-bcls d) m2 e lo e2)))
-        (t (r-run d s (dfa-bcls d) m1 e lo (row-of e0))))))
+    (if (or (fx< lo 0) (fx< e lo) (fx> e (len s)) (fx<= (dfa-mm d) 0) (fx< (len mem) (fx+ (dfa-base) (dfa-words d))))
+      mem
+      (let* (((m0 !i32-vec) (put mem 33 -1))
+             (r80 (at m0 80))
+             ((m1 !i32-vec) (if (and (dfa-no-assert d) (not (fx= r80 -3)))
+                              (put m0 30 r80)
+                              (start-state d s m0 1 e nil nil nil)))
+             (e0 (at m1 30)))
+        (cond
+          ((dead-p e0) m1)
+          ((and (fx= e (len s)) (fx> e lo) (fx= (byte s (fx- e 1)) 10))
+           (let* ((row (row-of e0))
+                  (sym (fx- (dfa-nsym d) 2))
+                  (x (at m1 (fx+ row sym)))
+                  ((m2 !i32-vec) (if (fx= x -1) (step d m1 row sym) (put m1 30 x)))
+                  (e2 (at m2 30)))
+             (r-entry d s (dfa-bcls d) m2 e lo e2)))
+          (t (r-run d s (dfa-bcls d) m1 e lo (row-of e0)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Compile-time One-Pass Capture DFA (zero-backtracking, partial fixed-caps, early-exit)
@@ -1410,18 +1420,22 @@
   (def onepass-run ((op OnePass) (s str) (mem !i32-vec) (best i64) (k i64) (st i64) (e i64)) -> !i32-vec
     (let* ((fcaps (onepass-fcaps op))
            (nc (len fcaps))
-           ((m0 !i32-vec) (put (put mem best st) (fx+ best 1) e))
-           ((m1 !i32-vec) (cond
-                            ((fx= nc 0) (fill m0 (fx+ best 2) (fx+ best k) -1))
-                            ((fx= nc 2)
-                             (put (put m0 (fx+ best 2) (op-dec-slot (at fcaps 0) st e))
-                                  (fx+ best 3) (op-dec-slot (at fcaps 1) st e)))
-                            ((fx= nc 4)
-                             (let (((m0a !i32-vec) (put (put m0 (fx+ best 2) (op-dec-slot (at fcaps 0) st e))
-                                                        (fx+ best 3) (op-dec-slot (at fcaps 1) st e))))
-                               (put (put m0a (fx+ best 4) (op-dec-slot (at fcaps 2) st e))
-                                    (fx+ best 5) (op-dec-slot (at fcaps 3) st e))))
-                            (t (op-init-slots fcaps m0 (fx+ best 2) st e 0 nc)))))
-      (if (onepass-init-done op)
-        (put m1 2 1)
-        (op-loop (onepass-tab op) (onepass-bcls op) s m1 best st e 0 (onepass-nbc op))))))
+           (ml (len mem)))
+      (if (or (fx< best 0) (fx< k 2) (fx< ml 3) (fx< ml best) (fx> k (fx- ml best))
+              (fx< st 0) (fx< e st) (fx> e (len s)) (fx> (fx+ 2 nc) k))
+        mem
+        (let* (((m0 !i32-vec) (put (put mem best st) (fx+ best 1) e))
+               ((m1 !i32-vec) (cond
+                                ((fx= nc 0) (fill m0 (fx+ best 2) (fx+ best k) -1))
+                                ((fx= nc 2)
+                                 (put (put m0 (fx+ best 2) (op-dec-slot (at fcaps 0) st e))
+                                      (fx+ best 3) (op-dec-slot (at fcaps 1) st e)))
+                                ((fx= nc 4)
+                                 (let (((m0a !i32-vec) (put (put m0 (fx+ best 2) (op-dec-slot (at fcaps 0) st e))
+                                                            (fx+ best 3) (op-dec-slot (at fcaps 1) st e))))
+                                   (put (put m0a (fx+ best 4) (op-dec-slot (at fcaps 2) st e))
+                                        (fx+ best 5) (op-dec-slot (at fcaps 3) st e))))
+                                (t (op-init-slots fcaps m0 (fx+ best 2) st e 0 nc)))))
+          (if (onepass-init-done op)
+            (put m1 2 1)
+            (op-loop (onepass-tab op) (onepass-bcls op) s m1 best st e 0 (onepass-nbc op))))))))
