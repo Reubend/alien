@@ -3502,13 +3502,7 @@ function xaBeX64LowerBlksLoop(ord, airFn, ctx, st) {
         )
     );
     const stAl = (
-      (al_truthy(lhAlignP) &&
-        (al_truthy(xaCmodO2P(nth(2n, st))) ||
-          (!(xaBeLeafCtxOf(al_at(ctx, 1n)) === null)) ||
-          al_truthy((() => {
-            const nm = al_str(xaAirFnName(airFn));
-            return ((al_len(nm) >= 3n) ? stringEqAt(nm, 0n, "rt_") : null);
-          })())))
+      al_truthy(lhAlignP)
         ? xaBeX64Emit([(al_truthy(xaAirVHasAttrP(battrs, "lv-bce-fh")) ? 191n : 51n)], st)
         : st
     );

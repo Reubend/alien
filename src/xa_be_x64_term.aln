@@ -2256,7 +2256,7 @@
                            (and (null align-record) (not (fx= bid 0))
                                 (pairp battrs)
                                 (xa-air-v-has-attr-p battrs "loop-header"))))
-           (st-al (if (and lh-align-p (or (xa-cmod-o2-p (nth 2 st)) (not (null (xa-be-leaf-ctx-of (at ctx 1)))) (let ((nm (str (xa-air-fn-name air-fn)))) (and (fx>= (len nm) 3) (string-eq-at nm 0 "rt_"))))) (xa-be-x64-emit (list (if (xa-air-v-has-attr-p battrs "lv-bce-fh") 191 51)) st) st))
+           (st-al (if lh-align-p (xa-be-x64-emit (list (if (xa-air-v-has-attr-p battrs "lv-bce-fh") 191 51)) st) st))
            (st0a (xa-be-x64-emit (list 0 blbl) st-al))
            (jbl (if (and (fx> (vec-len ctx) 12) (not (null (at ctx 12))))
                   (get (at ctx 12) bid)

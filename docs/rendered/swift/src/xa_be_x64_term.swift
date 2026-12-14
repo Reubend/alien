@@ -3260,19 +3260,7 @@ func xaBeX64LowerBlksLoop(_ ord: Any?, _ airFn: Any?, _ ctx: Any?, _ st: Any?) -
                 !(bid == 0) &&
                 pairp(battrs) &&
                 (xaAirVHasAttrP(battrs, "loop-header")) != nil))
-        let stAl = ({
-            if (lhAlignP != nil &&
-                ((xaCmodO2P(nth(2, st))) != nil ||
-                    xaBeLeafCtxOf(ctx[1]) != nil ||
-                    ({
-                        let nm = String(xaAirFnName(airFn))
-                        return (Int64(nm.count) >= 3 && (stringEqAt(nm, 0, "rt_")) != nil)
-                    }()) != nil)) {
-                return xaBeX64Emit([((xaAirVHasAttrP(battrs, "lv-bce-fh")) != nil ? 191 : 51)], st)
-            } else {
-                return st
-            }
-        }())
+        let stAl = (lhAlignP != nil ? xaBeX64Emit([((xaAirVHasAttrP(battrs, "lv-bce-fh")) != nil ? 191 : 51)], st) : st)
         let st0a = xaBeX64Emit([0, blbl], stAl)
         let jbl = ((Int64(ctx.count) > 12 && ctx[12] != nil) ? ctx[12][bid] : nil)
         let st0 = (jbl == nil ? st0a : xaBeX64Emit([0, jbl], st0a))

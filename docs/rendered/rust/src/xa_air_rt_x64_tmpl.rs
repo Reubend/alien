@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 66 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -358,20 +358,66 @@ pub fn xa_air_m4b_tmpl_align_op_p(op: Val) -> Val {
 /// Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
 /// Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
 /// an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-pub fn xa_air_m4b_tmpl_align_p(ir: Val) -> Val {
+// local
+fn xa_air_m4b_tmpl_align_kind_loop(ir: Val, has16: Val) -> Val {
     if ir.is_none() {
-        None
+        if al_truthy(&(has16)) {
+            16
+        } else {
+            0
+        }
     } else if (numberp(head(head(ir))) && (head(head(ir)) == 191)) {
-        panic!("{}", "xa-air-m4b-tmpl-align-p: align32 (191) is unsupported in runtime routines");
+        32
     } else if al_truthy(&(xa_air_m4b_tmpl_align_op_p(head(head(ir))))) {
-        true
+        xa_air_m4b_tmpl_align_kind_loop(tail(ir), true)
     } else {
-        xa_air_m4b_tmpl_align_p(tail(ir))
+        xa_air_m4b_tmpl_align_kind_loop(tail(ir), has16)
     }
 }
 
-/// Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary (prevents 32B fetch/op-cache splits in
-/// aligned SIMD/AVX2 runtime loops such as `rt_w1x_eq_bytes_avx_val` and preserves 16-byte alignment invariants).
+/// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+pub fn xa_air_m4b_tmpl_align_kind(ir: Val) -> Val {
+    xa_air_m4b_tmpl_align_kind_loop(ir, None)
+}
+
+/// Backward-compatible predicate: true when the routine holds any alignment directive.
+pub fn xa_air_m4b_tmpl_align_p(ir: Val) -> Val {
+    (xa_air_m4b_tmpl_align_kind(ir) > 0)
+}
+
+/// Compute runtime routine padding for kind (65='A': 32B at -O2 / 16B at -O1; 66='B': 32B always; 85='U': 0).
+pub fn xa_air_m4b_rt_align_pad(kind: Val, mod_: Val, pos: Val) -> Val {
+    if (kind == 66) {
+        xa_align32_pad(pos)
+    } else if (kind == 65) {
+        if al_truthy(&(xa_cmod_o2_p(mod_))) {
+            xa_align32_pad(pos)
+        } else {
+            (al_wrap((16 - (pos & 15))) & 15)
+        }
+    } else if (kind == 85) {
+        0
+    } else {
+        xa_air_m4b_tmpl_corrupt()
+    }
+}
+
+/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+pub fn xa_air_m4b_tmpl_align_ak(sst: Val, ak: Val, mod_: Val) -> Val {
+    let pos = head(sst);
+    let pad = (if (ak == 32) { xa_align32_pad(pos) } else { (if (ak == 16) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
+        xa_align32_pad(pos)
+    } else {
+        (al_wrap((16 - (pos & 15))) & 15)
+    } } else { 0 }) });
+    if (pad == 0) {
+        sst
+    } else {
+        vec![al_wrap((pos + pad)), nth(1, sst), xa_push_nops_raw(pad, nth(2, sst))]
+    }
+}
+
+/// Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary.
 pub fn xa_air_m4b_tmpl_align(sst: Val) -> Val {
     let pos = head(sst);
     let pad = xa_align32_pad(pos);
@@ -759,7 +805,7 @@ pub fn xa_air_m4b_tmpl_link(index: Val, start: Val, mod_: Val, sst: Val, sdefs: 
     let ev = xa_air_m4b_tmpl_events(lut, s, xa_air_m4b_tmpl_skip_deps(s, al_wrap((hend + 1)), end), end, dict_2, 1, mod_, None);
     let labels = nth(2, ev);
     let bc = xa_air_m4b_tmpl_bclos(lut, s, head(ev), end, dict_2, None);
-    let sst1 = (if (kind == 65) { xa_air_m4b_tmpl_align(sst) } else { (if (kind == 85) { sst } else { xa_air_m4b_tmpl_corrupt() }) });
+    let sst1 = xa_air_m4b_tmpl_align_ak(sst, (if (kind == 66) { 32 } else { (if (kind == 65) { 16 } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) }) }), mod_);
     let pos = head(sst1);
     let df = xa_air_m4b_tmpl_defs(lut, s, head(bc), end, dict_2, labels, pos, nth(1, sst1), sdefs);
     let dt = xa_air_m4b_tmpl_data(lut, s, head(df), end, dict_2, labels, nth(1, ev));

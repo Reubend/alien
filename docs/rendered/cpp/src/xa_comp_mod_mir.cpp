@@ -1049,7 +1049,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_is_null(start)) {
       const auto res = xa_air_par_rt_compile_one(form, target_s, sigs, fn_lbl_map, data_map, mod, target, fpre);
       const auto opt = al_head(res);
-      const auto sst1 = al_if(al_truthy(xa_air_m4b_tmpl_align_p(opt)), [&]() { return xa_air_m4b_tmpl_align(sst); }, [&]() { return sst; });
+      const auto sst1 = xa_air_m4b_tmpl_align_ak(sst, xa_air_m4b_tmpl_align_kind(opt), mod);
       const auto nsst = xa_stream_add_fn_ir(opt, int64_t{0}, sst1);
       const auto nsdefs = xa_par_collect_str_defs(opt, al_nth(int64_t{1}, nsst), sdefs);
       const auto nbacc = al_if(al_is_null(bclo_tbl), [&]() { return bacc; }, [&]() { return al_cons(xa_air_rt_fn_bclo_list(al_nth(int64_t{2}, res), bclo_tbl), bacc); });
@@ -1784,19 +1784,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto bc = al_if(al_truthy(has_bc), [&]() { return xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict, nullptr); }, [&]() { return nullptr; });
   const auto i2 = al_if(al_truthy(has_bc), [&]() { return al_head(bc); }, [&]() { return i1; });
   const auto bclos = al_if(al_truthy(has_bc), [&]() { return al_tail(bc); }, [&]() { return nullptr; });
-  const auto pad = [&]() -> AlVal {
-    if (kind == int64_t{65}) {
-      if (al_truthy(xa_cmod_o2_p(mod))) {
-        return xa_align32_pad(pos);
-      } else {
-        return (al_fx_sub(int64_t{16}, (pos & int64_t{15})) & int64_t{15});
-      }
-    } else if (kind == int64_t{85}) {
-      return int64_t{0};
-    } else {
-      return xa_air_m4b_tmpl_corrupt();
-    }
-  }();
+  const auto pad = xa_air_m4b_rt_align_pad(kind, mod, pos);
   const auto pos1 = al_fx_add(pos, pad);
   const auto acc1 = al_if((pad == int64_t{0}), [&]() { return acc; }, [&]() { return xa_push_nops_raw(pad, acc); });
   const auto df = xa_comp_tmpl_defs_direct(lut, s, i2, end, dict, labels, vbase, pos1, gtbl);
@@ -1896,7 +1884,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     const auto mf = al_nth(int64_t{0}, r);
     const auto pos1 = al_nth(int64_t{1}, r);
-    const auto cpad = al_if(al_truthy(xa_cmod_o2_p(cmodp)), [&]() { return xa_align32_pad(pos1); }, [&]() { return (al_fx_sub(int64_t{16}, (pos1 & int64_t{15})) & int64_t{15}); });
+    const auto cpad = xa_align32_pad(pos1);
     const auto pos2 = al_fx_add(pos1, cpad);
     const auto acc2 = xa_push_nops(cpad, al_nth(int64_t{2}, r));
     const auto csyms = xa_cmod_xcmsymord(mf);
@@ -2076,19 +2064,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto bc = al_if(al_truthy(has_bc), [&]() { return xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict, nullptr); }, [&]() { return nullptr; });
   const auto i2 = al_if(al_truthy(has_bc), [&]() { return al_head(bc); }, [&]() { return i1; });
   const auto bclos = al_if(al_truthy(has_bc), [&]() { return al_tail(bc); }, [&]() { return nullptr; });
-  const auto pad = [&]() -> AlVal {
-    if (kind == int64_t{65}) {
-      if (al_truthy(xa_cmod_o2_p(mod))) {
-        return xa_align32_pad(pos);
-      } else {
-        return (al_fx_sub(int64_t{16}, (pos & int64_t{15})) & int64_t{15});
-      }
-    } else if (kind == int64_t{85}) {
-      return int64_t{0};
-    } else {
-      return xa_air_m4b_tmpl_corrupt();
-    }
-  }();
+  const auto pad = xa_air_m4b_rt_align_pad(kind, mod, pos);
   const auto pos1 = al_fx_add(pos, pad);
   const auto acc1 = al_if((pad == int64_t{0}), [&]() { return acc; }, [&]() { return xa_push_nops_raw(pad, acc); });
   const auto df = xa_comp_tmpl_defs(lut, s, i2, end, dict, labels, pos1, sdefs);

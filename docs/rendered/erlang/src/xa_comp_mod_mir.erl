@@ -453,10 +453,7 @@ xa_air_par_rt_lower_compile_loop_fpre(Rforms, TargetS, Sigs, BcloTbl, FnLblMap, 
                 true ->
                     Res = xa_air_par_rt_compile_one(Form, TargetS, Sigs, FnLblMap, DataMap, Mod, Target, Fpre),
                     Opt = al_car(Res),
-                    Sst1 = case al_truthy(xa_air_m4b_tmpl_align_p(Opt)) of
-                        true -> xa_air_m4b_tmpl_align(Sst);
-                        false -> Sst
-                    end,
+                    Sst1 = xa_air_m4b_tmpl_align_ak(Sst, xa_air_m4b_tmpl_align_kind(Opt), Mod),
                     Nsst = xa_stream_add_fn_ir(Opt, 0, Sst1),
                     Nsdefs = xa_par_collect_str_defs(Opt, al_nth(1, Nsst), Sdefs),
                     Nbacc = case (BcloTbl =:= nil orelse BcloTbl =:= []) of
@@ -1112,16 +1109,7 @@ xa_comp_tmpl_link_direct(Index, Start, CurId, Mod, Vbase, Pos, Acc, Gtbl) ->
         true -> al_cdr(Bc);
         false -> nil
     end,
-    Pad = case (Kind =:= 65) of
-        true -> case al_truthy(xa_cmod_o2_p(Mod)) of
-            true -> xa_align32_pad(Pos);
-            false -> (al_wrap((16 - (Pos band 15))) band 15)
-        end;
-        false -> case (Kind =:= 85) of
-            true -> 0;
-            false -> xa_air_m4b_tmpl_corrupt()
-        end
-    end,
+    Pad = xa_air_m4b_rt_align_pad(Kind, Mod, Pos),
     Pos1 = al_wrap((Pos + Pad)),
     Acc1 = case (Pad =:= 0) of
         true -> Acc;
@@ -1241,10 +1229,7 @@ xa_comp_rt_stream_buckets(Bmap, K, Nworkers, Id0, Cmodp, CmodEmpty, Tmpl, Vbase,
             ),
             Mf = al_nth(0, R),
             Pos1 = al_nth(1, R),
-            Cpad = case al_truthy(xa_cmod_o2_p(Cmodp)) of
-                true -> xa_align32_pad(Pos1);
-                false -> (al_wrap((16 - (Pos1 band 15))) band 15)
-            end,
+            Cpad = xa_align32_pad(Pos1),
             Pos2 = al_wrap((Pos1 + Cpad)),
             Acc2 = xa_push_nops(Cpad, al_nth(2, R)),
             Csyms = xa_cmod_xcmsymord(Mf),
@@ -1432,16 +1417,7 @@ xa_comp_tmpl_link_fast(Index, Start, CurId, Mod, Pos, Acc, Sdefs) ->
         true -> al_cdr(Bc);
         false -> nil
     end,
-    Pad = case (Kind =:= 65) of
-        true -> case al_truthy(xa_cmod_o2_p(Mod)) of
-            true -> xa_align32_pad(Pos);
-            false -> (al_wrap((16 - (Pos band 15))) band 15)
-        end;
-        false -> case (Kind =:= 85) of
-            true -> 0;
-            false -> xa_air_m4b_tmpl_corrupt()
-        end
-    end,
+    Pad = xa_air_m4b_rt_align_pad(Kind, Mod, Pos),
     Pos1 = al_wrap((Pos + Pad)),
     Acc1 = case (Pad =:= 0) of
         true -> Acc;

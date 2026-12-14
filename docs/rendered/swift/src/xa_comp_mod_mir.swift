@@ -438,7 +438,7 @@ private func xaAirParRtLowerCompileLoopFpre(_ rforms: Any?, _ targetS: Any?, _ s
         if start == nil {
             let res = xaAirParRtCompileOne(form, targetS, sigs, fnLblMap, dataMap, mod, target, fpre)
             let opt = res.0
-            let sst1 = (xaAirM4bTmplAlignP(opt) != nil ? xaAirM4bTmplAlign(sst) : sst)
+            let sst1 = xaAirM4bTmplAlignAk(sst, xaAirM4bTmplAlignKind(opt), mod)
             let nsst = xaStreamAddFnIr(opt, 0, sst1)
             let nsdefs = xaParCollectStrDefs(opt, nth(1, nsst), sdefs)
             let nbacc = (bcloTbl == nil ? bacc : (xaAirRtFnBcloList(nth(2, res), bcloTbl), bacc))
@@ -1024,19 +1024,7 @@ private func xaCompTmplLinkDirect(_ index: Any?, _ start: Any?, _ curId: Any?, _
     let bc = (hasBc != nil ? xaAirM4bTmplBclos(lut, s, i1, end, dict, nil) : nil)
     let i2 = (hasBc != nil ? bc.0 : i1)
     let bclos = (hasBc != nil ? bc.1 : nil)
-    let pad = ({
-        if kind == 65 {
-            if xaCmodO2P(mod) != nil {
-                return xaAlign32Pad(pos)
-            } else {
-                return (16 - (pos & 15)) & 15
-            }
-        } else if kind == 85 {
-            return 0
-        } else {
-            return xaAirM4bTmplCorrupt()
-        }
-    }())
+    let pad = xaAirM4bRtAlignPad(kind, mod, pos)
     let pos1 = pos + pad
     let acc1 = (pad == 0 ? acc : xaPushNopsRaw(pad, acc))
     let df = xaCompTmplDefsDirect(lut, s, i2, end, dict, labels, vbase, pos1, gtbl)
@@ -1124,7 +1112,7 @@ private func xaCompRtStreamBuckets(_ bmap: Any?, _ k: Any?, _ nworkers: Any?, _ 
         )
         let mf = nth(0, r)
         let pos1 = nth(1, r)
-        let cpad = (xaCmodO2P(cmodp) != nil ? xaAlign32Pad(pos1) : (16 - (pos1 & 15)) & 15)
+        let cpad = xaAlign32Pad(pos1)
         let pos2 = pos1 + cpad
         let acc2 = xaPushNops(cpad, nth(2, r))
         let csyms = xaCmodXcmsymord(mf)
@@ -1260,19 +1248,7 @@ func xaCompTmplLinkFast(_ index: Any?, _ start: Any?, _ curId: Any?, _ mod: Any?
     let bc = (hasBc != nil ? xaAirM4bTmplBclos(lut, s, i1, end, dict, nil) : nil)
     let i2 = (hasBc != nil ? bc.0 : i1)
     let bclos = (hasBc != nil ? bc.1 : nil)
-    let pad = ({
-        if kind == 65 {
-            if xaCmodO2P(mod) != nil {
-                return xaAlign32Pad(pos)
-            } else {
-                return (16 - (pos & 15)) & 15
-            }
-        } else if kind == 85 {
-            return 0
-        } else {
-            return xaAirM4bTmplCorrupt()
-        }
-    }())
+    let pad = xaAirM4bRtAlignPad(kind, mod, pos)
     let pos1 = pos + pad
     let acc1 = (pad == 0 ? acc : xaPushNopsRaw(pad, acc))
     let df = xaCompTmplDefs(lut, s, i2, end, dict, labels, pos1, sdefs)

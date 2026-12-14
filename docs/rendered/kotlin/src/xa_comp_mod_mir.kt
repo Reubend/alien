@@ -439,7 +439,7 @@ private fun xaAirParRtLowerCompileLoopFpre(rforms: Any?, targetS: Any?, sigs: An
         if (start == null) {
             val res = xaAirParRtCompileOne(form, targetS, sigs, fnLblMap, dataMap, mod, target, fpre)
             val opt = res.first
-            val sst1 = if (xaAirM4bTmplAlignP(opt) != null) xaAirM4bTmplAlign(sst) else sst
+            val sst1 = xaAirM4bTmplAlignAk(sst, xaAirM4bTmplAlignKind(opt), mod)
             val nsst = xaStreamAddFnIr(opt, 0L, sst1)
             val nsdefs = xaParCollectStrDefs(opt, nth(1L, nsst), sdefs)
             val nbacc = if (bcloTbl == null) bacc else Pair(xaAirRtFnBcloList(nth(2L, res), bcloTbl), bacc)
@@ -1035,23 +1035,7 @@ private fun xaCompTmplLinkDirect(index: Any?, start: Any?, curId: Any?, mod: Any
     val bc = if (hasBc != null) xaAirM4bTmplBclos(lut, s, i1, end, dict, null) else null
     val i2 = if (hasBc != null) bc.first else i1
     val bclos = if (hasBc != null) bc.second else null
-    val pad = run {
-        when {
-            kind == 65L -> {
-                if (xaCmodO2P(mod) != null) {
-                    xaAlign32Pad(pos)
-                } else {
-                    (16L - (pos and 15L)) and 15L
-                }
-            }
-            kind == 85L -> {
-                0L
-            }
-            else -> {
-                xaAirM4bTmplCorrupt()
-            }
-        }
-    }
+    val pad = xaAirM4bRtAlignPad(kind, mod, pos)
     val pos1 = pos + pad
     val acc1 = if (pad == 0L) acc else xaPushNopsRaw(pad, acc)
     val df = xaCompTmplDefsDirect(lut, s, i2, end, dict, labels, vbase, pos1, gtbl)
@@ -1143,7 +1127,7 @@ private fun xaCompRtStreamBuckets(bmap: Any?, k: Any?, nworkers: Any?, id0: Any?
         )
         val mf = nth(0L, r)
         val pos1 = nth(1L, r)
-        val cpad = if (xaCmodO2P(cmodp) != null) xaAlign32Pad(pos1) else (16L - (pos1 and 15L)) and 15L
+        val cpad = xaAlign32Pad(pos1)
         val pos2 = pos1 + cpad
         val acc2 = xaPushNops(cpad, nth(2L, r))
         val csyms = xaCmodXcmsymord(mf)
@@ -1287,23 +1271,7 @@ fun xaCompTmplLinkFast(index: Any?, start: Any?, curId: Any?, mod: Any?, pos: An
     val bc = if (hasBc != null) xaAirM4bTmplBclos(lut, s, i1, end, dict, null) else null
     val i2 = if (hasBc != null) bc.first else i1
     val bclos = if (hasBc != null) bc.second else null
-    val pad = run {
-        when {
-            kind == 65L -> {
-                if (xaCmodO2P(mod) != null) {
-                    xaAlign32Pad(pos)
-                } else {
-                    (16L - (pos and 15L)) and 15L
-                }
-            }
-            kind == 85L -> {
-                0L
-            }
-            else -> {
-                xaAirM4bTmplCorrupt()
-            }
-        }
-    }
+    val pad = xaAirM4bRtAlignPad(kind, mod, pos)
     val pos1 = pos + pad
     val acc1 = if (pad == 0L) acc else xaPushNopsRaw(pad, acc)
     val df = xaCompTmplDefs(lut, s, i2, end, dict, labels, pos1, sdefs)

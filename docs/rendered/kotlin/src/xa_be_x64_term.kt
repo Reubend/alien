@@ -3660,19 +3660,7 @@ fun xaBeX64LowerBlksLoop(ord: Any?, airFn: Any?, ctx: Any?, st: Any?): Any? {
                 !(bid == 0L) &&
                 pairp(battrs) &&
                 (xaAirVHasAttrP(battrs, "loop-header")) != null))
-        val stAl = run {
-            if (lhAlignP != null &&
-                ((xaCmodO2P(nth(2L, st))) != null ||
-                    xaBeLeafCtxOf(ctx[1]) != null ||
-                    (run {
-                        val nm = xaAirFnName(airFn).toString()
-                        (nm.length >= 3L && (stringEqAt(nm, 0L, "rt_")) != null)
-                    }) != null)) {
-                xaBeX64Emit(listOf(if ((xaAirVHasAttrP(battrs, "lv-bce-fh")) != null) 191L else 51L), st)
-            } else {
-                st
-            }
-        }
+        val stAl = if (lhAlignP != null) xaBeX64Emit(listOf(if ((xaAirVHasAttrP(battrs, "lv-bce-fh")) != null) 191L else 51L), st) else st
         val st0a = xaBeX64Emit(listOf(0L, blbl), stAl)
         val jbl = if (ctx.size > 12L && ctx[12] != null) ctx[12][bid] else null
         val st0 = if (jbl == null) st0a else xaBeX64Emit(listOf(0L, jbl), st0a)

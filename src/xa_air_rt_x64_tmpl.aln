@@ -262,16 +262,38 @@
 ;; Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
 ;; Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
 ;; an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-(def xa-air-m4b-tmpl-align-p (ir)
+(def- xa-air-m4b-tmpl-align-kind-loop (ir has16)
   (cond
-    ((null ir) nil)
-    ((and (numberp (car (car ir))) (fx= (car (car ir)) 191))
-     (error "xa-air-m4b-tmpl-align-p: align32 (191) is unsupported in runtime routines"))
-    ((xa-air-m4b-tmpl-align-op-p (car (car ir))) t)
-    (t (xa-air-m4b-tmpl-align-p (cdr ir)))))
+    ((null ir) (if has16 16 0))
+    ((and (numberp (car (car ir))) (fx= (car (car ir)) 191)) 32)
+    ((xa-air-m4b-tmpl-align-op-p (car (car ir))) (xa-air-m4b-tmpl-align-kind-loop (cdr ir) t))
+    (t (xa-air-m4b-tmpl-align-kind-loop (cdr ir) has16))))
 
-;; Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary (prevents 32B fetch/op-cache splits in
-;; aligned SIMD/AVX2 runtime loops such as `rt_w1x_eq_bytes_avx_val` and preserves 16-byte alignment invariants).
+;; Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+(def xa-air-m4b-tmpl-align-kind (ir) (xa-air-m4b-tmpl-align-kind-loop ir nil))
+
+;; Backward-compatible predicate: true when the routine holds any alignment directive.
+(def xa-air-m4b-tmpl-align-p (ir) (fx> (xa-air-m4b-tmpl-align-kind ir) 0))
+
+;; Compute runtime routine padding for kind (65='A': 32B at -O2 / 16B at -O1; 66='B': 32B always; 85='U': 0).
+(def xa-air-m4b-rt-align-pad (kind mod pos)
+  (cond
+    ((fx= kind 66) (xa-align32-pad pos))
+    ((fx= kind 65) (if (xa-cmod-o2-p mod) (xa-align32-pad pos) (fxand (fx- 16 (fxand pos 15)) 15)))
+    ((fx= kind 85) 0)
+    (t (xa-air-m4b-tmpl-corrupt))))
+
+;; Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+(def xa-air-m4b-tmpl-align-ak (sst ak mod)
+  (let* ((pos (car sst))
+         (pad (cond ((fx= ak 32) (xa-align32-pad pos))
+                    ((fx= ak 16) (if (xa-cmod-o2-p mod) (xa-align32-pad pos) (fxand (fx- 16 (fxand pos 15)) 15)))
+                    (t 0))))
+    (if (fx= pad 0)
+      sst
+      (list (fx+ pos pad) (nth 1 sst) (xa-push-nops-raw pad (nth 2 sst))))))
+
+;; Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary.
 (def xa-air-m4b-tmpl-align (sst)
   (let* ((pos (car sst))
          (pad (xa-align32-pad pos)))
@@ -544,7 +566,7 @@
          (ev (xa-air-m4b-tmpl-events lut s (xa-air-m4b-tmpl-skip-deps s (fx+ hend 1) end) end dict 1 mod nil))
          (labels (nth 2 ev))
          (bc (xa-air-m4b-tmpl-bclos lut s (car ev) end dict nil))
-         (sst1 (cond ((fx= kind 65) (xa-air-m4b-tmpl-align sst)) ((fx= kind 85) sst) (t (xa-air-m4b-tmpl-corrupt))))
+         (sst1 (xa-air-m4b-tmpl-align-ak sst (cond ((fx= kind 66) 32) ((fx= kind 65) 16) ((fx= kind 85) 0) (t (xa-air-m4b-tmpl-corrupt))) mod))
          (pos (car sst1))
          (df (xa-air-m4b-tmpl-defs lut s (car bc) end dict labels pos (nth 1 sst1) sdefs))
          (dt (xa-air-m4b-tmpl-data lut s (car df) end dict labels (nth 1 ev)))

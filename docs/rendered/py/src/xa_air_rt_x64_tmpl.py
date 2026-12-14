@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 62 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 66 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -310,18 +310,52 @@ def xa_air_m4b_tmpl_align_op_p(op):
 # Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
 # Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
 # an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-def xa_air_m4b_tmpl_align_p(ir):
+# local
+def xa_air_m4b_tmpl_align_kind_loop(ir, has16):
     if (ir is None):
-        return None
+        if al_truthy(has16):
+            return 16
+        else:
+            return 0
     elif (numberp(head(head(ir))) and al_num_eq(head(head(ir)), 191)):
-        raise RuntimeError("xa-air-m4b-tmpl-align-p: align32 (191) is unsupported in runtime routines")
+        return 32
     elif al_truthy(xa_air_m4b_tmpl_align_op_p(head(head(ir)))):
-        return True
+        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), True)
     else:
-        return xa_air_m4b_tmpl_align_p(tail(ir))
+        return xa_air_m4b_tmpl_align_kind_loop(tail(ir), has16)
 
-# Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary (prevents 32B fetch/op-cache splits in
-# aligned SIMD/AVX2 runtime loops such as `rt_w1x_eq_bytes_avx_val` and preserves 16-byte alignment invariants).
+# Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+def xa_air_m4b_tmpl_align_kind(ir):
+    return xa_air_m4b_tmpl_align_kind_loop(ir, None)
+
+# Backward-compatible predicate: true when the routine holds any alignment directive.
+def xa_air_m4b_tmpl_align_p(ir):
+    return al_bool((xa_air_m4b_tmpl_align_kind(ir) > 0))
+
+# Compute runtime routine padding for kind (65='A': 32B at -O2 / 16B at -O1; 66='B': 32B always; 85='U': 0).
+def xa_air_m4b_rt_align_pad(kind, mod, pos):
+    if al_num_eq(kind, 66):
+        return xa_align32_pad(pos)
+    elif al_num_eq(kind, 65):
+        if al_truthy(xa_cmod_o2_p(mod)):
+            return xa_align32_pad(pos)
+        else:
+            return (al_wrap((16 - (pos & 15))) & 15)
+    elif al_num_eq(kind, 85):
+        return 0
+    else:
+        return xa_air_m4b_tmpl_corrupt()
+
+# Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+def xa_air_m4b_tmpl_align_ak(sst, ak, mod):
+    pos = head(sst)
+    pad = (xa_align32_pad(pos) if al_num_eq(ak, 32) else ((xa_align32_pad(pos) if al_truthy(xa_cmod_o2_p(mod)) else (al_wrap((16 - (pos & 15))) & 15)) if al_num_eq(ak, 16) else 0))
+    if al_num_eq(pad, 0):
+        return sst
+    else:
+        return [al_wrap((pos + pad)), nth(1, sst), xa_push_nops_raw(pad, nth(2, sst))]
+
+# Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary.
 def xa_air_m4b_tmpl_align(sst):
     pos = head(sst)
     pad = xa_align32_pad(pos)
@@ -639,7 +673,7 @@ def xa_air_m4b_tmpl_link(index, start, mod, sst, sdefs):
     ev = xa_air_m4b_tmpl_events(lut, s, xa_air_m4b_tmpl_skip_deps(s, al_wrap((hend + 1)), end), end, dict_2, 1, mod, None)
     labels = nth(2, ev)
     bc = xa_air_m4b_tmpl_bclos(lut, s, head(ev), end, dict_2, None)
-    sst1 = (xa_air_m4b_tmpl_align(sst) if al_num_eq(kind, 65) else (sst if al_num_eq(kind, 85) else xa_air_m4b_tmpl_corrupt()))
+    sst1 = xa_air_m4b_tmpl_align_ak(sst, (32 if al_num_eq(kind, 66) else (16 if al_num_eq(kind, 65) else (0 if al_num_eq(kind, 85) else xa_air_m4b_tmpl_corrupt()))), mod)
     pos = head(sst1)
     df = xa_air_m4b_tmpl_defs(lut, s, head(bc), end, dict_2, labels, pos, nth(1, sst1), sdefs)
     dt = xa_air_m4b_tmpl_data(lut, s, head(df), end, dict_2, labels, nth(1, ev))

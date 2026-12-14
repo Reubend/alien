@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 66 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -547,20 +547,74 @@ func xaAirM4bTmplAlignOpP(op any) any {
 // Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
 // Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
 // an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-func xaAirM4bTmplAlignP(ir any) any {
+// local
+func xaAirM4bTmplAlignKindLoop(ir any, has16 any) any {
 	if (ir == nil) {
-		return nil
+		if alTruthy(has16) {
+			return 16
+		} else {
+			return 0
+		}
 	} else if (numberp(alHead(alHead(ir))) && (alHead(alHead(ir)) == 191)) {
-		panic("xa-air-m4b-tmpl-align-p: align32 (191) is unsupported in runtime routines")
+		return 32
 	} else if alTruthy(xaAirM4bTmplAlignOpP(alHead(alHead(ir)))) {
-		return true
+		return xaAirM4bTmplAlignKindLoop(alTail(ir), true)
 	} else {
-		return xaAirM4bTmplAlignP(alTail(ir))
+		return xaAirM4bTmplAlignKindLoop(alTail(ir), has16)
 	}
 }
 
-// Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary (prevents 32B fetch/op-cache splits in
-// aligned SIMD/AVX2 runtime loops such as `rt_w1x_eq_bytes_avx_val` and preserves 16-byte alignment invariants).
+// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+func xaAirM4bTmplAlignKind(ir any) any {
+	return xaAirM4bTmplAlignKindLoop(ir, nil)
+}
+
+// Backward-compatible predicate: true when the routine holds any alignment directive.
+func xaAirM4bTmplAlignP(ir any) any {
+	return (xaAirM4bTmplAlignKind(ir) > 0)
+}
+
+// Compute runtime routine padding for kind (65='A': 32B at -O2 / 16B at -O1; 66='B': 32B always; 85='U': 0).
+func xaAirM4bRtAlignPad(kind any, mod any, pos any) any {
+	if (kind == 66) {
+		return xaAlign32Pad(pos)
+	} else if (kind == 65) {
+		if alTruthy(xaCmodO2P(mod)) {
+			return xaAlign32Pad(pos)
+		} else {
+			return (alWrap((16 - (pos & 15))) & 15)
+		}
+	} else if (kind == 85) {
+		return 0
+	} else {
+		return xaAirM4bTmplCorrupt()
+	}
+}
+
+// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+func xaAirM4bTmplAlignAk(sst any, ak any, mod any) any {
+	pos := alHead(sst)
+	pad := func() any {
+		if (ak == 32) {
+			return xaAlign32Pad(pos)
+		} else if (ak == 16) {
+			if alTruthy(xaCmodO2P(mod)) {
+				return xaAlign32Pad(pos)
+			} else {
+				return (alWrap((16 - (pos & 15))) & 15)
+			}
+		} else {
+			return 0
+		}
+	}()
+	if (pad == 0) {
+		return sst
+	} else {
+		return []any{alWrap((pos + pad)), nth(1, sst), xaPushNopsRaw(pad, nth(2, sst))}
+	}
+}
+
+// Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary.
 func xaAirM4bTmplAlign(sst any) any {
 	pos := alHead(sst)
 	pad := xaAlign32Pad(pos)
@@ -1037,15 +1091,21 @@ func xaAirM4bTmplLink(index any, start any, mod any, sst any, sdefs any) any {
 	)
 	labels := nth(2, ev)
 	bc := xaAirM4bTmplBclos(lut, s, alHead(ev), end, dict, nil)
-	sst1 := func() any {
-		if (kind == 65) {
-			return xaAirM4bTmplAlign(sst)
-		} else if (kind == 85) {
-			return sst
-		} else {
-			return xaAirM4bTmplCorrupt()
-		}
-	}()
+	sst1 := xaAirM4bTmplAlignAk(
+		sst,
+		func() any {
+			if (kind == 66) {
+				return 32
+			} else if (kind == 65) {
+				return 16
+			} else if (kind == 85) {
+				return 0
+			} else {
+				return xaAirM4bTmplCorrupt()
+			}
+		}(),
+		mod,
+	)
 	pos := alHead(sst1)
 	df := xaAirM4bTmplDefs(lut, s, alHead(bc), end, dict, labels, pos, nth(1, sst1), sdefs)
 	dt := xaAirM4bTmplData(lut, s, alHead(df), end, dict, labels, nth(1, ev))

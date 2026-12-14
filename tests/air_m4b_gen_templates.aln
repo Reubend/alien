@@ -251,7 +251,7 @@
                     (xa-air-m4b-gen-claim ev0 (map)) ev0)))
         (if (not (fx= (car segs) (car sst)))
           (error "AIR M4b runtime template size does not match the assembler layout")
-          (list (xa-air-m4b-gen-label (xa-air-rt-routine-name form)) (xa-air-m4b-tmpl-align-p ir) end-id
+          (list (xa-air-m4b-gen-label (xa-air-rt-routine-name form)) (xa-air-m4b-tmpl-align-kind ir) end-id
                 (xa-air-m4b-gen-sort evs nil) (xa-air-rt-fn-bclo-list (nth 2 res) (at ctx 4)) defs (car sst)
                 (cdr segs) data form
                 (xa-air-m4b-gen-deps form (at ctx 4) (nth 2 res))))))))
@@ -384,7 +384,7 @@
 ;; Encode one row as a record line. Returns (line dict pool).
 (def xa-air-m4b-gen-record (row o2-p counts dict pool)
   (let* ((nm (xa-air-m4b-gen-intern (car row) dict))
-         (hdr (cat (if (nth 1 row) "A" "U") (str (nth 2 row))))
+         (hdr (cat (cond ((fx= (nth 1 row) 32) "B") ((fx= (nth 1 row) 16) "A") (t "U")) (str (nth 2 row))))
          (head (list hdr (xa-air-m4b-gen-idx (car nm))))
          (deps (if o2-p (cons head (cdr nm)) (xa-air-m4b-gen-encode-deps (nth 10 row) (cdr nm) nil head)))
          (ev (xa-air-m4b-gen-events (nth 3 row) (cdr deps) (car deps)))

@@ -3451,13 +3451,7 @@ pub fn xa_be_x64_lower_blks_loop(ord: Val, air_fn: Val, ctx: Val, st: Val) -> Va
                 None
             }
         };
-        let st_al = if (al_truthy(&(lh_align_p)) &&
-                (al_truthy(&(xa_cmod_o2_p(nth(2, st)))) ||
-                    (!((xa_be_leaf_ctx_of(al_at(ctx, 1))).is_none())) ||
-                    al_truthy(&({
-                        let nm = xa_air_fn_name(air_fn).to_string();
-                        (if (nm.len() >= 3) { string_eq_at(nm, 0, "rt_") } else { None })
-                    })))) {
+        let st_al = if al_truthy(&(lh_align_p)) {
             xa_be_x64_emit(
                 vec![(if al_truthy(&(xa_air_v_has_attr_p(battrs, "lv-bce-fh"))) { 191 } else { 51 })],
                 st

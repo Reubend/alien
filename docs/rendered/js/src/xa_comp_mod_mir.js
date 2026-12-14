@@ -459,7 +459,7 @@ function xaAirParRtLowerCompileLoopFpre(rforms, targetS, sigs, bcloTbl, fnLblMap
     if ((start === null)) {
       const res = xaAirParRtCompileOne(form, targetS, sigs, fnLblMap, dataMap, mod, target, fpre);
       const opt = head(res);
-      const sst1 = (al_truthy(xaAirM4bTmplAlignP(opt)) ? xaAirM4bTmplAlign(sst) : sst);
+      const sst1 = xaAirM4bTmplAlignAk(sst, xaAirM4bTmplAlignKind(opt), mod);
       const nsst = xaStreamAddFnIr(opt, 0n, sst1);
       const nsdefs = xaParCollectStrDefs(opt, nth(1n, nsst), sdefs);
       const nbacc = ((bcloTbl === null) ? bacc : cons(xaAirRtFnBcloList(nth(2n, res), bcloTbl), bacc));
@@ -966,7 +966,7 @@ function xaCompTmplLinkDirect(index, start, curId, mod, vbase, pos, acc, gtbl) {
   const bc = (al_truthy(hasBc) ? xaAirM4bTmplBclos(lut, s, i1, end, dict_2, null) : null);
   const i2 = (al_truthy(hasBc) ? head(bc) : i1);
   const bclos = (al_truthy(hasBc) ? tail(bc) : null);
-  const pad = ((kind === 65n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()));
+  const pad = xaAirM4bRtAlignPad(kind, mod, pos);
   const pos1 = al_wrap((pos + pad));
   const acc1 = ((pad === 0n) ? acc : xaPushNopsRaw(pad, acc));
   const df = xaCompTmplDefsDirect(lut, s, i2, end, dict_2, labels, vbase, pos1, gtbl);
@@ -1036,7 +1036,7 @@ function xaCompRtStreamBuckets(bmap, k, nworkers, id0, cmodp, cmodEmpty, tmpl, v
     const r = xaCompRtStreamChunkLoop(st, baseId, xaAirM4bCmodSetId(cmodEmpty, baseId), vbase, pos, acc, gtbl, collectBcP, null, tmpl);
     const mf = nth(0n, r);
     const pos1 = nth(1n, r);
-    const cpad = (al_truthy(xaCmodO2P(cmodp)) ? xaAlign32Pad(pos1) : (al_wrap((16n - (pos1 & 15n))) & 15n));
+    const cpad = xaAlign32Pad(pos1);
     const pos2 = al_wrap((pos1 + cpad));
     const acc2 = xaPushNops(cpad, nth(2n, r));
     const csyms = xaCmodXcmsymord(mf);
@@ -1143,7 +1143,7 @@ function xaCompTmplLinkFast(index, start, curId, mod, pos, acc, sdefs) {
   const bc = (al_truthy(hasBc) ? xaAirM4bTmplBclos(lut, s, i1, end, dict_2, null) : null);
   const i2 = (al_truthy(hasBc) ? head(bc) : i1);
   const bclos = (al_truthy(hasBc) ? tail(bc) : null);
-  const pad = ((kind === 65n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()));
+  const pad = xaAirM4bRtAlignPad(kind, mod, pos);
   const pos1 = al_wrap((pos + pad));
   const acc1 = ((pad === 0n) ? acc : xaPushNopsRaw(pad, acc));
   const df = xaCompTmplDefs(lut, s, i2, end, dict_2, labels, pos1, sdefs);

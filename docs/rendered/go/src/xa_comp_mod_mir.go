@@ -625,7 +625,7 @@ func xaAirParRtLowerCompileLoopFpre(rforms any, targetS any, sigs any, bcloTbl a
 		if (start == nil) {
 			res := xaAirParRtCompileOne(form, targetS, sigs, fnLblMap, dataMap, mod, target, fpre)
 			opt := alHead(res)
-			sst1 := func() any { if alTruthy(xaAirM4bTmplAlignP(opt)) { return xaAirM4bTmplAlign(sst) }; return sst }()
+			sst1 := xaAirM4bTmplAlignAk(sst, xaAirM4bTmplAlignKind(opt), mod)
 			nsst := xaStreamAddFnIr(opt, 0, sst1)
 			nsdefs := xaParCollectStrDefs(opt, nth(1, nsst), sdefs)
 			nbacc := func() any { if (bcloTbl == nil) { return bacc }; return alCons(xaAirRtFnBcloList(nth(2, res), bcloTbl), bacc) }()
@@ -1234,19 +1234,7 @@ func xaCompTmplLinkDirect(index any, start any, curId any, mod any, vbase any, p
 	bc := func() any { if alTruthy(hasBc) { return xaAirM4bTmplBclos(lut, s, i1, end, dict, nil) }; return nil }()
 	i2 := func() any { if alTruthy(hasBc) { return alHead(bc) }; return i1 }()
 	bclos := func() any { if alTruthy(hasBc) { return alTail(bc) }; return nil }()
-	pad := func() any {
-		if (kind == 65) {
-			if alTruthy(xaCmodO2P(mod)) {
-				return xaAlign32Pad(pos)
-			} else {
-				return (alWrap((16 - (pos & 15))) & 15)
-			}
-		} else if (kind == 85) {
-			return 0
-		} else {
-			return xaAirM4bTmplCorrupt()
-		}
-	}()
+	pad := xaAirM4bRtAlignPad(kind, mod, pos)
 	pos1 := alWrap((pos + pad))
 	acc1 := func() any { if (pad == 0) { return acc }; return xaPushNopsRaw(pad, acc) }()
 	df := xaCompTmplDefsDirect(lut, s, i2, end, dict, labels, vbase, pos1, gtbl)
@@ -1346,7 +1334,7 @@ func xaCompRtStreamBuckets(bmap any, k any, nworkers any, id0 any, cmodp any, cm
 		)
 		mf := nth(0, r)
 		pos1 := nth(1, r)
-		cpad := func() any { if alTruthy(xaCmodO2P(cmodp)) { return xaAlign32Pad(pos1) }; return (alWrap((16 - (pos1 & 15))) & 15) }()
+		cpad := xaAlign32Pad(pos1)
 		pos2 := alWrap((pos1 + cpad))
 		acc2 := xaPushNops(cpad, nth(2, r))
 		csyms := xaCmodXcmsymord(mf)
@@ -1501,19 +1489,7 @@ func xaCompTmplLinkFast(index any, start any, curId any, mod any, pos any, acc a
 	bc := func() any { if alTruthy(hasBc) { return xaAirM4bTmplBclos(lut, s, i1, end, dict, nil) }; return nil }()
 	i2 := func() any { if alTruthy(hasBc) { return alHead(bc) }; return i1 }()
 	bclos := func() any { if alTruthy(hasBc) { return alTail(bc) }; return nil }()
-	pad := func() any {
-		if (kind == 65) {
-			if alTruthy(xaCmodO2P(mod)) {
-				return xaAlign32Pad(pos)
-			} else {
-				return (alWrap((16 - (pos & 15))) & 15)
-			}
-		} else if (kind == 85) {
-			return 0
-		} else {
-			return xaAirM4bTmplCorrupt()
-		}
-	}()
+	pad := xaAirM4bRtAlignPad(kind, mod, pos)
 	pos1 := alWrap((pos + pad))
 	acc1 := func() any { if (pad == 0) { return acc }; return xaPushNopsRaw(pad, acc) }()
 	df := xaCompTmplDefs(lut, s, i2, end, dict, labels, pos1, sdefs)

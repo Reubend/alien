@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 66 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -395,22 +395,62 @@ function xaAirM4bTmplAlignOpP(op) {
  * Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
  * an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
  */
-function xaAirM4bTmplAlignP(ir) {
+// local
+function xaAirM4bTmplAlignKindLoop(ir, has16) {
   if ((ir === null)) {
-    return null;
+    if (al_truthy(has16)) {
+      return 16n;
+    } else {
+      return 0n;
+    }
   } else if ((numberp(head(head(ir))) && (head(head(ir)) === 191n))) {
-    throw new Error("xa-air-m4b-tmpl-align-p: align32 (191) is unsupported in runtime routines");
+    return 32n;
   } else if (al_truthy(xaAirM4bTmplAlignOpP(head(head(ir))))) {
-    return true;
+    return xaAirM4bTmplAlignKindLoop(tail(ir), true);
   } else {
-    return xaAirM4bTmplAlignP(tail(ir));
+    return xaAirM4bTmplAlignKindLoop(tail(ir), has16);
   }
 }
 
-/**
- * Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary (prevents 32B fetch/op-cache splits in
- * aligned SIMD/AVX2 runtime loops such as `rt_w1x_eq_bytes_avx_val` and preserves 16-byte alignment invariants).
- */
+/** Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191). */
+function xaAirM4bTmplAlignKind(ir) {
+  return xaAirM4bTmplAlignKindLoop(ir, null);
+}
+
+/** Backward-compatible predicate: true when the routine holds any alignment directive. */
+function xaAirM4bTmplAlignP(ir) {
+  return al_bool((xaAirM4bTmplAlignKind(ir) > 0n));
+}
+
+/** Compute runtime routine padding for kind (65='A': 32B at -O2 / 16B at -O1; 66='B': 32B always; 85='U': 0). */
+function xaAirM4bRtAlignPad(kind, mod, pos) {
+  if ((kind === 66n)) {
+    return xaAlign32Pad(pos);
+  } else if ((kind === 65n)) {
+    if (al_truthy(xaCmodO2P(mod))) {
+      return xaAlign32Pad(pos);
+    } else {
+      return (al_wrap((16n - (pos & 15n))) & 15n);
+    }
+  } else if ((kind === 85n)) {
+    return 0n;
+  } else {
+    return xaAirM4bTmplCorrupt();
+  }
+}
+
+/** Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier. */
+function xaAirM4bTmplAlignAk(sst, ak, mod) {
+  const pos = head(sst);
+  const pad = ((ak === 32n) ? xaAlign32Pad(pos) : ((ak === 16n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : 0n));
+  if ((pad === 0n)) {
+    return sst;
+  } else {
+    return [al_wrap((pos + pad)), nth(1n, sst), xaPushNopsRaw(pad, nth(2n, sst))];
+  }
+}
+
+/** Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary. */
 function xaAirM4bTmplAlign(sst) {
   const pos = head(sst);
   const pad = xaAlign32Pad(pos);
@@ -803,7 +843,7 @@ function xaAirM4bTmplLink(index, start, mod, sst, sdefs) {
   const ev = xaAirM4bTmplEvents(lut, s, xaAirM4bTmplSkipDeps(s, al_wrap((hend + 1n)), end), end, dict_2, 1n, mod, null);
   const labels = nth(2n, ev);
   const bc = xaAirM4bTmplBclos(lut, s, head(ev), end, dict_2, null);
-  const sst1 = ((kind === 65n) ? xaAirM4bTmplAlign(sst) : ((kind === 85n) ? sst : xaAirM4bTmplCorrupt()));
+  const sst1 = xaAirM4bTmplAlignAk(sst, ((kind === 66n) ? 32n : ((kind === 65n) ? 16n : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()))), mod);
   const pos = head(sst1);
   const df = xaAirM4bTmplDefs(lut, s, head(bc), end, dict_2, labels, pos, nth(1n, sst1), sdefs);
   const dt = xaAirM4bTmplData(lut, s, head(df), end, dict_2, labels, nth(1n, ev));

@@ -412,7 +412,7 @@ fn xa_air_par_rt_lower_compile_loop_fpre(rforms: Val, target_s: Val, sigs: Val, 
         if start.is_none() {
             let res = xa_air_par_rt_compile_one(form, target_s, sigs, fn_lbl_map, data_map, mod_, target, fpre);
             let opt = head(res);
-            let sst1 = (if al_truthy(&(xa_air_m4b_tmpl_align_p(opt))) { xa_air_m4b_tmpl_align(sst) } else { sst });
+            let sst1 = xa_air_m4b_tmpl_align_ak(sst, xa_air_m4b_tmpl_align_kind(opt), mod_);
             let nsst = xa_stream_add_fn_ir(opt, 0, sst1);
             let nsdefs = xa_par_collect_str_defs(opt, nth(1, nsst), sdefs);
             let nbacc = if bclo_tbl.is_none() {
@@ -919,11 +919,7 @@ fn xa_comp_tmpl_link_direct(index: Val, start: Val, cur_id: Val, mod_: Val, vbas
     let bc = (if al_truthy(&(has_bc)) { xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict_2, None) } else { None });
     let i2 = (if al_truthy(&(has_bc)) { head(bc) } else { i1 });
     let bclos = (if al_truthy(&(has_bc)) { tail(bc) } else { None });
-    let pad = (if (kind == 65) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
-        xa_align32_pad(pos)
-    } else {
-        (al_wrap((16 - (pos & 15))) & 15)
-    } } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) });
+    let pad = xa_air_m4b_rt_align_pad(kind, mod_, pos);
     let pos1 = al_wrap((pos + pad));
     let acc1 = (if (pad == 0) { acc } else { xa_push_nops_raw(pad, acc) });
     let df = xa_comp_tmpl_defs_direct(lut, s, i2, end, dict_2, labels, vbase, pos1, gtbl);
@@ -1005,11 +1001,7 @@ fn xa_comp_rt_stream_buckets(bmap: Val, k: Val, nworkers: Val, id0: Val, cmodp: 
         let r = xa_comp_rt_stream_chunk_loop(st, base_id, xa_air_m4b_cmod_set_id(cmod_empty, base_id), vbase, pos, acc, gtbl, collect_bc_p, None, tmpl);
         let mf = nth(0, r);
         let pos1 = nth(1, r);
-        let cpad = if al_truthy(&(xa_cmod_o2_p(cmodp))) {
-            xa_align32_pad(pos1)
-        } else {
-            (al_wrap((16 - (pos1 & 15))) & 15)
-        };
+        let cpad = xa_align32_pad(pos1);
         let pos2 = al_wrap((pos1 + cpad));
         let acc2 = xa_push_nops(cpad, nth(2, r));
         let csyms = xa_cmod_xcmsymord(mf);
@@ -1116,11 +1108,7 @@ pub fn xa_comp_tmpl_link_fast(index: Val, start: Val, cur_id: Val, mod_: Val, po
     let bc = (if al_truthy(&(has_bc)) { xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict_2, None) } else { None });
     let i2 = (if al_truthy(&(has_bc)) { head(bc) } else { i1 });
     let bclos = (if al_truthy(&(has_bc)) { tail(bc) } else { None });
-    let pad = (if (kind == 65) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
-        xa_align32_pad(pos)
-    } else {
-        (al_wrap((16 - (pos & 15))) & 15)
-    } } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) });
+    let pad = xa_air_m4b_rt_align_pad(kind, mod_, pos);
     let pos1 = al_wrap((pos + pad));
     let acc1 = (if (pad == 0) { acc } else { xa_push_nops_raw(pad, acc) });
     let df = xa_comp_tmpl_defs(lut, s, i2, end, dict_2, labels, pos1, sdefs);

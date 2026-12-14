@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 66 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -817,20 +817,78 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Test whether a routine's IR contains alignment directives, whose padding depends on the routine's entry address.
 /// Both the live and the template path start such routines on a 16-byte boundary, so one layout serves every chunk;
 /// an align32 (191) would need a 32-byte start, so a runtime routine holding one fails closed.
-[[nodiscard]] AlVal xa_air_m4b_tmpl_align_p(auto ir) {
+// local
+[[nodiscard]] AlVal xa_air_m4b_tmpl_align_kind_loop(auto ir, auto has16) {
   if (al_is_null(ir)) {
-    return nullptr;
+    if (al_truthy(has16)) {
+      return int64_t{16};
+    } else {
+      return int64_t{0};
+    }
   } else if (al_is_int(al_head(al_head(ir))) && (al_head(al_head(ir)) == int64_t{191})) {
-    throw std::runtime_error(al_str("xa-air-m4b-tmpl-align-p: align32 (191) is unsupported in runtime routines"));
+    return int64_t{32};
   } else if (al_truthy(xa_air_m4b_tmpl_align_op_p(al_head(al_head(ir))))) {
-    return true;
+    return xa_air_m4b_tmpl_align_kind_loop(al_tail(ir), true);
   } else {
-    return xa_air_m4b_tmpl_align_p(al_tail(ir));
+    return xa_air_m4b_tmpl_align_kind_loop(al_tail(ir), has16);
   }
 }
 
-/// Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary (prevents 32B fetch/op-cache splits in
-/// aligned SIMD/AVX2 runtime loops such as `rt_w1x_eq_bytes_avx_val` and preserves 16-byte alignment invariants).
+/// Return the entry alignment requirement (0, 16, or 32) of a runtime routine's IR (32 if it holds align32 op 191).
+[[nodiscard]] AlVal xa_air_m4b_tmpl_align_kind(auto ir) {
+  return xa_air_m4b_tmpl_align_kind_loop(ir, nullptr);
+}
+
+/// Backward-compatible predicate: true when the routine holds any alignment directive.
+[[nodiscard]] AlVal xa_air_m4b_tmpl_align_p(auto ir) {
+  return (xa_air_m4b_tmpl_align_kind(ir) > int64_t{0});
+}
+
+/// Compute runtime routine padding for kind (65='A': 32B at -O2 / 16B at -O1; 66='B': 32B always; 85='U': 0).
+[[nodiscard]] AlVal xa_air_m4b_rt_align_pad(auto kind, auto mod, auto pos) {
+  if (kind == int64_t{66}) {
+    return xa_align32_pad(pos);
+  } else if (kind == int64_t{65}) {
+    if (al_truthy(xa_cmod_o2_p(mod))) {
+      return xa_align32_pad(pos);
+    } else {
+      return (al_fx_sub(int64_t{16}, (pos & int64_t{15})) & int64_t{15});
+    }
+  } else if (kind == int64_t{85}) {
+    return int64_t{0};
+  } else {
+    return xa_air_m4b_tmpl_corrupt();
+  }
+}
+
+/// Pad a runtime chunk's stream with NOPs according to alignment requirement ak (0, 16, or 32) and module tier.
+[[nodiscard]] AlVal xa_air_m4b_tmpl_align_ak(auto sst, auto ak, auto mod) {
+  const auto pos = al_head(sst);
+  const auto pad = [&]() -> AlVal {
+    if (ak == int64_t{32}) {
+      return xa_align32_pad(pos);
+    } else if (ak == int64_t{16}) {
+      if (al_truthy(xa_cmod_o2_p(mod))) {
+        return xa_align32_pad(pos);
+      } else {
+        return (al_fx_sub(int64_t{16}, (pos & int64_t{15})) & int64_t{15});
+      }
+    } else {
+      return int64_t{0};
+    }
+  }();
+  if (pad == int64_t{0}) {
+    return sst;
+  } else {
+    return al_list(
+      al_fx_add(pos, pad),
+      al_nth(int64_t{1}, sst),
+      xa_push_nops_raw(pad, al_nth(int64_t{2}, sst))
+    );
+  }
+}
+
+/// Pad a runtime chunk's stream with NOPs up to the next 32-byte boundary.
 [[nodiscard]] AlVal xa_air_m4b_tmpl_align(auto sst) {
   const auto pos = al_head(sst);
   const auto pad = xa_align32_pad(pos);
@@ -1351,15 +1409,21 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
   const auto labels = al_nth(int64_t{2}, ev);
   const auto bc = xa_air_m4b_tmpl_bclos(lut, s, al_head(ev), end, dict, nullptr);
-  const auto sst1 = [&]() -> AlVal {
-    if (kind == int64_t{65}) {
-      return xa_air_m4b_tmpl_align(sst);
-    } else if (kind == int64_t{85}) {
-      return sst;
-    } else {
-      return xa_air_m4b_tmpl_corrupt();
-    }
-  }();
+  const auto sst1 = xa_air_m4b_tmpl_align_ak(
+    sst,
+    [&]() -> AlVal {
+      if (kind == int64_t{66}) {
+        return int64_t{32};
+      } else if (kind == int64_t{65}) {
+        return int64_t{16};
+      } else if (kind == int64_t{85}) {
+        return int64_t{0};
+      } else {
+        return xa_air_m4b_tmpl_corrupt();
+      }
+    }(),
+    mod
+  );
   const auto pos = al_head(sst1);
   const auto df = xa_air_m4b_tmpl_defs(
     lut,
