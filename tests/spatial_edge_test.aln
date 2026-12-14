@@ -3,6 +3,8 @@
 ;;; degenerate/self-intersecting polygons, limit caps, and total predicates with zero raises.
 
 (import spatial :as sp)
+(import spatial_rtree :as sr)
+(import spatial_sort :as ss)
 (import result :as r)
 
 ;; Deterministic 32-bit LCG for trial variation.
@@ -264,10 +266,33 @@
                    ((r/Ok u) (match (sp/poly-area u) ((r/Ok a) (and (f64> a 400.0) (f64< a 430.0))) ((r/Err _) nil))))))))))
     (and ok-empty-nan ok-union)))
 
+;; Narrowing cast for forged-struct hostile tests under strict-types.
+(def- (forge-cast a b) ((x a)) -> b (let ((k 1)) (vec-ref (vec 0 x) k)))
+
+;; Verifies forged RTree negative item-IDs fail closed (no OOB/infinite loop) and spatial_sort guards invalid bounds/chunks.
+(def- check-rtree-and-sort-guards () -> bool
+  (let* ((lim (sp/spatial-default-limits))
+         (unit (f64-vec-from-list (list 0.0 0.0 1.0 1.0)))
+         (base (match (sr/rtree-build unit lim) ((r/Ok t0) t0) ((r/Err _) (error "build"))))
+         (tag (at (forge-cast base) 0))
+         ((f-oob sr/RTree) (forge-cast (vec tag 1 1 0 1 unit (i32-vec-from-list (list -999999)) unit (i32-vec-from-list (list 0 1 0)))))
+         ((f-loop sr/RTree) (forge-cast (vec tag 1 1 0 1 unit (i32-vec-from-list (list -1)) unit (i32-vec-from-list (list 0 1 0)))))
+         ((f-hi sr/RTree) (forge-cast (vec tag 1 1 0 1 unit (i32-vec-from-list (list 999)) unit (i32-vec-from-list (list 0 1 0)))))
+         (ok-rtree (and (r/err-p (sr/rtree-knn f-oob 0.5 0.5 1 lim))
+                        (r/err-p (sr/rtree-knn f-loop 0.5 0.5 1 lim))
+                        (r/err-p (sr/rtree-knn f-hi 0.5 0.5 1 lim))
+                        (r/err-p (sr/rtree-knn-batch f-loop (f64-vec-from-list (list 0.5 0.5)) 1 lim))))
+         (ok-sort (and (fx= (len (ss/kv-multiselect (f64-vec-make 10 0.0) 1 5 0)) 10)
+                       (fx= (len (ss/kv-multiselect (f64-vec-make 10 0.0) 1 5 -2)) 10)
+                       (fx= (len (ss/kv-sort (f64-vec-make 10 0.0) 0 10 100000)) 10)
+                       (fx= (len (ss/sort-i32-shifted (i32-vec-make 10 0) -1 20 100000)) 10)
+                       (fx= (len (ss/sort-pbuf (i32-vec-make 10 0) -1 20 100000)) 10))))
+    (and ok-rtree ok-sort)))
+
 ;; Pure entry point returning exact pass marker across -O2 and -O2 GC64K.
 (def main () -> str
   (let* ((fx (build-fixtures))
-         (ok (and (check-subnormal-and-knn-stack) (check-batch-and-overlay-stack)))
+         (ok (and (check-subnormal-and-knn-stack) (check-batch-and-overlay-stack) (check-rtree-and-sort-guards)))
          (n (run-trials 0 77319 fx)))
     (if (and ok (fx= n 51200))
       "SPATIAL_EDGE_OK TRIALS=51200 ALL_TESTS_PASSED"

@@ -1023,6 +1023,17 @@
                (fx= (f64-vec-len (is/interp-axis-solve! (forge-put ax 11 1000000000) ya (f64-vec-make 4 0.0))) 0))))
     (and grid-ok axis-ok)))
 
+;; Verifies ode_core check-teval rejects dim<=0 and non-finite endpoints, and rms-norm/err-norm guard mismatched lengths.
+(def reg-ode-core-guards () -> bool
+  (let ((v5 (f64-vec-make 5 1.0)) (v1 (f64-vec-make 1 1.0)) (v0 (f64-vec-make 0 0.0)))
+    (and (res/err-p (oc/check-teval v1 0.0 1.0 0))
+         (res/err-p (oc/check-teval v1 0.0 1.0 -3))
+         (res/err-p (oc/check-teval v1 (f64/ 0.0 0.0) 1.0 1))
+         (let ((rn (oc/rms-norm v5 v1))) (not (f64= rn rn)))
+         (f64= (oc/rms-norm v0 v0) 0.0)
+         (let ((en (oc/err-norm v1 v5 v1 1.0e-3 1.0e-6))) (not (f64= en en)))
+         (f64= (oc/err-norm v0 v0 v0 1.0e-3 1.0e-6) 0.0))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -1077,5 +1088,6 @@
                     (tally "rev-quad" (reg-rev-quad))
                     (tally "rev-ode" (reg-rev-ode))
                     (tally "ode-stage-assoc" (reg-ode-stage-assoc))
-                    (tally "forged-grid-axis" (reg-forged-grid-axis)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=49 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "forged-grid-axis" (reg-forged-grid-axis))
+                    (tally "ode-core-guards" (reg-ode-core-guards)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=50 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

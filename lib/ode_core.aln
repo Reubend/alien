@@ -158,6 +158,8 @@
     (let ((n (f64-vec-len te))
           (dir (if (f64< t1 t0) -1.0 1.0)))
       (cond
+        ((fx<= dim 0) (res/Err "ode: state dimension must be positive"))
+        ((not (and (finite-p t0) (finite-p t1))) (res/Err "ode: t0 and t1 must be finite"))
         ((fx> n (fx/ (ode-max-out) dim)) (res/Err "ode: t-eval output exceeds limit"))
         ((not (teval-loop te 0 n t0 t1 dir t0))
          (res/Err "ode: t-eval must be finite, sorted in the integration direction and inside [t0, t1]"))
@@ -184,14 +186,17 @@
   ;; RMS norm sqrt(sum((v / s)^2) / n) (the scipy.integrate norm); a sum of squares out of the safe range is redone
   ;; scaled by the largest ratio, so ratios up to the f64 limit neither overflow nor underflow.
   (def rms-norm ((v f64-vec) (s f64-vec)) -> f64
-    (let* ((n (f64-vec-len v))
-           (ss (sq-ratio v s 0 n 1.0 0.0)))
-      (if (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280))
-        (f64/ (f64sqrt ss) (f64sqrt (f64 n)))
-        (let ((mx (max-ratio v s 0 n 0.0)))
-          (if (or (f64= mx 0.0) (not (f64= (f64- mx mx) 0.0)))
-            mx
-            (f64* mx (f64/ (f64sqrt (sq-ratio v s 0 n mx 0.0)) (f64sqrt (f64 n)))))))))
+    (let ((n (f64-vec-len v)))
+      (cond
+        ((not (fx= (f64-vec-len s) n)) (f64/ 0.0 0.0))
+        ((fx= n 0) 0.0)
+        (t (let ((ss (sq-ratio v s 0 n 1.0 0.0)))
+             (if (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280))
+               (f64/ (f64sqrt ss) (f64sqrt (f64 n)))
+               (let ((mx (max-ratio v s 0 n 0.0)))
+                 (if (or (f64= mx 0.0) (not (f64= (f64- mx mx) 0.0)))
+                   mx
+                   (f64* mx (f64/ (f64sqrt (sq-ratio v s 0 n mx 0.0)) (f64sqrt (f64 n))))))))))))
 
   ;; Scale lanes atol + rtol * max(|y|, |y1|) for the error test without boxing scalar intermediates.
   (def- scale-loop ((y f64-vec) (y1 f64-vec) (rtol f64) (atol f64) (out !f64-vec) (i i64) (n i64)) -> f64-vec
@@ -216,11 +221,14 @@
 
   ;; Scaled RMS norm of the local error estimate e against old state y and new state y1.
   (def err-norm ((e f64-vec) (y f64-vec) (y1 f64-vec) (rtol f64) (atol f64)) -> f64
-    (let* ((n (f64-vec-len y))
-           (ss (err-sq-direct e y y1 rtol atol 0 n 0.0)))
-      (if (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280))
-        (f64/ (f64sqrt ss) (f64sqrt (f64 n)))
-        (rms-norm e (scale-loop y y1 rtol atol (f64-vec-make n 0.0) 0 n)))))
+    (let ((n (f64-vec-len y)))
+      (cond
+        ((or (not (fx= (f64-vec-len e) n)) (not (fx= (f64-vec-len y1) n))) (f64/ 0.0 0.0))
+        ((fx= n 0) 0.0)
+        (t (let ((ss (err-sq-direct e y y1 rtol atol 0 n 0.0)))
+             (if (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280))
+               (f64/ (f64sqrt ss) (f64sqrt (f64 n)))
+               (rms-norm e (scale-loop y y1 rtol atol (f64-vec-make n 0.0) 0 n))))))))
 
   ;; Smallest permitted step near t: ten units in the last place of t (scipy's min_step).
   (def min-step ((t f64)) -> f64
