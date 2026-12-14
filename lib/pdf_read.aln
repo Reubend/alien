@@ -268,13 +268,18 @@
   (def stream-data ((d Doc) (o po/Obj)) -> (r/Result str str)
     (bind ((res (r/Result str str)) (_w i64)) (stream-data-cost d o) res))
 
+  ;; Decodes a stream bounded by the smaller of the document's per-stream cap and cap.
+  (def- stream-data-cost-cap ((d Doc) (o po/Obj) (cap i64)) -> (values (r/Result str str) i64)
+    (let* ((ms (po/limits-max-stream (doc-limits d))) (eff (if (fx< cap ms) cap ms)))
+      (match (resolve d o)
+        ((po/PStream kv raw) (pf/decode-chain-cost raw (filter-steps d (po/PStream kv raw)) eff))
+        ((po/PErr m) (values (r/Err m) 0))
+        (_ (values (r/Err "pdf: not a stream") 0)))))
+
   ;; stream-data plus the work of the decode (pf/decode-chain-cost: at least the raw length), which callers that
   ;; keep a decoded-bytes budget charge whether or not the decode succeeds; 0 when no stream was decoded.
   (def stream-data-cost ((d Doc) (o po/Obj)) -> (values (r/Result str str) i64)
-    (match (resolve d o)
-      ((po/PStream kv raw) (pf/decode-chain-cost raw (filter-steps d (po/PStream kv raw)) (po/limits-max-stream (doc-limits d))))
-      ((po/PErr m) (values (r/Err m) 0))
-      (_ (values (r/Err "pdf: not a stream") 0))))
+    (stream-data-cost-cap d o (po/limits-max-stream (doc-limits d))))
 
   ;; Decodes a stream up to (not including) a trailing image codec; returns the bytes and the codec name ("" when
   ;; fully decoded).
@@ -611,7 +616,8 @@
     (if (or (null stms) (fx> used (po/limits-max-total (doc-limits d)))) m
       (let ((o (match (get (doc-xref d) (car stms)) ((XAt off _) (parse-at d (car stms) off)) (_ (po/PNull)))))
         (if (not (equal (po/dict-name o "Type" "") "ObjStm")) (los-loop d (cdr stms) m used)
-          (bind ((res (r/Result str str)) (w i64)) (stream-data-cost d o)
+          (bind ((res (r/Result str str)) (w i64))
+                (stream-data-cost-cap d o (fx- (po/limits-max-total (doc-limits d)) used))
             (match res
               ((r/Ok data)
                (let ((count (po/dict-int o "N" 0)) (first (po/dict-int o "First" 0)) (used2 (fx+ used w)))
@@ -814,11 +820,19 @@
   ;; charges to its budget. An array stops with "pdf: decoded content exceeds limit" once that work passes room or
   ;; the joined text the content cap, so its elements cannot decode for free.
   (def page-contents-cost ((d Doc) (p Page) (room i64)) -> (values (r/Result str str) i64)
-    (match (dict-res d (page-dict p) "Contents")
-      ((po/PStream kv raw) (stream-data-cost d (po/PStream kv raw)))
-      ((po/PArr xs) (contents-join d xs 0 (strbuf-new 4096) 0 room 0))
-      ((po/PErr m) (values (r/Err m) 0))
-      (_ (values (r/Ok "") 0))))
+    (let* ((cc (content-cap (doc-limits d))) (eff (if (fx< room cc) room cc)))
+      (match (dict-res d (page-dict p) "Contents")
+        ((po/PStream kv raw)
+         (bind ((res (r/Result str str)) (w i64)) (stream-data-cost-cap d (po/PStream kv raw) eff)
+           (match res
+             ((r/Err e)
+              (if (and (equal e "pdf: decoded stream exceeds limit") (fx< eff (po/limits-max-stream (doc-limits d))))
+                (values (r/Err "pdf: decoded content exceeds limit") w)
+                (values (r/Err e) w)))
+             (_ (values res w)))))
+        ((po/PArr xs) (contents-join d xs 0 (strbuf-new 4096) 0 room 0))
+        ((po/PErr m) (values (r/Err m) 0))
+        (_ (values (r/Ok "") 0)))))
 
   ;; The most decoded content one page may produce: the total limit, at most the 64 MiB runtime string cap.
   (def content-cap ((lim po/Limits)) -> i64 (let ((t1 (po/limits-max-total lim))) (if (fx< t1 67108863) t1 67108863)))
@@ -827,13 +841,23 @@
   ;; cap (total bounds the joined length) and room (spent is the decoding work so far).
   (def- contents-join ((d Doc) (xs (vec po/Obj)) (i i64) (sb !strbuf) (total i64) (room i64) (spent i64)) -> (values (r/Result str str) i64)
     (if (fx>= i (len xs)) (values (r/Ok (strbuf-to-str sb)) spent)
-      (bind ((res (r/Result str str)) (w i64)) (stream-data-cost d (at xs i))
-        (match res
-          ((r/Ok b)
-           (let* ((nl (if (and (fx> (len b) 0) (fx= (byte b (fx- (len b) 1)) 10)) 0 1)) (t2 (fx+ total (fx+ (len b) 1))) (s2 (fx+ spent (fx+ w nl))))
-             (if (or (fx> t2 (content-cap (doc-limits d))) (fx> s2 room)) (values (r/Err "pdf: decoded content exceeds limit") s2)
-               (contents-join d xs (fx+ i 1) (if (fx= nl 0) (strbuf-push-str! sb b) (strbuf-push-byte! (strbuf-push-str! sb b) 10)) t2 room s2))))
-          ((r/Err e) (if (equal e "pdf: not a stream") (contents-join d xs (fx+ i 1) sb total room (fx+ spent w)) (values (r/Err e) (fx+ spent w))))))))
+      (let* ((rem-out (fx- (content-cap (doc-limits d)) total))
+             (rem-work (fx- room spent))
+             (step-cap (if (fx< rem-out rem-work) rem-out rem-work)))
+        (if (fx< step-cap 0)
+          (values (r/Err "pdf: decoded content exceeds limit") spent)
+          (bind ((res (r/Result str str)) (w i64)) (stream-data-cost-cap d (at xs i) step-cap)
+            (match res
+              ((r/Ok b)
+               (let* ((nl (if (and (fx> (len b) 0) (fx= (byte b (fx- (len b) 1)) 10)) 0 1)) (t2 (fx+ total (fx+ (len b) 1))) (s2 (fx+ spent (fx+ w nl))))
+                 (if (or (fx> t2 (content-cap (doc-limits d))) (fx> s2 room)) (values (r/Err "pdf: decoded content exceeds limit") s2)
+                   (contents-join d xs (fx+ i 1) (if (fx= nl 0) (strbuf-push-str! sb b) (strbuf-push-byte! (strbuf-push-str! sb b) 10)) t2 room s2))))
+              ((r/Err e)
+               (cond
+                 ((equal e "pdf: not a stream") (contents-join d xs (fx+ i 1) sb total room (fx+ spent w)))
+                 ((and (equal e "pdf: decoded stream exceeds limit") (fx< step-cap (po/limits-max-stream (doc-limits d))))
+                  (values (r/Err "pdf: decoded content exceeds limit") (fx+ spent w)))
+                 (t (values (r/Err e) (fx+ spent w)))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Metadata

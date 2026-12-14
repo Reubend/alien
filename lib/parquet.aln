@@ -124,18 +124,24 @@
 
   ;; Decodes the definition levels of a chunk (empty when the column is required or has no nulls).
   (def- chunk-defs ((sc p/Scan) (mx i64)) -> (r/Result i64-vec str)
-    (if (or (fx= mx 0) (all-valid? (p/scan-pages sc))) (r/Ok (i64-vec-make 0 0))
-      (let ((d (p/fill-levels (p/scan-pages sc) nil mx (i64-vec-make (p/scan-entries sc) mx))))
-        (if (levels-ok? (p/scan-pages sc) d) (r/Ok d) (r/Err "parquet: malformed definition levels")))))
+    (let ((n (p/scan-entries sc)) (ps (p/scan-pages sc)))
+      (cond
+        ((or (fx= mx 0) (all-valid? ps)) (r/Ok (i64-vec-make 0 0)))
+        ((and (fx>= n 16384) (not (p/levels-scan-ok? ps nil mx))) (r/Err "parquet: malformed definition levels"))
+        (t (let ((d (p/fill-levels ps nil mx (i64-vec-make n mx))))
+             (if (levels-ok? ps d) (r/Ok d) (r/Err "parquet: malformed definition levels")))))))
 
   ;; Decodes repetition levels and reconciles the row count of a repeated leaf.
   (def- chunk-reps ((sc p/Scan) (mr i64) (rows i64)) -> (r/Result i64-vec str)
-    (if (fx= mr 0) (r/Ok (i64-vec-make 0 0))
-      (let ((rp (p/fill-levels (p/scan-pages sc) t mr (i64-vec-make (p/scan-entries sc) 0))))
-        (cond ((not (levels-ok? (p/scan-pages sc) rp)) (r/Err "parquet: malformed repetition levels"))
-              ((not (pages-start-rows? (p/scan-pages sc) rp)) (r/Err "parquet: page does not start a record"))
-              ((not (fx= (count-rows rp 0 (len rp) 0) rows)) (r/Err "parquet: repetition levels contradict the row count"))
-              (t (r/Ok rp))))))
+    (let ((n (p/scan-entries sc)) (ps (p/scan-pages sc)))
+      (cond
+        ((fx= mr 0) (r/Ok (i64-vec-make 0 0)))
+        ((and (fx>= n 16384) (not (p/levels-scan-ok? ps t mr))) (r/Err "parquet: malformed repetition levels"))
+        (t (let ((rp (p/fill-levels ps t mr (i64-vec-make n 0))))
+             (cond ((not (levels-ok? ps rp)) (r/Err "parquet: malformed repetition levels"))
+                   ((not (pages-start-rows? ps rp)) (r/Err "parquet: page does not start a record"))
+                   ((not (fx= (count-rows rp 0 (len rp) 0) rows)) (r/Err "parquet: repetition levels contradict the row count"))
+                   (t (r/Ok rp))))))))
 
   ;; Validates every page of a chunk against its encoding before the fills run.
   (def- prep-all ((ps (list p/Page)) (ty i64) (wd i64) (defs i64-vec) (mx i64) (dn i64) (out (list v/Prep)))
@@ -553,13 +559,30 @@
   ;; One decoded chunk with the remaining budget.
   (struct Step (column Column) (budget p/Budget))
 
+  ;; Zero-allocation check for high-ratio dictionary index pages before allocating chunk-wide output vectors.
+  (def- dict-pages-scan-ok? ((ps (list p/Page)) (dn i64)) -> bool
+    (if (null ps) t
+      (let* ((pg (car ps)) (k (p/page-n pg)) (s (p/page-buf pg))
+             (vs (p/page-val-start pg)) (ve (p/page-val-end pg)))
+        (cond
+          ((fx= k 0) (dict-pages-scan-ok? (cdr ps) dn))
+          ((or (fx>= vs ve) (fx<= dn 0) (fx> (byte s vs) 32)) nil)
+          ((and (fx>= k 16384) (fx< (fx- ve vs) (fxshr k 3))
+                (not (b/hybrid-scan-ok? s (fx+ vs 1) ve (byte s vs) (fx- dn 1) k))) nil)
+          (t (dict-pages-scan-ok? (cdr ps) dn))))))
+
   ;; Decodes dense all-dictionary chunks directly in one fused pass (skipping intermediate per-page index vectors),
   ;; or returns nil when the chunk needs the general per-page validation + fill path.
   (def- fast-dict-built ((sc p/Scan) (leaf m/Leaf) (dv (? v/Vals)) (defs i64-vec)) -> (? (r/Result Built str))
-    (let ((ps (p/scan-pages sc)) (ty (m/leaf-type leaf)) (n (p/scan-entries sc)))
-      (if (or (null dv) (null ps) (fx> (len defs) 0) (not (dict-pages? ps))) nil
+    (let ((ps (p/scan-pages sc))
+          (ty (m/leaf-type leaf))
+          (n (p/scan-entries sc)))
+      (if (or (null dv) (null ps) (fx> (len defs) 0) (not (dict-pages? ps)))
+        nil
         (let ((dn (v/vals-count dv)))
           (cond
+            ((and (fx>= n 16384) (not (dict-pages-scan-ok? ps dn)))
+             (r/Err "parquet: invalid dictionary indices"))
             ((or (fx= ty 0) (fx= ty 1) (fx= ty 2))
              (match dv
                ((v/Ints dvec)

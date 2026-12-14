@@ -715,19 +715,155 @@
             (bind ((br1 i64) (bb1 i64)) (ac-sym-best tab idx hi l brun bbits)
               (ac-tab-best tab (fx+ l 1) hi br1 bb1)))))))
 
-  ;; True iff rem trailing entropy bytes can mathematically encode tot-blks blocks for this SOS scan before plane allocation.
-  (def- scan-min-bytes-ok? ((st JpegSt) (sc-ta i64-vec) (prog bool) (ss i64) (tot-blks i64) (rem i64)) -> bool
+  ;; Skips repeated 0xFF fill bytes inside entropy scanning, returning (cons marker next-pos) or (cons -1 n).
+  (def- ent-skip-ff ((data str) (pos i64) (n i64)) -> (pair i64 i64)
     (cond
-      ((fx<= rem 0) nil)
-      ((not prog) (fx>= rem (fxshr (fx+ tot-blks 3) 2)))
-      ((fx= ss 0) (fx>= rem (fxshr (fx+ tot-blks 7) 3)))
-      ((fx>= rem (fxshr (fx+ tot-blks 7) 3)) t)
-      (t (let ((ac (vec-ref (jpegst-ac-tabs st) (i64-vec-ref sc-ta 0))))
-           (bind ((brun i64) (bbits i64)) (ac-tab-best ac 1 0 0 1)
-             (if (fx<= brun 0)
-               nil
-               (let ((need-bits (fx/ (fx+ (fx* tot-blks bbits) (fx- brun 1)) brun)))
-                 (fx>= rem (fxshr (fx+ need-bits 7) 3)))))))))
+      ((fx>= pos n) (cons -1 n))
+      ((fx= (byte data pos) 255) (ent-skip-ff data (fx+ pos 1) n))
+      (t (cons (byte data pos) (fx+ pos 1)))))
+
+  ;; True iff at least need unstuffed entropy bytes exist in data[pos..n) before the first non-RST marker.
+  (def- entropy-bytes-at-least? ((data str) (pos i64) (n i64) (need i64)) -> bool
+    (cond
+      ((fx<= need 0) t)
+      ((fx>= pos n) nil)
+      ((not (fx= (byte data pos) 255))
+       (entropy-bytes-at-least? data (fx+ pos 1) n (fx- need 1)))
+      ((fx>= (fx+ pos 1) n) nil)
+      (t (let ((b1 (byte data (fx+ pos 1))))
+           (cond
+             ((fx= b1 0) (entropy-bytes-at-least? data (fx+ pos 2) n (fx- need 1)))
+             ((and (fx>= b1 208) (fx<= b1 215)) (entropy-bytes-at-least? data (fx+ pos 2) n need))
+             ((fx= b1 255)
+              (let ((mp (ent-skip-ff data (fx+ pos 2) n)))
+                (if (and (fx>= (car mp) 208) (fx<= (car mp) 215))
+                  (entropy-bytes-at-least? data (cdr mp) n need)
+                  nil)))
+             (t nil))))))
+
+  ;; Refills dry-run bit buffer (pos, bb, bc, mk) until bc >= 16 or marker/EOF.
+  (def- dry-refill ((data str) (n i64) (pos i64) (bb i64) (bc i64) (mk i64)) -> (values i64 i64 i64 i64)
+    (if (or (fx>= bc 16) (not (fx= mk 0)) (fx>= pos n))
+      (values pos bb bc mk)
+      (let ((b (byte data pos)))
+        (cond
+          ((not (fx= b 255)) (dry-refill data n (fx+ pos 1) (fxor (fxshl bb 8) b) (fx+ bc 8) 0))
+          ((fx>= (fx+ pos 1) n) (values (fx+ pos 1) bb bc -1))
+          (t (let ((b1 (byte data (fx+ pos 1))))
+               (cond
+                 ((fx= b1 0) (dry-refill data n (fx+ pos 2) (fxor (fxshl bb 8) 255) (fx+ bc 8) 0))
+                 ((fx= b1 255)
+                  (let ((mp (ent-skip-ff data (fx+ pos 2) n)))
+                    (values (cdr mp) bb bc (car mp))))
+                 (t (values (fx+ pos 2) bb bc b1)))))))))
+
+  ;; Slow 1..16-bit Huffman symbol decode for zero-alloc progressive AC dry-run.
+  (def- dry-huff-slow ((data str) (n i64) (tab i64-vec) (l i64) (cd i64)
+                       (pos i64) (bb i64) (bc i64) (mk i64)) -> (values i64 i64 i64 i64 i64)
+    (if (fx> l 16)
+      (values -2 pos bb bc mk)
+      (bind ((p1 i64) (b1 i64) (c1 i64) (m1 i64))
+            (if (fx< bc 1) (dry-refill data n pos bb bc mk) (values pos bb bc mk))
+        (if (fx< c1 1)
+          (values -1 p1 b1 c1 m1)
+          (let* ((c2 (fx- c1 1))
+                 (cd1 (fxor (fxshl cd 1) (fxand (fxshr b1 c2) 1)))
+                 (lim (i64-vec-ref tab (fx+ 1024 (fx- l 1)))))
+            (if (and (fx>= lim 0) (fx< cd1 lim))
+              (values (i64-vec-ref tab (fx+ 1056 (fx+ (i64-vec-ref tab (fx+ 1040 (fx- l 1))) cd1))) p1 b1 c2 m1)
+              (dry-huff-slow data n tab (fx+ l 1) cd1 p1 b1 c2 m1)))))))
+
+  ;; Decodes one AC Huffman symbol for zero-alloc progressive AC dry-run.
+  (def- dry-huff ((data str) (n i64) (tab i64-vec)
+                  (pos i64) (bb i64) (bc i64) (mk i64)) -> (values i64 i64 i64 i64 i64)
+    (bind ((p1 i64) (b1 i64) (c1 i64) (m1 i64))
+          (if (fx< bc 10) (dry-refill data n pos bb bc mk) (values pos bb bc mk))
+      (if (fx>= c1 10)
+        (let ((e (i64-vec-ref tab (fxand (fxshr b1 (fx- c1 10)) 1023))))
+          (if (fx> e 0) (values (fxshr e 5) p1 b1 (fx- c1 (fxand e 31)) m1)
+            (dry-huff-slow data n tab 1 0 p1 b1 c1 m1)))
+        (dry-huff-slow data n tab 1 0 p1 b1 c1 m1))))
+
+  ;; Reads k unsigned bits (0..14) for zero-alloc progressive AC dry-run; returns (-1 ...) on EOF/marker.
+  (def- dry-bits ((data str) (n i64) (k i64) (pos i64) (bb i64) (bc i64) (mk i64)) -> (values i64 i64 i64 i64 i64)
+    (if (fx= k 0)
+      (values 0 pos bb bc mk)
+      (bind ((p1 i64) (b1 i64) (c1 i64) (m1 i64))
+            (if (fx< bc k) (dry-refill data n pos bb bc mk) (values pos bb bc mk))
+        (if (fx< c1 k)
+          (values -1 p1 b1 c1 m1)
+          (let ((c2 (fx- c1 k)))
+            (values (fxand (fxshr b1 c2) (fx- (fxshl 1 k) 1)) p1 b1 c2 m1))))))
+
+  ;; Consumes one expected RST marker (0xD0..0xD7) during zero-alloc progressive AC dry-run.
+  (def- dry-consume-rst ((data str) (n i64) (pos i64) (mk i64) (exp-rst i64)) -> (values bool i64)
+    (cond
+      ((not (fx= mk 0)) (values (fx= mk (fx+ 208 exp-rst)) pos))
+      ((or (fx>= pos n) (not (fx= (byte data pos) 255))) (values nil pos))
+      (t
+       (let ((mp (ent-skip-ff data (fx+ pos 1) n)))
+         (values (fx= (car mp) (fx+ 208 exp-rst)) (cdr mp))))))
+
+  ;; Zero-allocation progressive AC (Ah=0) bitstream dry-run validating all tot-blks before allocating huge planes.
+  (def- prog-ac-dry-loop ((data str) (n i64) (tab i64-vec) (ss i64) (se i64) (dri i64)
+                          (blk i64) (tot-blks i64) (k i64) (eobrun i64) (rst-rem i64) (exp-rst i64)
+                          (pos i64) (bb i64) (bc i64) (mk i64)) -> bool
+    (cond
+      ((fx>= blk tot-blks) t)
+      ((and (fx> dri 0) (fx= rst-rem 0))
+       (bind ((ok bool) (p2 i64)) (dry-consume-rst data n pos mk exp-rst)
+         (if (not ok) nil
+           (prog-ac-dry-loop data n tab ss se dri blk tot-blks ss 0 dri (fxand (fx+ exp-rst 1) 7) p2 0 0 0))))
+      ((fx> eobrun 0)
+       (let* ((rem-blk (fx- tot-blks blk))
+              (lim1 (if (fx> dri 0) (if (fx< rst-rem rem-blk) rst-rem rem-blk) rem-blk))
+              (take (if (fx< eobrun lim1) eobrun lim1)))
+         (prog-ac-dry-loop data n tab ss se dri (fx+ blk take) tot-blks ss (fx- eobrun take)
+                           (if (fx> dri 0) (fx- rst-rem take) 0) exp-rst pos bb bc mk)))
+      ((fx> k se)
+       (prog-ac-dry-loop data n tab ss se dri (fx+ blk 1) tot-blks ss 0
+                         (if (fx> dri 0) (fx- rst-rem 1) 0) exp-rst pos bb bc mk))
+      (t (bind ((rs i64) (p1 i64) (b1 i64) (c1 i64) (m1 i64)) (dry-huff data n tab pos bb bc mk)
+           (if (fx< rs 0)
+             nil
+             (let ((r (fxshr rs 4)) (sz (fxand rs 15)))
+               (cond
+                 ((fx= sz 0)
+                  (cond
+                    ((fx= r 15)
+                     (if (fx> (fx+ k 16) se) nil
+                       (prog-ac-dry-loop data n tab ss se dri blk tot-blks (fx+ k 16) 0 rst-rem exp-rst p1 b1 c1 m1)))
+                    (t (bind ((ex i64) (p2 i64) (b2 i64) (c2 i64) (m2 i64)) (dry-bits data n r p1 b1 c1 m1)
+                         (if (fx< ex 0) nil
+                           (let ((run (fx- (fx+ (fxshl 1 r) ex) 1)))
+                             (prog-ac-dry-loop data n tab ss se dri (fx+ blk 1) tot-blks ss run
+                                               (if (fx> dri 0) (fx- rst-rem 1) 0) exp-rst p2 b2 c2 m2)))))))
+                 ((or (fx> sz 11) (fx> (fx+ k r) se)) nil)
+                 (t (bind ((ex i64) (p2 i64) (b2 i64) (c2 i64) (m2 i64)) (dry-bits data n sz p1 b1 c1 m1)
+                      (if (fx< ex 0) nil
+                        (prog-ac-dry-loop data n tab ss se dri blk tot-blks (fx+ (fx+ k r) 1) 0 rst-rem exp-rst p2 b2 c2 m2)))))))))))
+
+  ;; True iff trailing entropy bytes can mathematically encode tot-blks blocks for this SOS scan before plane allocation.
+  (def- scan-min-bytes-ok? ((data str) (end i64) (n i64) (st JpegSt) (sc-ta i64-vec)
+                            (prog bool) (ss i64) (se i64) (ah i64) (tot-blks i64)) -> bool
+    (let ((rem (fx- n end)))
+      (cond
+        ((fx<= rem 0) nil)
+        ((not prog) (fx>= rem (fxshr (fx+ tot-blks 3) 2)))
+        ((fx= ss 0) (fx>= rem (fxshr (fx+ tot-blks 7) 3)))
+        ((fx>= rem (fxshr (fx+ tot-blks 7) 3)) t)
+        (t (let ((ac (vec-ref (jpegst-ac-tabs st) (i64-vec-ref sc-ta 0))))
+             (bind ((brun i64) (bbits i64)) (ac-tab-best ac 1 0 0 1)
+               (if (fx<= brun 0)
+                 nil
+                 (let* ((need-bits (fx/ (fx+ (fx* tot-blks bbits) (fx- brun 1)) brun))
+                        (need-bytes (fxshr (fx+ need-bits 7) 3)))
+                   (and (fx>= rem need-bytes)
+                        (entropy-bytes-at-least? data end n need-bytes)
+                        (or (fx< tot-blks 16384)
+                            (not (fx= ah 0))
+                            (prog-ac-dry-loop data n ac ss se (jpegst-dri st) 0 tot-blks ss 0
+                                              (jpegst-dri st) 0 end 0 0 0)))))))))))
 
   ;; Parses SOS header, validates P13 jpeg-scan-spec-ok + progressive state (M7) and latches DQT (L2), returning SosParsed.
   (def- handle-sos ((data str) (n i64) (off i64) (end i64) (st JpegSt) (rem-work i64)) -> (res/Result SosParsed str)
@@ -758,7 +894,7 @@
                            (cond
                              ((and (fx>= rem-work 0) (fx< rem-work scan-cost))
                               (res/Err "jpeg: work budget exceeded"))
-                             ((not (scan-min-bytes-ok? st (soscomps-ta sc3) prog ss (fxshr scan-cost 6) (fx- n end)))
+                             ((not (scan-min-bytes-ok? data end n st (soscomps-ta sc3) prog ss se ah (fxshr scan-cost 6)))
                               (res/Err "jpeg: truncated entropy-coded scan"))
                              (t (let ((rw1 (if (fx>= rem-work 0) (fx- rem-work scan-cost) rem-work))
                                       (bits-res (if prog
@@ -1128,7 +1264,7 @@
                                       (i64-vec-make ns 0) (i64-vec-make ns 0) (i64-vec-make ns 0) 0)
                 ((res/Err _) (res/Err ""))
                 ((res/Ok sc3)
-                 (if (not (scan-min-bytes-ok? st (soscomps-ta sc3) t ss (fxshr (sos-scan-cost st (soscomps-idx sc3) ns) 6) (fx- n end)))
+                 (if (not (scan-min-bytes-ok? data end n st (soscomps-ta sc3) t ss se ah (fxshr (sos-scan-cost st (soscomps-idx sc3) ns) 6)))
                    (res/Err "")
                    (match (advance-prog-bits (soscomps-idx sc3) 0 ns ss se ah al (jpegst-coef-bits st))
                      ((res/Err _) (res/Err ""))

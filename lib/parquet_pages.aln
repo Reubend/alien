@@ -16,7 +16,7 @@
           page-def-kind page-def-start page-def-end page-val-start page-val-end
           DictPage dictpage-buf dictpage-start dictpage-end dictpage-count dictpage-enc
           Scan scan-pages scan-dict scan-budget scan-entries
-          scan-chunk fill-levels codec-name)
+          scan-chunk fill-levels levels-scan-ok? codec-name)
 
   ;; Sequential Result binder: binds each (var expr) to the Ok payload and returns the first Err unchanged.
   (defmacro ok-let (bnds body)
@@ -234,6 +234,24 @@
         ((fx= kind 1) (b/hybrid-into (page-lbuf pi) st en (b/width mx) mx (page-n pi) out (page-base pi)))
         ((fx= kind 2) (b/legacy-into (page-lbuf pi) st en mx (page-n pi) out (page-base pi)))
         (t (i64-vec-set out (page-base pi) -1)))))
+
+  ;; Zero-allocation validator for high-ratio level streams before allocating chunk-wide level vectors.
+  (def- page-levels-ok? ((pi Page) (rep bool) (mx i64)) -> bool
+    (let ((n (page-n pi))
+          (kind (if rep (page-rep-kind pi) (page-def-kind pi)))
+          (st (if rep (page-rep-start pi) (page-def-start pi)))
+          (en (if rep (page-rep-end pi) (page-def-end pi))))
+      (cond
+        ((fx= n 0) t)
+        ((and (not rep) (fx= (page-nulls pi) 0)) t)
+        ((and (fx>= n 16384) (fx>= (fx- en st) (fxshr n 3))) t)
+        ((fx= kind 1) (b/hybrid-scan-ok? (page-lbuf pi) st en (b/width mx) mx n))
+        ((fx= kind 2) (b/legacy-scan-ok? (page-lbuf pi) st en mx n))
+        (t nil))))
+
+  ;; Returns true iff every high-ratio page level stream in ps structurally validates without allocation.
+  (def levels-scan-ok? ((ps (list Page)) (rep bool) (mx i64)) -> bool
+    (or (null ps) (and (page-levels-ok? (car ps) rep mx) (levels-scan-ok? (cdr ps) rep mx))))
 
   ;; Fills chunk-wide levels page by page; the vector starts at mx so pages known to have no nulls are skipped.
   ;; A page whose first slot ends negative failed to decode, and the caller reports it.

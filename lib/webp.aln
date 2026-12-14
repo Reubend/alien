@@ -641,20 +641,42 @@
               (walk-anmf-inner s nxt end (fx- left 1) 'vp8l data stop as0 ae0 nil w1)))
            (t (walk-anmf-inner s nxt end (fx- left 1) ikind is0 ie0 as0 ae0 nil w1)))))))
 
-  ;; Pre-validates animation frame count, ANMF rects, reserved bits, cumulative pixel/work budgets, and chunk floor before canvas alloc.
+  ;; Zero-allocation header check for one ANMF inner VP8 or VP8L payload before any canvas allocation.
+  (def- precheck-anmf-inner ((s str) (d0 i64) (d1 i64) (fw i64) (fh i64) (rem-blocks i64)
+                             (lim c/CodecLimits)) -> (res/Result i64 str)
+    (match (walk-anmf-inner s (fx+ d0 16) d1 rem-blocks 'none 0 0 0 0 nil 0)
+      ((res/Err e) (res/Err e))
+      ((res/Ok inn)
+       (let ((s0 (anmfinner-img-start inn)) (e0 (anmfinner-img-end inn)) (rb (anmfinner-rem-blocks inn)))
+         (if (eq (anmfinner-img-kind inn) 'vp8)
+           (match (check-vp8-header s s0 e0 fw fh lim)
+             ((res/Err e) (res/Err e))
+             ((res/Ok _) (res/Ok rb)))
+           (let ((sz (fx- e0 s0)))
+             (cond
+               ((fx< sz 8) (res/Err "webp: truncated transform list"))
+               ((not (fx= (byte s s0) 47)) (res/Err "webp: invalid VP8L signature"))
+               (t (let* ((hdr (c/u32le s (fx+ s0 1)))
+                         (w (fx+ 1 (fxand hdr 16383)))
+                         (h (fx+ 1 (fxand (fxshr hdr 14) 16383)))
+                         (ver (fxshr hdr 29)))
+                    (cond
+                      ((not (fx= ver 0)) (res/Err "webp: unsupported VP8L version"))
+                      ((or (not (fx= w fw)) (not (fx= h fh))) (res/Err "webp: VP8L frame dimension mismatch"))
+                      (t (res/Ok rb))))))))))))
+
+  ;; Pre-validates animation frame count, ANMF rects, inner headers, reserved bits, cumulative pixel/work budgets, and chunk floor before canvas alloc.
   (def- precheck-anim-spans ((s str) (cw i64) (ch i64) (spans (list (pair i64 i64))) (alim WebpAnimLimits)
                              (keep i64) (rem-blocks i64) (idx i64) (cum-dec i64) (cum-comp i64) (min-work i64))
                              -> (res/Result bool str)
     (cond
-      ((or (null spans) (and (fx> keep 0) (fx>= idx keep)))
-       (if (fx> idx rem-blocks)
-         (res/Err "webp: ANMF sub-chunk limit exceeded")
-         (res/Ok t)))
+      ((or (null spans) (and (fx> keep 0) (fx>= idx keep))) (res/Ok t))
       ((fx>= idx (webpanimlimits-max-frames alim))
        (res/Err "webp: animation frame limit exceeded"))
       (t
        (let* ((sp (car spans))
               (d0 (car sp))
+              (d1 (cdr sp))
               (fx (fxshl (u24le s d0) 1))
               (fy (fxshl (u24le s (fx+ d0 3)) 1))
               (fw (fx+ 1 (u24le s (fx+ d0 6))))
@@ -675,8 +697,11 @@
            ((fx> work1 (webpanimlimits-max-work alim))
             (res/Err "webp: animation work limit exceeded"))
            (t
-            (precheck-anim-spans s cw ch (cdr spans) alim keep rem-blocks
-                                 (fx+ idx 1) dec1 comp1 work1)))))))
+            (match (precheck-anmf-inner s d0 d1 fw fh rem-blocks (webpanimlimits-codec alim))
+              ((res/Err e) (res/Err e))
+              ((res/Ok rb1)
+               (precheck-anim-spans s cw ch (cdr spans) alim keep rb1
+                                    (fx+ idx 1) dec1 comp1 work1)))))))))
 
   ;; Computes pre-frame work estimate per Section 8 formula.
   (def- frame-base-work ((inn AnmfInner) (s str) (fw i64) (fh i64) (cw i64) (ch i64)) -> i64
@@ -758,16 +783,23 @@
                                (has-cleared (and (not is-key) (fx= blend 0) (fx= prev-disp 1)))
                                ((c2 !u8-vec) (comp-rect! c1 rgba cw fx fy fw fh (or is-key (fx= blend 1))
                                                          has-cleared prev-fx prev-fy prev-fw prev-fh 0))
-                               (snap (u8-vec-copy (u8-vec-make cbytes 0) 0 c2 0 cbytes)))
-                          (match (img/image-make cw ch 4 8 snap)
-                            ((res/Err e) (res/Err e))
-                            ((res/Ok im)
-                             (let* ((fr (make-webpframe im dur fx fy fw fh dispose blend))
-                                    (acc1 (funcall fold acc fr)))
-                               (anim-loop s ly (cdr spans) alim fancy keep (fx+ idx 1)
-                                          (fx+ cum-dec (fx* fw fh)) (fx+ cum-comp (fx* cw ch)) rw2
-                                          (anmfinner-rem-blocks inn)
-                                          c2 dispose fx fy fw fh is-key acc1 fold))))))))))))))))))
+                               (last-frame (or (null (cdr spans)) (and (fx> keep 0) (fx>= (fx+ idx 1) keep)))))
+                          (if last-frame
+                            (match (img/image-make cw ch 4 8 c2)
+                              ((res/Err e) (res/Err e))
+                              ((res/Ok im)
+                               (res/Ok (cons (funcall fold acc (make-webpframe im dur fx fy fw fh dispose blend))
+                                             (rifflayout-loop-count ly)))))
+                            (let ((snap (u8-vec-copy (u8-vec-make cbytes 0) 0 c2 0 cbytes)))
+                              (match (img/image-make cw ch 4 8 snap)
+                                ((res/Err e) (res/Err e))
+                                ((res/Ok im)
+                                 (let* ((fr (make-webpframe im dur fx fy fw fh dispose blend))
+                                        (acc1 (funcall fold acc fr)))
+                                   (anim-loop s ly (cdr spans) alim fancy keep (fx+ idx 1)
+                                              (fx+ cum-dec (fx* fw fh)) (fx+ cum-comp (fx* cw ch)) rw2
+                                              (anmfinner-rem-blocks inn)
+                                              c2 dispose fx fy fw fh is-key acc1 fold))))))))))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Public entry points (Section 6.1)

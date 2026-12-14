@@ -4,7 +4,8 @@
 (module parquet_bits
   (import result :as r)
   (import columnar_wire :as w)
-  (export width little-n bits-at hybrid-into legacy-into hybrid hybrid-encode max-run-values)
+  (export width little-n bits-at hybrid-into legacy-into hybrid hybrid-scan-ok? legacy-scan-ok?
+          hybrid-encode max-run-values)
 
   ;; The largest value count a single decode may produce (the Parquet i32 page count ceiling).
   (def max-run-values () -> i64 2147483647)
@@ -213,11 +214,62 @@
          (fail out o))
         (t (old-loop s p k mx o (fx+ o count) 0 out o)))))
 
+  ;; Zero-allocation scan verifying a bit-packed prefix has every value <= mx.
+  (def- unpack-scan-ok? ((s str) (q i64) (wd i64) (mask i64) (mx i64) (b i64) (left i64)) -> bool
+    (cond
+      ((fx<= left 0) t)
+      ((fx> (bits-at s q b wd mask) mx) nil)
+      (t (unpack-scan-ok? s q wd mask mx (fx+ b wd) (fx- left 1)))))
+
+  ;; Zero-allocation scan verifying all hybrid RLE/bit-packed runs cover left values within [p, end) and <= mx.
+  (def- runs-scan-ok? ((s str) (p i64) (end i64) (wd i64) (mask i64) (mx i64) (left i64)) -> bool
+    (if (fx<= left 0) t
+      (bind ((q i64) (h i64)) (w/read-u32-var s p end)
+        (let ((k (fxshr h 1)))
+          (cond
+            ((or (fx< q 0) (fx= k 0)) nil)
+            ((fx= (fxand h 1) 1)
+             (let* ((bytes (fx* k wd)) (items (fx* k 8)) (take (if (fx> items left) left items)))
+               (and (fx<= bytes (fx- end q))
+                    (or (fx>= mx mask) (unpack-scan-ok? s q wd mask mx 0 take))
+                    (runs-scan-ok? s (fx+ q bytes) end wd mask mx (fx- left take)))))
+            (t (let ((z (fxshr (fx+ wd 7) 3)) (take (if (fx> k left) left k)))
+                 (if (fx> z (fx- end q)) nil
+                   (let ((v (little-n s q z)))
+                     (and (fx<= v mask) (fx<= v mx)
+                          (runs-scan-ok? s (fx+ q z) end wd mask mx (fx- left take))))))))))))
+
+  ;; Zero-allocation validator for a hybrid RLE/bit-packed stream before allocating a large output vector.
+  (def hybrid-scan-ok? ((s str) (p i64) (end i64) (wd i64) (mx i64) (count i64)) -> bool
+    (cond
+      ((fx<= count 0) t)
+      ((not (and (w/fits? p 0 end) (fx<= end (len s)) (fx>= wd 0) (fx<= wd 32) (fx>= mx 0))) nil)
+      (t (runs-scan-ok? s p end wd (fx- (fxshl 1 wd) 1) mx count))))
+
+  ;; Zero-allocation scan verifying legacy MSB-first BIT_PACKED levels fit within [p, end) and <= mx.
+  (def- legacy-scan-loop ((s str) (p i64) (k i64) (mx i64) (left i64) (b i64)) -> bool
+    (cond
+      ((fx<= left 0) t)
+      ((fx> (msb s p b k 0) mx) nil)
+      (t (legacy-scan-loop s p k mx (fx- left 1) (fx+ b k)))))
+
+  ;; Zero-allocation validator for a legacy BIT_PACKED level stream before allocating a large output vector.
+  (def legacy-scan-ok? ((s str) (p i64) (end i64) (mx i64) (count i64)) -> bool
+    (let ((k (width mx)))
+      (cond
+        ((fx<= count 0) t)
+        ((not (and (fx>= mx 1) (fx<= k 32) (fx<= end (len s))
+                   (w/fits? p (fxshr (fx+ 7 (fx* count k)) 3) end))) nil)
+        (t (legacy-scan-loop s p k mx count 0)))))
+
   ;; Decodes a standalone hybrid stream into a fresh vector, for callers that want a Result.
   (def hybrid ((s str) (p i64) (end i64) (wd i64) (mx i64) (count i64)) -> (r/Result i64-vec str)
     (cond
       ((or (fx< count 0) (fx> count 16777216)) (r/Err "parquet: invalid RLE count"))
       ((fx= count 0) (r/Ok (i64-vec-make 0 0)))
+      ((and (fx>= count 16384) (fx< (fx- end p) (fxshr count 3))
+            (not (hybrid-scan-ok? s p end wd mx count)))
+       (r/Err "parquet: malformed RLE/bit-packed data"))
       (t (let ((v (hybrid-into s p end wd mx count (i64-vec-make count 0) 0)))
            (if (fx< (i64-vec-ref v 0) 0) (r/Err "parquet: malformed RLE/bit-packed data") (r/Ok v))))))
 

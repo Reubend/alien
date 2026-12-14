@@ -390,20 +390,33 @@
   (def decode-chain ((raw str) (steps (list (pair str po/Obj))) (max-out i64)) -> (r/Result str str)
     (bind ((res (r/Result str str)) (_cost i64)) (decode-chain-cost raw steps max-out) res))
 
+  ;; True for expanding decompression filters whose chaining can multiply compression ratios.
+  (def- expanding-filter? ((name str)) -> bool
+    (let ((c (canonical-filter name)))
+      (or (equal c "FlateDecode") (equal c "LZWDecode") (equal c "RunLengthDecode"))))
+
   ;; decode-chain plus the work it did, failed decodes included, for callers that charge a budget: the larger of the
   ;; raw length and the bytes all its filters produced (see decode-one-cost), so neither a filter that fails late nor
   ;; one whose output the next filter shrinks can decode for free.
   (def decode-chain-cost ((raw str) (steps (list (pair str po/Obj))) (max-out i64)) -> (values (r/Result str str) i64)
-    (let ((cap (clamp-cap max-out)))
-      (if (fx> (length steps) 16) (values (r/Err "pdf: too many stream filters") (len raw))
-        (bind ((res (r/Result str str)) (out i64)) (chain-loop raw steps cap 0)
-          (values res (if (fx> out (len raw)) out (len raw)))))))
+    (let* ((cap (clamp-cap max-out))
+           (raw-len (len raw))
+           (nest-cap
+             (let* ((sc (fx* (if (fx> raw-len 0) raw-len 1) 2048))
+                    (lo (if (fx> sc 65536) sc 65536)))
+               (if (fx< lo cap) lo cap))))
+      (if (fx> (length steps) 16) (values (r/Err "pdf: too many stream filters") raw-len)
+        (bind ((res (r/Result str str)) (out i64)) (chain-loop raw steps cap nest-cap 0 0)
+          (values res (if (fx> out raw-len) out raw-len))))))
 
-  ;; Folds decode-one-cost over the steps, summing their work.
-  (def- chain-loop ((data str) (steps (list (pair str po/Obj))) (max-out i64) (out i64)) -> (values (r/Result str str) i64)
+  ;; Folds decode-one-cost over the steps, summing their work and capping nested decompression amplification.
+  (def- chain-loop ((data str) (steps (list (pair str po/Obj))) (max-out i64) (nest-cap i64) (comp-n i64) (out i64))
+    -> (values (r/Result str str) i64)
     (if (null steps) (values (if (fx> (len data) max-out) (r/Err (too-big)) (r/Ok data)) out)
-      (bind ((res (r/Result str str)) (w i64)) (decode-one-cost data (car (car steps)) (cdr (car steps)) max-out)
-        (match res
-          ((r/Ok d) (chain-loop d (cdr steps) max-out (fx+ out w)))
-          ((r/Err e) (values (r/Err e) (fx+ out w)))))))
-  )
+      (let* ((fname (car (car steps)))
+             (exp? (expanding-filter? fname))
+             (step-cap (if (and exp? (fx>= comp-n 1)) nest-cap max-out)))
+        (bind ((res (r/Result str str)) (w i64)) (decode-one-cost data fname (cdr (car steps)) step-cap)
+          (match res
+            ((r/Ok d) (chain-loop d (cdr steps) max-out nest-cap (if exp? (fx+ comp-n 1) comp-n) (fx+ out w)))
+            ((r/Err e) (values (r/Err e) (fx+ out w)))))))))

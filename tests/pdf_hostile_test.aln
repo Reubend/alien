@@ -735,8 +735,10 @@
 ;; Verifies ISO 32000-1 7.8.2: parse-content-value rejects indirect references R inside nested arrays and dicts,
 ;; while parse-value still accepts them in object streams, and /Prev trailer chains merge linearly with first-key-wins.
 (def- content-ref-cases ((b i64)) -> (list bool) (!io !try)
-  (let ((lim (po/default-limits))
-        (prev-pdf (prev-trailer-bomb)))
+  (let* ((lim (po/default-limits))
+         (prev-pdf (prev-trailer-bomb))
+         (nested-flate-pdf (doc-with-content (stm "/Filter [/FlateDecode /FlateDecode]"
+                                                  (pf/flate-encode (pf/flate-encode (rep " " 1048576) 9) 9)))))
     (list (check "content array indirect ref rejected" "pdf: unexpected keyword in array: R"
                  (lambda () -> str (obj-outcome "[1 0 R]" t lim)) b)
           (check "content nested array indirect ref rejected" "pdf: unexpected keyword in array: R"
@@ -763,7 +765,9 @@
           (check "wrap-lines 1e306/1e306 ratio avoids width*1000 overflow" "OK"
                  (lambda () -> str
                    (let ((tb (pw/font-width-table 0 (pw/new-writer))))
-                     (if (fx> (length (pl/wrap-lines tb 1.0e306 1.0e306 "hello world")) 2) "OK" "OVERFLOWED"))) b))))
+                     (if (fx> (length (pl/wrap-lines tb 1.0e306 1.0e306 "hello world")) 2) "OK" "OVERFLOWED"))) b)
+          (check "nested FlateDecode chain bomb capped before 32 MiB expansion" "pdf: decoded stream exceeds limit"
+                 (lambda () -> str (full-read nested-flate-pdf lim)) b))))
 
 ;; Entry point.
 ;; Runs every hostile case under a per-case budget in ns.
