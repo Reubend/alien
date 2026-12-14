@@ -570,7 +570,8 @@ fn xav_fp_collect_lbl_pairs(iv: Vec<Val>, i: i64, n: i64, dobjs: Vec<Val>, acc: 
     }
 }
 
-/// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+/// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 // local
 fn xav_fp_user_insts_safe_p(insts: Vec<Val>) -> bool {
     if insts.is_none() {
@@ -583,8 +584,25 @@ fn xav_fp_user_insts_safe_p(insts: Vec<Val>) -> bool {
             None
         } else {
             let op = head(ins);
-            if (((op >= 46) && (op <= 49)) || ((op == 191) && (!tail(ins).is_none()))) {
+            if ((op >= 46) && (op <= 50)) {
                 None
+            } else if (op == 51) {
+                if tail(ins).is_none() {
+                    xav_fp_user_insts_safe_p(tail(insts))
+                } else {
+                    None
+                }
+            } else if (op == 191) {
+                if (tail(ins).is_none() ||
+                    (pairp(tail(ins)) &&
+                        tail(tail(ins)).is_none() &&
+                        al_truthy(&(fixnump(nth(1, ins)))) &&
+                        (nth(1, ins) >= 0) &&
+                        (nth(1, ins) <= 31))) {
+                    xav_fp_user_insts_safe_p(tail(insts))
+                } else {
+                    None
+                }
             } else {
                 xav_fp_user_insts_safe_p(tail(insts))
             }
@@ -592,7 +610,7 @@ fn xav_fp_user_insts_safe_p(insts: Vec<Val>) -> bool {
     }
 }
 
-/// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+/// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 // local
 fn xav_fp_extract_ufns(umir: Val, acc: Vec<Val>) -> (bool, Vec<Val>) {
     if umir.is_none() {

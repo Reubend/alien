@@ -2735,7 +2735,15 @@ func xaRtDetectAvx512Onto(_ acc: Any?) -> Any? {
 
 /// Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 func xaRtDetectCallsOnto(_ detM: Any?, _ acc: Any?) -> Any? {
-    let m = (detM == true ? 3 : (numberp(detM) ? detM : 0))
+    let m = ({
+        if detM == true {
+            return 3
+        } else if numberp(detM) {
+            return detM
+        } else {
+            return 0
+        }
+    }())
     let a1 = (!((m & 1) == 0) ? xaAsm(acc, call("m4b_detect_sse41")) : acc)
     if !((m & 2) == 0) {
         return xaAsm(a1, call("m4b_detect_avx512vl_dq"))
@@ -2746,7 +2754,15 @@ func xaRtDetectCallsOnto(_ detM: Any?, _ acc: Any?) -> Any? {
 
 /// Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 func xaRtDetectDefsOnto(_ detM: Any?, _ acc: Any?) -> Any? {
-    let m = (detM == true ? 3 : (numberp(detM) ? detM : 0))
+    let m = ({
+        if detM == true {
+            return 3
+        } else if numberp(detM) {
+            return detM
+        } else {
+            return 0
+        }
+    }())
     let a1 = (!((m & 1) == 0) ? xaRtDetectSse41Onto(acc) : acc)
     if !((m & 2) == 0) {
         return xaRtDetectAvx512Onto(a1)
@@ -3965,7 +3981,8 @@ private func xaM4bLblPairsToTbl(_ ps: Any?, _ tbl: Any?) -> Any? {
     }
 }
 
-/// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+/// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 private func xaM4bUserIrSafeP(_ insts: Any?) -> Any? {
     if insts == nil {
         return true
@@ -3977,8 +3994,26 @@ private func xaM4bUserIrSafeP(_ insts: Any?) -> Any? {
             return nil
         } else {
             let op = ins.0
-            if ((op >= 46 && op <= 49) || (op == 191 && ins.1 != nil)) {
+            if (op >= 46 && op <= 50) {
                 return nil
+            } else if op == 51 {
+                if ins.1 == nil {
+                    return xaM4bUserIrSafeP(insts.1)
+                } else {
+                    return nil
+                }
+            } else if op == 191 {
+                if (ins.1 == nil ||
+                    (pairp(ins.1) &&
+                        ins.1.1 == nil &&
+                        numberp(nth(1, ins)) &&
+                        !(f64p(nth(1, ins))) &&
+                        nth(1, ins) >= 0 &&
+                        nth(1, ins) <= 31)) {
+                    return xaM4bUserIrSafeP(insts.1)
+                } else {
+                    return nil
+                }
             } else {
                 return xaM4bUserIrSafeP(insts.1)
             }

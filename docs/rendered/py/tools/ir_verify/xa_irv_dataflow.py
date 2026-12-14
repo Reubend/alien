@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 184 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 185 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2680,9 +2680,29 @@ def xav_fx_guard_mask(imap: XaiInstVec, s: int, k: int, reg: int, kill_m: int, e
         v1 = al_map_get_or(vids, reg, reg)
         return (xav_vid_match_mask_loop(vids, v1, v1, 0, 0) & km)
 
+# Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+# intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+# local
+def xav_fx_guard_find_and7(imap: XaiInstVec, s: int, j: int, tmp: int, kill_m: int) -> tuple[int, int]:
+    if (j < s):
+        return (-1, kill_m)
+    else:
+        ins = al_at(imap, j)
+        op = head(ins)
+        if (al_num_eq(op, 9) or al_num_eq(op, 53) or al_num_eq(op, 59)):
+            return (-1, kill_m)
+        elif (al_num_eq(op, 31) and al_num_eq(nth(1, ins), tmp) and al_num_eq(nth(2, ins), 7)):
+            return (j, kill_m)
+        else:
+            wm = xav_gpr_write_superset(ins)
+            if (not al_num_eq((wm & xav_bitm(tmp)), 0)):
+                return (-1, kill_m)
+            else:
+                return xav_fx_guard_find_and7(imap, s, al_wrap((j - 1)), tmp, (kill_m | wm))
+
 # Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
 # Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
-# `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+# `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
 # Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
 # simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
 def xav_fx_guard_edge(imap: XaiInstVec, s: int, e: int, l2b: XaiStrIntMap, fall_blk: int, eq0):
@@ -2722,15 +2742,12 @@ def xav_fx_guard_edge(imap: XaiInstVec, s: int, e: int, l2b: XaiStrIntMap, fall_
                 return (fx_blk, xav_fx_guard_mask(imap, s, k, nth(1, ins1), kill_m, eq0))
             elif ((k >= al_wrap((s + 1))) and
                 ((al_num_eq(head(ins1), 28) and al_num_eq(nth(1, ins1), nth(2, ins1))) or
-                    (al_num_eq(head(ins1), 10) and al_num_eq(nth(2, ins1), 0))) and
-                al_truthy((
-                    lambda ins2:
-                        (
-                            al_bool(al_num_eq(head(ins2), 31)) and
-                            (al_bool(al_num_eq(nth(1, ins2), nth(1, ins1))) and al_bool(al_num_eq(nth(2, ins2), 7)))
-                        )
-                )(al_at(imap, al_wrap((k - 1)))))):
-                return (fx_blk, xav_fx_guard_mask(imap, s, al_wrap((k - 1)), nth(1, al_at(imap, al_wrap((k - 1)))), kill_m, eq0))
+                    (al_num_eq(head(ins1), 10) and al_num_eq(nth(2, ins1), 0)))):
+                j, km = xav_fx_guard_find_and7(imap, s, al_wrap((k - 1)), nth(1, ins1), kill_m)
+                if (j >= s):
+                    return (fx_blk, xav_fx_guard_mask(imap, s, j, nth(1, ins1), km, eq0))
+                else:
+                    return (-1, 0)
             else:
                 return (-1, 0)
 

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 184 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 185 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_fp_base_ea/4, xav_fp_mask/1, xav_fp_mask_loop/3, xav_fpm_del_reg/2, xav_fpm_del_mask_loop/3, xav_fpm_del_mask/2, xav_fpm_taint_mask/3, xav_fpm_tc_prov/2, xav_fpm_tc_kind/2, xav_tc_canon/1, xav_tc_canon_fpm/2, xav_fpm_drop_catch_facts/1, xav_tc_prov_add/2, xav_tc_join/2, xav_tc_any_p/3, xav_fpm_tc_taint_mask/3, xav_tc_clean_p/2, xav_tc_load_taint/3, xav_tc_gs_load_prov/2, xav_tc_gs_stack_load_p/2, xav_fpm_add_off/2, xav_step_fpm_core/6, xav_step_fpm/6, xav_fpm_catch_changed/1, xav_fpm_catch_changed_loop/2, xav_fpm_us/1, xav_fpm_us_put/2, xav_fpm_bare_p/1, xav_fpm_nz/1, xav_fpm_nz_put/2, xav_fpm_hp/1, xav_fpm_hp_put/2, xav_hp_join/2, xav_amir_hp_r12_ok_p/3, xav_amir_hp_step/6, xav_amir_hp_step_call/3, xav_amir_hp_prove_edge/6, xav_amir_mark_hp_edges/5, xav_us_add/4, xav_us_sub/4, xav_us_cut/3, xav_us_hit_p/3, xav_us_first_hit/3, xav_us_drop_below/2, xav_us_union/2, xav_fpm_merge/2, xav_fpm_eq_p/2, xav_flag_p/2, xav_flag_set/2, xav_flag_clr/2, xav_vk_get/2, xav_vk_set/3, xav_vk_rank/1, xav_vk_join1/2, xav_vk_join/2, xav_inst_rw_masks/1, xav_first_bit_loop/2, xav_a64_first_bit/2, xav_is_gc_slot_p/3, xav_align_down_8/1, xav_taint_gc_loop/3, xav_taint_store_loop/5, xav_taint_store_range/3, xav_uninit_range_loop/4, xav_frame_load_kind/4, xav_hi/1, xav_hi_set/2, xav_vsib_width/1, xav_mem_access_info/1, xav_static_data_tag_p/3, xav_rrip_nonfx_lbl_p/1, xav_rt_nonfx_ret_p/1, xav_update_vkind/13, xav_imm_mov_p/3, xav_imul_imm_kind/1, xav_gpr_write_superset/1, xav_vid_kill_mask/4, xav_vid_sim_loop/5, xav_vid_match_mask_loop/5, xav_eq_identity/0, xav_eq_to_vids/3, xav_eq_canon/4, xav_eq_meet_loop/5, xav_eq_meet/2, xav_impl_kill/3, xav_impl_add/4, xav_impl_get/2, xav_impl_meet/3, xav_impl_idiom_w/4, xav_slot_eq_match_list/2, xav_eqi_sim_loop/8, xav_slot_eq_sim/5, xav_eqi_identity/0, xav_eqi_meet/2, xav_eqi_transfer/4, xav_impl_guard_edge/6, xav_eq_addr_blks/5, xav_eq_has_fx_test_p/3, xav_eq_prop/5, xav_eq_wl/12, xav_eq_seed_roots/2, xav_amir_copy_eq/9, xav_fx_guard_pre_jcc/3, xav_fx_guard_slot/3, xav_fx_guard_edge/6, xav_zero_guard_skip_xmm/3, xav_zero_guard_edge/6, xav_nonnil_guard_edge/5, xav_a64_sclo_mark_p/1, xav_a64_xstr_base_len/1, xav_a64_xstr_pay_rem/1, xav_a64_ro_mark_p/1, xav_a64_xstr_step_add/3, xav_a64_ro_load_bounded_p/3, xav_a64_ro_load_ok_p/4, xav_a64_ro_sa_load_ok_p/2, xav_a64_ubnd_alu_val/3, xav_a64_hp_pre_merge/2, xav_a64_hp_pre_step/6, xav_a64_consts_inval_cset/2, xav_a64_build_xstr_lens/3, xav_a64_gc_add_fixvecs/3, xav_a64_sa_step_ro_ubnd/6, xav_a64_sa_refine_ro_ubnd/5, xav_a64_sa_spoff_store/12, xav_a64_sa_prune_order/8, xav_a64_sa_imm_before/4, xav_a64_sa_sum_used8/1, xav_a64_sa_sum_eq_p/2, xav_a64_sa_sum_zero_p/1, xav_a64_sa_fp_bfs/4, xav_a64_sa_wl_enq/4, xav_a64_mv_flags_active_p/5, xav_a64_word_bit_overlap_p/4, xav_a64_load_width/1, xav_a64_load_off/1, xav_a64_code_lbl_mark/0, xav_a64_crec_field_ok_p/3, xav_a64_crec_store_ok_p/3, xav_a64_catch_top_src_ok_p/2, xav_a64_crec_install_src_p/2]).
 
@@ -3337,9 +3337,32 @@ xav_fx_guard_mask(Imap, S, K, Reg, KillM, Eq0) ->
             (xav_vid_match_mask_loop(Vids_1, V1_1, V1_1, 0, 0) band Km)
     end.
 
+%% Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+%% intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+% local
+% -spec xav_fx_guard_find_and7(xai_inst_vec(), integer(), integer(), integer(), integer()) -> {integer(), integer()}.
+xav_fx_guard_find_and7(Imap, S, J, Tmp, KillM) ->
+    case (J < S) of
+        true -> {values, -1, KillM};
+        false ->
+            Ins = al_at(Imap, J),
+            Op = al_car(Ins),
+            case ((Op =:= 9) orelse (Op =:= 53) orelse (Op =:= 59)) of
+                true -> {values, -1, KillM};
+                false -> case ((Op =:= 31) andalso (al_nth(1, Ins) =:= Tmp) andalso (al_nth(2, Ins) =:= 7)) of
+                    true -> {values, J, KillM};
+                    false -> Wm = xav_gpr_write_superset(Ins),
+                    case (not ((Wm band xav_bitm(Tmp)) =:= 0)) of
+                        true -> {values, -1, KillM};
+                        false -> xav_fx_guard_find_and7(Imap, S, al_wrap((J - 1)), Tmp, (KillM bor Wm))
+                    end
+                end
+            end
+    end.
+
 %% Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
 %% Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
-%% `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+%% `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
 %% Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
 %% simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
 % -spec xav_fx_guard_edge(xai_inst_vec(), integer(), integer(), xai_str_int_map(), integer(), any()) -> any().
@@ -3385,14 +3408,12 @@ xav_fx_guard_edge(Imap, S, E, L2b, FallBlk, Eq0) ->
                             true -> {values, FxBlk, xav_fx_guard_mask(Imap, S, K, al_nth(1, Ins1), KillM, Eq0)};
                             false -> case ((K >= al_wrap((S + 1))) andalso
                                 (((al_car(Ins1) =:= 28) andalso (al_nth(1, Ins1) =:= al_nth(2, Ins1))) orelse
-                                    ((al_car(Ins1) =:= 10) andalso (al_nth(2, Ins1) =:= 0))) andalso
-                                al_truthy(begin
-                                    Ins2 = al_at(Imap, al_wrap((K - 1))),
-                                    ((al_car(Ins2) =:= 31) andalso
-                                        (al_nth(1, Ins2) =:= al_nth(1, Ins1)) andalso
-                                        (al_nth(2, Ins2) =:= 7))
-                                end)) of
-                                true -> {values, FxBlk, xav_fx_guard_mask(Imap, S, al_wrap((K - 1)), al_nth(1, al_at(Imap, al_wrap((K - 1)))), KillM, Eq0)};
+                                    ((al_car(Ins1) =:= 10) andalso (al_nth(2, Ins1) =:= 0)))) of
+                                true -> {values, J, Km} = xav_fx_guard_find_and7(Imap, S, al_wrap((K - 1)), al_nth(1, Ins1), KillM),
+                                case (J >= S) of
+                                    true -> {values, FxBlk, xav_fx_guard_mask(Imap, S, J, al_nth(1, Ins1), Km, Eq0)};
+                                    false -> {values, -1, 0}
+                                end;
                                 false -> {values, -1, 0}
                             end
                         end

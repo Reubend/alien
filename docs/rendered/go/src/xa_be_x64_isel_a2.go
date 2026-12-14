@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 76 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -471,6 +471,289 @@ func xaBeX64LowerInstOpC(ins any, ipos any, airFn any, ctx any, st any, opstr an
 		fr,
 		func() any { if ((alEqual(opstr, "call") || alEqual(opstr, "call.u")) && (!(xaAirIntAbiAttr(ins) == nil))) { return xaBeX64LowerAbiCall(ins, ctx, st0, args, dsts, dataMap, locMap, vmap, fr, valtbl) }; return xaBeX64LowerCallOp(ins, ctx, st0, opstr, args, dsts, dataMap, locMap, vmap, fr, valtbl) }(),
 	)
+}
+
+// True when `nm` is one of the x86-64 software vector-scratch helpers returning its caller-supplied frame pointer in rax.
+// local
+func xaBeX64FpxVecScratchRtP(nm any) any {
+	return (alEqual(nm, "rt_fma_soft_v2f64") ||
+		alEqual(nm, "rt_fma_soft_v4f32") ||
+		alEqual(nm, "rt_f16_narrow_v") ||
+		alEqual(nm, "rt_f16_widen_v"))
+}
+
+// Emit a direct vector load of width `tb <= 16` from `[r11 + 0]` into `d-xloc` (XMM reg or SIMD spill slot).
+// local
+func xaBeX64FpxEmitVloadR11(dXloc any, tb any, fr any, st any) any {
+	dx := xaBeX64OpXmmId(dXloc)
+	tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
+	tmp0 := xaBeX64FrTmp0(fr)
+	s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSaveOp(fr, 98, tmp0, tx, st) }; return st }()
+	s1 := func() any {
+		__th_1 := s0
+		__th_2 := xaBeX64Emit(
+			func() any {
+				if (tb <= 4) {
+					return []any{114, tx, 11, 0}
+				} else if (tb <= 8) {
+					return []any{95, tx, 11, 0}
+				} else {
+					return []any{97, tx, 11, 0}
+				}
+			}(),
+			__th_1,
+		)
+		return xaBeX64StoreXmm(dXloc, tx, fr, __th_2)
+	}()
+	if (dx < 0) {
+		return xaBeX64EmitXmmTmpRestOp(fr, 97, tx, tmp0, s1)
+	} else {
+		return s1
+	}
+}
+
+// Scan 1..3 consecutive `(v.store (imm-type sty) (var p-nm) (imm-i off) arg)` instructions starting at `k`,
+// returning `(cons next-idx (reverse entries))` where each entry is `(list sty off arg)`, or nil.
+// local
+func xaBeX64FpxScanVstores(insts any, k any, n any, pNm any, effOff any, acc any) any {
+	if ((k >= n) || (xaListLen(acc) >= 3)) {
+		if pairp(acc) {
+			return alCons(k, reverse(acc))
+		} else {
+			return nil
+		}
+	} else {
+		ins := xaAirVInstAt(insts, k)
+		as := xaAirInstArgs(ins)
+		if (alEqual(alStr(xaAirInstOp(ins)), "v.store") &&
+			(xaListLen(as) == 4) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(1, as)), pNm) &&
+			alEq(xaAirVOpTag(nth(2, as)), alSym("imm-i")) &&
+			alTruthy(xaBeX64I32Fits(alWrap((effOff + xaAirVOpArg1(nth(2, as))))))) {
+			return xaBeX64FpxScanVstores(
+				insts,
+				alWrap((k + 1)),
+				n,
+				pNm,
+				effOff,
+				alCons([]any{xaAirVOpArg1(nth(0, as)), xaAirVOpArg1(nth(2, as)), nth(3, as)}, acc),
+			)
+		} else if pairp(acc) {
+			return alCons(k, reverse(acc))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Emit direct `[rbp + eff-off + off]` vector stores for `entries` from `xa-be-x64-fpx-scan-vstores` without materializing `p`.
+// local
+func xaBeX64FpxEmitVstores(entries any, effOff any, locMap any, vmap any, fr any, dataMap any, st any) any {
+	if (entries == nil) {
+		return st
+	} else {
+		e := alHead(entries)
+		tb := nth(3, xaBeX64VecInfo(nth(0, e)))
+		disp := alWrap((effOff + nth(1, e)))
+		arg := nth(2, e)
+		sop := func() any {
+			if (tb <= 4) {
+				return 115
+			} else if (tb <= 8) {
+				return 96
+			} else {
+				return 98
+			}
+		}()
+		sx := func() any { if alEq(xaAirVOpTag(arg), alSym("var")) { return xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVOpArg1(arg), locMap, vmap, fr)) }; return -1 }()
+		st1 := func() any {
+			if (sx >= 0) {
+				return xaBeX64Emit([]any{sop, 5, disp, sx}, st)
+			} else {
+				tx := xaBeX64PickXmmTemp(fr, nil)
+				tmp0 := xaBeX64FrTmp0(fr)
+				__th_1 := st
+				__th_2 := xaBeX64EmitXmmTmpSaveOp(fr, 98, tmp0, tx, __th_1)
+				__th_3 := xaBeX64LoadOpXmm(arg, tx, locMap, vmap, fr, dataMap, __th_2)
+				__th_4 := xaBeX64Emit([]any{sop, 5, disp, tx}, __th_3)
+				return xaBeX64EmitXmmTmpRestOp(fr, 97, tx, tmp0, __th_4)
+			}
+		}()
+		return xaBeX64FpxEmitVstores(alTail(entries), effOff, locMap, vmap, fr, dataMap, st1)
+	}
+}
+
+// Fuse the whole `xa-be-x64-fpx-scratch` sequence (`l.alloca -> 1..3 v.store -> l.ptr.to.i64 -> call.rt -> l.i64.to.ptr -> v.load`)
+// directly against `[rbp + eff-off]` and scratch `r11`, so no frame-derived address is ever spilled under GPR pressure.
+func xaBeX64TryFpxAllocaCall(insts any, i any, n any, bstart any, airFn any, ctx any, st any) any {
+	if (alWrap((i + 5)) >= n) {
+		return nil
+	} else {
+		fr := alAt(ctx, 4)
+		uses := alAt(ctx, 8)
+		ins0 := xaAirVInstAt(insts, i)
+		d0 := xaAirInstDsts(ins0)
+		pNm := func() any { if (pairp(d0) && (alTail(d0) == nil)) { return xaAirVDstName(alHead(d0)) }; return nil }()
+		aoff := func() any { if (pNm == nil) { return nil }; return alGet(xaBeX64FrAllocaMap(fr), alStr(pNm)) }()
+		effOff := func() any { if (aoff == nil) { return nil }; return (xaBeX64FrAllocaBase(fr) + aoff) }()
+		if (!((!(effOff == nil)) && alTruthy(xaBeX64I32Fits(effOff)))) {
+			return nil
+		} else {
+			vs := xaBeX64FpxScanVstores(insts, alWrap((i + 1)), n, pNm, effOff, nil)
+			if ((vs == nil) ||
+				(alWrap((alHead(vs) + 3)) >= n) ||
+				(!(alEqual(xaBeX64UseCnt(uses, pNm), alWrap((1 + xaListLen(alTail(vs)))))))) {
+				return nil
+			} else {
+				pi := alHead(vs)
+				ci := alWrap((pi + 1))
+				i2i := xaAirVInstAt(insts, pi)
+				d1 := xaAirInstDsts(i2i)
+				a1 := xaAirInstArgs(i2i)
+				ic := xaAirVInstAt(insts, ci)
+				ip := xaAirVInstAt(insts, alWrap((ci + 1)))
+				il := xaAirVInstAt(insts, alWrap((ci + 2)))
+				ac := xaAirInstArgs(ic)
+				dc := xaAirInstDsts(ic)
+				ap := xaAirInstArgs(ip)
+				dp := xaAirInstDsts(ip)
+				al := xaAirInstArgs(il)
+				dl := xaAirInstDsts(il)
+				rtName := func() any { if (alEqual(alStr(xaAirInstOp(ic)), "call.rt") && pairp(ac)) { return xaAirVCalleeName(ac) }; return nil }()
+				cargs := func() any { if pairp(ac) { return alTail(ac) }; return nil }()
+				if (!(alEqual(alStr(xaAirInstOp(i2i)), "l.ptr.to.i64") &&
+					pairp(d1) &&
+					(alTail(d1) == nil) &&
+					pairp(a1) &&
+					(alTail(a1) == nil) &&
+					alEq(xaAirVOpTag(alHead(a1)), alSym("var")) &&
+					alEqual(xaAirVOpArg1(alHead(a1)), pNm) &&
+					alEqual(xaBeX64UseCnt(uses, xaAirVDstName(alHead(d1))), 1) &&
+					alTruthy(xaBeX64FpxVecScratchRtP(rtName)) &&
+					pairp(cargs) &&
+					(xaListLen(cargs) <= 2) &&
+					alEq(xaAirVOpTag(alHead(cargs)), alSym("var")) &&
+					alEqual(xaAirVOpArg1(alHead(cargs)), xaAirVDstName(alHead(d1))) &&
+					pairp(dc) &&
+					(alTail(dc) == nil) &&
+					alEqual(alStr(xaAirInstOp(ip)), "l.i64.to.ptr") &&
+					pairp(dp) &&
+					(alTail(dp) == nil) &&
+					pairp(ap) &&
+					(alTail(ap) == nil) &&
+					alEq(xaAirVOpTag(alHead(ap)), alSym("var")) &&
+					alEqual(xaAirVOpArg1(alHead(ap)), xaAirVDstName(alHead(dc))) &&
+					alEqual(alStr(xaAirInstOp(il)), "v.load") &&
+					pairp(dl) &&
+					(alTail(dl) == nil) &&
+					(xaListLen(al) == 3) &&
+					alEq(xaAirVOpTag(nth(1, al)), alSym("var")) &&
+					alEqual(xaAirVOpArg1(nth(1, al)), xaAirVDstName(alHead(dp))) &&
+					alEq(xaAirVOpTag(nth(2, al)), alSym("imm-i")) &&
+					alEqual(xaAirVOpArg1(nth(2, al)), 0) &&
+					alEqual(xaBeX64UseCnt(uses, xaAirVDstName(alHead(dc))), 1) &&
+					alEqual(xaBeX64UseCnt(uses, xaAirVDstName(alHead(dp))), 1))) {
+					return nil
+				} else {
+					dlTy := xaAirVDstType(alHead(dl))
+					tb := nth(3, xaBeX64VecInfo(dlTy))
+					if (tb > 16) {
+						return nil
+					} else {
+						dataMap := alAt(ctx, 1)
+						locMap := alAt(ctx, 2)
+						vmap := alAt(ctx, 3)
+						ipos := alWrap((bstart + alWrap((2 * alWrap((ci + 1))))))
+						saves := xaBeX64CspSaves(ctx, ipos)
+						dlXloc := xaBeX64VregLoc(xaAirVDstName(alHead(dl)), locMap, vmap, fr)
+						st1 := func() any {
+							__th_1 := st
+							__th_2 := xaBeX64FpxEmitVstores(alTail(vs), effOff, locMap, vmap, fr, dataMap, __th_1)
+							return xaBeX64EmitCspSavesIn(nil, saves, fr, __th_2)
+						}()
+						st2 := func() any { if pairp(alTail(cargs)) { return xaBeX64LoadOpGpr(nth(1, cargs), 6, locMap, vmap, fr, nil, dataMap, st1) }; return st1 }()
+						st3 := func() any {
+							__th_1 := st2
+							__th_2 := xaBeX64Emit([]any{14, 7, 5, effOff}, __th_1)
+							__th_3 := xaBeX64Emit([]any{9, rtName}, __th_2)
+							__th_4 := xaBeX64Emit([]any{1, 11, 0}, __th_3)
+							__th_5 := xaBeX64EmitCspRestoresIn(nil, saves, fr, __th_4)
+							return xaBeX64FpxEmitVloadR11(dlXloc, tb, fr, __th_5)
+						}()
+						return alCons(alWrap((alWrap((ci + 3)) - i)), st3)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Fuse `call.rt <vec-scratch> -> q; l.i64.to.ptr q -> qp; v.load vty qp 0 -> dst` so the returned frame buffer address
+// stays in scratch `r11` across cold-safepoint restores instead of spilling a frame-derived address into a stack slot.
+func xaBeX64TryFpxScratchCall(insts any, i any, n any, bstart any, airFn any, ctx any, st any) any {
+	if (alWrap((i + 2)) >= n) {
+		return nil
+	} else {
+		ins0 := xaAirVInstAt(insts, i)
+		ins1 := xaAirVInstAt(insts, alWrap((i + 1)))
+		ins2 := xaAirVInstAt(insts, alWrap((i + 2)))
+		a0 := xaAirInstArgs(ins0)
+		d0 := xaAirInstDsts(ins0)
+		a1 := xaAirInstArgs(ins1)
+		d1 := xaAirInstDsts(ins1)
+		a2 := xaAirInstArgs(ins2)
+		d2 := xaAirInstDsts(ins2)
+		rtName := func() any { if pairp(a0) { return xaAirVCalleeName(a0) }; return nil }()
+		if (!(alTruthy(xaBeX64FpxVecScratchRtP(rtName)) &&
+			pairp(d0) &&
+			(alTail(d0) == nil) &&
+			alEqual(alStr(xaAirInstOp(ins1)), "l.i64.to.ptr") &&
+			pairp(d1) &&
+			(alTail(d1) == nil) &&
+			pairp(a1) &&
+			(alTail(a1) == nil) &&
+			alEq(xaAirVOpTag(alHead(a1)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(alHead(a1)), xaAirVDstName(alHead(d0))) &&
+			alEqual(alStr(xaAirInstOp(ins2)), "v.load") &&
+			pairp(d2) &&
+			(alTail(d2) == nil) &&
+			(xaListLen(a2) == 3) &&
+			alEq(xaAirVOpTag(nth(1, a2)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(1, a2)), xaAirVDstName(alHead(d1))) &&
+			alEq(xaAirVOpTag(nth(2, a2)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(2, a2)), 0) &&
+			alEqual(xaBeX64UseCnt(alAt(ctx, 8), xaAirVDstName(alHead(d0))), 1) &&
+			alEqual(xaBeX64UseCnt(alAt(ctx, 8), xaAirVDstName(alHead(d1))), 1))) {
+			return nil
+		} else {
+			d2Ty := xaAirVDstType(alHead(d2))
+			tb := nth(3, xaBeX64VecInfo(d2Ty))
+			if (tb > 16) {
+				return nil
+			} else {
+				dataMap := alAt(ctx, 1)
+				locMap := alAt(ctx, 2)
+				vmap := alAt(ctx, 3)
+				fr := alAt(ctx, 4)
+				valtbl := xaAirFnValtbl(airFn)
+				ipos := alWrap((bstart + alWrap((2 * alWrap((i + 1))))))
+				saves := xaBeX64CspSaves(ctx, ipos)
+				d2Xloc := xaBeX64VregLoc(xaAirVDstName(alHead(d2)), locMap, vmap, fr)
+				st1 := func() any {
+					__th_1 := st
+					__th_2 := xaBeX64EmitCspSavesIn(nil, saves, fr, __th_1)
+					__th_3 := xaBeX64EmitFixedArgsSetup(alTail(a0), nil, valtbl, locMap, vmap, fr, dataMap, __th_2)
+					__th_4 := xaBeX64Emit([]any{9, rtName}, __th_3)
+					__th_5 := xaBeX64Emit([]any{1, 11, 0}, __th_4)
+					__th_6 := xaBeX64EmitCspRestoresIn(nil, saves, fr, __th_5)
+					return xaBeX64FpxEmitVloadR11(d2Xloc, tb, fr, __th_6)
+				}()
+				return alCons(3, st1)
+			}
+		}
+	}
 }
 
 // Store a newly allocated object's 64-bit header word at `[r-dst + 0]`, using an immediate store when it fits in i32.

@@ -3725,7 +3725,13 @@ xa_be_x64_lower_blk_insts(Insts, I, N, Bstart, AirFn, Ctx, St0) ->
                                                                 ((C2 =:= 97) andalso (Opstr =:= "l.add")) orelse
                                                                 ((C2 =:= 112) andalso (Opstr =:= "l.ptr.add")))) of
                                                             true -> xa_be_x64_try_shl_add_mem(Insts, I, N, AirFn, Ctx, St, Ins, ShlP);
-                                                            false -> nil
+                                                            false -> case (al_truthy(HasNext) andalso (C0 =:= 108) andalso (C2 =:= 97) andalso (Opstr =:= "l.alloca")) of
+                                                                true -> xa_be_x64_try_fpx_alloca_call(Insts, I, N, Bstart, AirFn, Ctx, St);
+                                                                false -> case (al_truthy(HasNext) andalso (C0 =:= 99) andalso (Opstr =:= "call.rt")) of
+                                                                    true -> xa_be_x64_try_fpx_scratch_call(Insts, I, N, Bstart, AirFn, Ctx, St);
+                                                                    false -> nil
+                                                                end
+                                                            end
                                                         end,
                                                         case (not (Sam =:= nil orelse Sam =:= [])) of
                                                             true -> xa_be_x64_lower_blk_insts(Insts, al_wrap((I + al_car(Sam))), N, Bstart, AirFn, Ctx, al_cdr(Sam));

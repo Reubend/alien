@@ -6055,6 +6055,34 @@ fn xav_air_neg_soundness_cases() -> Val {
             vec![15, 11, "rt_x64_wr_slow"],
             vec![4, 0, 7],
             vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-and7-gap-clobber",
+            "xfn_snd_15",
+            2,
+            true,
+            vec![0, "xfn_snd_15"],
+            vec![18, 5],
+            vec![1, 5, 4],
+            vec![20, 2],
+            vec![18, 3],
+            vec![20, 7],
+            vec![12, 4, 32],
+            vec![1, 0, 6],
+            vec![31, 0, 7],
+            vec![4, 6, 3],
+            vec![28, 0, 0],
+            vec![5, "ne", 9],
+            vec![3, 5, -24, 6],
+            vec![4, 7, 7],
+            vec![4, 6, 7],
+            vec![9, "rt_b_cons"],
+            vec![0, 9],
+            vec![4, 0, 7],
+            vec![2, 3, 5, -16],
+            vec![1, 4, 5],
+            vec![19, 5],
+            vec![21]
         )
     ]
 }
@@ -6280,6 +6308,10 @@ pub fn xav_air_neg_expected_soundness() -> XaiStrPairList {
         cons(
             "air-mir-neg-wrs-lrip",
             "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+        ),
+        cons(
+            "air-mir-neg-and7-gap-clobber",
+            "xfn_snd_15@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
         ),
         cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
         cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),

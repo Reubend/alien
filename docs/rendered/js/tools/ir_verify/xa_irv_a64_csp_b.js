@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 128 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 130 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2998,7 +2998,77 @@ function xavA64CspLselMap(af, eqv, gcs, consts) {
   );
 }
 
-/** The token abstract interpretation and its check pass (A-CSP-2..6) for one entry. */
+/** Refine `r` (and unmodified inputs of a preceding `orr-r`, skipping pure stores) to tag0, honoring GPR write mask `wr`. */
+// local
+/** @param {readonly unknown[]} st @param {readonly unknown[]} v @param {bigint} ps @param {bigint} idx @param {bigint} r @param {bigint} wr @param {ReadonlyMap<unknown, unknown>} gcs @returns {readonly unknown[]} */
+function xavA64CspRefineTag0PairWr(st, v, ps, idx, r, wr, gcs) {
+  const s1 = xavA64CspRefineTag0(st, r, gcs);
+  const j0 = (
+    ((idx > al_wrap((ps + 1n))) &&
+      al_truthy(member(head(al_at(v, al_wrap((idx - 1n)))), [sym("stur-x"), sym("str-x"), sym("stp-off")])))
+      ? al_wrap((idx - 2n))
+      : al_wrap((idx - 1n))
+  );
+  if ((j0 >= ps)) {
+    const p2 = al_at(v, j0);
+    if ((al_eq(head(p2), sym("orr-r")) &&
+      al_equal(xavI1(p2), r) &&
+      al_truthy(fixnump(xavI2(p2))) &&
+      al_truthy(fixnump(xavI3(p2))))) {
+      const a = xavI2(p2);
+      const b = xavI3(p2);
+      const s2 = (((a >= 0n) && (a < 31n) && ((wr & xavBit(a)) === 0n)) ? xavA64CspRefineTag0(s1, a, gcs) : s1);
+      if (((b >= 0n) && (b < 31n) && ((wr & xavBit(b)) === 0n))) {
+        return xavA64CspRefineTag0(s2, b, gcs);
+      } else {
+        return s2;
+      }
+    } else {
+      return s1;
+    }
+  } else {
+    return s1;
+  }
+}
+
+/**
+ * Scan backward in basic block `v[ps, idx]` for `(and-bm r src 0 2)` defining `r` before a zero-branch on `r`,
+ * tracking GPRs written after the candidate in `wr` (stopping on calls or any other write to `r`); if found and
+ * `src` was not overwritten in `(idx, branch)`, refine `src` (and unmodified `orr-r` inputs) to `tag0`.
+ */
+// local
+/** @param {readonly unknown[]} st @param {readonly unknown[]} v @param {bigint} ps @param {bigint} idx @param {bigint} r @param {bigint} wr @param {ReadonlyMap<unknown, unknown>} gcs @returns {readonly unknown[]} */
+function xavA64CspRefineAndBmZero(st, v, ps, idx, r, wr, gcs) {
+  if (((idx < ps) || (r < 0n) || (r >= 31n))) {
+    return st;
+  } else {
+    const ins = al_at(v, idx);
+    const op = head(ins);
+    if (al_truthy(member(op, [sym("bl"), sym("blr"), sym("hvc"), sym("smc"), sym("svc")]))) {
+      return st;
+    } else if ((al_eq(op, sym("and-bm")) &&
+      al_equal(xavI1(ins), r) &&
+      al_truthy(fixnump(xavI2(ins))) &&
+      al_equal(xavI3(ins), 0n) &&
+      al_equal(xavI4(ins), 2n))) {
+      const src = xavI2(ins);
+      if (((src >= 0n) && (src < 31n) && ((wr & xavBit(src)) === 0n))) {
+        return xavA64CspRefineTag0PairWr(st, v, ps, idx, src, wr, gcs);
+      } else {
+        return st;
+      }
+    } else {
+      const wm = xavA64GprWriteMask(ins);
+      if ((!((wm & xavBit(r)) === 0n))) {
+        return st;
+      } else {
+        return xavA64CspRefineAndBmZero(st, v, ps, al_wrap((idx - 1n)), r, (wr | wm), gcs);
+      }
+    }
+  }
+}
+
+/** Token abstract interpretation entry point (A-CSP-2..6) for one entry. */
 // local
 /** @param {readonly unknown[]} prep @param {readonly unknown[]} v @param {ReadonlyMap<unknown, unknown>} cm @param {ReadonlyMap<unknown, unknown>} sm @param {ReadonlyMap<unknown, unknown>} bound @param {ReadonlyMap<unknown, unknown>} dm @param {bigint} nn @param {readonly unknown[]} fent @param {readonly unknown[]} sp @param {ReadonlyMap<unknown, unknown>} al @returns {(string | null)} */
 function xavA64CspTokens(prep, af, v, cm, sm, b, bound, dm, nn, fent, sp, al) {

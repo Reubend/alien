@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 128 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3701,7 +3701,75 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
+/// Refine `r` (and unmodified inputs of a preceding `orr-r`, skipping pure stores) to tag0, honoring GPR write mask `wr`.
+// local
+[[nodiscard]] std::vector<AlVal> xav_a64_csp_refine_tag0_pair_wr(std::vector<AlVal> st, std::vector<AlVal> v, int64_t ps, int64_t idx, int64_t r, int64_t wr, AlMap gcs) {
+  const auto s1 = xav_a64_csp_refine_tag0(st, r, gcs);
+  const auto j0 = [&]() -> AlVal {
+    if ((idx > al_fx_add(ps, int64_t{1})) &&
+      al_truthy(al_member(al_head(al_at(v, al_fx_sub(idx, int64_t{1}))), sexp(al_sym("stur-x"), al_sym("str-x"), al_sym("stp-off"))))) {
+      return al_fx_sub(idx, int64_t{2});
+    } else {
+      return al_fx_sub(idx, int64_t{1});
+    }
+  }();
+  if (j0 >= ps) {
+    const auto p2 = al_at(v, j0);
+    if (al_eq(al_head(p2), al_sym("orr-r")) &&
+      al_equal(xav_i1(p2), r) &&
+      al_truthy(fixnump(xav_i2(p2))) &&
+      al_truthy(fixnump(xav_i3(p2)))) {
+      const auto a = xav_i2(p2);
+      const auto b = xav_i3(p2);
+      const auto s2 = al_if(((a >= int64_t{0}) && (a < int64_t{31}) && ((wr & xav_bit(a)) == int64_t{0})), [&]() { return xav_a64_csp_refine_tag0(s1, a, gcs); }, [&]() { return s1; });
+      if ((b >= int64_t{0}) && (b < int64_t{31}) && ((wr & xav_bit(b)) == int64_t{0})) {
+        return xav_a64_csp_refine_tag0(s2, b, gcs);
+      } else {
+        return s2;
+      }
+    } else {
+      return s1;
+    }
+  } else {
+    return s1;
+  }
+}
+
+/// Scan backward in basic block `v[ps, idx]` for `(and-bm r src 0 2)` defining `r` before a zero-branch on `r`,
+/// tracking GPRs written after the candidate in `wr` (stopping on calls or any other write to `r`); if found and
+/// `src` was not overwritten in `(idx, branch)`, refine `src` (and unmodified `orr-r` inputs) to `tag0`.
+// local
+[[nodiscard]] std::vector<AlVal> xav_a64_csp_refine_and_bm_zero(std::vector<AlVal> st, std::vector<AlVal> v, int64_t ps, int64_t idx, int64_t r, int64_t wr, AlMap gcs) {
+  if ((idx < ps) || (r < int64_t{0}) || (r >= int64_t{31})) {
+    return st;
+  } else {
+    const auto ins = al_at(v, idx);
+    const auto op = al_head(ins);
+    if (al_truthy(al_member(op, sexp(al_sym("bl"), al_sym("blr"), al_sym("hvc"), al_sym("smc"), al_sym("svc"))))) {
+      return st;
+    } else if (al_eq(op, al_sym("and-bm")) &&
+      al_equal(xav_i1(ins), r) &&
+      al_truthy(fixnump(xav_i2(ins))) &&
+      al_equal(xav_i3(ins), int64_t{0}) &&
+      al_equal(xav_i4(ins), int64_t{2})) {
+      const auto src = xav_i2(ins);
+      if ((src >= int64_t{0}) && (src < int64_t{31}) && ((wr & xav_bit(src)) == int64_t{0})) {
+        return xav_a64_csp_refine_tag0_pair_wr(st, v, ps, idx, src, wr, gcs);
+      } else {
+        return st;
+      }
+    } else {
+      const auto wm = xav_a64_gpr_write_mask(ins);
+      if (!((wm & xav_bit(r)) == int64_t{0})) {
+        return st;
+      } else {
+        return xav_a64_csp_refine_and_bm_zero(st, v, ps, al_fx_sub(idx, int64_t{1}), r, (wr | wm), gcs);
+      }
+    }
+  }
+}
+
+/// Token abstract interpretation entry point (A-CSP-2..6) for one entry.
 // local
 [[nodiscard]] std::optional<std::string> xav_a64_csp_tokens(std::vector<AlVal> prep, auto af, std::vector<AlVal> v, AlMap cm, [[maybe_unused]] AlMap sm, auto b, [[maybe_unused]] AlMap bound, AlMap dm, int64_t nn, std::vector<AlVal> fent, [[maybe_unused]] std::vector<AlVal> sp, AlMap al) {
   const auto n = al_len(v);

@@ -602,7 +602,10 @@ function xavFpCollectLblPairs(iv: readonly unknown[], i: bigint, n: bigint, dobj
   }
 }
 
-/** Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR. */
+/**
+ * Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+ * Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+ */
 // local
 function xavFpUserInstsSafeP(insts: readonly unknown[]): boolean {
   if ((insts === null)) {
@@ -615,8 +618,25 @@ function xavFpUserInstsSafeP(insts: readonly unknown[]): boolean {
       return null;
     } else {
       const op = head(ins);
-      if ((((op >= 46n) && (op <= 49n)) || ((op === 191n) && (!(tail(ins) === null))))) {
+      if (((op >= 46n) && (op <= 50n))) {
         return null;
+      } else if ((op === 51n)) {
+        if ((tail(ins) === null)) {
+          return xavFpUserInstsSafeP(tail(insts));
+        } else {
+          return null;
+        }
+      } else if ((op === 191n)) {
+        if (((tail(ins) === null) ||
+          (pairp(tail(ins)) &&
+            (tail(tail(ins)) === null) &&
+            al_truthy(fixnump(nth(1n, ins))) &&
+            (nth(1n, ins) >= 0n) &&
+            (nth(1n, ins) <= 31n)))) {
+          return xavFpUserInstsSafeP(tail(insts));
+        } else {
+          return null;
+        }
       } else {
         return xavFpUserInstsSafeP(tail(insts));
       }
@@ -624,7 +644,7 @@ function xavFpUserInstsSafeP(insts: readonly unknown[]): boolean {
   }
 }
 
-/** Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`). */
+/** Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops. */
 // local
 function xavFpExtractUfns(umir: unknown, acc: readonly unknown[]): [boolean, readonly unknown[]] {
   if ((umir === null)) {

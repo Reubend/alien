@@ -2999,15 +2999,14 @@ def xa_be_x64_lower_blk_insts(insts, i, n, bstart, air_fn, ctx, st0):
                     return xa_be_x64_lower_blk_insts(insts, al_wrap((i + 2)), n, bstart, air_fn, ctx, cs_st)
                 else:
                     shl_p = (al_bool(al_num_eq(c2, 115)) and al_equal(opstr, "l.shl"))
-                    sam = (
-                        xa_be_x64_try_shl_add_mem(insts, i, n, air_fn, ctx, st, ins, shl_p)
-                        if (al_truthy(has_next) and
-                            al_num_eq(c0, 108) and
-                            (al_truthy(shl_p) or
-                                (al_num_eq(c2, 97) and al_equal(opstr, "l.add")) or
-                                (al_num_eq(c2, 112) and al_equal(opstr, "l.ptr.add"))))
-                        else None
-                    )
+                    sam = (xa_be_x64_try_shl_add_mem(insts, i, n, air_fn, ctx, st, ins, shl_p) if (al_truthy(has_next) and
+                        al_num_eq(c0, 108) and
+                        (al_truthy(shl_p) or
+                            (al_num_eq(c2, 97) and al_equal(opstr, "l.add")) or
+                            (al_num_eq(c2, 112) and al_equal(opstr, "l.ptr.add")))) else (xa_be_x64_try_fpx_alloca_call(insts, i, n, bstart, air_fn, ctx, st) if (al_truthy(has_next) and
+                        al_num_eq(c0, 108) and
+                        al_num_eq(c2, 97) and
+                        al_equal(opstr, "l.alloca")) else (xa_be_x64_try_fpx_scratch_call(insts, i, n, bstart, air_fn, ctx, st) if (al_truthy(has_next) and al_num_eq(c0, 99) and al_equal(opstr, "call.rt")) else None)))
                     if (not (sam is None)):
                         return xa_be_x64_lower_blk_insts(insts, al_wrap((i + head(sam))), n, bstart, air_fn, ctx, tail(sam))
                     else:

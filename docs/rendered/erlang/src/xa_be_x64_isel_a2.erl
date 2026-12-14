@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 70 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 76 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_emit_loadx/8, xa_be_x64_emit_storex/7, xa_be_x64_emit_store_wb/6, xa_be_x64_save_plan_map/2, xa_be_x64_csp_saves/2, xa_be_x64_pairs_max_raw/2, xa_be_x64_plan_max_raw/2, xa_be_x64_emit_csp_saves_cold/3, xa_be_x64_emit_csp_restores_cold/3, xa_be_x64_emit_in/3, xa_be_x64_emit_csp_saves_in/4, xa_be_x64_emit_csp_restores_in/4, xa_be_x64_lower_inst_op_c/19, xa_be_x64_emit_alloc_hdr/3, xa_be_x64_emit_alloc_const_fast/8, xa_be_x64_emit_alloc/11, xa_be_x64_emit_alloc_fill_post/10, xa_be_x64_emit_alloc_fill_wb/7, xa_be_x64_emit_fill_clo_env/4, xa_be_x64_stage_args_loop/8, xa_be_x64_stage_argv_loop/8, xa_be_x64_scrub_stage_slots/3, xa_be_x64_scrub_stage_slots_loop/4, xa_be_x64_emit_clo_new/8, xa_be_x64_split_call_args/10, xa_be_x64_store_extra_call_args/7, xa_be_x64_store_extra_call_args_loop/8, xa_be_x64_load_imm_call_args/6, xa_be_x64_emit_fixed_args_setup/8, xa_be_x64_mv_reg_for_idx/1, xa_be_x64_emit_recv_fill_nil_xlocs/3, xa_be_x64_mv_build_parcopy_123/4, xa_be_x64_mv_off_ok_p/1, xa_be_x64_fp_ret_count_ok_p/1, xa_be_x64_emit_recv_mv_extra_4plus/5, xa_be_x64_drop_first_n/2, xa_be_x64_emit_mv_gpr_recv_core/6, xa_be_x64_vname_live_p/3, xa_be_x64_split_recv_dsts/9, xa_be_x64_emit_recv_results/5, xa_be_x64_dsts_unused_p/2, xa_be_x64_mv_live_dsts/2, xa_be_x64_mv_post_clear/3, xa_be_x64_emit_recv_exact/5, xa_be_x64_emit_recv_exact_4plus/4, xa_be_x64_args_all_gpr_p/2, xa_be_x64_emit_call_clo/8, xa_be_x64_emit_wr_probe_br/10, xa_be_x64_emit_call_rt/8, xa_be_x64_count_c_args/4, xa_be_x64_emit_recv_c_ret/5, xa_be_x64_classify_c_args_loop/8, xa_be_x64_c_gpr_name/2, xa_be_x64_win64_gpr_id/1, xa_be_x64_c_fpr_name/1, xa_be_x64_store_c_stack_args/7, xa_be_x64_split_c_reg_args/6, xa_be_x64_win64_dup_var_floats/3, xa_be_x64_emit_c_reg_args/8, xa_be_x64_emit_call_ext_raw_td/9, xa_be_x64_emit_call_ext_raw/8, xa_be_x64_emit_call_ext_td/9, xa_be_x64_emit_call_ext/8, xa_be_x64_emit_fminmax/8]).
+-export([xa_be_x64_emit_loadx/8, xa_be_x64_emit_storex/7, xa_be_x64_emit_store_wb/6, xa_be_x64_save_plan_map/2, xa_be_x64_csp_saves/2, xa_be_x64_pairs_max_raw/2, xa_be_x64_plan_max_raw/2, xa_be_x64_emit_csp_saves_cold/3, xa_be_x64_emit_csp_restores_cold/3, xa_be_x64_emit_in/3, xa_be_x64_emit_csp_saves_in/4, xa_be_x64_emit_csp_restores_in/4, xa_be_x64_lower_inst_op_c/19, xa_be_x64_try_fpx_alloca_call/7, xa_be_x64_try_fpx_scratch_call/7, xa_be_x64_emit_alloc_hdr/3, xa_be_x64_emit_alloc_const_fast/8, xa_be_x64_emit_alloc/11, xa_be_x64_emit_alloc_fill_post/10, xa_be_x64_emit_alloc_fill_wb/7, xa_be_x64_emit_fill_clo_env/4, xa_be_x64_stage_args_loop/8, xa_be_x64_stage_argv_loop/8, xa_be_x64_scrub_stage_slots/3, xa_be_x64_scrub_stage_slots_loop/4, xa_be_x64_emit_clo_new/8, xa_be_x64_split_call_args/10, xa_be_x64_store_extra_call_args/7, xa_be_x64_store_extra_call_args_loop/8, xa_be_x64_load_imm_call_args/6, xa_be_x64_emit_fixed_args_setup/8, xa_be_x64_mv_reg_for_idx/1, xa_be_x64_emit_recv_fill_nil_xlocs/3, xa_be_x64_mv_build_parcopy_123/4, xa_be_x64_mv_off_ok_p/1, xa_be_x64_fp_ret_count_ok_p/1, xa_be_x64_emit_recv_mv_extra_4plus/5, xa_be_x64_drop_first_n/2, xa_be_x64_emit_mv_gpr_recv_core/6, xa_be_x64_vname_live_p/3, xa_be_x64_split_recv_dsts/9, xa_be_x64_emit_recv_results/5, xa_be_x64_dsts_unused_p/2, xa_be_x64_mv_live_dsts/2, xa_be_x64_mv_post_clear/3, xa_be_x64_emit_recv_exact/5, xa_be_x64_emit_recv_exact_4plus/4, xa_be_x64_args_all_gpr_p/2, xa_be_x64_emit_call_clo/8, xa_be_x64_emit_wr_probe_br/10, xa_be_x64_emit_call_rt/8, xa_be_x64_count_c_args/4, xa_be_x64_emit_recv_c_ret/5, xa_be_x64_classify_c_args_loop/8, xa_be_x64_c_gpr_name/2, xa_be_x64_win64_gpr_id/1, xa_be_x64_c_fpr_name/1, xa_be_x64_store_c_stack_args/7, xa_be_x64_split_c_reg_args/6, xa_be_x64_win64_dup_var_floats/3, xa_be_x64_emit_c_reg_args/8, xa_be_x64_emit_call_ext_raw_td/9, xa_be_x64_emit_call_ext_raw/8, xa_be_x64_emit_call_ext_td/9, xa_be_x64_emit_call_ext/8, xa_be_x64_emit_fminmax/8]).
 
 %% Lower indexed `l.loadx` without forced zero-extension via `xa-be-x64-emit-loadx-ex`.
 xa_be_x64_emit_loadx(DstXloc, Args, Dty, LocMap, Vmap, Fr, DataMap, St) ->
@@ -364,6 +364,306 @@ xa_be_x64_lower_inst_op_c(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts, 
             false -> xa_be_x64_lower_call_op(Ins, Ctx, St0, Opstr, Args, Dsts, DataMap, LocMap, Vmap, Fr, Valtbl)
         end
     ).
+
+%% True when `nm` is one of the x86-64 software vector-scratch helpers returning its caller-supplied frame pointer in rax.
+% local
+xa_be_x64_fpx_vec_scratch_rt_p(Nm) ->
+    ((Nm =:= "rt_fma_soft_v2f64") orelse
+        (Nm =:= "rt_fma_soft_v4f32") orelse
+        (Nm =:= "rt_f16_narrow_v") orelse
+        (Nm =:= "rt_f16_widen_v")).
+
+%% Emit a direct vector load of width `tb <= 16` from `[r11 + 0]` into `d-xloc` (XMM reg or SIMD spill slot).
+% local
+xa_be_x64_fpx_emit_vload_r11(DXloc, Tb, Fr, St) ->
+    Dx = xa_be_x64_op_xmm_id(DXloc),
+    Tx = case (Dx >= 0) of
+        true -> Dx;
+        false -> xa_be_x64_pick_xmm_temp(Fr, nil)
+    end,
+    Tmp0 = xa_be_x64_fr_tmp0(Fr),
+    S0 = case (Dx < 0) of
+        true -> xa_be_x64_emit_xmm_tmp_save_op(Fr, 98, Tmp0, Tx, St);
+        false -> St
+    end,
+    S1 = begin
+        _Th1 = S0,
+        _Th2 = xa_be_x64_emit(
+            case (Tb =< 4) of
+                true -> [114, Tx, 11, 0];
+                false -> case (Tb =< 8) of
+                    true -> [95, Tx, 11, 0];
+                    false -> [97, Tx, 11, 0]
+                end
+            end,
+            _Th1
+        ),
+        xa_be_x64_store_xmm(DXloc, Tx, Fr, _Th2)
+    end,
+    case (Dx < 0) of
+        true -> xa_be_x64_emit_xmm_tmp_rest_op(Fr, 97, Tx, Tmp0, S1);
+        false -> S1
+    end.
+
+%% Scan 1..3 consecutive `(v.store (imm-type sty) (var p-nm) (imm-i off) arg)` instructions starting at `k`,
+%% returning `(cons next-idx (reverse entries))` where each entry is `(list sty off arg)`, or nil.
+% local
+xa_be_x64_fpx_scan_vstores(Insts, K, N, PNm, EffOff, Acc) ->
+    case ((K >= N) orelse (xa_list_len(Acc) >= 3)) of
+        true ->
+            case (is_list(Acc) andalso Acc =/= []) of
+                true -> al_cons(K, lists:reverse(Acc));
+                false -> nil
+            end;
+        false ->
+            Ins = xa_air_v_inst_at(Insts, K),
+            As = xa_air_inst_args(Ins),
+            case ((al_str(xa_air_inst_op(Ins)) =:= "v.store") andalso
+                (xa_list_len(As) =:= 4) andalso
+                (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-type') andalso
+                (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
+                (xa_air_v_op_arg1(al_nth(1, As)) =:= PNm) andalso
+                (xa_air_v_op_tag(al_nth(2, As)) =:= 'imm-i') andalso
+                al_truthy(xa_be_x64_i32_fits(al_wrap((EffOff + xa_air_v_op_arg1(al_nth(2, As))))))) of
+                true -> xa_be_x64_fpx_scan_vstores(
+                    Insts,
+                    al_wrap((K + 1)),
+                    N,
+                    PNm,
+                    EffOff,
+                    al_cons([xa_air_v_op_arg1(al_nth(0, As)), xa_air_v_op_arg1(al_nth(2, As)), al_nth(3, As)], Acc)
+                );
+                false -> case (is_list(Acc) andalso Acc =/= []) of
+                    true -> al_cons(K, lists:reverse(Acc));
+                    false -> nil
+                end
+            end
+    end.
+
+%% Emit direct `[rbp + eff-off + off]` vector stores for `entries` from `xa-be-x64-fpx-scan-vstores` without materializing `p`.
+% local
+xa_be_x64_fpx_emit_vstores(Entries, EffOff, LocMap, Vmap, Fr, DataMap, St) ->
+    case (Entries =:= nil orelse Entries =:= []) of
+        true -> St;
+        false ->
+            E = al_car(Entries),
+            Tb = al_nth(3, xa_be_x64_vec_info(al_nth(0, E))),
+            Disp = al_wrap((EffOff + al_nth(1, E))),
+            Arg = al_nth(2, E),
+            Sop = case (Tb =< 4) of
+                true -> 115;
+                false -> case (Tb =< 8) of
+                    true -> 96;
+                    false -> 98
+                end
+            end,
+            Sx = case (xa_air_v_op_tag(Arg) =:= var) of
+                true -> xa_be_x64_op_xmm_id(xa_be_x64_vreg_loc(xa_air_v_op_arg1(Arg), LocMap, Vmap, Fr));
+                false -> -1
+            end,
+            St1 = case (Sx >= 0) of
+                true -> xa_be_x64_emit([Sop, 5, Disp, Sx], St);
+                false ->
+                    Tx = xa_be_x64_pick_xmm_temp(Fr, nil),
+                    Tmp0 = xa_be_x64_fr_tmp0(Fr),
+                    _Th1 = St,
+                    _Th2 = xa_be_x64_emit_xmm_tmp_save_op(Fr, 98, Tmp0, Tx, _Th1),
+                    _Th3 = xa_be_x64_load_op_xmm(Arg, Tx, LocMap, Vmap, Fr, DataMap, _Th2),
+                    _Th4 = xa_be_x64_emit([Sop, 5, Disp, Tx], _Th3),
+                    xa_be_x64_emit_xmm_tmp_rest_op(Fr, 97, Tx, Tmp0, _Th4)
+            end,
+            xa_be_x64_fpx_emit_vstores(al_cdr(Entries), EffOff, LocMap, Vmap, Fr, DataMap, St1)
+    end.
+
+%% Fuse the whole `xa-be-x64-fpx-scratch` sequence (`l.alloca -> 1..3 v.store -> l.ptr.to.i64 -> call.rt -> l.i64.to.ptr -> v.load`)
+%% directly against `[rbp + eff-off]` and scratch `r11`, so no frame-derived address is ever spilled under GPR pressure.
+xa_be_x64_try_fpx_alloca_call(Insts, I, N, Bstart, AirFn, Ctx, St) ->
+    case (al_wrap((I + 5)) >= N) of
+        true -> nil;
+        false ->
+            Fr = al_at(Ctx, 4),
+            Uses = al_at(Ctx, 8),
+            Ins0 = xa_air_v_inst_at(Insts, I),
+            D0 = xa_air_inst_dsts(Ins0),
+            PNm = case ((is_list(D0) andalso D0 =/= []) andalso al_null(al_cdr(D0))) of
+                true -> xa_air_v_dst_name(al_car(D0));
+                false -> nil
+            end,
+            Aoff = case (PNm =:= nil orelse PNm =:= []) of
+                true -> nil;
+                false -> maps:get(al_str(PNm), xa_be_x64_fr_alloca_map(Fr), nil)
+            end,
+            EffOff = case (Aoff =:= nil orelse Aoff =:= []) of
+                true -> nil;
+                false -> (xa_be_x64_fr_alloca_base(Fr) + Aoff)
+            end,
+            case (not ((not (EffOff =:= nil orelse EffOff =:= [])) andalso al_truthy(xa_be_x64_i32_fits(EffOff)))) of
+                true -> nil;
+                false ->
+                    Vs = xa_be_x64_fpx_scan_vstores(Insts, al_wrap((I + 1)), N, PNm, EffOff, nil),
+                    case ((Vs =:= nil orelse Vs =:= []) orelse
+                        (al_wrap((al_car(Vs) + 3)) >= N) orelse
+                        (not (xa_be_x64_use_cnt(Uses, PNm) =:= al_wrap((1 + xa_list_len(al_cdr(Vs))))))) of
+                        true -> nil;
+                        false ->
+                            Pi = al_car(Vs),
+                            Ci = al_wrap((Pi + 1)),
+                            I2i = xa_air_v_inst_at(Insts, Pi),
+                            D1 = xa_air_inst_dsts(I2i),
+                            A1 = xa_air_inst_args(I2i),
+                            Ic = xa_air_v_inst_at(Insts, Ci),
+                            Ip = xa_air_v_inst_at(Insts, al_wrap((Ci + 1))),
+                            Il = xa_air_v_inst_at(Insts, al_wrap((Ci + 2))),
+                            Ac = xa_air_inst_args(Ic),
+                            Dc = xa_air_inst_dsts(Ic),
+                            Ap = xa_air_inst_args(Ip),
+                            Dp = xa_air_inst_dsts(Ip),
+                            Al = xa_air_inst_args(Il),
+                            Dl = xa_air_inst_dsts(Il),
+                            RtName = case ((al_str(xa_air_inst_op(Ic)) =:= "call.rt") andalso (is_list(Ac) andalso Ac =/= [])) of
+                                true -> xa_air_v_callee_name(Ac);
+                                false -> nil
+                            end,
+                            Cargs = case (is_list(Ac) andalso Ac =/= []) of
+                                true -> al_cdr(Ac);
+                                false -> nil
+                            end,
+                            case (not ((al_str(xa_air_inst_op(I2i)) =:= "l.ptr.to.i64") andalso
+                                (is_list(D1) andalso D1 =/= []) andalso
+                                al_null(al_cdr(D1)) andalso
+                                (is_list(A1) andalso A1 =/= []) andalso
+                                al_null(al_cdr(A1)) andalso
+                                (xa_air_v_op_tag(al_car(A1)) =:= var) andalso
+                                (xa_air_v_op_arg1(al_car(A1)) =:= PNm) andalso
+                                (xa_be_x64_use_cnt(Uses, xa_air_v_dst_name(al_car(D1))) =:= 1) andalso
+                                al_truthy(xa_be_x64_fpx_vec_scratch_rt_p(RtName)) andalso
+                                (is_list(Cargs) andalso Cargs =/= []) andalso
+                                (xa_list_len(Cargs) =< 2) andalso
+                                (xa_air_v_op_tag(al_car(Cargs)) =:= var) andalso
+                                (xa_air_v_op_arg1(al_car(Cargs)) =:= xa_air_v_dst_name(al_car(D1))) andalso
+                                (is_list(Dc) andalso Dc =/= []) andalso
+                                al_null(al_cdr(Dc)) andalso
+                                (al_str(xa_air_inst_op(Ip)) =:= "l.i64.to.ptr") andalso
+                                (is_list(Dp) andalso Dp =/= []) andalso
+                                al_null(al_cdr(Dp)) andalso
+                                (is_list(Ap) andalso Ap =/= []) andalso
+                                al_null(al_cdr(Ap)) andalso
+                                (xa_air_v_op_tag(al_car(Ap)) =:= var) andalso
+                                (xa_air_v_op_arg1(al_car(Ap)) =:= xa_air_v_dst_name(al_car(Dc))) andalso
+                                (al_str(xa_air_inst_op(Il)) =:= "v.load") andalso
+                                (is_list(Dl) andalso Dl =/= []) andalso
+                                al_null(al_cdr(Dl)) andalso
+                                (xa_list_len(Al) =:= 3) andalso
+                                (xa_air_v_op_tag(al_nth(1, Al)) =:= var) andalso
+                                (xa_air_v_op_arg1(al_nth(1, Al)) =:= xa_air_v_dst_name(al_car(Dp))) andalso
+                                (xa_air_v_op_tag(al_nth(2, Al)) =:= 'imm-i') andalso
+                                (xa_air_v_op_arg1(al_nth(2, Al)) =:= 0) andalso
+                                (xa_be_x64_use_cnt(Uses, xa_air_v_dst_name(al_car(Dc))) =:= 1) andalso
+                                (xa_be_x64_use_cnt(Uses, xa_air_v_dst_name(al_car(Dp))) =:= 1))) of
+                                true -> nil;
+                                false ->
+                                    DlTy = xa_air_v_dst_type(al_car(Dl)),
+                                    Tb = al_nth(3, xa_be_x64_vec_info(DlTy)),
+                                    case (Tb > 16) of
+                                        true -> nil;
+                                        false ->
+                                            DataMap = al_at(Ctx, 1),
+                                            LocMap = al_at(Ctx, 2),
+                                            Vmap = al_at(Ctx, 3),
+                                            Ipos = al_wrap((Bstart + al_wrap((2 * al_wrap((Ci + 1)))))),
+                                            Saves = xa_be_x64_csp_saves(Ctx, Ipos),
+                                            DlXloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(al_car(Dl)), LocMap, Vmap, Fr),
+                                            St1 = begin
+                                                _Th1 = St,
+                                                _Th2 = xa_be_x64_fpx_emit_vstores(al_cdr(Vs), EffOff, LocMap, Vmap, Fr, DataMap, _Th1),
+                                                xa_be_x64_emit_csp_saves_in(nil, Saves, Fr, _Th2)
+                                            end,
+                                            St2 = case al_pairp(al_cdr(Cargs)) of
+                                                true -> xa_be_x64_load_op_gpr(al_nth(1, Cargs), 6, LocMap, Vmap, Fr, nil, DataMap, St1);
+                                                false -> St1
+                                            end,
+                                            St3 = begin
+                                                _Th1_1 = St2,
+                                                _Th2_1 = xa_be_x64_emit([14, 7, 5, EffOff], _Th1_1),
+                                                _Th3 = xa_be_x64_emit([9, RtName], _Th2_1),
+                                                _Th4 = xa_be_x64_emit([1, 11, 0], _Th3),
+                                                _Th5 = xa_be_x64_emit_csp_restores_in(nil, Saves, Fr, _Th4),
+                                                xa_be_x64_fpx_emit_vload_r11(DlXloc, Tb, Fr, _Th5)
+                                            end,
+                                            al_cons(al_wrap((al_wrap((Ci + 3)) - I)), St3)
+                                    end
+                            end
+                    end
+            end
+    end.
+
+%% Fuse `call.rt <vec-scratch> -> q; l.i64.to.ptr q -> qp; v.load vty qp 0 -> dst` so the returned frame buffer address
+%% stays in scratch `r11` across cold-safepoint restores instead of spilling a frame-derived address into a stack slot.
+xa_be_x64_try_fpx_scratch_call(Insts, I, N, Bstart, AirFn, Ctx, St) ->
+    case (al_wrap((I + 2)) >= N) of
+        true -> nil;
+        false ->
+            Ins0 = xa_air_v_inst_at(Insts, I),
+            Ins1 = xa_air_v_inst_at(Insts, al_wrap((I + 1))),
+            Ins2 = xa_air_v_inst_at(Insts, al_wrap((I + 2))),
+            A0 = xa_air_inst_args(Ins0),
+            D0 = xa_air_inst_dsts(Ins0),
+            A1 = xa_air_inst_args(Ins1),
+            D1 = xa_air_inst_dsts(Ins1),
+            A2 = xa_air_inst_args(Ins2),
+            D2 = xa_air_inst_dsts(Ins2),
+            RtName = case (is_list(A0) andalso A0 =/= []) of
+                true -> xa_air_v_callee_name(A0);
+                false -> nil
+            end,
+            case (not (al_truthy(xa_be_x64_fpx_vec_scratch_rt_p(RtName)) andalso
+                (is_list(D0) andalso D0 =/= []) andalso
+                al_null(al_cdr(D0)) andalso
+                (al_str(xa_air_inst_op(Ins1)) =:= "l.i64.to.ptr") andalso
+                (is_list(D1) andalso D1 =/= []) andalso
+                al_null(al_cdr(D1)) andalso
+                (is_list(A1) andalso A1 =/= []) andalso
+                al_null(al_cdr(A1)) andalso
+                (xa_air_v_op_tag(al_car(A1)) =:= var) andalso
+                (xa_air_v_op_arg1(al_car(A1)) =:= xa_air_v_dst_name(al_car(D0))) andalso
+                (al_str(xa_air_inst_op(Ins2)) =:= "v.load") andalso
+                (is_list(D2) andalso D2 =/= []) andalso
+                al_null(al_cdr(D2)) andalso
+                (xa_list_len(A2) =:= 3) andalso
+                (xa_air_v_op_tag(al_nth(1, A2)) =:= var) andalso
+                (xa_air_v_op_arg1(al_nth(1, A2)) =:= xa_air_v_dst_name(al_car(D1))) andalso
+                (xa_air_v_op_tag(al_nth(2, A2)) =:= 'imm-i') andalso
+                (xa_air_v_op_arg1(al_nth(2, A2)) =:= 0) andalso
+                (xa_be_x64_use_cnt(al_at(Ctx, 8), xa_air_v_dst_name(al_car(D0))) =:= 1) andalso
+                (xa_be_x64_use_cnt(al_at(Ctx, 8), xa_air_v_dst_name(al_car(D1))) =:= 1))) of
+                true -> nil;
+                false ->
+                    D2Ty = xa_air_v_dst_type(al_car(D2)),
+                    Tb = al_nth(3, xa_be_x64_vec_info(D2Ty)),
+                    case (Tb > 16) of
+                        true -> nil;
+                        false ->
+                            DataMap = al_at(Ctx, 1),
+                            LocMap = al_at(Ctx, 2),
+                            Vmap = al_at(Ctx, 3),
+                            Fr = al_at(Ctx, 4),
+                            Valtbl = xa_air_fn_valtbl(AirFn),
+                            Ipos = al_wrap((Bstart + al_wrap((2 * al_wrap((I + 1)))))),
+                            Saves = xa_be_x64_csp_saves(Ctx, Ipos),
+                            D2Xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(al_car(D2)), LocMap, Vmap, Fr),
+                            St1 = begin
+                                _Th1 = St,
+                                _Th2 = xa_be_x64_emit_csp_saves_in(nil, Saves, Fr, _Th1),
+                                _Th3 = xa_be_x64_emit_fixed_args_setup(al_cdr(A0), nil, Valtbl, LocMap, Vmap, Fr, DataMap, _Th2),
+                                _Th4 = xa_be_x64_emit([9, RtName], _Th3),
+                                _Th5 = xa_be_x64_emit([1, 11, 0], _Th4),
+                                _Th6 = xa_be_x64_emit_csp_restores_in(nil, Saves, Fr, _Th5),
+                                xa_be_x64_fpx_emit_vload_r11(D2Xloc, Tb, Fr, _Th6)
+                            end,
+                            al_cons(3, St1)
+                    end
+            end
+    end.
 
 %% Store a newly allocated object's 64-bit header word at `[r-dst + 0]`, using an immediate store when it fits in i32.
 xa_be_x64_emit_alloc_hdr(RDst, Hdr, St) ->

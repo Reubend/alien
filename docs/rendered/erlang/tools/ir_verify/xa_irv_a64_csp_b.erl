@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 128 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 130 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_recognize/4, xav_a64_csp_check_ev/4, xav_a64_csp_check/4]).
 
@@ -2994,7 +2994,72 @@ xav_a64_csp_lsel_map(Af, Eqv, Gcs, Consts) ->
         al_at(Af, 1)
     ).
 
-%% The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
+%% Refine `r` (and unmodified inputs of a preceding `orr-r`, skipping pure stores) to tag0, honoring GPR write mask `wr`.
+% local
+% -spec xav_a64_csp_refine_tag0_pair_wr(list(), list(), integer(), integer(), integer(), integer(), map()) -> list().
+xav_a64_csp_refine_tag0_pair_wr(St, V, Ps, Idx, R, Wr, Gcs) ->
+    S1 = xav_a64_csp_refine_tag0(St, R, Gcs),
+    J0 = case ((Idx > al_wrap((Ps + 1))) andalso
+        al_truthy(member(al_car(al_at(V, al_wrap((Idx - 1)))), ['stur-x', 'str-x', 'stp-off']))) of
+        true -> al_wrap((Idx - 2));
+        false -> al_wrap((Idx - 1))
+    end,
+    case (J0 >= Ps) of
+        true ->
+            P2 = al_at(V, J0),
+            case ((al_car(P2) =:= 'orr-r') andalso
+                (xav_i1(P2) =:= R) andalso
+                al_truthy(fixnump(xav_i2(P2))) andalso
+                al_truthy(fixnump(xav_i3(P2)))) of
+                true ->
+                    A = xav_i2(P2),
+                    B = xav_i3(P2),
+                    S2 = case ((A >= 0) andalso (A < 31) andalso ((Wr band xav_bit(A)) =:= 0)) of
+                        true -> xav_a64_csp_refine_tag0(S1, A, Gcs);
+                        false -> S1
+                    end,
+                    case ((B >= 0) andalso (B < 31) andalso ((Wr band xav_bit(B)) =:= 0)) of
+                        true -> xav_a64_csp_refine_tag0(S2, B, Gcs);
+                        false -> S2
+                    end;
+                false -> S1
+            end;
+        false -> S1
+    end.
+
+%% Scan backward in basic block `v[ps, idx]` for `(and-bm r src 0 2)` defining `r` before a zero-branch on `r`,
+%% tracking GPRs written after the candidate in `wr` (stopping on calls or any other write to `r`); if found and
+%% `src` was not overwritten in `(idx, branch)`, refine `src` (and unmodified `orr-r` inputs) to `tag0`.
+% local
+% -spec xav_a64_csp_refine_and_bm_zero(list(), list(), integer(), integer(), integer(), integer(), map()) -> list().
+xav_a64_csp_refine_and_bm_zero(St, V, Ps, Idx, R, Wr, Gcs) ->
+    case ((Idx < Ps) orelse (R < 0) orelse (R >= 31)) of
+        true -> St;
+        false ->
+            Ins = al_at(V, Idx),
+            Op = al_car(Ins),
+            case al_truthy(member(Op, [bl, blr, hvc, smc, svc])) of
+                true -> St;
+                false -> case ((Op =:= 'and-bm') andalso
+                    (xav_i1(Ins) =:= R) andalso
+                    al_truthy(fixnump(xav_i2(Ins))) andalso
+                    (xav_i3(Ins) =:= 0) andalso
+                    (xav_i4(Ins) =:= 2)) of
+                    true -> Src = xav_i2(Ins),
+                    case ((Src >= 0) andalso (Src < 31) andalso ((Wr band xav_bit(Src)) =:= 0)) of
+                        true -> xav_a64_csp_refine_tag0_pair_wr(St, V, Ps, Idx, Src, Wr, Gcs);
+                        false -> St
+                    end;
+                    false -> Wm = xav_a64_gpr_write_mask(Ins),
+                    case (not ((Wm band xav_bit(R)) =:= 0)) of
+                        true -> St;
+                        false -> xav_a64_csp_refine_and_bm_zero(St, V, Ps, al_wrap((Idx - 1)), R, (Wr bor Wm), Gcs)
+                    end
+                end
+            end
+    end.
+
+%% Token abstract interpretation entry point (A-CSP-2..6) for one entry.
 % local
 % -spec xav_a64_csp_tokens(list(), any(), list(), map(), map(), any(), map(), map(), integer(), list(), list(), map()) -> string() | nil.
 xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->

@@ -3371,12 +3371,21 @@ fun xaBeX64LowerBlkInsts(insts: Any?, i: Any?, n: Any?, bstart: Any?, airFn: Any
                     } else {
                         val shlP = (c2 == 115L && opstr == "l.shl")
                         val sam = run {
-                            if (hasNext != null &&
-                                c0 == 108L &&
-                                (shlP != null || (c2 == 97L && opstr == "l.add") || (c2 == 112L && opstr == "l.ptr.add"))) {
-                                xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins, shlP)
-                            } else {
-                                null
+                            when {
+                                (hasNext != null &&
+                                    c0 == 108L &&
+                                    (shlP != null || (c2 == 97L && opstr == "l.add") || (c2 == 112L && opstr == "l.ptr.add"))) -> {
+                                    xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins, shlP)
+                                }
+                                (hasNext != null && c0 == 108L && c2 == 97L && opstr == "l.alloca") -> {
+                                    xaBeX64TryFpxAllocaCall(insts, i, n, bstart, airFn, ctx, st)
+                                }
+                                (hasNext != null && c0 == 99L && opstr == "call.rt") -> {
+                                    xaBeX64TryFpxScratchCall(insts, i, n, bstart, airFn, ctx, st)
+                                }
+                                else -> {
+                                    null
+                                }
                             }
                         }
                         if (sam != null) {

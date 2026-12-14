@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 185 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3529,9 +3529,33 @@ func xavFxGuardMask(imap XaiInstVec, s int64, k int64, reg int64, killM int64, e
 	}
 }
 
+// Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+// intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+// local
+func xavFxGuardFindAnd7(imap XaiInstVec, s int64, j int64, tmp int64, killM int64) (int64, int64) {
+	if (j < s) {
+		return -1, killM
+	} else {
+		ins := alAt(imap, j)
+		op := alHead(ins)
+		if ((op == 9) || (op == 53) || (op == 59)) {
+			return -1, killM
+		} else if ((op == 31) && (nth(1, ins) == tmp) && (nth(2, ins) == 7)) {
+			return j, killM
+		} else {
+			wm := xavGprWriteSuperset(ins)
+			if (!((wm & xavBitm(tmp)) == 0)) {
+				return -1, killM
+			} else {
+				return xavFxGuardFindAnd7(imap, s, alWrap((j - 1)), tmp, (killM | wm))
+			}
+		}
+	}
+}
+
 // Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
 // Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
-// `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+// `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
 // Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
 // simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
 func xavFxGuardEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fallBlk int64, eq0 any) (any, any) {
@@ -3580,12 +3604,13 @@ func xavFxGuardEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fallBlk
 				return fxBlk, xavFxGuardMask(imap, s, k, nth(1, ins1), killM, eq0)
 			} else if ((k >= alWrap((s + 1))) &&
 				(((alHead(ins1) == 28) && (nth(1, ins1) == nth(2, ins1))) ||
-					((alHead(ins1) == 10) && (nth(2, ins1) == 0))) &&
-				alTruthy(func() any {
-					ins2 := alAt(imap, alWrap((k - 1)))
-					return ((alHead(ins2) == 31) && (nth(1, ins2) == nth(1, ins1)) && (nth(2, ins2) == 7))
-				}())) {
-				return fxBlk, xavFxGuardMask(imap, s, alWrap((k - 1)), nth(1, alAt(imap, alWrap((k - 1)))), killM, eq0)
+					((alHead(ins1) == 10) && (nth(2, ins1) == 0)))) {
+				j, km := xavFxGuardFindAnd7(imap, s, alWrap((k - 1)), nth(1, ins1), killM)
+				if (j >= s) {
+					return fxBlk, xavFxGuardMask(imap, s, j, nth(1, ins1), km, eq0)
+				} else {
+					return -1, 0
+				}
 			} else {
 				return -1, 0
 			}

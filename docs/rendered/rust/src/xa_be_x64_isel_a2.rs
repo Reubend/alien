@@ -1,4 +1,6 @@
-// [Alien pure view (rust) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 76 fns, 0 structs | 0 effectful]
+fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
+fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -339,6 +341,278 @@ pub fn xa_be_x64_lower_inst_op_c(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st:
     } else {
         xa_be_x64_lower_call_op(ins, ctx, st0, opstr, args, dsts, data_map, loc_map, vmap, fr, valtbl)
     })
+}
+
+/// True when `nm` is one of the x86-64 software vector-scratch helpers returning its caller-supplied frame pointer in rax.
+// local
+fn xa_be_x64_fpx_vec_scratch_rt_p(nm: Val) -> Val {
+    (
+        (nm == "rt_fma_soft_v2f64") ||
+        ((nm == "rt_fma_soft_v4f32") || ((nm == "rt_f16_narrow_v") || (nm == "rt_f16_widen_v")))
+    )
+}
+
+/// Emit a direct vector load of width `tb <= 16` from `[r11 + 0]` into `d-xloc` (XMM reg or SIMD spill slot).
+// local
+fn xa_be_x64_fpx_emit_vload_r11(d_xloc: Val, tb: Val, fr: Val, st: Val) -> Val {
+    let dx = xa_be_x64_op_xmm_id(d_xloc);
+    let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
+    let tmp0 = xa_be_x64_fr_tmp0(fr);
+    let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, st) } else { st });
+    let s1 = {
+        let __th_1 = s0;
+        let __th_2 = xa_be_x64_emit(
+            (if (tb <= 4) { vec![114, tx, 11, 0] } else { (if (tb <= 8) { vec![95, tx, 11, 0] } else { vec![97, tx, 11, 0] }) }),
+            __th_1
+        );
+        xa_be_x64_store_xmm(d_xloc, tx, fr, __th_2)
+    };
+    if (dx < 0) {
+        xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, s1)
+    } else {
+        s1
+    }
+}
+
+/// Scan 1..3 consecutive `(v.store (imm-type sty) (var p-nm) (imm-i off) arg)` instructions starting at `k`,
+/// returning `(cons next-idx (reverse entries))` where each entry is `(list sty off arg)`, or nil.
+// local
+fn xa_be_x64_fpx_scan_vstores(insts: Val, k: Val, n: Val, p_nm: Val, eff_off: Val, acc: Val) -> Val {
+    if ((k >= n) || (xa_list_len(acc) >= 3)) {
+        if pairp(acc) {
+            cons(k, reverse(acc))
+        } else {
+            None
+        }
+    } else {
+        let ins = xa_air_v_inst_at(insts, k);
+        let as_ = xa_air_inst_args(ins);
+        if ((xa_air_inst_op(ins).to_string() == "v.store") &&
+            (xa_list_len(as_) == 4) &&
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
+            (xa_air_v_op_arg1(nth(1, as_)) == p_nm) &&
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) &&
+            al_truthy(&(xa_be_x64_i32_fits(al_wrap((eff_off + xa_air_v_op_arg1(nth(2, as_)))))))) {
+            xa_be_x64_fpx_scan_vstores(insts, al_wrap((k + 1)), n, p_nm, eff_off, cons(vec![xa_air_v_op_arg1(nth(0, as_)), xa_air_v_op_arg1(nth(2, as_)), nth(3, as_)], acc))
+        } else if pairp(acc) {
+            cons(k, reverse(acc))
+        } else {
+            None
+        }
+    }
+}
+
+/// Emit direct `[rbp + eff-off + off]` vector stores for `entries` from `xa-be-x64-fpx-scan-vstores` without materializing `p`.
+// local
+fn xa_be_x64_fpx_emit_vstores(entries: Val, eff_off: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
+    if entries.is_none() {
+        st
+    } else {
+        let e = head(entries);
+        let tb = nth(3, xa_be_x64_vec_info(nth(0, e)));
+        let disp = al_wrap((eff_off + nth(1, e)));
+        let arg = nth(2, e);
+        let sop = (if (tb <= 4) { 115 } else { (if (tb <= 8) { 96 } else { 98 }) });
+        let sx = if al_eq(xa_air_v_op_tag(arg), sym("var")) {
+            xa_be_x64_op_xmm_id(xa_be_x64_vreg_loc(xa_air_v_op_arg1(arg), loc_map, vmap, fr))
+        } else {
+            -1
+        };
+        let st1 = if (sx >= 0) {
+            xa_be_x64_emit(vec![sop, 5, disp, sx], st)
+        } else {
+            {
+                let tx = xa_be_x64_pick_xmm_temp(fr, None);
+                let tmp0 = xa_be_x64_fr_tmp0(fr);
+                let __th_1 = st;
+                let __th_2 = xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, __th_1);
+                let __th_3 = xa_be_x64_load_op_xmm(arg, tx, loc_map, vmap, fr, data_map, __th_2);
+                let __th_4 = xa_be_x64_emit(vec![sop, 5, disp, tx], __th_3);
+                xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, __th_4)
+            }
+        };
+        xa_be_x64_fpx_emit_vstores(tail(entries), eff_off, loc_map, vmap, fr, data_map, st1)
+    }
+}
+
+/// Fuse the whole `xa-be-x64-fpx-scratch` sequence (`l.alloca -> 1..3 v.store -> l.ptr.to.i64 -> call.rt -> l.i64.to.ptr -> v.load`)
+/// directly against `[rbp + eff-off]` and scratch `r11`, so no frame-derived address is ever spilled under GPR pressure.
+pub fn xa_be_x64_try_fpx_alloca_call(insts: Val, i: Val, n: Val, bstart: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
+    if (al_wrap((i + 5)) >= n) {
+        None
+    } else {
+        let fr = al_at(ctx, 4);
+        let uses = al_at(ctx, 8);
+        let ins0 = xa_air_v_inst_at(insts, i);
+        let d0 = xa_air_inst_dsts(ins0);
+        let p_nm = (if (pairp(d0) && tail(d0).is_none()) { xa_air_v_dst_name(head(d0)) } else { None });
+        let aoff = (if p_nm.is_none() { None } else { xa_be_x64_fr_alloca_map(fr).get(p_nm.to_string()) });
+        let eff_off = (if aoff.is_none() { None } else { (xa_be_x64_fr_alloca_base(fr) + aoff) });
+        if (!((!eff_off.is_none()) && al_truthy(&(xa_be_x64_i32_fits(eff_off))))) {
+            None
+        } else {
+            let vs = xa_be_x64_fpx_scan_vstores(insts, al_wrap((i + 1)), n, p_nm, eff_off, None);
+            if (vs.is_none() ||
+                (al_wrap((head(vs) + 3)) >= n) ||
+                (!(xa_be_x64_use_cnt(uses, p_nm) == al_wrap((1 + xa_list_len(tail(vs))))))) {
+                None
+            } else {
+                let pi = head(vs);
+                let ci = al_wrap((pi + 1));
+                let i2i = xa_air_v_inst_at(insts, pi);
+                let d1 = xa_air_inst_dsts(i2i);
+                let a1 = xa_air_inst_args(i2i);
+                let ic = xa_air_v_inst_at(insts, ci);
+                let ip = xa_air_v_inst_at(insts, al_wrap((ci + 1)));
+                let il = xa_air_v_inst_at(insts, al_wrap((ci + 2)));
+                let ac = xa_air_inst_args(ic);
+                let dc = xa_air_inst_dsts(ic);
+                let ap = xa_air_inst_args(ip);
+                let dp = xa_air_inst_dsts(ip);
+                let al = xa_air_inst_args(il);
+                let dl = xa_air_inst_dsts(il);
+                let rt_name = if ((xa_air_inst_op(ic).to_string() == "call.rt") && pairp(ac)) {
+                    xa_air_v_callee_name(ac)
+                } else {
+                    None
+                };
+                let cargs = (if pairp(ac) { tail(ac) } else { None });
+                if (!((xa_air_inst_op(i2i).to_string() == "l.ptr.to.i64") &&
+                    pairp(d1) &&
+                    tail(d1).is_none() &&
+                    pairp(a1) &&
+                    tail(a1).is_none() &&
+                    al_eq(xa_air_v_op_tag(head(a1)), sym("var")) &&
+                    (xa_air_v_op_arg1(head(a1)) == p_nm) &&
+                    (xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(d1))) == 1) &&
+                    al_truthy(&(xa_be_x64_fpx_vec_scratch_rt_p(rt_name))) &&
+                    pairp(cargs) &&
+                    (xa_list_len(cargs) <= 2) &&
+                    al_eq(xa_air_v_op_tag(head(cargs)), sym("var")) &&
+                    (xa_air_v_op_arg1(head(cargs)) == xa_air_v_dst_name(head(d1))) &&
+                    pairp(dc) &&
+                    tail(dc).is_none() &&
+                    (xa_air_inst_op(ip).to_string() == "l.i64.to.ptr") &&
+                    pairp(dp) &&
+                    tail(dp).is_none() &&
+                    pairp(ap) &&
+                    tail(ap).is_none() &&
+                    al_eq(xa_air_v_op_tag(head(ap)), sym("var")) &&
+                    (xa_air_v_op_arg1(head(ap)) == xa_air_v_dst_name(head(dc))) &&
+                    (xa_air_inst_op(il).to_string() == "v.load") &&
+                    pairp(dl) &&
+                    tail(dl).is_none() &&
+                    (xa_list_len(al) == 3) &&
+                    al_eq(xa_air_v_op_tag(nth(1, al)), sym("var")) &&
+                    (xa_air_v_op_arg1(nth(1, al)) == xa_air_v_dst_name(head(dp))) &&
+                    al_eq(xa_air_v_op_tag(nth(2, al)), sym("imm-i")) &&
+                    (xa_air_v_op_arg1(nth(2, al)) == 0) &&
+                    (xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(dc))) == 1) &&
+                    (xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(dp))) == 1))) {
+                    None
+                } else {
+                    let dl_ty = xa_air_v_dst_type(head(dl));
+                    let tb = nth(3, xa_be_x64_vec_info(dl_ty));
+                    if (tb > 16) {
+                        None
+                    } else {
+                        let data_map = al_at(ctx, 1);
+                        let loc_map = al_at(ctx, 2);
+                        let vmap = al_at(ctx, 3);
+                        let ipos = al_wrap((bstart + al_wrap((2 * al_wrap((ci + 1))))));
+                        let saves = xa_be_x64_csp_saves(ctx, ipos);
+                        let dl_xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(head(dl)), loc_map, vmap, fr);
+                        let st1 = {
+                            let __th_1 = st;
+                            let __th_2 = xa_be_x64_fpx_emit_vstores(tail(vs), eff_off, loc_map, vmap, fr, data_map, __th_1);
+                            xa_be_x64_emit_csp_saves_in(None, saves, fr, __th_2)
+                        };
+                        let st2 = if pairp(tail(cargs)) {
+                            xa_be_x64_load_op_gpr(nth(1, cargs), 6, loc_map, vmap, fr, None, data_map, st1)
+                        } else {
+                            st1
+                        };
+                        let st3 = {
+                            let __th_1 = st2;
+                            let __th_2 = xa_be_x64_emit(vec![14, 7, 5, eff_off], __th_1);
+                            let __th_3 = xa_be_x64_emit(vec![9, rt_name], __th_2);
+                            let __th_4 = xa_be_x64_emit(vec![1, 11, 0], __th_3);
+                            let __th_5 = xa_be_x64_emit_csp_restores_in(None, saves, fr, __th_4);
+                            xa_be_x64_fpx_emit_vload_r11(dl_xloc, tb, fr, __th_5)
+                        };
+                        cons(al_wrap((al_wrap((ci + 3)) - i)), st3)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Fuse `call.rt <vec-scratch> -> q; l.i64.to.ptr q -> qp; v.load vty qp 0 -> dst` so the returned frame buffer address
+/// stays in scratch `r11` across cold-safepoint restores instead of spilling a frame-derived address into a stack slot.
+pub fn xa_be_x64_try_fpx_scratch_call(insts: Val, i: Val, n: Val, bstart: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
+    if (al_wrap((i + 2)) >= n) {
+        None
+    } else {
+        let ins0 = xa_air_v_inst_at(insts, i);
+        let ins1 = xa_air_v_inst_at(insts, al_wrap((i + 1)));
+        let ins2 = xa_air_v_inst_at(insts, al_wrap((i + 2)));
+        let a0 = xa_air_inst_args(ins0);
+        let d0 = xa_air_inst_dsts(ins0);
+        let a1 = xa_air_inst_args(ins1);
+        let d1 = xa_air_inst_dsts(ins1);
+        let a2 = xa_air_inst_args(ins2);
+        let d2 = xa_air_inst_dsts(ins2);
+        let rt_name = (if pairp(a0) { xa_air_v_callee_name(a0) } else { None });
+        if (!(al_truthy(&(xa_be_x64_fpx_vec_scratch_rt_p(rt_name))) &&
+            pairp(d0) &&
+            tail(d0).is_none() &&
+            (xa_air_inst_op(ins1).to_string() == "l.i64.to.ptr") &&
+            pairp(d1) &&
+            tail(d1).is_none() &&
+            pairp(a1) &&
+            tail(a1).is_none() &&
+            al_eq(xa_air_v_op_tag(head(a1)), sym("var")) &&
+            (xa_air_v_op_arg1(head(a1)) == xa_air_v_dst_name(head(d0))) &&
+            (xa_air_inst_op(ins2).to_string() == "v.load") &&
+            pairp(d2) &&
+            tail(d2).is_none() &&
+            (xa_list_len(a2) == 3) &&
+            al_eq(xa_air_v_op_tag(nth(1, a2)), sym("var")) &&
+            (xa_air_v_op_arg1(nth(1, a2)) == xa_air_v_dst_name(head(d1))) &&
+            al_eq(xa_air_v_op_tag(nth(2, a2)), sym("imm-i")) &&
+            (xa_air_v_op_arg1(nth(2, a2)) == 0) &&
+            (xa_be_x64_use_cnt(al_at(ctx, 8), xa_air_v_dst_name(head(d0))) == 1) &&
+            (xa_be_x64_use_cnt(al_at(ctx, 8), xa_air_v_dst_name(head(d1))) == 1))) {
+            None
+        } else {
+            let d2_ty = xa_air_v_dst_type(head(d2));
+            let tb = nth(3, xa_be_x64_vec_info(d2_ty));
+            if (tb > 16) {
+                None
+            } else {
+                let data_map = al_at(ctx, 1);
+                let loc_map = al_at(ctx, 2);
+                let vmap = al_at(ctx, 3);
+                let fr = al_at(ctx, 4);
+                let valtbl = xa_air_fn_valtbl(air_fn);
+                let ipos = al_wrap((bstart + al_wrap((2 * al_wrap((i + 1))))));
+                let saves = xa_be_x64_csp_saves(ctx, ipos);
+                let d2_xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(head(d2)), loc_map, vmap, fr);
+                let st1 = {
+                    let __th_1 = st;
+                    let __th_2 = xa_be_x64_emit_csp_saves_in(None, saves, fr, __th_1);
+                    let __th_3 = xa_be_x64_emit_fixed_args_setup(tail(a0), None, valtbl, loc_map, vmap, fr, data_map, __th_2);
+                    let __th_4 = xa_be_x64_emit(vec![9, rt_name], __th_3);
+                    let __th_5 = xa_be_x64_emit(vec![1, 11, 0], __th_4);
+                    let __th_6 = xa_be_x64_emit_csp_restores_in(None, saves, fr, __th_5);
+                    xa_be_x64_fpx_emit_vload_r11(d2_xloc, tb, fr, __th_6)
+                };
+                cons(3, st1)
+            }
+        }
+    }
 }
 
 /// Store a newly allocated object's 64-bit header word at `[r-dst + 0]`, using an immediate store when it fits in i32.

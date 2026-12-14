@@ -2994,6 +2994,10 @@ func xaBeX64LowerBlkInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ bstart: Any?, _
                             c0 == 108 &&
                             (shlP != nil || (c2 == 97 && opstr == "l.add") || (c2 == 112 && opstr == "l.ptr.add"))) {
                             return xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins, shlP)
+                        } else if (hasNext != nil && c0 == 108 && c2 == 97 && opstr == "l.alloca") {
+                            return xaBeX64TryFpxAllocaCall(insts, i, n, bstart, airFn, ctx, st)
+                        } else if (hasNext != nil && c0 == 99 && opstr == "call.rt") {
+                            return xaBeX64TryFpxScratchCall(insts, i, n, bstart, airFn, ctx, st)
                         } else {
                             return nil
                         }

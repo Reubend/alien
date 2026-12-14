@@ -1290,7 +1290,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+/// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 // local
 [[nodiscard]] bool xav_fp_user_insts_safe_p(std::vector<AlVal> insts) {
   if (al_list_empty(insts)) {
@@ -1303,9 +1304,25 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       return false;
     } else {
       const auto op = al_head(ins);
-      if (((op >= int64_t{46}) && (op <= int64_t{49})) ||
-        ((op == int64_t{191}) && (!al_is_null(al_tail(ins))))) {
+      if ((op >= int64_t{46}) && (op <= int64_t{50})) {
         return false;
+      } else if (op == int64_t{51}) {
+        if (al_is_null(al_tail(ins))) {
+          return xav_fp_user_insts_safe_p(al_tail(insts));
+        } else {
+          return false;
+        }
+      } else if (op == int64_t{191}) {
+        if (al_is_null(al_tail(ins)) ||
+          (al_is_pair(al_tail(ins)) &&
+            al_is_null(al_tail(al_tail(ins))) &&
+            al_truthy(fixnump(al_nth(int64_t{1}, ins))) &&
+            (al_nth(int64_t{1}, ins) >= int64_t{0}) &&
+            (al_nth(int64_t{1}, ins) <= int64_t{31}))) {
+          return xav_fp_user_insts_safe_p(al_tail(insts));
+        } else {
+          return false;
+        }
       } else {
         return xav_fp_user_insts_safe_p(al_tail(insts));
       }
@@ -1313,7 +1330,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+/// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 // local
 [[nodiscard]] std::pair<bool, std::vector<AlVal>> xav_fp_extract_ufns(AlVal umir, std::vector<AlVal> acc) {
   if (al_is_null(umir)) {

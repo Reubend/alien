@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 128 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2780,7 +2780,77 @@ fn xav_a64_csp_lsel_map(af: Vec<Val>, eqv: HashMap<Val, Val>, gcs: HashMap<Val, 
     )
 }
 
-/// The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
+/// Refine `r` (and unmodified inputs of a preceding `orr-r`, skipping pure stores) to tag0, honoring GPR write mask `wr`.
+// local
+fn xav_a64_csp_refine_tag0_pair_wr(st: Vec<Val>, v: Vec<Val>, ps: i64, idx: i64, r: i64, wr: i64, gcs: HashMap<Val, Val>) -> Vec<Val> {
+    let s1 = xav_a64_csp_refine_tag0(st, r, gcs);
+    let j0 = if ((idx > al_wrap((ps + 1))) &&
+            al_truthy(&(member(head(al_at(v, al_wrap((idx - 1)))), vec![sym("stur-x"), sym("str-x"), sym("stp-off")])))) {
+        al_wrap((idx - 2))
+    } else {
+        al_wrap((idx - 1))
+    };
+    if (j0 >= ps) {
+        let p2 = al_at(v, j0);
+        if (al_eq(head(p2), sym("orr-r")) &&
+            (xav_i1(p2) == r) &&
+            al_truthy(&(fixnump(xav_i2(p2)))) &&
+            al_truthy(&(fixnump(xav_i3(p2))))) {
+            let a = xav_i2(p2);
+            let b = xav_i3(p2);
+            let s2 = if ((a >= 0) && (a < 31) && ((wr & xav_bit(a)) == 0)) {
+                xav_a64_csp_refine_tag0(s1, a, gcs)
+            } else {
+                s1
+            };
+            if ((b >= 0) && (b < 31) && ((wr & xav_bit(b)) == 0)) {
+                xav_a64_csp_refine_tag0(s2, b, gcs)
+            } else {
+                s2
+            }
+        } else {
+            s1
+        }
+    } else {
+        s1
+    }
+}
+
+/// Scan backward in basic block `v[ps, idx]` for `(and-bm r src 0 2)` defining `r` before a zero-branch on `r`,
+/// tracking GPRs written after the candidate in `wr` (stopping on calls or any other write to `r`); if found and
+/// `src` was not overwritten in `(idx, branch)`, refine `src` (and unmodified `orr-r` inputs) to `tag0`.
+// local
+fn xav_a64_csp_refine_and_bm_zero(st: Vec<Val>, v: Vec<Val>, ps: i64, idx: i64, r: i64, wr: i64, gcs: HashMap<Val, Val>) -> Vec<Val> {
+    if ((idx < ps) || (r < 0) || (r >= 31)) {
+        st
+    } else {
+        let ins = al_at(v, idx);
+        let op = head(ins);
+        if al_truthy(&(member(op, vec![sym("bl"), sym("blr"), sym("hvc"), sym("smc"), sym("svc")]))) {
+            st
+        } else if (al_eq(op, sym("and-bm")) &&
+            (xav_i1(ins) == r) &&
+            al_truthy(&(fixnump(xav_i2(ins)))) &&
+            (xav_i3(ins) == 0) &&
+            (xav_i4(ins) == 2)) {
+            let src = xav_i2(ins);
+            if ((src >= 0) && (src < 31) && ((wr & xav_bit(src)) == 0)) {
+                xav_a64_csp_refine_tag0_pair_wr(st, v, ps, idx, src, wr, gcs)
+            } else {
+                st
+            }
+        } else {
+            let wm = xav_a64_gpr_write_mask(ins);
+            if (!((wm & xav_bit(r)) == 0)) {
+                st
+            } else {
+                xav_a64_csp_refine_and_bm_zero(st, v, ps, al_wrap((idx - 1)), r, (wr | wm), gcs)
+            }
+        }
+    }
+}
+
+/// Token abstract interpretation entry point (A-CSP-2..6) for one entry.
 // local
 fn xav_a64_csp_tokens(prep: Vec<Val>, af: Val, v: Vec<Val>, cm: HashMap<Val, Val>, sm: HashMap<Val, Val>, b: Val, bound: HashMap<Val, Val>, dm: HashMap<Val, Val>, nn: i64, fent: Vec<Val>, sp: Vec<Val>, al: HashMap<Val, Val>) -> Option<String> {
     let n = v.len();

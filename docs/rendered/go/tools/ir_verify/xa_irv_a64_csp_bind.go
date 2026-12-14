@@ -2148,20 +2148,7 @@ func xavA64CspEdgeRefine(st []any, v []any, cfg []any, p int64, b int64, ax []an
 		alTruthy(fixnump(xavI1(li)))) {
 		r := xavI1(li)
 		s1 := xavA64CspRefineConst(st, r, 0, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b))
-		if (alWrap((pe - 1)) > ps) {
-			prev := alAt(v, alWrap((pe - 2)))
-			if (alEq(alHead(prev), alSym("and-bm")) &&
-				alEqual(xavI1(prev), r) &&
-				alTruthy(fixnump(xavI2(prev))) &&
-				alEqual(xavI3(prev), 0) &&
-				alEqual(xavI4(prev), 2)) {
-				return xavA64CspRefineTag0Pair(s1, v, ps, alWrap((pe - 2)), xavI2(prev), gcs)
-			} else {
-				return s1
-			}
-		} else {
-			return s1
-		}
+		return xavA64CspRefineAndBmZero(s1, v, ps, alWrap((pe - 2)), r, 0, gcs)
 	} else if (alEq(op, alSym("bcond")) && (alWrap((pe - 1)) > ps)) {
 		prev := alAt(v, alWrap((pe - 2)))
 		cc := xavI1(li)
@@ -2172,17 +2159,8 @@ func xavA64CspEdgeRefine(st []any, v []any, cfg []any, p int64, b int64, ax []an
 			r := xavI1(prev)
 			k := xavI2(prev)
 			s1 := xavA64CspRefineConst(st, r, k, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b))
-			if ((k == 0) && (alWrap((pe - 2)) > ps)) {
-				p2 := alAt(v, alWrap((pe - 3)))
-				if (alEq(alHead(p2), alSym("and-bm")) &&
-					alEqual(xavI1(p2), r) &&
-					alTruthy(fixnump(xavI2(p2))) &&
-					alEqual(xavI3(p2), 0) &&
-					alEqual(xavI4(p2), 2)) {
-					return xavA64CspRefineTag0Pair(s1, v, ps, alWrap((pe - 3)), xavI2(p2), gcs)
-				} else {
-					return s1
-				}
+			if (k == 0) {
+				return xavA64CspRefineAndBmZero(s1, v, ps, alWrap((pe - 3)), r, 0, gcs)
 			} else {
 				return s1
 			}

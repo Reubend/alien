@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 128 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3081,7 +3081,78 @@ func xavA64CspLselMap(af []any, eqv map[any]any, gcs map[any]any, consts map[any
 	)
 }
 
-// The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
+// Refine `r` (and unmodified inputs of a preceding `orr-r`, skipping pure stores) to tag0, honoring GPR write mask `wr`.
+// local
+func xavA64CspRefineTag0PairWr(st []any, v []any, ps int64, idx int64, r int64, wr int64, gcs map[any]any) []any {
+	s1 := xavA64CspRefineTag0(st, r, gcs)
+	j0 := func() any {
+		if ((idx > alWrap((ps + 1))) &&
+			alTruthy(member(
+				alHead(alAt(v, alWrap((idx - 1)))),
+				[]any{alSym("stur-x"), alSym("str-x"), alSym("stp-off")},
+			))) {
+			return alWrap((idx - 2))
+		} else {
+			return alWrap((idx - 1))
+		}
+	}()
+	if (j0 >= ps) {
+		p2 := alAt(v, j0)
+		if (alEq(alHead(p2), alSym("orr-r")) &&
+			alEqual(xavI1(p2), r) &&
+			alTruthy(fixnump(xavI2(p2))) &&
+			alTruthy(fixnump(xavI3(p2)))) {
+			a := xavI2(p2)
+			b := xavI3(p2)
+			s2 := func() any { if ((a >= 0) && (a < 31) && ((wr & xavBit(a)) == 0)) { return xavA64CspRefineTag0(s1, a, gcs) }; return s1 }()
+			if ((b >= 0) && (b < 31) && ((wr & xavBit(b)) == 0)) {
+				return xavA64CspRefineTag0(s2, b, gcs)
+			} else {
+				return s2
+			}
+		} else {
+			return s1
+		}
+	} else {
+		return s1
+	}
+}
+
+// Scan backward in basic block `v[ps, idx]` for `(and-bm r src 0 2)` defining `r` before a zero-branch on `r`,
+// tracking GPRs written after the candidate in `wr` (stopping on calls or any other write to `r`); if found and
+// `src` was not overwritten in `(idx, branch)`, refine `src` (and unmodified `orr-r` inputs) to `tag0`.
+// local
+func xavA64CspRefineAndBmZero(st []any, v []any, ps int64, idx int64, r int64, wr int64, gcs map[any]any) []any {
+	if ((idx < ps) || (r < 0) || (r >= 31)) {
+		return st
+	} else {
+		ins := alAt(v, idx)
+		op := alHead(ins)
+		if alTruthy(member(op, []any{alSym("bl"), alSym("blr"), alSym("hvc"), alSym("smc"), alSym("svc")})) {
+			return st
+		} else if (alEq(op, alSym("and-bm")) &&
+			alEqual(xavI1(ins), r) &&
+			alTruthy(fixnump(xavI2(ins))) &&
+			alEqual(xavI3(ins), 0) &&
+			alEqual(xavI4(ins), 2)) {
+			src := xavI2(ins)
+			if ((src >= 0) && (src < 31) && ((wr & xavBit(src)) == 0)) {
+				return xavA64CspRefineTag0PairWr(st, v, ps, idx, src, wr, gcs)
+			} else {
+				return st
+			}
+		} else {
+			wm := xavA64GprWriteMask(ins)
+			if (!((wm & xavBit(r)) == 0)) {
+				return st
+			} else {
+				return xavA64CspRefineAndBmZero(st, v, ps, alWrap((idx - 1)), r, (wr | wm), gcs)
+			}
+		}
+	}
+}
+
+// Token abstract interpretation entry point (A-CSP-2..6) for one entry.
 // local
 func xavA64CspTokens(prep []any, af any, v []any, cm map[any]any, sm map[any]any, b any, bound map[any]any, dm map[any]any, nn int64, fent []any, sp []any, al map[any]any) *string {
 	n := alLen(v)

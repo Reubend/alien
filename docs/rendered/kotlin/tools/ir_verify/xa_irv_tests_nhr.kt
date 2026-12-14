@@ -5890,6 +5890,40 @@ private fun xavPolPosT2WrsZgrdCases(): List<Any?> {
                     listOf(21L)
                 )
             )
+        ),
+        listOf(
+            "fx-pos-and7-gap-intervening-op",
+            null,
+            xavPolDump(
+                "xfn_zgp3",
+                2L,
+                listOf(
+                    listOf(0L, "xfn_zgp3"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 2L),
+                    listOf(18L, 3L),
+                    listOf(20L, 7L),
+                    listOf(12L, 4L, 32L),
+                    listOf(2L, 6L, 7L, 0L),
+                    listOf(1L, 0L, 6L),
+                    listOf(31L, 0L, 7L),
+                    listOf(4L, 1L, 8L),
+                    listOf(28L, 0L, 0L),
+                    listOf(5L, "ne", 9603L),
+                    listOf(14L, 2L, 6L, -8L),
+                    listOf(3L, 5L, -24L, 2L),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 7L),
+                    listOf(9L, "rt_b_cons"),
+                    listOf(0L, 9603L),
+                    listOf(4L, 0L, 7L),
+                    listOf(2L, 3L, 5L, -16L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            )
         )
     )
 }

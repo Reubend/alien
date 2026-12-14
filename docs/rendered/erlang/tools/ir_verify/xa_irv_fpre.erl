@@ -649,7 +649,8 @@ xav_fp_collect_lbl_pairs(Iv, I, N, Dobjs, Acc) ->
         end
     end.
 
-%% Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+%% Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+%% Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 % local
 % -spec xav_fp_user_insts_safe_p(list()) -> boolean().
 xav_fp_user_insts_safe_p(Insts) ->
@@ -662,15 +663,32 @@ xav_fp_user_insts_safe_p(Insts) ->
                 true -> nil;
                 false ->
                     Op = al_car(Ins),
-                    case (((Op >= 46) andalso (Op =< 49)) orelse ((Op =:= 191) andalso (not al_null(al_cdr(Ins))))) of
+                    case ((Op >= 46) andalso (Op =< 50)) of
                         true -> nil;
-                        false -> xav_fp_user_insts_safe_p(al_cdr(Insts))
+                        false -> case (Op =:= 51) of
+                            true -> case al_null(al_cdr(Ins)) of
+                                true -> xav_fp_user_insts_safe_p(al_cdr(Insts));
+                                false -> nil
+                            end;
+                            false -> case (Op =:= 191) of
+                                true -> case (al_null(al_cdr(Ins)) orelse
+                                    (al_pairp(al_cdr(Ins)) andalso
+                                        al_null(al_cdr(al_cdr(Ins))) andalso
+                                        al_truthy(fixnump(al_nth(1, Ins))) andalso
+                                        (al_nth(1, Ins) >= 0) andalso
+                                        (al_nth(1, Ins) =< 31))) of
+                                    true -> xav_fp_user_insts_safe_p(al_cdr(Insts));
+                                    false -> nil
+                                end;
+                                false -> xav_fp_user_insts_safe_p(al_cdr(Insts))
+                            end
+                        end
                     end
             end
         end
     end.
 
-%% Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+%% Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 % local
 % -spec xav_fp_extract_ufns(any(), list()) -> {boolean(), list()}.
 xav_fp_extract_ufns(Umir, Acc) ->

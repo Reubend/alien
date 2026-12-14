@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 64 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 65 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_t_ev/1, xav_a64_csp_real_cases/2]).
 
@@ -1082,6 +1082,136 @@ xav_a64_pos_r703_cases() ->
                     [ret]
                 ]
             )
+        ],
+        ["a64-csp-pos-andbm-gap-raw-spill", nil, xav_a64_csp_andbm_gap_dump("xfn_abgap_p1", nil)]
+    ].
+
+%% Build a `csp-v1` dump testing `and-bm r src 0 2` separated from `cbnz r` by unrelated instructions (`clob-src-p` nil)
+%% vs a clobber of `src` (`clob-src-p` t), followed by a raw-slot spill of `src` across a safepoint and reload into `x17`.
+% local
+% -spec xav_a64_csp_andbm_gap_dump(string(), boolean()) -> list().
+xav_a64_csp_andbm_gap_dump(Fname, ClobSrcP) ->
+    Mid = case al_truthy(ClobSrcP) of
+        true -> ['mov-rr', 1, 0];
+        false -> ['sub-i', 16, 16, 8]
+    end,
+    Insts = [
+        [lbl, Fname],
+        ['stp-pre', 29, 30, 31, -2],
+        ['mov-rr', 29, 31],
+        ['sub-i', 31, 31, 48],
+        [movz, 16, 2, 0],
+        ['stp-off', 19, 16, 29, -2],
+        [movz, 16, 7, 0],
+        ['stur-x', 16, 29, -24],
+        ['mov-rr', 19, 0],
+        ['and-bm', 10, 1, 0, 2],
+        Mid,
+        ['stur-x', 16, 29, -40],
+        [cbnz, 10, ".Ltrap"],
+        ['stur-x', 1, 29, -48],
+        ['mov-rr', 0, 19],
+        ['mov-rr', 1, 19],
+        [bl, "rt_b_cons"],
+        ['ldur-x', 17, 29, -48],
+        ['add-i', 0, 17, 8],
+        ['ldur-x', 19, 29, -16],
+        ['mov-rr', 31, 29],
+        ['ldp-post', 29, 30, 31, 2],
+        [ret],
+        [lbl, ".Ltrap"],
+        ['mov-rr', 0, 1],
+        [bl, "rt_err_i64_val"],
+        [brk, 0]
+    ],
+    [
+        'xa-air-a64-mir-dump-v2',
+        "a64-abgap",
+        nil,
+        [
+            'air-module',
+            m,
+            [
+                func,
+                al_sym(Fname),
+                [[a, val], [p, val]],
+                '->',
+                [val],
+                [attrs],
+                [
+                    block,
+                    entry,
+                    [[a, val], [p, val]],
+                    ['=', [b0, i64], ['l.val.bits', p]],
+                    ['=', [t0, i64], ['l.and', b0, [i, 7]]],
+                    ['=', [c0, b1], ['l.eq', t0, [i, 0]]],
+                    [br, c0, ok, bad]
+                ],
+                [
+                    block,
+                    ok,
+                    nil,
+                    ['=', [r, val], ['call.rt', [sym, rt_b_cons], a, a]],
+                    ['=', [s0, i64], ['l.add', b0, [i, 8]]],
+                    ['=', [rv, val], ['l.fix.word', s0], [attr, tag0, true]],
+                    [ret, rv]
+                ],
+                [block, bad, nil, [attrs, cold], [trap, [sym, i64], p]]
+            ]
+        ],
+        [
+            [
+                Fname,
+                2,
+                64,
+                true,
+                Insts,
+                nil,
+                [
+                    ev,
+                    1,
+                    [
+                        'csp-v1',
+                        2,
+                        7,
+                        [
+                            imap,
+                            [fn, Fname],
+                            [0, 0, main, 9, 9],
+                            [0, 1, main, 9, 12],
+                            [0, 2, main, 12, 12],
+                            [0, 3, main, 12, 13],
+                            [1, 0, main, 13, 17],
+                            [1, 1, main, 17, 19],
+                            [1, 2, main, 19, 19],
+                            [1, 3, main, 19, 23],
+                            [2, 0, main, 23, 27]
+                        ],
+                        [
+                            def,
+                            ["a", [[main, -2, 0]], "x19"],
+                            ["p", [[main, -2, 0]], "x1"],
+                            ["b0", [[main, -1, 0]], "=p"],
+                            ["t0", [[main, 9, 0]], "x10"],
+                            ["r", [[main, 16, 0]], "x0"],
+                            ["s0", [[main, 18, 0]], "x0"],
+                            ["rv", [[main, -1, 0]], "=s0"]
+                        ],
+                        [use],
+                        [calls, [16, [air, 1, 0, main], 1], [25, [rt, trap], 0]]
+                    ],
+                    ['air-fn', Fname],
+                    [
+                        'tier2-v1',
+                        [sig, [params, val, val], [rets, val], legacy],
+                        [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                        0,
+                        0,
+                        ['entry-copy', 0, 0],
+                        [calls]
+                    ]
+                ]
+            ]
         ]
     ].
 
@@ -4309,6 +4439,12 @@ xav_a64_neg_r703_cases() ->
             nil,
             xav_a64_csp_c0_gcok_dump("xfn_r5ub_n3"),
             "x24 read after a safepoint left it stale"
+        ],
+        [
+            "a64-csp-neg-andbm-gap-src-clob",
+            nil,
+            xav_a64_csp_andbm_gap_dump("xfn_abgap_n1", true),
+            "x17 read after a safepoint left it stale"
         ]
     ].
 

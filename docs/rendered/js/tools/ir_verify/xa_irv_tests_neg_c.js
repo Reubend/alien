@@ -6023,6 +6023,34 @@ function xavAirNegSoundnessCases() {
       [15n, 11n, "rt_x64_wr_slow"],
       [4n, 0n, 7n],
       [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-and7-gap-clobber",
+      "xfn_snd_15",
+      2n,
+      true,
+      [0n, "xfn_snd_15"],
+      [18n, 5n],
+      [1n, 5n, 4n],
+      [20n, 2n],
+      [18n, 3n],
+      [20n, 7n],
+      [12n, 4n, 32n],
+      [1n, 0n, 6n],
+      [31n, 0n, 7n],
+      [4n, 6n, 3n],
+      [28n, 0n, 0n],
+      [5n, "ne", 9n],
+      [3n, 5n, -24n, 6n],
+      [4n, 7n, 7n],
+      [4n, 6n, 7n],
+      [9n, "rt_b_cons"],
+      [0n, 9n],
+      [4n, 0n, 7n],
+      [2n, 3n, 5n, -16n],
+      [1n, 4n, 5n],
+      [19n, 5n],
+      [21n]
     )
   ];
 }
@@ -6234,6 +6262,10 @@ function xavAirNegExpectedSoundness() {
     cons(
       "air-mir-neg-wrs-lrip",
       "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+    ),
+    cons(
+      "air-mir-neg-and7-gap-clobber",
+      "xfn_snd_15@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
     ),
     cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
     cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),

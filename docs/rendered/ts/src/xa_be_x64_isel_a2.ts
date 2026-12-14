@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 76 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -347,6 +347,283 @@ export function xaBeX64LowerInstOpC(ins: unknown, ipos: unknown, airFn: unknown,
       ? xaBeX64LowerAbiCall(ins, ctx, st0, args, dsts, dataMap, locMap, vmap, fr, valtbl)
       : xaBeX64LowerCallOp(ins, ctx, st0, opstr, args, dsts, dataMap, locMap, vmap, fr, valtbl)
   ));
+}
+
+/** True when `nm` is one of the x86-64 software vector-scratch helpers returning its caller-supplied frame pointer in rax. */
+// local
+function xaBeX64FpxVecScratchRtP(nm: unknown): unknown {
+  return (
+    al_equal(nm, "rt_fma_soft_v2f64") ||
+    (
+      al_equal(nm, "rt_fma_soft_v4f32") ||
+      (al_equal(nm, "rt_f16_narrow_v") || al_equal(nm, "rt_f16_widen_v"))
+    )
+  );
+}
+
+/** Emit a direct vector load of width `tb <= 16` from `[r11 + 0]` into `d-xloc` (XMM reg or SIMD spill slot). */
+// local
+function xaBeX64FpxEmitVloadR11(dXloc: unknown, tb: unknown, fr: unknown, st: unknown): unknown {
+  const dx = xaBeX64OpXmmId(dXloc);
+  const tx = ((dx >= 0n) ? dx : xaBeX64PickXmmTemp(fr, null));
+  const tmp0 = xaBeX64FrTmp0(fr);
+  const s0 = ((dx < 0n) ? xaBeX64EmitXmmTmpSaveOp(fr, 98n, tmp0, tx, st) : st);
+  const s1 = (() => {
+    const __th_1 = s0;
+    const __th_2 = xaBeX64Emit(
+      ((tb <= 4n) ? [114n, tx, 11n, 0n] : ((tb <= 8n) ? [95n, tx, 11n, 0n] : [97n, tx, 11n, 0n])),
+      __th_1
+    );
+    return xaBeX64StoreXmm(dXloc, tx, fr, __th_2);
+  })();
+  if ((dx < 0n)) {
+    return xaBeX64EmitXmmTmpRestOp(fr, 97n, tx, tmp0, s1);
+  } else {
+    return s1;
+  }
+}
+
+/**
+ * Scan 1..3 consecutive `(v.store (imm-type sty) (var p-nm) (imm-i off) arg)` instructions starting at `k`,
+ * returning `(cons next-idx (reverse entries))` where each entry is `(list sty off arg)`, or nil.
+ */
+// local
+function xaBeX64FpxScanVstores(insts: unknown, k: unknown, n: unknown, pNm: unknown, effOff: unknown, acc: unknown): unknown {
+  if (((k >= n) || (xaListLen(acc) >= 3n))) {
+    if (pairp(acc)) {
+      return cons(k, reverse(acc));
+    } else {
+      return null;
+    }
+  } else {
+    const ins = xaAirVInstAt(insts, k);
+    const as = xaAirInstArgs(ins);
+    if ((al_equal(al_str(xaAirInstOp(ins)), "v.store") &&
+      (xaListLen(as) === 4n) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
+      al_equal(xaAirVOpArg1(nth(1n, as)), pNm) &&
+      al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")) &&
+      al_truthy(xaBeX64I32Fits(al_wrap((effOff + xaAirVOpArg1(nth(2n, as)))))))) {
+      return xaBeX64FpxScanVstores(insts, al_wrap((k + 1n)), n, pNm, effOff, cons([xaAirVOpArg1(nth(0n, as)), xaAirVOpArg1(nth(2n, as)), nth(3n, as)], acc));
+    } else if (pairp(acc)) {
+      return cons(k, reverse(acc));
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Emit direct `[rbp + eff-off + off]` vector stores for `entries` from `xa-be-x64-fpx-scan-vstores` without materializing `p`. */
+// local
+function xaBeX64FpxEmitVstores(entries: unknown, effOff: unknown, locMap: unknown, vmap: unknown, fr: unknown, dataMap: unknown, st: unknown): unknown {
+  if ((entries === null)) {
+    return st;
+  } else {
+    const e = head(entries);
+    const tb = nth(3n, xaBeX64VecInfo(nth(0n, e)));
+    const disp = al_wrap((effOff + nth(1n, e)));
+    const arg = nth(2n, e);
+    const sop = ((tb <= 4n) ? 115n : ((tb <= 8n) ? 96n : 98n));
+    const sx = (
+      al_eq(xaAirVOpTag(arg), sym("var"))
+        ? xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVOpArg1(arg), locMap, vmap, fr))
+        : -1n
+    );
+    const st1 = (
+      (sx >= 0n)
+        ? xaBeX64Emit([sop, 5n, disp, sx], st)
+        : (() => {
+          const tx = xaBeX64PickXmmTemp(fr, null);
+          const tmp0 = xaBeX64FrTmp0(fr);
+          const __th_1 = st;
+          const __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, 98n, tmp0, tx, __th_1);
+          const __th_3 = xaBeX64LoadOpXmm(arg, tx, locMap, vmap, fr, dataMap, __th_2);
+          const __th_4 = xaBeX64Emit([sop, 5n, disp, tx], __th_3);
+          return xaBeX64EmitXmmTmpRestOp(fr, 97n, tx, tmp0, __th_4);
+        })()
+    );
+    return xaBeX64FpxEmitVstores(tail(entries), effOff, locMap, vmap, fr, dataMap, st1);
+  }
+}
+
+/**
+ * Fuse the whole `xa-be-x64-fpx-scratch` sequence (`l.alloca -> 1..3 v.store -> l.ptr.to.i64 -> call.rt -> l.i64.to.ptr -> v.load`)
+ * directly against `[rbp + eff-off]` and scratch `r11`, so no frame-derived address is ever spilled under GPR pressure.
+ */
+export function xaBeX64TryFpxAllocaCall(insts: unknown, i: unknown, n: unknown, bstart: unknown, airFn: unknown, ctx: unknown, st: unknown): unknown {
+  if ((al_wrap((i + 5n)) >= n)) {
+    return null;
+  } else {
+    const fr = al_at(ctx, 4n);
+    const uses = al_at(ctx, 8n);
+    const ins0 = xaAirVInstAt(insts, i);
+    const d0 = xaAirInstDsts(ins0);
+    const pNm = ((pairp(d0) && (tail(d0) === null)) ? xaAirVDstName(head(d0)) : null);
+    const aoff = ((pNm === null) ? null : (xaBeX64FrAllocaMap(fr).get(al_str(pNm)) ?? null));
+    const effOff = ((aoff === null) ? null : (xaBeX64FrAllocaBase(fr) + aoff));
+    if ((!((!(effOff === null)) && al_truthy(xaBeX64I32Fits(effOff))))) {
+      return null;
+    } else {
+      const vs = xaBeX64FpxScanVstores(insts, al_wrap((i + 1n)), n, pNm, effOff, null);
+      if (((vs === null) ||
+        (al_wrap((head(vs) + 3n)) >= n) ||
+        (!(al_equal(xaBeX64UseCnt(uses, pNm), al_wrap((1n + xaListLen(tail(vs))))))))) {
+        return null;
+      } else {
+        const pi = head(vs);
+        const ci = al_wrap((pi + 1n));
+        const i2i = xaAirVInstAt(insts, pi);
+        const d1 = xaAirInstDsts(i2i);
+        const a1 = xaAirInstArgs(i2i);
+        const ic = xaAirVInstAt(insts, ci);
+        const ip = xaAirVInstAt(insts, al_wrap((ci + 1n)));
+        const il = xaAirVInstAt(insts, al_wrap((ci + 2n)));
+        const ac = xaAirInstArgs(ic);
+        const dc = xaAirInstDsts(ic);
+        const ap = xaAirInstArgs(ip);
+        const dp = xaAirInstDsts(ip);
+        const al = xaAirInstArgs(il);
+        const dl = xaAirInstDsts(il);
+        const rtName = ((al_equal(al_str(xaAirInstOp(ic)), "call.rt") && pairp(ac)) ? xaAirVCalleeName(ac) : null);
+        const cargs = (pairp(ac) ? tail(ac) : null);
+        if ((!(al_equal(al_str(xaAirInstOp(i2i)), "l.ptr.to.i64") &&
+          pairp(d1) &&
+          (tail(d1) === null) &&
+          pairp(a1) &&
+          (tail(a1) === null) &&
+          al_eq(xaAirVOpTag(head(a1)), sym("var")) &&
+          al_equal(xaAirVOpArg1(head(a1)), pNm) &&
+          al_equal(xaBeX64UseCnt(uses, xaAirVDstName(head(d1))), 1n) &&
+          al_truthy(xaBeX64FpxVecScratchRtP(rtName)) &&
+          pairp(cargs) &&
+          (xaListLen(cargs) <= 2n) &&
+          al_eq(xaAirVOpTag(head(cargs)), sym("var")) &&
+          al_equal(xaAirVOpArg1(head(cargs)), xaAirVDstName(head(d1))) &&
+          pairp(dc) &&
+          (tail(dc) === null) &&
+          al_equal(al_str(xaAirInstOp(ip)), "l.i64.to.ptr") &&
+          pairp(dp) &&
+          (tail(dp) === null) &&
+          pairp(ap) &&
+          (tail(ap) === null) &&
+          al_eq(xaAirVOpTag(head(ap)), sym("var")) &&
+          al_equal(xaAirVOpArg1(head(ap)), xaAirVDstName(head(dc))) &&
+          al_equal(al_str(xaAirInstOp(il)), "v.load") &&
+          pairp(dl) &&
+          (tail(dl) === null) &&
+          (xaListLen(al) === 3n) &&
+          al_eq(xaAirVOpTag(nth(1n, al)), sym("var")) &&
+          al_equal(xaAirVOpArg1(nth(1n, al)), xaAirVDstName(head(dp))) &&
+          al_eq(xaAirVOpTag(nth(2n, al)), sym("imm-i")) &&
+          al_equal(xaAirVOpArg1(nth(2n, al)), 0n) &&
+          al_equal(xaBeX64UseCnt(uses, xaAirVDstName(head(dc))), 1n) &&
+          al_equal(xaBeX64UseCnt(uses, xaAirVDstName(head(dp))), 1n)))) {
+          return null;
+        } else {
+          const dlTy = xaAirVDstType(head(dl));
+          const tb = nth(3n, xaBeX64VecInfo(dlTy));
+          if ((tb > 16n)) {
+            return null;
+          } else {
+            const dataMap = al_at(ctx, 1n);
+            const locMap = al_at(ctx, 2n);
+            const vmap = al_at(ctx, 3n);
+            const ipos = al_wrap((bstart + al_wrap((2n * al_wrap((ci + 1n))))));
+            const saves = xaBeX64CspSaves(ctx, ipos);
+            const dlXloc = xaBeX64VregLoc(xaAirVDstName(head(dl)), locMap, vmap, fr);
+            const st1 = (() => {
+              const __th_1 = st;
+              const __th_2 = xaBeX64FpxEmitVstores(tail(vs), effOff, locMap, vmap, fr, dataMap, __th_1);
+              return xaBeX64EmitCspSavesIn(null, saves, fr, __th_2);
+            })();
+            const st2 = (
+              pairp(tail(cargs))
+                ? xaBeX64LoadOpGpr(nth(1n, cargs), 6n, locMap, vmap, fr, null, dataMap, st1)
+                : st1
+            );
+            const st3 = (() => {
+              const __th_1 = st2;
+              const __th_2 = xaBeX64Emit([14n, 7n, 5n, effOff], __th_1);
+              const __th_3 = xaBeX64Emit([9n, rtName], __th_2);
+              const __th_4 = xaBeX64Emit([1n, 11n, 0n], __th_3);
+              const __th_5 = xaBeX64EmitCspRestoresIn(null, saves, fr, __th_4);
+              return xaBeX64FpxEmitVloadR11(dlXloc, tb, fr, __th_5);
+            })();
+            return cons(al_wrap((al_wrap((ci + 3n)) - i)), st3);
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Fuse `call.rt <vec-scratch> -> q; l.i64.to.ptr q -> qp; v.load vty qp 0 -> dst` so the returned frame buffer address
+ * stays in scratch `r11` across cold-safepoint restores instead of spilling a frame-derived address into a stack slot.
+ */
+export function xaBeX64TryFpxScratchCall(insts: unknown, i: unknown, n: unknown, bstart: unknown, airFn: unknown, ctx: unknown, st: unknown): unknown {
+  if ((al_wrap((i + 2n)) >= n)) {
+    return null;
+  } else {
+    const ins0 = xaAirVInstAt(insts, i);
+    const ins1 = xaAirVInstAt(insts, al_wrap((i + 1n)));
+    const ins2 = xaAirVInstAt(insts, al_wrap((i + 2n)));
+    const a0 = xaAirInstArgs(ins0);
+    const d0 = xaAirInstDsts(ins0);
+    const a1 = xaAirInstArgs(ins1);
+    const d1 = xaAirInstDsts(ins1);
+    const a2 = xaAirInstArgs(ins2);
+    const d2 = xaAirInstDsts(ins2);
+    const rtName = (pairp(a0) ? xaAirVCalleeName(a0) : null);
+    if ((!(al_truthy(xaBeX64FpxVecScratchRtP(rtName)) &&
+      pairp(d0) &&
+      (tail(d0) === null) &&
+      al_equal(al_str(xaAirInstOp(ins1)), "l.i64.to.ptr") &&
+      pairp(d1) &&
+      (tail(d1) === null) &&
+      pairp(a1) &&
+      (tail(a1) === null) &&
+      al_eq(xaAirVOpTag(head(a1)), sym("var")) &&
+      al_equal(xaAirVOpArg1(head(a1)), xaAirVDstName(head(d0))) &&
+      al_equal(al_str(xaAirInstOp(ins2)), "v.load") &&
+      pairp(d2) &&
+      (tail(d2) === null) &&
+      (xaListLen(a2) === 3n) &&
+      al_eq(xaAirVOpTag(nth(1n, a2)), sym("var")) &&
+      al_equal(xaAirVOpArg1(nth(1n, a2)), xaAirVDstName(head(d1))) &&
+      al_eq(xaAirVOpTag(nth(2n, a2)), sym("imm-i")) &&
+      al_equal(xaAirVOpArg1(nth(2n, a2)), 0n) &&
+      al_equal(xaBeX64UseCnt(al_at(ctx, 8n), xaAirVDstName(head(d0))), 1n) &&
+      al_equal(xaBeX64UseCnt(al_at(ctx, 8n), xaAirVDstName(head(d1))), 1n)))) {
+      return null;
+    } else {
+      const d2Ty = xaAirVDstType(head(d2));
+      const tb = nth(3n, xaBeX64VecInfo(d2Ty));
+      if ((tb > 16n)) {
+        return null;
+      } else {
+        const dataMap = al_at(ctx, 1n);
+        const locMap = al_at(ctx, 2n);
+        const vmap = al_at(ctx, 3n);
+        const fr = al_at(ctx, 4n);
+        const valtbl = xaAirFnValtbl(airFn);
+        const ipos = al_wrap((bstart + al_wrap((2n * al_wrap((i + 1n))))));
+        const saves = xaBeX64CspSaves(ctx, ipos);
+        const d2Xloc = xaBeX64VregLoc(xaAirVDstName(head(d2)), locMap, vmap, fr);
+        const st1 = (() => {
+          const __th_1 = st;
+          const __th_2 = xaBeX64EmitCspSavesIn(null, saves, fr, __th_1);
+          const __th_3 = xaBeX64EmitFixedArgsSetup(tail(a0), null, valtbl, locMap, vmap, fr, dataMap, __th_2);
+          const __th_4 = xaBeX64Emit([9n, rtName], __th_3);
+          const __th_5 = xaBeX64Emit([1n, 11n, 0n], __th_4);
+          const __th_6 = xaBeX64EmitCspRestoresIn(null, saves, fr, __th_5);
+          return xaBeX64FpxEmitVloadR11(d2Xloc, tb, fr, __th_6);
+        })();
+        return cons(3n, st1);
+      }
+    }
+  }
 }
 
 /** Store a newly allocated object's 64-bit header word at `[r-dst + 0]`, using an immediate store when it fits in i32. */

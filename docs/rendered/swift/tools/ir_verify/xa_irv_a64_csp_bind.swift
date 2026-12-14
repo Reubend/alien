@@ -1742,20 +1742,7 @@ private func xavA64CspEdgeRefine(_ st: [Any], _ v: [Any], _ cfg: [Any], _ p: Int
     } else if (((op == "cbz" && taken != nil) || (op == "cbnz" && fall != nil)) && fixnump(xavI1(li)) != nil) {
         let r = xavI1(li)
         let s1 = xavA64CspRefineConst(st, r, 0, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b))
-        if (pe - 1) > ps {
-            let prev = v[Int(pe - 2)]
-            if (prev.0 == "and-bm" &&
-                xavI1(prev) == r &&
-                fixnump(xavI2(prev)) != nil &&
-                xavI3(prev) == 0 &&
-                xavI4(prev) == 2) {
-                return xavA64CspRefineTag0Pair(s1, v, ps, pe - 2, xavI2(prev), gcs)
-            } else {
-                return s1
-            }
-        } else {
-            return s1
-        }
+        return xavA64CspRefineAndBmZero(s1, v, ps, pe - 2, r, 0, gcs)
     } else if (op == "bcond" && (pe - 1) > ps) {
         let prev = v[Int(pe - 2)]
         let cc = xavI1(li)
@@ -1766,17 +1753,8 @@ private func xavA64CspEdgeRefine(_ st: [Any], _ v: [Any], _ cfg: [Any], _ p: Int
             let r = xavI1(prev)
             let k = xavI2(prev)
             let s1 = xavA64CspRefineConst(st, r, k, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b))
-            if (k == 0 && (pe - 2) > ps) {
-                let p2 = v[Int(pe - 3)]
-                if (p2.0 == "and-bm" &&
-                    xavI1(p2) == r &&
-                    fixnump(xavI2(p2)) != nil &&
-                    xavI3(p2) == 0 &&
-                    xavI4(p2) == 2) {
-                    return xavA64CspRefineTag0Pair(s1, v, ps, pe - 3, xavI2(p2), gcs)
-                } else {
-                    return s1
-                }
+            if k == 0 {
+                return xavA64CspRefineAndBmZero(s1, v, ps, pe - 3, r, 0, gcs)
             } else {
                 return s1
             }

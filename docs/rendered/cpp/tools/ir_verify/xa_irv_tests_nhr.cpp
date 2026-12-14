@@ -6668,6 +6668,40 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       )
     ),
+    al_list(
+      "fx-pos-and7-gap-intervening-op",
+      nullptr,
+      xav_pol_dump(
+        "xfn_zgp3",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_zgp3"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{2}),
+          sexp(int64_t{18}, int64_t{3}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{32}),
+          sexp(int64_t{2}, int64_t{6}, int64_t{7}, int64_t{0}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{6}),
+          sexp(int64_t{31}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{1}, int64_t{8}),
+          sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{5}, "ne", int64_t{9603}),
+          sexp(int64_t{14}, int64_t{2}, int64_t{6}, int64_t{-8}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
+          sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{6}, int64_t{7}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{0}, int64_t{9603}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
   };
 }
 

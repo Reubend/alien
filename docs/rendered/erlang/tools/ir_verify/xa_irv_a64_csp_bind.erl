@@ -2047,48 +2047,27 @@ xav_a64_csp_edge_refine(St, V, Cfg, P, B, Ax, Bid) ->
             al_truthy(fixnump(xav_i1(Li)))) of
             true -> R = xav_i1(Li),
             S1 = xav_a64_csp_refine_const(St, R, 0, Ax, Bid2, xav_a64_csp_edge_blk_p(V, Cfg, B)),
-            case (al_wrap((Pe - 1)) > Ps) of
-                true ->
-                    Prev = al_at(V, al_wrap((Pe - 2))),
-                    case ((al_car(Prev) =:= 'and-bm') andalso
-                        (xav_i1(Prev) =:= R) andalso
-                        al_truthy(fixnump(xav_i2(Prev))) andalso
-                        (xav_i3(Prev) =:= 0) andalso
-                        (xav_i4(Prev) =:= 2)) of
-                        true -> xav_a64_csp_refine_tag0_pair(S1, V, Ps, al_wrap((Pe - 2)), xav_i2(Prev), Gcs);
-                        false -> S1
-                    end;
-                false -> S1
-            end;
+            xav_a64_csp_refine_and_bm_zero(S1, V, Ps, al_wrap((Pe - 2)), R, 0, Gcs);
             false -> case ((Op =:= bcond) andalso (al_wrap((Pe - 1)) > Ps)) of
-                true -> Prev_1 = al_at(V, al_wrap((Pe - 2))),
+                true -> Prev = al_at(V, al_wrap((Pe - 2))),
                 Cc = xav_i1(Li),
-                case ((al_car(Prev_1) =:= 'cmp-i') andalso
-                    al_truthy(fixnump(xav_i1(Prev_1))) andalso
-                    al_truthy(fixnump(xav_i2(Prev_1))) andalso
+                case ((al_car(Prev) =:= 'cmp-i') andalso
+                    al_truthy(fixnump(xav_i1(Prev))) andalso
+                    al_truthy(fixnump(xav_i2(Prev))) andalso
                     ((al_truthy(Taken) andalso (Cc =:= "eq")) orelse (al_truthy(Fall) andalso (Cc =:= "ne")))) of
-                    true -> R_1 = xav_i1(Prev_1),
-                    K = xav_i2(Prev_1),
+                    true -> R_1 = xav_i1(Prev),
+                    K = xav_i2(Prev),
                     S1_1 = xav_a64_csp_refine_const(St, R_1, K, Ax, Bid2, xav_a64_csp_edge_blk_p(V, Cfg, B)),
-                    case ((K =:= 0) andalso (al_wrap((Pe - 2)) > Ps)) of
-                        true ->
-                            P2 = al_at(V, al_wrap((Pe - 3))),
-                            case ((al_car(P2) =:= 'and-bm') andalso
-                                (xav_i1(P2) =:= R_1) andalso
-                                al_truthy(fixnump(xav_i2(P2))) andalso
-                                (xav_i3(P2) =:= 0) andalso
-                                (xav_i4(P2) =:= 2)) of
-                                true -> xav_a64_csp_refine_tag0_pair(S1_1, V, Ps, al_wrap((Pe - 3)), xav_i2(P2), Gcs);
-                                false -> S1_1
-                            end;
+                    case (K =:= 0) of
+                        true -> xav_a64_csp_refine_and_bm_zero(S1_1, V, Ps, al_wrap((Pe - 3)), R_1, 0, Gcs);
                         false -> S1_1
                     end;
-                    false -> case ((al_car(Prev_1) =:= 'tst-bm') andalso
-                        al_truthy(fixnump(xav_i1(Prev_1))) andalso
-                        (xav_i2(Prev_1) =:= 0) andalso
-                        (xav_i3(Prev_1) =:= 2) andalso
+                    false -> case ((al_car(Prev) =:= 'tst-bm') andalso
+                        al_truthy(fixnump(xav_i1(Prev))) andalso
+                        (xav_i2(Prev) =:= 0) andalso
+                        (xav_i3(Prev) =:= 2) andalso
                         ((al_truthy(Taken) andalso (Cc =:= "eq")) orelse (al_truthy(Fall) andalso (Cc =:= "ne")))) of
-                        true -> xav_a64_csp_refine_tag0_pair(St, V, Ps, al_wrap((Pe - 2)), xav_i1(Prev_1), Gcs);
+                        true -> xav_a64_csp_refine_tag0_pair(St, V, Ps, al_wrap((Pe - 2)), xav_i1(Prev), Gcs);
                         false -> St
                     end
                 end;

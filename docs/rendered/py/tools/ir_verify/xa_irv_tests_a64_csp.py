@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 64 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 65 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1068,6 +1068,147 @@ def xav_a64_pos_r703_cases() -> list[Any]:
                 [sym("ldp-post"), 29, 30, 31, 2],
                 [sym("ret")]
             ])
+        ],
+        ["a64-csp-pos-andbm-gap-raw-spill", None, xav_a64_csp_andbm_gap_dump("xfn_abgap_p1", None)]
+    ]
+
+# Build a `csp-v1` dump testing `and-bm r src 0 2` separated from `cbnz r` by unrelated instructions (`clob-src-p` nil)
+# vs a clobber of `src` (`clob-src-p` t), followed by a raw-slot spill of `src` across a safepoint and reload into `x17`.
+# local
+def xav_a64_csp_andbm_gap_dump(fname: str, clob_src_p: bool) -> list[Any]:
+    mid = ([sym("mov-rr"), 1, 0] if al_truthy(clob_src_p) else [sym("sub-i"), 16, 16, 8])
+    insts = [
+        [sym("lbl"), fname],
+        [sym("stp-pre"), 29, 30, 31, -2],
+        [sym("mov-rr"), 29, 31],
+        [sym("sub-i"), 31, 31, 48],
+        [sym("movz"), 16, 2, 0],
+        [sym("stp-off"), 19, 16, 29, -2],
+        [sym("movz"), 16, 7, 0],
+        [sym("stur-x"), 16, 29, -24],
+        [sym("mov-rr"), 19, 0],
+        [sym("and-bm"), 10, 1, 0, 2],
+        mid,
+        [sym("stur-x"), 16, 29, -40],
+        [sym("cbnz"), 10, ".Ltrap"],
+        [sym("stur-x"), 1, 29, -48],
+        [sym("mov-rr"), 0, 19],
+        [sym("mov-rr"), 1, 19],
+        [sym("bl"), "rt_b_cons"],
+        [sym("ldur-x"), 17, 29, -48],
+        [sym("add-i"), 0, 17, 8],
+        [sym("ldur-x"), 19, 29, -16],
+        [sym("mov-rr"), 31, 29],
+        [sym("ldp-post"), 29, 30, 31, 2],
+        [sym("ret")],
+        [sym("lbl"), ".Ltrap"],
+        [sym("mov-rr"), 0, 1],
+        [sym("bl"), "rt_err_i64_val"],
+        [sym("brk"), 0]
+    ]
+    return [
+        sym("xa-air-a64-mir-dump-v2"),
+        "a64-abgap",
+        None,
+        [
+            sym("air-module"),
+            sym("m"),
+            [
+                sym("func"),
+                string_to_symbol(fname),
+                [[sym("a"), sym("val")], [sym("p"), sym("val")]],
+                sym("->"),
+                [sym("val")],
+                [sym("attrs")],
+                [
+                    sym("block"),
+                    sym("entry"),
+                    [[sym("a"), sym("val")], [sym("p"), sym("val")]],
+                    [sym("="), [sym("b0"), sym("i64")], [sym("l.val.bits"), sym("p")]],
+                    [sym("="), [sym("t0"), sym("i64")], [sym("l.and"), sym("b0"), [sym("i"), 7]]],
+                    [sym("="), [sym("c0"), sym("b1")], [sym("l.eq"), sym("t0"), [sym("i"), 0]]],
+                    [sym("br"), sym("c0"), sym("ok"), sym("bad")]
+                ],
+                [
+                    sym("block"),
+                    sym("ok"),
+                    None,
+                    [
+                        sym("="),
+                        [sym("r"), sym("val")],
+                        [sym("call.rt"), [sym("sym"), sym("rt_b_cons")], sym("a"), sym("a")]
+                    ],
+                    [sym("="), [sym("s0"), sym("i64")], [sym("l.add"), sym("b0"), [sym("i"), 8]]],
+                    [
+                        sym("="),
+                        [sym("rv"), sym("val")],
+                        [sym("l.fix.word"), sym("s0")],
+                        [sym("attr"), sym("tag0"), True]
+                    ],
+                    [sym("ret"), sym("rv")]
+                ],
+                [
+                    sym("block"),
+                    sym("bad"),
+                    None,
+                    [sym("attrs"), sym("cold")],
+                    [sym("trap"), [sym("sym"), sym("i64")], sym("p")]
+                ]
+            ]
+        ],
+        [
+            [
+                fname,
+                2,
+                64,
+                True,
+                insts,
+                None,
+                [
+                    sym("ev"),
+                    1,
+                    [
+                        sym("csp-v1"),
+                        2,
+                        7,
+                        [
+                            sym("imap"),
+                            [sym("fn"), fname],
+                            [0, 0, sym("main"), 9, 9],
+                            [0, 1, sym("main"), 9, 12],
+                            [0, 2, sym("main"), 12, 12],
+                            [0, 3, sym("main"), 12, 13],
+                            [1, 0, sym("main"), 13, 17],
+                            [1, 1, sym("main"), 17, 19],
+                            [1, 2, sym("main"), 19, 19],
+                            [1, 3, sym("main"), 19, 23],
+                            [2, 0, sym("main"), 23, 27]
+                        ],
+                        [
+                            sym("def"),
+                            ["a", [[sym("main"), -2, 0]], "x19"],
+                            ["p", [[sym("main"), -2, 0]], "x1"],
+                            ["b0", [[sym("main"), -1, 0]], "=p"],
+                            ["t0", [[sym("main"), 9, 0]], "x10"],
+                            ["r", [[sym("main"), 16, 0]], "x0"],
+                            ["s0", [[sym("main"), 18, 0]], "x0"],
+                            ["rv", [[sym("main"), -1, 0]], "=s0"]
+                        ],
+                        [sym("use")],
+                        [sym("calls"), [16, [sym("air"), 1, 0, sym("main")], 1], [25, [sym("rt"), sym("trap")], 0]]
+                    ],
+                    [sym("air-fn"), fname],
+                    [
+                        sym("tier2-v1"),
+                        [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+                        [sym("layout"), [0, sym("val"), sym("gpr"), 0], [1, sym("val"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        [sym("entry-copy"), 0, 0],
+                        [sym("calls")]
+                    ]
+                ]
+            ]
         ]
     ]
 
@@ -3959,6 +4100,12 @@ def xav_a64_neg_r703_cases() -> list[Any]:
             None,
             xav_a64_csp_c0_gcok_dump("xfn_r5ub_n3"),
             "x24 read after a safepoint left it stale"
+        ],
+        [
+            "a64-csp-neg-andbm-gap-src-clob",
+            None,
+            xav_a64_csp_andbm_gap_dump("xfn_abgap_n1", True),
+            "x17 read after a safepoint left it stale"
         ]
     ]
 

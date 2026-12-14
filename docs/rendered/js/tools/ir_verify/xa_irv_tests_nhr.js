@@ -5461,6 +5461,40 @@ function xavPolPosT2WrsZgrdCases() {
           [21n]
         ]
       )
+    ],
+    [
+      "fx-pos-and7-gap-intervening-op",
+      null,
+      xavPolDump(
+        "xfn_zgp3",
+        2n,
+        [
+          [0n, "xfn_zgp3"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [18n, 3n],
+          [20n, 7n],
+          [12n, 4n, 32n],
+          [2n, 6n, 7n, 0n],
+          [1n, 0n, 6n],
+          [31n, 0n, 7n],
+          [4n, 1n, 8n],
+          [28n, 0n, 0n],
+          [5n, "ne", 9603n],
+          [14n, 2n, 6n, -8n],
+          [3n, 5n, -24n, 2n],
+          [4n, 7n, 7n],
+          [4n, 6n, 7n],
+          [9n, "rt_b_cons"],
+          [0n, 9603n],
+          [4n, 0n, 7n],
+          [2n, 3n, 5n, -16n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
     ]
   ];
 }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 70 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 76 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -359,6 +359,291 @@ def xa_be_x64_lower_inst_op_c(ins, ipos, air_fn, ctx, st, opstr, c0, c2, args, d
             (not (xa_air_int_abi_attr(ins) is None)))
         else xa_be_x64_lower_call_op(ins, ctx, st0, opstr, args, dsts, data_map, loc_map, vmap, fr, valtbl)
     ))
+
+# True when `nm` is one of the x86-64 software vector-scratch helpers returning its caller-supplied frame pointer in rax.
+# local
+def xa_be_x64_fpx_vec_scratch_rt_p(nm):
+    return (
+        al_equal(nm, "rt_fma_soft_v2f64") or
+        (
+            al_equal(nm, "rt_fma_soft_v4f32") or
+            (al_equal(nm, "rt_f16_narrow_v") or al_equal(nm, "rt_f16_widen_v"))
+        )
+    )
+
+# Emit a direct vector load of width `tb <= 16` from `[r11 + 0]` into `d-xloc` (XMM reg or SIMD spill slot).
+# local
+def xa_be_x64_fpx_emit_vload_r11(d_xloc, tb, fr, st):
+    dx = xa_be_x64_op_xmm_id(d_xloc)
+    tx = (dx if (dx >= 0) else xa_be_x64_pick_xmm_temp(fr, None))
+    tmp0 = xa_be_x64_fr_tmp0(fr)
+    s0 = (xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, st) if (dx < 0) else st)
+    s1 = (
+        lambda __th_1:
+            (
+                lambda __th_2:
+                    xa_be_x64_store_xmm(d_xloc, tx, fr, __th_2)
+            )(xa_be_x64_emit(
+                    ([114, tx, 11, 0] if (tb <= 4) else ([95, tx, 11, 0] if (tb <= 8) else [97, tx, 11, 0])),
+                    __th_1
+                ))
+    )(s0)
+    if (dx < 0):
+        return xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, s1)
+    else:
+        return s1
+
+# Scan 1..3 consecutive `(v.store (imm-type sty) (var p-nm) (imm-i off) arg)` instructions starting at `k`,
+# returning `(cons next-idx (reverse entries))` where each entry is `(list sty off arg)`, or nil.
+# local
+def xa_be_x64_fpx_scan_vstores(insts, k, n, p_nm, eff_off, acc):
+    if ((k >= n) or (xa_list_len(acc) >= 3)):
+        if pairp(acc):
+            return cons(k, reverse(acc))
+        else:
+            return None
+    else:
+        ins = xa_air_v_inst_at(insts, k)
+        as_ = xa_air_inst_args(ins)
+        if (al_equal(str(xa_air_inst_op(ins)), "v.store") and
+            al_num_eq(xa_list_len(as_), 4) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+            al_equal(xa_air_v_op_arg1(nth(1, as_)), p_nm) and
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
+            al_truthy(xa_be_x64_i32_fits(al_wrap((eff_off + xa_air_v_op_arg1(nth(2, as_))))))):
+            return xa_be_x64_fpx_scan_vstores(insts, al_wrap((k + 1)), n, p_nm, eff_off, cons([xa_air_v_op_arg1(nth(0, as_)), xa_air_v_op_arg1(nth(2, as_)), nth(3, as_)], acc))
+        elif pairp(acc):
+            return cons(k, reverse(acc))
+        else:
+            return None
+
+# Emit direct `[rbp + eff-off + off]` vector stores for `entries` from `xa-be-x64-fpx-scan-vstores` without materializing `p`.
+# local
+def xa_be_x64_fpx_emit_vstores(entries, eff_off, loc_map, vmap, fr, data_map, st):
+    if (entries is None):
+        return st
+    else:
+        e = head(entries)
+        tb = nth(3, xa_be_x64_vec_info(nth(0, e)))
+        disp = al_wrap((eff_off + nth(1, e)))
+        arg = nth(2, e)
+        sop = (115 if (tb <= 4) else (96 if (tb <= 8) else 98))
+        sx = (
+            xa_be_x64_op_xmm_id(xa_be_x64_vreg_loc(xa_air_v_op_arg1(arg), loc_map, vmap, fr))
+            if al_eq(xa_air_v_op_tag(arg), sym("var"))
+            else -1
+        )
+        st1 = (
+            xa_be_x64_emit([sop, 5, disp, sx], st)
+            if (sx >= 0)
+            else (
+                lambda tx, tmp0:
+                    (
+                        lambda __th_1:
+                            (
+                                lambda __th_2:
+                                    (
+                                        lambda __th_3:
+                                            (
+                                                lambda __th_4:
+                                                    xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, __th_4)
+                                            )(xa_be_x64_emit([sop, 5, disp, tx], __th_3))
+                                    )(xa_be_x64_load_op_xmm(arg, tx, loc_map, vmap, fr, data_map, __th_2))
+                            )(xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, __th_1))
+                    )(st)
+            )(xa_be_x64_pick_xmm_temp(fr, None), xa_be_x64_fr_tmp0(fr))
+        )
+        return xa_be_x64_fpx_emit_vstores(tail(entries), eff_off, loc_map, vmap, fr, data_map, st1)
+
+# Fuse the whole `xa-be-x64-fpx-scratch` sequence (`l.alloca -> 1..3 v.store -> l.ptr.to.i64 -> call.rt -> l.i64.to.ptr -> v.load`)
+# directly against `[rbp + eff-off]` and scratch `r11`, so no frame-derived address is ever spilled under GPR pressure.
+def xa_be_x64_try_fpx_alloca_call(insts, i, n, bstart, air_fn, ctx, st):
+    if (al_wrap((i + 5)) >= n):
+        return None
+    else:
+        fr = al_at(ctx, 4)
+        uses = al_at(ctx, 8)
+        ins0 = xa_air_v_inst_at(insts, i)
+        d0 = xa_air_inst_dsts(ins0)
+        p_nm = (xa_air_v_dst_name(head(d0)) if (pairp(d0) and (tail(d0) is None)) else None)
+        aoff = (None if (p_nm is None) else xa_be_x64_fr_alloca_map(fr).get(str(p_nm)))
+        eff_off = (None if (aoff is None) else (xa_be_x64_fr_alloca_base(fr) + aoff))
+        if (not ((not (eff_off is None)) and al_truthy(xa_be_x64_i32_fits(eff_off)))):
+            return None
+        else:
+            vs = xa_be_x64_fpx_scan_vstores(insts, al_wrap((i + 1)), n, p_nm, eff_off, None)
+            if ((vs is None) or
+                (al_wrap((head(vs) + 3)) >= n) or
+                (not al_equal(xa_be_x64_use_cnt(uses, p_nm), al_wrap((1 + xa_list_len(tail(vs))))))):
+                return None
+            else:
+                pi = head(vs)
+                ci = al_wrap((pi + 1))
+                i2i = xa_air_v_inst_at(insts, pi)
+                d1 = xa_air_inst_dsts(i2i)
+                a1 = xa_air_inst_args(i2i)
+                ic = xa_air_v_inst_at(insts, ci)
+                ip = xa_air_v_inst_at(insts, al_wrap((ci + 1)))
+                il = xa_air_v_inst_at(insts, al_wrap((ci + 2)))
+                ac = xa_air_inst_args(ic)
+                dc = xa_air_inst_dsts(ic)
+                ap = xa_air_inst_args(ip)
+                dp = xa_air_inst_dsts(ip)
+                al = xa_air_inst_args(il)
+                dl = xa_air_inst_dsts(il)
+                rt_name = (
+                    xa_air_v_callee_name(ac)
+                    if (al_equal(str(xa_air_inst_op(ic)), "call.rt") and pairp(ac))
+                    else None
+                )
+                cargs = (tail(ac) if pairp(ac) else None)
+                if (not (al_equal(str(xa_air_inst_op(i2i)), "l.ptr.to.i64") and
+                    pairp(d1) and
+                    (tail(d1) is None) and
+                    pairp(a1) and
+                    (tail(a1) is None) and
+                    al_eq(xa_air_v_op_tag(head(a1)), sym("var")) and
+                    al_equal(xa_air_v_op_arg1(head(a1)), p_nm) and
+                    al_equal(xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(d1))), 1) and
+                    al_truthy(xa_be_x64_fpx_vec_scratch_rt_p(rt_name)) and
+                    pairp(cargs) and
+                    (xa_list_len(cargs) <= 2) and
+                    al_eq(xa_air_v_op_tag(head(cargs)), sym("var")) and
+                    al_equal(xa_air_v_op_arg1(head(cargs)), xa_air_v_dst_name(head(d1))) and
+                    pairp(dc) and
+                    (tail(dc) is None) and
+                    al_equal(str(xa_air_inst_op(ip)), "l.i64.to.ptr") and
+                    pairp(dp) and
+                    (tail(dp) is None) and
+                    pairp(ap) and
+                    (tail(ap) is None) and
+                    al_eq(xa_air_v_op_tag(head(ap)), sym("var")) and
+                    al_equal(xa_air_v_op_arg1(head(ap)), xa_air_v_dst_name(head(dc))) and
+                    al_equal(str(xa_air_inst_op(il)), "v.load") and
+                    pairp(dl) and
+                    (tail(dl) is None) and
+                    al_num_eq(xa_list_len(al), 3) and
+                    al_eq(xa_air_v_op_tag(nth(1, al)), sym("var")) and
+                    al_equal(xa_air_v_op_arg1(nth(1, al)), xa_air_v_dst_name(head(dp))) and
+                    al_eq(xa_air_v_op_tag(nth(2, al)), sym("imm-i")) and
+                    al_equal(xa_air_v_op_arg1(nth(2, al)), 0) and
+                    al_equal(xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(dc))), 1) and
+                    al_equal(xa_be_x64_use_cnt(uses, xa_air_v_dst_name(head(dp))), 1))):
+                    return None
+                else:
+                    dl_ty = xa_air_v_dst_type(head(dl))
+                    tb = nth(3, xa_be_x64_vec_info(dl_ty))
+                    if (tb > 16):
+                        return None
+                    else:
+                        data_map = al_at(ctx, 1)
+                        loc_map = al_at(ctx, 2)
+                        vmap = al_at(ctx, 3)
+                        ipos = al_wrap((bstart + al_wrap((2 * al_wrap((ci + 1))))))
+                        saves = xa_be_x64_csp_saves(ctx, ipos)
+                        dl_xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(head(dl)), loc_map, vmap, fr)
+                        st1 = (
+                            lambda __th_1:
+                                (
+                                    lambda __th_2:
+                                        xa_be_x64_emit_csp_saves_in(None, saves, fr, __th_2)
+                                )(xa_be_x64_fpx_emit_vstores(tail(vs), eff_off, loc_map, vmap, fr, data_map, __th_1))
+                        )(st)
+                        st2 = (
+                            xa_be_x64_load_op_gpr(nth(1, cargs), 6, loc_map, vmap, fr, None, data_map, st1)
+                            if pairp(tail(cargs))
+                            else st1
+                        )
+                        st3 = (
+                            lambda __th_1:
+                                (
+                                    lambda __th_2:
+                                        (
+                                            lambda __th_3:
+                                                (
+                                                    lambda __th_4:
+                                                        (
+                                                            lambda __th_5:
+                                                                xa_be_x64_fpx_emit_vload_r11(dl_xloc, tb, fr, __th_5)
+                                                        )(xa_be_x64_emit_csp_restores_in(None, saves, fr, __th_4))
+                                                )(xa_be_x64_emit([1, 11, 0], __th_3))
+                                        )(xa_be_x64_emit([9, rt_name], __th_2))
+                                )(xa_be_x64_emit([14, 7, 5, eff_off], __th_1))
+                        )(st2)
+                        return cons(al_wrap((al_wrap((ci + 3)) - i)), st3)
+
+# Fuse `call.rt <vec-scratch> -> q; l.i64.to.ptr q -> qp; v.load vty qp 0 -> dst` so the returned frame buffer address
+# stays in scratch `r11` across cold-safepoint restores instead of spilling a frame-derived address into a stack slot.
+def xa_be_x64_try_fpx_scratch_call(insts, i, n, bstart, air_fn, ctx, st):
+    if (al_wrap((i + 2)) >= n):
+        return None
+    else:
+        ins0 = xa_air_v_inst_at(insts, i)
+        ins1 = xa_air_v_inst_at(insts, al_wrap((i + 1)))
+        ins2 = xa_air_v_inst_at(insts, al_wrap((i + 2)))
+        a0 = xa_air_inst_args(ins0)
+        d0 = xa_air_inst_dsts(ins0)
+        a1 = xa_air_inst_args(ins1)
+        d1 = xa_air_inst_dsts(ins1)
+        a2 = xa_air_inst_args(ins2)
+        d2 = xa_air_inst_dsts(ins2)
+        rt_name = (xa_air_v_callee_name(a0) if pairp(a0) else None)
+        if (not (al_truthy(xa_be_x64_fpx_vec_scratch_rt_p(rt_name)) and
+            pairp(d0) and
+            (tail(d0) is None) and
+            al_equal(str(xa_air_inst_op(ins1)), "l.i64.to.ptr") and
+            pairp(d1) and
+            (tail(d1) is None) and
+            pairp(a1) and
+            (tail(a1) is None) and
+            al_eq(xa_air_v_op_tag(head(a1)), sym("var")) and
+            al_equal(xa_air_v_op_arg1(head(a1)), xa_air_v_dst_name(head(d0))) and
+            al_equal(str(xa_air_inst_op(ins2)), "v.load") and
+            pairp(d2) and
+            (tail(d2) is None) and
+            al_num_eq(xa_list_len(a2), 3) and
+            al_eq(xa_air_v_op_tag(nth(1, a2)), sym("var")) and
+            al_equal(xa_air_v_op_arg1(nth(1, a2)), xa_air_v_dst_name(head(d1))) and
+            al_eq(xa_air_v_op_tag(nth(2, a2)), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(nth(2, a2)), 0) and
+            al_equal(xa_be_x64_use_cnt(al_at(ctx, 8), xa_air_v_dst_name(head(d0))), 1) and
+            al_equal(xa_be_x64_use_cnt(al_at(ctx, 8), xa_air_v_dst_name(head(d1))), 1))):
+            return None
+        else:
+            d2_ty = xa_air_v_dst_type(head(d2))
+            tb = nth(3, xa_be_x64_vec_info(d2_ty))
+            if (tb > 16):
+                return None
+            else:
+                data_map = al_at(ctx, 1)
+                loc_map = al_at(ctx, 2)
+                vmap = al_at(ctx, 3)
+                fr = al_at(ctx, 4)
+                valtbl = xa_air_fn_valtbl(air_fn)
+                ipos = al_wrap((bstart + al_wrap((2 * al_wrap((i + 1))))))
+                saves = xa_be_x64_csp_saves(ctx, ipos)
+                d2_xloc = xa_be_x64_vreg_loc(xa_air_v_dst_name(head(d2)), loc_map, vmap, fr)
+                st1 = (
+                    lambda __th_1:
+                        (
+                            lambda __th_2:
+                                (
+                                    lambda __th_3:
+                                        (
+                                            lambda __th_4:
+                                                (
+                                                    lambda __th_5:
+                                                        (
+                                                            lambda __th_6:
+                                                                xa_be_x64_fpx_emit_vload_r11(d2_xloc, tb, fr, __th_6)
+                                                        )(xa_be_x64_emit_csp_restores_in(None, saves, fr, __th_5))
+                                                )(xa_be_x64_emit([1, 11, 0], __th_4))
+                                        )(xa_be_x64_emit([9, rt_name], __th_3))
+                                )(xa_be_x64_emit_fixed_args_setup(tail(a0), None, valtbl, loc_map, vmap, fr, data_map, __th_2))
+                        )(xa_be_x64_emit_csp_saves_in(None, saves, fr, __th_1))
+                )(st)
+                return cons(3, st1)
 
 # Store a newly allocated object's 64-bit header word at `[r-dst + 0]`, using an immediate store when it fits in i32.
 def xa_be_x64_emit_alloc_hdr(r_dst, hdr, st):

@@ -3477,6 +3477,10 @@ func xaBeX64LowerBlkInsts(insts any, i any, n any, bstart any, airFn any, ctx an
 								((c2 == 97) && alEqual(opstr, "l.add")) ||
 								((c2 == 112) && alEqual(opstr, "l.ptr.add")))) {
 							return xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins, shlP)
+						} else if (alTruthy(hasNext) && (c0 == 108) && (c2 == 97) && alEqual(opstr, "l.alloca")) {
+							return xaBeX64TryFpxAllocaCall(insts, i, n, bstart, airFn, ctx, st)
+						} else if (alTruthy(hasNext) && (c0 == 99) && alEqual(opstr, "call.rt")) {
+							return xaBeX64TryFpxScratchCall(insts, i, n, bstart, airFn, ctx, st)
 						} else {
 							return nil
 						}

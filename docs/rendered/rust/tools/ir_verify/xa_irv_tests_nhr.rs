@@ -5654,6 +5654,40 @@ fn xav_pol_pos_t2_wrs_zgrd_cases() -> Vec<Val> {
                     vec![21]
                 ]
             )
+        ],
+        vec![
+            "fx-pos-and7-gap-intervening-op",
+            None,
+            xav_pol_dump(
+                "xfn_zgp3",
+                2,
+                vec![
+                    vec![0, "xfn_zgp3"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 2],
+                    vec![18, 3],
+                    vec![20, 7],
+                    vec![12, 4, 32],
+                    vec![2, 6, 7, 0],
+                    vec![1, 0, 6],
+                    vec![31, 0, 7],
+                    vec![4, 1, 8],
+                    vec![28, 0, 0],
+                    vec![5, "ne", 9603],
+                    vec![14, 2, 6, -8],
+                    vec![3, 5, -24, 2],
+                    vec![4, 7, 7],
+                    vec![4, 6, 7],
+                    vec![9, "rt_b_cons"],
+                    vec![0, 9603],
+                    vec![4, 0, 7],
+                    vec![2, 3, 5, -16],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            )
         ]
     ]
 }

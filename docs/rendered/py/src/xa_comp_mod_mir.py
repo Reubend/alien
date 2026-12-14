@@ -3274,7 +3274,8 @@ def xa_m4b_lbl_pairs_to_tbl(ps, tbl):
         else:
             return xa_m4b_lbl_pairs_to_tbl(tail(ps), xa_lbl_put(nm, nth(1, p), tbl))
 
-# Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+# Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+# Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 # local
 def xa_m4b_user_ir_safe_p(insts):
     if (insts is None):
@@ -3287,8 +3288,24 @@ def xa_m4b_user_ir_safe_p(insts):
             return None
         else:
             op = head(ins)
-            if (((op >= 46) and (op <= 49)) or (al_num_eq(op, 191) and (not (tail(ins) is None)))):
+            if ((op >= 46) and (op <= 50)):
                 return None
+            elif al_num_eq(op, 51):
+                if (tail(ins) is None):
+                    return xa_m4b_user_ir_safe_p(tail(insts))
+                else:
+                    return None
+            elif al_num_eq(op, 191):
+                if ((tail(ins) is None) or
+                    (pairp(tail(ins)) and
+                        (tail(tail(ins)) is None) and
+                        numberp(nth(1, ins)) and
+                        (not f64p(nth(1, ins))) and
+                        (nth(1, ins) >= 0) and
+                        (nth(1, ins) <= 31))):
+                    return xa_m4b_user_ir_safe_p(tail(insts))
+                else:
+                    return None
             else:
                 return xa_m4b_user_ir_safe_p(tail(insts))
 

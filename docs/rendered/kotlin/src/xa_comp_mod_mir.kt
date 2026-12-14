@@ -2761,7 +2761,19 @@ fun xaRtDetectAvx512Onto(acc: Any?): Any? {
 
 // Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 fun xaRtDetectCallsOnto(detM: Any?, acc: Any?): Any? {
-    val m = if (detM == true) 3L else if (numberp(detM)) detM else 0L
+    val m = run {
+        when {
+            detM == true -> {
+                3L
+            }
+            numberp(detM) -> {
+                detM
+            }
+            else -> {
+                0L
+            }
+        }
+    }
     val a1 = if (!((m and 1L) == 0L)) xaAsm(acc, call("m4b_detect_sse41")) else acc
     if (!((m and 2L) == 0L)) {
         return xaAsm(a1, call("m4b_detect_avx512vl_dq"))
@@ -2772,7 +2784,19 @@ fun xaRtDetectCallsOnto(detM: Any?, acc: Any?): Any? {
 
 // Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 fun xaRtDetectDefsOnto(detM: Any?, acc: Any?): Any? {
-    val m = if (detM == true) 3L else if (numberp(detM)) detM else 0L
+    val m = run {
+        when {
+            detM == true -> {
+                3L
+            }
+            numberp(detM) -> {
+                detM
+            }
+            else -> {
+                0L
+            }
+        }
+    }
     val a1 = if (!((m and 1L) == 0L)) xaRtDetectSse41Onto(acc) else acc
     if (!((m and 2L) == 0L)) {
         return xaRtDetectAvx512Onto(a1)
@@ -4102,7 +4126,8 @@ private fun xaM4bLblPairsToTbl(ps: Any?, tbl: Any?): Any? {
     }
 }
 
-// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 private fun xaM4bUserIrSafeP(insts: Any?): Any? {
     when {
         insts == null -> {
@@ -4117,10 +4142,33 @@ private fun xaM4bUserIrSafeP(insts: Any?): Any? {
                 return null
             } else {
                 val op = ins.first
-                if ((op >= 46L && op <= 49L) || (op == 191L && ins.second != null)) {
-                    return null
-                } else {
-                    return xaM4bUserIrSafeP(insts.second)
+                when {
+                    (op >= 46L && op <= 50L) -> {
+                        return null
+                    }
+                    op == 51L -> {
+                        if (ins.second == null) {
+                            return xaM4bUserIrSafeP(insts.second)
+                        } else {
+                            return null
+                        }
+                    }
+                    op == 191L -> {
+                        if (ins.second == null ||
+                            (pairp(ins.second) &&
+                                ins.second.second == null &&
+                                numberp(nth(1L, ins)) &&
+                                !(f64p(nth(1L, ins))) &&
+                                nth(1L, ins) >= 0L &&
+                                nth(1L, ins) <= 31L)) {
+                            return xaM4bUserIrSafeP(insts.second)
+                        } else {
+                            return null
+                        }
+                    }
+                    else -> {
+                        return xaM4bUserIrSafeP(insts.second)
+                    }
                 }
             }
         }

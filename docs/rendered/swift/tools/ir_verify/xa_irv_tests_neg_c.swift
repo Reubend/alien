@@ -5786,6 +5786,34 @@ private func xavAirNegSoundnessCases() -> Any? {
             [15, 11, "rt_x64_wr_slow"],
             [4, 0, 7],
             [21]
+        ),
+        xavAmirNeg(
+            "air-mir-neg-and7-gap-clobber",
+            "xfn_snd_15",
+            2,
+            true,
+            [0, "xfn_snd_15"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 2],
+            [18, 3],
+            [20, 7],
+            [12, 4, 32],
+            [1, 0, 6],
+            [31, 0, 7],
+            [4, 6, 3],
+            [28, 0, 0],
+            [5, "ne", 9],
+            [3, 5, -24, 6],
+            [4, 7, 7],
+            [4, 6, 7],
+            [9, "rt_b_cons"],
+            [0, 9],
+            [4, 0, 7],
+            [2, 3, 5, -16],
+            [1, 4, 5],
+            [19, 5],
+            [21]
         )
     ]
 }
@@ -5921,6 +5949,7 @@ func xavAirNegExpectedSoundness() -> XaiStrPairList {
         ("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         ("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         ("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"),
+        ("air-mir-neg-and7-gap-clobber", "xfn_snd_15@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         ("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
         ("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
         ("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),

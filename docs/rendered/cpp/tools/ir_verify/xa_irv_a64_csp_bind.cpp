@@ -2540,20 +2540,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_truthy(fixnump(xav_i1(li)))) {
     const auto r = xav_i1(li);
     const auto s1 = xav_a64_csp_refine_const(st, r, int64_t{0}, ax, bid2, xav_a64_csp_edge_blk_p(v, cfg, b));
-    if (al_fx_sub(pe, int64_t{1}) > ps) {
-      const auto prev = al_at(v, al_fx_sub(pe, int64_t{2}));
-      if (al_eq(al_head(prev), al_sym("and-bm")) &&
-        al_equal(xav_i1(prev), r) &&
-        al_truthy(fixnump(xav_i2(prev))) &&
-        al_equal(xav_i3(prev), int64_t{0}) &&
-        al_equal(xav_i4(prev), int64_t{2})) {
-        return xav_a64_csp_refine_tag0_pair(s1, v, ps, al_fx_sub(pe, int64_t{2}), xav_i2(prev), gcs);
-      } else {
-        return s1;
-      }
-    } else {
-      return s1;
-    }
+    return xav_a64_csp_refine_and_bm_zero(s1, v, ps, al_fx_sub(pe, int64_t{2}), r, int64_t{0}, gcs);
   } else if (al_eq(op, al_sym("bcond")) && (al_fx_sub(pe, int64_t{1}) > ps)) {
     const auto prev = al_at(v, al_fx_sub(pe, int64_t{2}));
     const auto cc = xav_i1(li);
@@ -2564,17 +2551,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto r = xav_i1(prev);
       const auto k = xav_i2(prev);
       const auto s1 = xav_a64_csp_refine_const(st, r, k, ax, bid2, xav_a64_csp_edge_blk_p(v, cfg, b));
-      if ((k == int64_t{0}) && (al_fx_sub(pe, int64_t{2}) > ps)) {
-        const auto p2 = al_at(v, al_fx_sub(pe, int64_t{3}));
-        if (al_eq(al_head(p2), al_sym("and-bm")) &&
-          al_equal(xav_i1(p2), r) &&
-          al_truthy(fixnump(xav_i2(p2))) &&
-          al_equal(xav_i3(p2), int64_t{0}) &&
-          al_equal(xav_i4(p2), int64_t{2})) {
-          return xav_a64_csp_refine_tag0_pair(s1, v, ps, al_fx_sub(pe, int64_t{3}), xav_i2(p2), gcs);
-        } else {
-          return s1;
-        }
+      if (k == int64_t{0}) {
+        return xav_a64_csp_refine_and_bm_zero(s1, v, ps, al_fx_sub(pe, int64_t{3}), r, int64_t{0}, gcs);
       } else {
         return s1;
       }

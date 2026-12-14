@@ -3016,11 +3016,10 @@ xa_rt_detect_avx512_onto(Acc) ->
 xa_rt_detect_calls_onto(DetM, Acc) ->
     M = case (DetM =:= true) of
         true -> 3;
-        false ->
-            case is_number(DetM) of
-                true -> DetM;
-                false -> 0
-            end
+        false -> case is_number(DetM) of
+            true -> DetM;
+            false -> 0
+        end
     end,
     A1 = case (not ((M band 1) =:= 0)) of
         true -> xa_asm(Acc, call("m4b_detect_sse41"));
@@ -3035,11 +3034,10 @@ xa_rt_detect_calls_onto(DetM, Acc) ->
 xa_rt_detect_defs_onto(DetM, Acc) ->
     M = case (DetM =:= true) of
         true -> 3;
-        false ->
-            case is_number(DetM) of
-                true -> DetM;
-                false -> 0
-            end
+        false -> case is_number(DetM) of
+            true -> DetM;
+            false -> 0
+        end
     end,
     A1 = case (not ((M band 1) =:= 0)) of
         true -> xa_rt_detect_sse41_onto(Acc);
@@ -4434,7 +4432,8 @@ xa_m4b_lbl_pairs_to_tbl(Ps, Tbl) ->
             end
     end.
 
-%% Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+%% Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+%% Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 % local
 xa_m4b_user_ir_safe_p(Insts) ->
     case (Insts =:= nil orelse Insts =:= []) of
@@ -4446,9 +4445,27 @@ xa_m4b_user_ir_safe_p(Insts) ->
                 true -> nil;
                 false ->
                     Op = al_car(Ins),
-                    case (((Op >= 46) andalso (Op =< 49)) orelse ((Op =:= 191) andalso (not al_null(al_cdr(Ins))))) of
+                    case ((Op >= 46) andalso (Op =< 50)) of
                         true -> nil;
-                        false -> xa_m4b_user_ir_safe_p(al_cdr(Insts))
+                        false -> case (Op =:= 51) of
+                            true -> case al_null(al_cdr(Ins)) of
+                                true -> xa_m4b_user_ir_safe_p(al_cdr(Insts));
+                                false -> nil
+                            end;
+                            false -> case (Op =:= 191) of
+                                true -> case (al_null(al_cdr(Ins)) orelse
+                                    (al_pairp(al_cdr(Ins)) andalso
+                                        al_null(al_cdr(al_cdr(Ins))) andalso
+                                        is_number(al_nth(1, Ins)) andalso
+                                        (not is_float(al_nth(1, Ins))) andalso
+                                        (al_nth(1, Ins) >= 0) andalso
+                                        (al_nth(1, Ins) =< 31))) of
+                                    true -> xa_m4b_user_ir_safe_p(al_cdr(Insts));
+                                    false -> nil
+                                end;
+                                false -> xa_m4b_user_ir_safe_p(al_cdr(Insts))
+                            end
+                        end
                     end
             end
         end

@@ -354,6 +354,13 @@ template <typename T> inline bool al_is_int(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
   else { (void)x; return false; }
 }
+template <typename T> inline bool al_is_f64(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_floating_point_v<D>) { (void)x; return true; }
+  else if constexpr (requires { x.is_f64(); }) return x.is_f64();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
+  else { (void)x; return false; }
+}
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -5725,7 +5732,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+/// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 // local
 [[nodiscard]] AlVal xa_m4b_user_ir_safe_p(auto insts) {
   if (al_is_null(insts)) {
@@ -5738,9 +5746,26 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return nullptr;
     } else {
       const auto op = al_head(ins);
-      if (((op >= int64_t{46}) && (op <= int64_t{49})) ||
-        ((op == int64_t{191}) && (!al_is_null(al_tail(ins))))) {
+      if ((op >= int64_t{46}) && (op <= int64_t{50})) {
         return nullptr;
+      } else if (op == int64_t{51}) {
+        if (al_is_null(al_tail(ins))) {
+          return xa_m4b_user_ir_safe_p(al_tail(insts));
+        } else {
+          return nullptr;
+        }
+      } else if (op == int64_t{191}) {
+        if (al_is_null(al_tail(ins)) ||
+          (al_is_pair(al_tail(ins)) &&
+            al_is_null(al_tail(al_tail(ins))) &&
+            al_is_int(al_nth(int64_t{1}, ins)) &&
+            (!(al_is_f64(al_nth(int64_t{1}, ins)))) &&
+            (al_nth(int64_t{1}, ins) >= int64_t{0}) &&
+            (al_nth(int64_t{1}, ins) <= int64_t{31}))) {
+          return xa_m4b_user_ir_safe_p(al_tail(insts));
+        } else {
+          return nullptr;
+        }
       } else {
         return xa_m4b_user_ir_safe_p(al_tail(insts));
       }

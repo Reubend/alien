@@ -658,7 +658,8 @@ private fun xavFpCollectLblPairs(iv: List<Any?>, i: Long, n: Long, dobjs: List<A
     }
 }
 
-// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 private fun xavFpUserInstsSafeP(insts: List<Any?>): Boolean {
     when {
         insts == null -> {
@@ -673,17 +674,39 @@ private fun xavFpUserInstsSafeP(insts: List<Any?>): Boolean {
                 return null
             } else {
                 val op = ins.first
-                if ((op >= 46L && op <= 49L) || (op == 191L && ins.second != null)) {
-                    return null
-                } else {
-                    return xavFpUserInstsSafeP(insts.second)
+                when {
+                    (op >= 46L && op <= 50L) -> {
+                        return null
+                    }
+                    op == 51L -> {
+                        if (ins.second == null) {
+                            return xavFpUserInstsSafeP(insts.second)
+                        } else {
+                            return null
+                        }
+                    }
+                    op == 191L -> {
+                        if (ins.second == null ||
+                            (pairp(ins.second) &&
+                                ins.second.second == null &&
+                                (fixnump(nth(1L, ins))) != null &&
+                                nth(1L, ins) >= 0L &&
+                                nth(1L, ins) <= 31L)) {
+                            return xavFpUserInstsSafeP(insts.second)
+                        } else {
+                            return null
+                        }
+                    }
+                    else -> {
+                        return xavFpUserInstsSafeP(insts.second)
+                    }
                 }
             }
         }
     }
 }
 
-// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 private fun xavFpExtractUfns(umir: Any?, acc: List<Any?>): Pair<Boolean, List<Any?>> {
     when {
         umir == null -> {

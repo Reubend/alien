@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 185 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5028,9 +5028,35 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+/// intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+// local
+[[nodiscard]] std::tuple<int64_t, int64_t> xav_fx_guard_find_and7(XaiInstVec imap, int64_t s, int64_t j, int64_t tmp, int64_t kill_m) {
+  if (j < s) {
+    return std::make_tuple(int64_t{-1}, kill_m);
+  } else {
+    const auto ins = al_at(imap, j);
+    const auto op = al_head(ins);
+    if ((op == int64_t{9}) || (op == int64_t{53}) || (op == int64_t{59})) {
+      return std::make_tuple(int64_t{-1}, kill_m);
+    } else if ((op == int64_t{31}) &&
+      (al_nth(int64_t{1}, ins) == tmp) &&
+      (al_nth(int64_t{2}, ins) == int64_t{7})) {
+      return std::make_tuple(j, kill_m);
+    } else {
+      const auto wm = xav_gpr_write_superset(ins);
+      if (!((wm & xav_bitm(tmp)) == int64_t{0})) {
+        return std::make_tuple(int64_t{-1}, kill_m);
+      } else {
+        return xav_fx_guard_find_and7(imap, s, al_fx_sub(j, int64_t{1}), tmp, (kill_m | wm));
+      }
+    }
+  }
+}
+
 /// Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
 /// Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
-/// `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+/// `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
 /// Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
 /// simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
 [[nodiscard]] std::tuple<AlVal, AlVal> xav_fx_guard_edge(XaiInstVec imap, int64_t s, int64_t e, XaiStrIntMap l2b, int64_t fall_blk, auto eq0) {
@@ -5079,21 +5105,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return std::make_tuple(fx_blk, xav_fx_guard_mask(imap, s, k, al_nth(int64_t{1}, ins1), kill_m, eq0));
       } else if ((k >= al_fx_add(s, int64_t{1})) &&
         (((al_head(ins1) == int64_t{28}) && (al_nth(int64_t{1}, ins1) == al_nth(int64_t{2}, ins1))) ||
-          ((al_head(ins1) == int64_t{10}) && (al_nth(int64_t{2}, ins1) == int64_t{0}))) &&
-        al_truthy([&]() -> AlVal {
-          const auto ins2 = al_at(imap, al_fx_sub(k, int64_t{1}));
-          return ((al_head(ins2) == int64_t{31}) &&
-            (al_nth(int64_t{1}, ins2) == al_nth(int64_t{1}, ins1)) &&
-            (al_nth(int64_t{2}, ins2) == int64_t{7}));
-        }())) {
-        return std::make_tuple(fx_blk, xav_fx_guard_mask(
+          ((al_head(ins1) == int64_t{10}) && (al_nth(int64_t{2}, ins1) == int64_t{0})))) {
+        const auto [j, km] = xav_fx_guard_find_and7(
           imap,
           s,
           al_fx_sub(k, int64_t{1}),
-          al_nth(int64_t{1}, al_at(imap, al_fx_sub(k, int64_t{1}))),
-          kill_m,
-          eq0
-        ));
+          al_nth(int64_t{1}, ins1),
+          kill_m
+        );
+        if (j >= s) {
+          return std::make_tuple(fx_blk, xav_fx_guard_mask(imap, s, j, al_nth(int64_t{1}, ins1), km, eq0));
+        } else {
+          return std::make_tuple(int64_t{-1}, int64_t{0});
+        }
       } else {
         return std::make_tuple(int64_t{-1}, int64_t{0});
       }

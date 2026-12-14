@@ -3692,7 +3692,8 @@ fn xa_m4b_lbl_pairs_to_tbl(ps: Val, tbl: Val) -> Val {
     }
 }
 
-/// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+/// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 // local
 fn xa_m4b_user_ir_safe_p(insts: Val) -> Val {
     if insts.is_none() {
@@ -3705,8 +3706,26 @@ fn xa_m4b_user_ir_safe_p(insts: Val) -> Val {
             None
         } else {
             let op = head(ins);
-            if (((op >= 46) && (op <= 49)) || ((op == 191) && (!tail(ins).is_none()))) {
+            if ((op >= 46) && (op <= 50)) {
                 None
+            } else if (op == 51) {
+                if tail(ins).is_none() {
+                    xa_m4b_user_ir_safe_p(tail(insts))
+                } else {
+                    None
+                }
+            } else if (op == 191) {
+                if (tail(ins).is_none() ||
+                    (pairp(tail(ins)) &&
+                        tail(tail(ins)).is_none() &&
+                        numberp(nth(1, ins)) &&
+                        (!(f64p(nth(1, ins)))) &&
+                        (nth(1, ins) >= 0) &&
+                        (nth(1, ins) <= 31))) {
+                    xa_m4b_user_ir_safe_p(tail(insts))
+                } else {
+                    None
+                }
             } else {
                 xa_m4b_user_ir_safe_p(tail(insts))
             }

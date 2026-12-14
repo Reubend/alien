@@ -835,7 +835,8 @@ func xavFpCollectLblPairs(iv []any, i int64, n int64, dobjs []any, acc []any) []
 	}
 }
 
-// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 // local
 func xavFpUserInstsSafeP(insts []any) bool {
 	if (insts == nil) {
@@ -848,8 +849,25 @@ func xavFpUserInstsSafeP(insts []any) bool {
 			return nil
 		} else {
 			op := alHead(ins)
-			if (((op >= 46) && (op <= 49)) || ((op == 191) && (!(alTail(ins) == nil)))) {
+			if ((op >= 46) && (op <= 50)) {
 				return nil
+			} else if (op == 51) {
+				if (alTail(ins) == nil) {
+					return xavFpUserInstsSafeP(alTail(insts))
+				} else {
+					panic("non-exhaustive")
+				}
+			} else if (op == 191) {
+				if ((alTail(ins) == nil) ||
+					(pairp(alTail(ins)) &&
+						(alTail(alTail(ins)) == nil) &&
+						alTruthy(fixnump(nth(1, ins))) &&
+						(nth(1, ins) >= 0) &&
+						(nth(1, ins) <= 31))) {
+					return xavFpUserInstsSafeP(alTail(insts))
+				} else {
+					panic("non-exhaustive")
+				}
 			} else {
 				return xavFpUserInstsSafeP(alTail(insts))
 			}
@@ -857,7 +875,7 @@ func xavFpUserInstsSafeP(insts []any) bool {
 	}
 }
 
-// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 // local
 func xavFpExtractUfns(umir any, acc []any) struct{ Head bool; Tail []any } {
 	if (umir == nil) {

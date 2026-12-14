@@ -1706,18 +1706,7 @@ def xav_a64_csp_edge_refine(st: list[Any], v: list[Any], cfg: list[Any], p: int,
         al_truthy(fixnump(xav_i1(li)))):
         r = xav_i1(li)
         s1 = xav_a64_csp_refine_const(st, r, 0, ax, bid2, xav_a64_csp_edge_blk_p(v, cfg, b))
-        if (al_wrap((pe - 1)) > ps):
-            prev = al_at(v, al_wrap((pe - 2)))
-            if (al_eq(head(prev), sym("and-bm")) and
-                al_equal(xav_i1(prev), r) and
-                al_truthy(fixnump(xav_i2(prev))) and
-                al_equal(xav_i3(prev), 0) and
-                al_equal(xav_i4(prev), 2)):
-                return xav_a64_csp_refine_tag0_pair(s1, v, ps, al_wrap((pe - 2)), xav_i2(prev), gcs)
-            else:
-                return s1
-        else:
-            return s1
+        return xav_a64_csp_refine_and_bm_zero(s1, v, ps, al_wrap((pe - 2)), r, 0, gcs)
     elif (al_eq(op, sym("bcond")) and (al_wrap((pe - 1)) > ps)):
         prev = al_at(v, al_wrap((pe - 2)))
         cc = xav_i1(li)
@@ -1728,16 +1717,8 @@ def xav_a64_csp_edge_refine(st: list[Any], v: list[Any], cfg: list[Any], p: int,
             r = xav_i1(prev)
             k = xav_i2(prev)
             s1 = xav_a64_csp_refine_const(st, r, k, ax, bid2, xav_a64_csp_edge_blk_p(v, cfg, b))
-            if (al_num_eq(k, 0) and (al_wrap((pe - 2)) > ps)):
-                p2 = al_at(v, al_wrap((pe - 3)))
-                if (al_eq(head(p2), sym("and-bm")) and
-                    al_equal(xav_i1(p2), r) and
-                    al_truthy(fixnump(xav_i2(p2))) and
-                    al_equal(xav_i3(p2), 0) and
-                    al_equal(xav_i4(p2), 2)):
-                    return xav_a64_csp_refine_tag0_pair(s1, v, ps, al_wrap((pe - 3)), xav_i2(p2), gcs)
-                else:
-                    return s1
+            if al_num_eq(k, 0):
+                return xav_a64_csp_refine_and_bm_zero(s1, v, ps, al_wrap((pe - 3)), r, 0, gcs)
             else:
                 return s1
         elif (al_eq(head(prev), sym("tst-bm")) and

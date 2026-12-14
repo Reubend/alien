@@ -1889,20 +1889,7 @@ fn xav_a64_csp_edge_refine(st: Vec<Val>, v: Vec<Val>, cfg: Vec<Val>, p: i64, b: 
         al_truthy(&(fixnump(xav_i1(li))))) {
         let r = xav_i1(li);
         let s1 = xav_a64_csp_refine_const(st, r, 0, ax, bid2, xav_a64_csp_edge_blk_p(v, cfg, b));
-        if (al_wrap((pe - 1)) > ps) {
-            let prev = al_at(v, al_wrap((pe - 2)));
-            if (al_eq(head(prev), sym("and-bm")) &&
-                (xav_i1(prev) == r) &&
-                al_truthy(&(fixnump(xav_i2(prev)))) &&
-                (xav_i3(prev) == 0) &&
-                (xav_i4(prev) == 2)) {
-                xav_a64_csp_refine_tag0_pair(s1, v, ps, al_wrap((pe - 2)), xav_i2(prev), gcs)
-            } else {
-                s1
-            }
-        } else {
-            s1
-        }
+        xav_a64_csp_refine_and_bm_zero(s1, v, ps, al_wrap((pe - 2)), r, 0, gcs)
     } else if (al_eq(op, sym("bcond")) && (al_wrap((pe - 1)) > ps)) {
         let prev = al_at(v, al_wrap((pe - 2)));
         let cc = xav_i1(li);
@@ -1913,17 +1900,8 @@ fn xav_a64_csp_edge_refine(st: Vec<Val>, v: Vec<Val>, cfg: Vec<Val>, p: i64, b: 
             let r = xav_i1(prev);
             let k = xav_i2(prev);
             let s1 = xav_a64_csp_refine_const(st, r, k, ax, bid2, xav_a64_csp_edge_blk_p(v, cfg, b));
-            if ((k == 0) && (al_wrap((pe - 2)) > ps)) {
-                let p2 = al_at(v, al_wrap((pe - 3)));
-                if (al_eq(head(p2), sym("and-bm")) &&
-                    (xav_i1(p2) == r) &&
-                    al_truthy(&(fixnump(xav_i2(p2)))) &&
-                    (xav_i3(p2) == 0) &&
-                    (xav_i4(p2) == 2)) {
-                    xav_a64_csp_refine_tag0_pair(s1, v, ps, al_wrap((pe - 3)), xav_i2(p2), gcs)
-                } else {
-                    s1
-                }
+            if (k == 0) {
+                xav_a64_csp_refine_and_bm_zero(s1, v, ps, al_wrap((pe - 3)), r, 0, gcs)
             } else {
                 s1
             }

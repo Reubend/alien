@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 64 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 65 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1087,6 +1087,150 @@ function xavA64PosR703Cases(): readonly unknown[] {
         [sym("ldp-post"), 29n, 30n, 31n, 2n],
         [sym("ret")]
       ])
+    ],
+    ["a64-csp-pos-andbm-gap-raw-spill", null, xavA64CspAndbmGapDump("xfn_abgap_p1", null)]
+  ];
+}
+
+/**
+ * Build a `csp-v1` dump testing `and-bm r src 0 2` separated from `cbnz r` by unrelated instructions (`clob-src-p` nil)
+ * vs a clobber of `src` (`clob-src-p` t), followed by a raw-slot spill of `src` across a safepoint and reload into `x17`.
+ */
+// local
+function xavA64CspAndbmGapDump(fname: string, clobSrcP: boolean): readonly unknown[] {
+  const mid = (al_truthy(clobSrcP) ? [sym("mov-rr"), 1n, 0n] : [sym("sub-i"), 16n, 16n, 8n]);
+  const insts = [
+    [sym("lbl"), fname],
+    [sym("stp-pre"), 29n, 30n, 31n, -2n],
+    [sym("mov-rr"), 29n, 31n],
+    [sym("sub-i"), 31n, 31n, 48n],
+    [sym("movz"), 16n, 2n, 0n],
+    [sym("stp-off"), 19n, 16n, 29n, -2n],
+    [sym("movz"), 16n, 7n, 0n],
+    [sym("stur-x"), 16n, 29n, -24n],
+    [sym("mov-rr"), 19n, 0n],
+    [sym("and-bm"), 10n, 1n, 0n, 2n],
+    mid,
+    [sym("stur-x"), 16n, 29n, -40n],
+    [sym("cbnz"), 10n, ".Ltrap"],
+    [sym("stur-x"), 1n, 29n, -48n],
+    [sym("mov-rr"), 0n, 19n],
+    [sym("mov-rr"), 1n, 19n],
+    [sym("bl"), "rt_b_cons"],
+    [sym("ldur-x"), 17n, 29n, -48n],
+    [sym("add-i"), 0n, 17n, 8n],
+    [sym("ldur-x"), 19n, 29n, -16n],
+    [sym("mov-rr"), 31n, 29n],
+    [sym("ldp-post"), 29n, 30n, 31n, 2n],
+    [sym("ret")],
+    [sym("lbl"), ".Ltrap"],
+    [sym("mov-rr"), 0n, 1n],
+    [sym("bl"), "rt_err_i64_val"],
+    [sym("brk"), 0n]
+  ];
+  return [
+    sym("xa-air-a64-mir-dump-v2"),
+    "a64-abgap",
+    null,
+    [
+      sym("air-module"),
+      sym("m"),
+      [
+        sym("func"),
+        stringToSymbol(fname),
+        [[sym("a"), sym("val")], [sym("p"), sym("val")]],
+        sym("->"),
+        [sym("val")],
+        [sym("attrs")],
+        [
+          sym("block"),
+          sym("entry"),
+          [[sym("a"), sym("val")], [sym("p"), sym("val")]],
+          [sym("="), [sym("b0"), sym("i64")], [sym("l.val.bits"), sym("p")]],
+          [sym("="), [sym("t0"), sym("i64")], [sym("l.and"), sym("b0"), [sym("i"), 7n]]],
+          [sym("="), [sym("c0"), sym("b1")], [sym("l.eq"), sym("t0"), [sym("i"), 0n]]],
+          [sym("br"), sym("c0"), sym("ok"), sym("bad")]
+        ],
+        [
+          sym("block"),
+          sym("ok"),
+          null,
+          [
+            sym("="),
+            [sym("r"), sym("val")],
+            [sym("call.rt"), [sym("sym"), sym("rt_b_cons")], sym("a"), sym("a")]
+          ],
+          [sym("="), [sym("s0"), sym("i64")], [sym("l.add"), sym("b0"), [sym("i"), 8n]]],
+          [
+            sym("="),
+            [sym("rv"), sym("val")],
+            [sym("l.fix.word"), sym("s0")],
+            [sym("attr"), sym("tag0"), true]
+          ],
+          [sym("ret"), sym("rv")]
+        ],
+        [
+          sym("block"),
+          sym("bad"),
+          null,
+          [sym("attrs"), sym("cold")],
+          [sym("trap"), [sym("sym"), sym("i64")], sym("p")]
+        ]
+      ]
+    ],
+    [
+      [
+        fname,
+        2n,
+        64n,
+        true,
+        insts,
+        null,
+        [
+          sym("ev"),
+          1n,
+          [
+            sym("csp-v1"),
+            2n,
+            7n,
+            [
+              sym("imap"),
+              [sym("fn"), fname],
+              [0n, 0n, sym("main"), 9n, 9n],
+              [0n, 1n, sym("main"), 9n, 12n],
+              [0n, 2n, sym("main"), 12n, 12n],
+              [0n, 3n, sym("main"), 12n, 13n],
+              [1n, 0n, sym("main"), 13n, 17n],
+              [1n, 1n, sym("main"), 17n, 19n],
+              [1n, 2n, sym("main"), 19n, 19n],
+              [1n, 3n, sym("main"), 19n, 23n],
+              [2n, 0n, sym("main"), 23n, 27n]
+            ],
+            [
+              sym("def"),
+              ["a", [[sym("main"), -2n, 0n]], "x19"],
+              ["p", [[sym("main"), -2n, 0n]], "x1"],
+              ["b0", [[sym("main"), -1n, 0n]], "=p"],
+              ["t0", [[sym("main"), 9n, 0n]], "x10"],
+              ["r", [[sym("main"), 16n, 0n]], "x0"],
+              ["s0", [[sym("main"), 18n, 0n]], "x0"],
+              ["rv", [[sym("main"), -1n, 0n]], "=s0"]
+            ],
+            [sym("use")],
+            [sym("calls"), [16n, [sym("air"), 1n, 0n, sym("main")], 1n], [25n, [sym("rt"), sym("trap")], 0n]]
+          ],
+          [sym("air-fn"), fname],
+          [
+            sym("tier2-v1"),
+            [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+            [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("val"), sym("gpr"), 1n]],
+            0n,
+            0n,
+            [sym("entry-copy"), 0n, 0n],
+            [sym("calls")]
+          ]
+        ]
+      ]
     ]
   ];
 }
@@ -4041,6 +4185,12 @@ function xavA64NegR703Cases(): readonly unknown[] {
       null,
       xavA64CspC0GcokDump("xfn_r5ub_n3"),
       "x24 read after a safepoint left it stale"
+    ],
+    [
+      "a64-csp-neg-andbm-gap-src-clob",
+      null,
+      xavA64CspAndbmGapDump("xfn_abgap_n1", true),
+      "x17 read after a safepoint left it stale"
     ]
   ];
 }

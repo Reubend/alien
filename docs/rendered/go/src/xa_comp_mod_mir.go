@@ -3142,7 +3142,15 @@ func xaRtDetectAvx512Onto(acc any) any {
 
 // Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 func xaRtDetectCallsOnto(detM any, acc any) any {
-	m := func() any { if alEq(detM, true) { return 3 }; return func() any { if numberp(detM) { return detM }; return 0 }() }()
+	m := func() any {
+		if alEq(detM, true) {
+			return 3
+		} else if numberp(detM) {
+			return detM
+		} else {
+			return 0
+		}
+	}()
 	a1 := func() any { if (!((m & 1) == 0)) { return xaAsm(acc, call("m4b_detect_sse41")) }; return acc }()
 	if (!((m & 2) == 0)) {
 		return xaAsm(a1, call("m4b_detect_avx512vl_dq"))
@@ -3153,7 +3161,15 @@ func xaRtDetectCallsOnto(detM any, acc any) any {
 
 // Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 func xaRtDetectDefsOnto(detM any, acc any) any {
-	m := func() any { if alEq(detM, true) { return 3 }; return func() any { if numberp(detM) { return detM }; return 0 }() }()
+	m := func() any {
+		if alEq(detM, true) {
+			return 3
+		} else if numberp(detM) {
+			return detM
+		} else {
+			return 0
+		}
+	}()
 	a1 := func() any { if (!((m & 1) == 0)) { return xaRtDetectSse41Onto(acc) }; return acc }()
 	if (!((m & 2) == 0)) {
 		return xaRtDetectAvx512Onto(a1)
@@ -4529,7 +4545,8 @@ func xaM4bLblPairsToTbl(ps any, tbl any) any {
 	}
 }
 
-// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 // local
 func xaM4bUserIrSafeP(insts any) any {
 	if (insts == nil) {
@@ -4542,8 +4559,26 @@ func xaM4bUserIrSafeP(insts any) any {
 			return nil
 		} else {
 			op := alHead(ins)
-			if (((op >= 46) && (op <= 49)) || ((op == 191) && (!(alTail(ins) == nil)))) {
+			if ((op >= 46) && (op <= 50)) {
 				return nil
+			} else if (op == 51) {
+				if (alTail(ins) == nil) {
+					return xaM4bUserIrSafeP(alTail(insts))
+				} else {
+					return nil
+				}
+			} else if (op == 191) {
+				if ((alTail(ins) == nil) ||
+					(pairp(alTail(ins)) &&
+						(alTail(alTail(ins)) == nil) &&
+						numberp(nth(1, ins)) &&
+						(!(f64p(nth(1, ins)))) &&
+						(nth(1, ins) >= 0) &&
+						(nth(1, ins) <= 31))) {
+					return xaM4bUserIrSafeP(alTail(insts))
+				} else {
+					return nil
+				}
 			} else {
 				return xaM4bUserIrSafeP(alTail(insts))
 			}

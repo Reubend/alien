@@ -1976,20 +1976,7 @@ function xavA64CspEdgeRefine(st: readonly unknown[], v: readonly unknown[], cfg:
     al_truthy(fixnump(xavI1(li))))) {
     const r = xavI1(li);
     const s1 = xavA64CspRefineConst(st, r, 0n, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b));
-    if ((al_wrap((pe - 1n)) > ps)) {
-      const prev = al_at(v, al_wrap((pe - 2n)));
-      if ((al_eq(head(prev), sym("and-bm")) &&
-        al_equal(xavI1(prev), r) &&
-        al_truthy(fixnump(xavI2(prev))) &&
-        al_equal(xavI3(prev), 0n) &&
-        al_equal(xavI4(prev), 2n))) {
-        return xavA64CspRefineTag0Pair(s1, v, ps, al_wrap((pe - 2n)), xavI2(prev), gcs);
-      } else {
-        return s1;
-      }
-    } else {
-      return s1;
-    }
+    return xavA64CspRefineAndBmZero(s1, v, ps, al_wrap((pe - 2n)), r, 0n, gcs);
   } else if ((al_eq(op, sym("bcond")) && (al_wrap((pe - 1n)) > ps))) {
     const prev = al_at(v, al_wrap((pe - 2n)));
     const cc = xavI1(li);
@@ -2000,17 +1987,8 @@ function xavA64CspEdgeRefine(st: readonly unknown[], v: readonly unknown[], cfg:
       const r = xavI1(prev);
       const k = xavI2(prev);
       const s1 = xavA64CspRefineConst(st, r, k, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b));
-      if (((k === 0n) && (al_wrap((pe - 2n)) > ps))) {
-        const p2 = al_at(v, al_wrap((pe - 3n)));
-        if ((al_eq(head(p2), sym("and-bm")) &&
-          al_equal(xavI1(p2), r) &&
-          al_truthy(fixnump(xavI2(p2))) &&
-          al_equal(xavI3(p2), 0n) &&
-          al_equal(xavI4(p2), 2n))) {
-          return xavA64CspRefineTag0Pair(s1, v, ps, al_wrap((pe - 3n)), xavI2(p2), gcs);
-        } else {
-          return s1;
-        }
+      if ((k === 0n)) {
+        return xavA64CspRefineAndBmZero(s1, v, ps, al_wrap((pe - 3n)), r, 0n, gcs);
       } else {
         return s1;
       }

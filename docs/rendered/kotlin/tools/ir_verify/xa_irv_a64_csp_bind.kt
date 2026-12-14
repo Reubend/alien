@@ -1965,20 +1965,7 @@ private fun xavA64CspEdgeRefine(st: List<Any?>, v: List<Any?>, cfg: List<Any?>, 
             fixnump(xavI1(li)) != null) -> {
             val r = xavI1(li)
             val s1 = xavA64CspRefineConst(st, r, 0L, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b))
-            if ((pe - 1L) > ps) {
-                val prev = v[(pe - 2L).toInt()]
-                if (prev.first == "and-bm" &&
-                    xavI1(prev) == r &&
-                    fixnump(xavI2(prev)) != null &&
-                    xavI3(prev) == 0L &&
-                    xavI4(prev) == 2L) {
-                    return xavA64CspRefineTag0Pair(s1, v, ps, pe - 2L, xavI2(prev), gcs)
-                } else {
-                    return s1
-                }
-            } else {
-                return s1
-            }
+            return xavA64CspRefineAndBmZero(s1, v, ps, pe - 2L, r, 0L, gcs)
         }
         (op == "bcond" && (pe - 1L) > ps) -> {
             val prev = v[(pe - 2L).toInt()]
@@ -1991,17 +1978,8 @@ private fun xavA64CspEdgeRefine(st: List<Any?>, v: List<Any?>, cfg: List<Any?>, 
                     val r = xavI1(prev)
                     val k = xavI2(prev)
                     val s1 = xavA64CspRefineConst(st, r, k, ax, bid2, xavA64CspEdgeBlkP(v, cfg, b))
-                    if (k == 0L && (pe - 2L) > ps) {
-                        val p2 = v[(pe - 3L).toInt()]
-                        if (p2.first == "and-bm" &&
-                            xavI1(p2) == r &&
-                            fixnump(xavI2(p2)) != null &&
-                            xavI3(p2) == 0L &&
-                            xavI4(p2) == 2L) {
-                            return xavA64CspRefineTag0Pair(s1, v, ps, pe - 3L, xavI2(p2), gcs)
-                        } else {
-                            return s1
-                        }
+                    if (k == 0L) {
+                        return xavA64CspRefineAndBmZero(s1, v, ps, pe - 3L, r, 0L, gcs)
                     } else {
                         return s1
                     }

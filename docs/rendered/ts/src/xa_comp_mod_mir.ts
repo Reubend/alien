@@ -3705,7 +3705,10 @@ function xaM4bLblPairsToTbl(ps: unknown, tbl: unknown): unknown {
   }
 }
 
-/** Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding. */
+/**
+ * Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+ * Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
+ */
 // local
 function xaM4bUserIrSafeP(insts: unknown): unknown {
   if ((insts === null)) {
@@ -3718,8 +3721,26 @@ function xaM4bUserIrSafeP(insts: unknown): unknown {
       return null;
     } else {
       const op = head(ins);
-      if ((((op >= 46n) && (op <= 49n)) || ((op === 191n) && (!(tail(ins) === null))))) {
+      if (((op >= 46n) && (op <= 50n))) {
         return null;
+      } else if ((op === 51n)) {
+        if ((tail(ins) === null)) {
+          return xaM4bUserIrSafeP(tail(insts));
+        } else {
+          return null;
+        }
+      } else if ((op === 191n)) {
+        if (((tail(ins) === null) ||
+          (pairp(tail(ins)) &&
+            (tail(tail(ins)) === null) &&
+            numberp(nth(1n, ins)) &&
+            (!(f64p(nth(1n, ins)))) &&
+            (nth(1n, ins) >= 0n) &&
+            (nth(1n, ins) <= 31n)))) {
+          return xaM4bUserIrSafeP(tail(insts));
+        } else {
+          return null;
+        }
       } else {
         return xaM4bUserIrSafeP(tail(insts));
       }

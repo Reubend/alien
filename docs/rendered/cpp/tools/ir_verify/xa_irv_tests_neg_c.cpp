@@ -6308,6 +6308,34 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
       al_list(int64_t{15}, int64_t{11}, "rt_x64_wr_slow"),
       al_list(int64_t{4}, int64_t{0}, int64_t{7}),
       al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-and7-gap-clobber",
+      "xfn_snd_15",
+      int64_t{2},
+      true,
+      al_list(int64_t{0}, "xfn_snd_15"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{2}),
+      al_list(int64_t{18}, int64_t{3}),
+      al_list(int64_t{20}, int64_t{7}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{32}),
+      al_list(int64_t{1}, int64_t{0}, int64_t{6}),
+      al_list(int64_t{31}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{4}, int64_t{6}, int64_t{3}),
+      al_list(int64_t{28}, int64_t{0}, int64_t{0}),
+      al_list(int64_t{5}, "ne", int64_t{9}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{6}),
+      al_list(int64_t{4}, int64_t{7}, int64_t{7}),
+      al_list(int64_t{4}, int64_t{6}, int64_t{7}),
+      al_list(int64_t{9}, "rt_b_cons"),
+      al_list(int64_t{0}, int64_t{9}),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+      al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+      al_list(int64_t{19}, int64_t{5}),
+      al_list(int64_t{21})
     )
   );
 }
@@ -6511,6 +6539,7 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
     al_cons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"),
+    al_cons("air-mir-neg-and7-gap-clobber", "xfn_snd_15@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
     al_cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
     al_cons("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),

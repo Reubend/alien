@@ -4459,6 +4459,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 ((c2 == int64_t{97}) && al_equal(opstr, "l.add")) ||
                 ((c2 == int64_t{112}) && al_equal(opstr, "l.ptr.add")))) {
               return xa_be_x64_try_shl_add_mem(insts, i, n, air_fn, ctx, st, ins, shl_p);
+            } else if (al_truthy(has_next) &&
+              (c0 == int64_t{108}) &&
+              (c2 == int64_t{97}) &&
+              al_equal(opstr, "l.alloca")) {
+              return xa_be_x64_try_fpx_alloca_call(insts, i, n, bstart, air_fn, ctx, st);
+            } else if (al_truthy(has_next) && (c0 == int64_t{99}) && al_equal(opstr, "call.rt")) {
+              return xa_be_x64_try_fpx_scratch_call(insts, i, n, bstart, air_fn, ctx, st);
             } else {
               return nullptr;
             }

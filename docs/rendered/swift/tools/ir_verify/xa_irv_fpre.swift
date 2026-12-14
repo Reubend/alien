@@ -553,7 +553,8 @@ private func xavFpCollectLblPairs(_ iv: [Any], _ i: Int64, _ n: Int64, _ dobjs: 
     }
 }
 
-/// Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+/// Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+/// Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 private func xavFpUserInstsSafeP(_ insts: [Any]) -> Bool {
     if insts == nil {
         return true
@@ -565,8 +566,25 @@ private func xavFpUserInstsSafeP(_ insts: [Any]) -> Bool {
             return nil
         } else {
             let op = ins.0
-            if ((op >= 46 && op <= 49) || (op == 191 && ins.1 != nil)) {
+            if (op >= 46 && op <= 50) {
                 return nil
+            } else if op == 51 {
+                if ins.1 == nil {
+                    return xavFpUserInstsSafeP(insts.1)
+                } else {
+                    return nil
+                }
+            } else if op == 191 {
+                if (ins.1 == nil ||
+                    (pairp(ins.1) &&
+                        ins.1.1 == nil &&
+                        (fixnump(nth(1, ins))) != nil &&
+                        nth(1, ins) >= 0 &&
+                        nth(1, ins) <= 31)) {
+                    return xavFpUserInstsSafeP(insts.1)
+                } else {
+                    return nil
+                }
             } else {
                 return xavFpUserInstsSafeP(insts.1)
             }
@@ -574,7 +592,7 @@ private func xavFpUserInstsSafeP(_ insts: [Any]) -> Bool {
     }
 }
 
-/// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+/// Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 private func xavFpExtractUfns(_ umir: Any, _ acc: [Any]) -> (Bool, [Any]) {
     if umir == nil {
         return (true, reverse(acc))

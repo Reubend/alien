@@ -518,7 +518,8 @@ def xav_fp_collect_lbl_pairs(iv: list[Any], i: int, n: int, dobjs: list[Any], ac
     else:
         return reverse(acc)
 
-# Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+# Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+# Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 # local
 def xav_fp_user_insts_safe_p(insts: list[Any]) -> bool:
     if (insts is None):
@@ -531,12 +532,27 @@ def xav_fp_user_insts_safe_p(insts: list[Any]) -> bool:
             return None
         else:
             op = head(ins)
-            if (((op >= 46) and (op <= 49)) or (al_num_eq(op, 191) and (not (tail(ins) is None)))):
+            if ((op >= 46) and (op <= 50)):
                 return None
+            elif al_num_eq(op, 51):
+                if (tail(ins) is None):
+                    return xav_fp_user_insts_safe_p(tail(insts))
+                else:
+                    return None
+            elif al_num_eq(op, 191):
+                if ((tail(ins) is None) or
+                    (pairp(tail(ins)) and
+                        (tail(tail(ins)) is None) and
+                        al_truthy(fixnump(nth(1, ins))) and
+                        (nth(1, ins) >= 0) and
+                        (nth(1, ins) <= 31))):
+                    return xav_fp_user_insts_safe_p(tail(insts))
+                else:
+                    return None
             else:
                 return xav_fp_user_insts_safe_p(tail(insts))
 
-# Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+# Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 # local
 def xav_fp_extract_ufns(umir: Any, acc: list[Any]) -> tuple[bool, list[Any]]:
     if (umir is None):

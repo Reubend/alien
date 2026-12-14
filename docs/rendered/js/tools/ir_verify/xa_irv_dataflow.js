@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 185 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4287,9 +4287,36 @@ function xavFxGuardMask(imap, s, k, reg, killM, eq0) {
 }
 
 /**
+ * Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+ * intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+ */
+// local
+/** @param {XaiInstVec} imap @param {bigint} s @param {bigint} j @param {bigint} tmp @param {bigint} killM @returns {[bigint, bigint]} */
+function xavFxGuardFindAnd7(imap, s, j, tmp, killM) {
+  if ((j < s)) {
+    return [-1n, killM];
+  } else {
+    const ins = al_at(imap, j);
+    const op = head(ins);
+    if (((op === 9n) || (op === 53n) || (op === 59n))) {
+      return [-1n, killM];
+    } else if (((op === 31n) && (nth(1n, ins) === tmp) && (nth(2n, ins) === 7n))) {
+      return [j, killM];
+    } else {
+      const wm = xavGprWriteSuperset(ins);
+      if ((!((wm & xavBitm(tmp)) === 0n))) {
+        return [-1n, killM];
+      } else {
+        return xavFxGuardFindAnd7(imap, s, al_wrap((j - 1n)), tmp, (killM | wm));
+      }
+    }
+  }
+}
+
+/**
  * Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
  * Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
- * `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+ * `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
  * Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
  * simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
  */
@@ -4340,15 +4367,13 @@ function xavFxGuardEdge(imap, s, e, l2b, fallBlk, eq0) {
         return [fxBlk, xavFxGuardMask(imap, s, k, nth(1n, ins1), killM, eq0)];
       } else if (((k >= al_wrap((s + 1n))) &&
         (((head(ins1) === 28n) && (nth(1n, ins1) === nth(2n, ins1))) ||
-          ((head(ins1) === 10n) && (nth(2n, ins1) === 0n))) &&
-        al_truthy((() => {
-          const ins2 = al_at(imap, al_wrap((k - 1n)));
-          return (
-            al_bool((head(ins2) === 31n)) &&
-            (al_bool((nth(1n, ins2) === nth(1n, ins1))) && al_bool((nth(2n, ins2) === 7n)))
-          );
-        })()))) {
-        return [fxBlk, xavFxGuardMask(imap, s, al_wrap((k - 1n)), nth(1n, al_at(imap, al_wrap((k - 1n)))), killM, eq0)];
+          ((head(ins1) === 10n) && (nth(2n, ins1) === 0n))))) {
+        const [j, km] = xavFxGuardFindAnd7(imap, s, al_wrap((k - 1n)), nth(1n, ins1), killM);
+        if ((j >= s)) {
+          return [fxBlk, xavFxGuardMask(imap, s, j, nth(1n, ins1), km, eq0)];
+        } else {
+          return [-1n, 0n];
+        }
       } else {
         return [-1n, 0n];
       }

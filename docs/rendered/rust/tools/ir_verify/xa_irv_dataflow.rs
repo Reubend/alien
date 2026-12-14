@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 185 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3223,9 +3223,33 @@ fn xav_fx_guard_mask(imap: XaiInstVec, s: i64, k: i64, reg: i64, kill_m: i64, eq
     }
 }
 
+/// Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+/// intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+// local
+fn xav_fx_guard_find_and7(imap: XaiInstVec, s: i64, j: i64, tmp: i64, kill_m: i64) -> (i64, i64) {
+    if (j < s) {
+        (-1, kill_m)
+    } else {
+        let ins = al_at(imap, j);
+        let op = head(ins);
+        if ((op == 9) || (op == 53) || (op == 59)) {
+            (-1, kill_m)
+        } else if ((op == 31) && (nth(1, ins) == tmp) && (nth(2, ins) == 7)) {
+            (j, kill_m)
+        } else {
+            let wm = xav_gpr_write_superset(ins);
+            if (!((wm & xav_bitm(tmp)) == 0)) {
+                (-1, kill_m)
+            } else {
+                xav_fx_guard_find_and7(imap, s, al_wrap((j - 1)), tmp, (kill_m | wm))
+            }
+        }
+    }
+}
+
 /// Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
 /// Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
-/// `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+/// `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
 /// Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
 /// simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
 pub fn xav_fx_guard_edge(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, fall_blk: i64, eq0: Val) -> Val {
@@ -3274,12 +3298,13 @@ pub fn xav_fx_guard_edge(imap: XaiInstVec, s: i64, e: i64, l2b: XaiStrIntMap, fa
                 (fx_blk, xav_fx_guard_mask(imap, s, k, nth(1, ins1), kill_m, eq0))
             } else if ((k >= al_wrap((s + 1))) &&
                 (((head(ins1) == 28) && (nth(1, ins1) == nth(2, ins1))) ||
-                    ((head(ins1) == 10) && (nth(2, ins1) == 0))) &&
-                al_truthy(&({
-                    let ins2 = al_at(imap, al_wrap((k - 1)));
-                    ((head(ins2) == 31) && ((nth(1, ins2) == nth(1, ins1)) && (nth(2, ins2) == 7)))
-                }))) {
-                (fx_blk, xav_fx_guard_mask(imap, s, al_wrap((k - 1)), nth(1, al_at(imap, al_wrap((k - 1)))), kill_m, eq0))
+                    ((head(ins1) == 10) && (nth(2, ins1) == 0)))) {
+                let (j, km) = xav_fx_guard_find_and7(imap, s, al_wrap((k - 1)), nth(1, ins1), kill_m);
+                if (j >= s) {
+                    (fx_blk, xav_fx_guard_mask(imap, s, j, nth(1, ins1), km, eq0))
+                } else {
+                    (-1, 0)
+                }
             } else {
                 (-1, 0)
             }

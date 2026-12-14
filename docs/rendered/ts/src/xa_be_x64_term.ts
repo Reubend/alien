@@ -3188,15 +3188,11 @@ export function xaBeX64LowerBlkInsts(insts: unknown, i: unknown, n: unknown, bst
           return xaBeX64LowerBlkInsts(insts, al_wrap((i + 2n)), n, bstart, airFn, ctx, csSt);
         } else {
           const shlP = (al_bool((c2 === 115n)) && al_equal(opstr, "l.shl"));
-          const sam = (
-            (al_truthy(hasNext) &&
-              (c0 === 108n) &&
-              (al_truthy(shlP) ||
-                ((c2 === 97n) && al_equal(opstr, "l.add")) ||
-                ((c2 === 112n) && al_equal(opstr, "l.ptr.add"))))
-              ? xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins, shlP)
-              : null
-          );
+          const sam = ((al_truthy(hasNext) &&
+            (c0 === 108n) &&
+            (al_truthy(shlP) ||
+              ((c2 === 97n) && al_equal(opstr, "l.add")) ||
+              ((c2 === 112n) && al_equal(opstr, "l.ptr.add")))) ? xaBeX64TryShlAddMem(insts, i, n, airFn, ctx, st, ins, shlP) : ((al_truthy(hasNext) && (c0 === 108n) && (c2 === 97n) && al_equal(opstr, "l.alloca")) ? xaBeX64TryFpxAllocaCall(insts, i, n, bstart, airFn, ctx, st) : ((al_truthy(hasNext) && (c0 === 99n) && al_equal(opstr, "call.rt")) ? xaBeX64TryFpxScratchCall(insts, i, n, bstart, airFn, ctx, st) : null)));
           if ((!(sam === null))) {
             return xaBeX64LowerBlkInsts(insts, al_wrap((i + head(sam))), n, bstart, airFn, ctx, tail(sam));
           } else {

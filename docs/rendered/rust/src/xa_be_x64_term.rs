@@ -3132,15 +3132,11 @@ pub fn xa_be_x64_lower_blk_insts(insts: Val, i: Val, n: Val, bstart: Val, air_fn
                     xa_be_x64_lower_blk_insts(insts, al_wrap((i + 2)), n, bstart, air_fn, ctx, cs_st)
                 } else {
                     let shl_p = ((c2 == 115) && (opstr == "l.shl"));
-                    let sam = if (al_truthy(&(has_next)) &&
-                            (c0 == 108) &&
-                            (al_truthy(&(shl_p)) ||
-                                ((c2 == 97) && (opstr == "l.add")) ||
-                                ((c2 == 112) && (opstr == "l.ptr.add")))) {
-                        xa_be_x64_try_shl_add_mem(insts, i, n, air_fn, ctx, st, ins, shl_p)
-                    } else {
-                        None
-                    };
+                    let sam = (if (al_truthy(&(has_next)) &&
+                        (c0 == 108) &&
+                        (al_truthy(&(shl_p)) ||
+                            ((c2 == 97) && (opstr == "l.add")) ||
+                            ((c2 == 112) && (opstr == "l.ptr.add")))) { xa_be_x64_try_shl_add_mem(insts, i, n, air_fn, ctx, st, ins, shl_p) } else { (if (al_truthy(&(has_next)) && (c0 == 108) && (c2 == 97) && (opstr == "l.alloca")) { xa_be_x64_try_fpx_alloca_call(insts, i, n, bstart, air_fn, ctx, st) } else { (if (al_truthy(&(has_next)) && (c0 == 99) && (opstr == "call.rt")) { xa_be_x64_try_fpx_scratch_call(insts, i, n, bstart, air_fn, ctx, st) } else { None }) }) });
                     if (!sam.is_none()) {
                         xa_be_x64_lower_blk_insts(insts, al_wrap((i + head(sam))), n, bstart, air_fn, ctx, tail(sam))
                     } else {
