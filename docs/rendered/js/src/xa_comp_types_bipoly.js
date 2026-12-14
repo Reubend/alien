@@ -3555,7 +3555,13 @@ function xaGtypRefineLambdaArgs(hn, args_orig, arg_vals, exps, env, state, dyn) 
  */
 function xaGtypChkWorkerPure(hn, wt, state, dyn) {
   const ft = xaGtypDeref(wt, head(dyn));
-  return xaGtypChkWorkerEff(hn, ((pairp(ft) && al_equal(head(ft), "fn")) ? xaGtypFnEff(ft) : null), state);
+  if ((pairp(ft) && al_equal(head(ft), "fn"))) {
+    return xaGtypChkWorkerEff(hn, xaGtypFnEff(ft), state);
+  } else if (al_truthy(xaGtypOrP(ft))) {
+    return xaGtypChkWorkersPure(hn, nth(1n, ft), state, dyn);
+  } else {
+    return true;
+  }
 }
 
 /** `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown). */

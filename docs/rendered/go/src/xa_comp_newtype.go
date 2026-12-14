@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 182 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1595,11 +1595,22 @@ func xaNtAllKnownP(ms any) any {
 	}
 }
 
+// True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping).
+func xaNtMemberInP(a any, m2 any) any {
+	if (m2 == nil) {
+		return nil
+	} else if (alEqual(a, alHead(m2)) || alTruthy(xaSymMonoCompatP(a, alHead(m2)))) {
+		return true
+	} else {
+		return xaNtMemberInP(a, alTail(m2))
+	}
+}
+
 // True when the member lists share a member.
 func xaNtCommonP(m1 any, m2 any) any {
 	if (m1 == nil) {
 		return nil
-	} else if alTruthy(member(alHead(m1), m2)) {
+	} else if alTruthy(xaNtMemberInP(alHead(m1), m2)) {
 		return true
 	} else {
 		return xaNtCommonP(alTail(m1), m2)
@@ -2306,8 +2317,8 @@ func xaNtGcode(t0 any, dyn any, st any) any {
 	d := xaGtypDeref(t0, alHead(dyn))
 	if (pairp(d) && alEqual(alHead(d), "?")) {
 		return alCons(alSym("or"), alCons("nil", xaNtGcodeList([]any{nth(1, d)}, dyn, st, nil)))
-	} else if (pairp(d) && alEqual(alHead(d), "or")) {
-		return alCons(alSym("or"), xaNtGcodeList(alTail(d), dyn, st, nil))
+	} else if (pairp(d) && alEqual(alHead(d), "or") && pairp(alTail(d))) {
+		return alCons(alSym("or"), xaNtGcodeList(nth(1, d), dyn, st, nil))
 	} else {
 		return xaNtGmemberCode(d, st)
 	}

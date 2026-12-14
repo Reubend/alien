@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 174 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 176 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -686,19 +686,53 @@ func xaFncapRawtFnEff(rawt any) any {
 	}
 }
 
-// Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
-// union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
-func xaFncapRawtOrFnEff(ms any) any {
-	if (pairp(ms) == nil) {
+// True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+// (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
+func xaFncapRawtMayBeFnP(rawt any) any {
+	if (rawt == nil) {
 		return nil
-	} else {
-		pe := xaFncapRawtFnEff(alHead(ms))
-		if (pe == nil) {
-			return xaFncapRawtOrFnEff(alTail(ms))
+	} else if symbolp(rawt) {
+		return xaStrIn(stringDowncase(alStr(rawt)), "any", "fn", "function")
+	} else if (pairp(rawt) && alTruthy(xaProperListP(rawt)) && symbolp(alHead(rawt))) {
+		hs := stringDowncase(alStr(alHead(rawt)))
+		if alTruthy(xaStrIn(hs, "fn", "function")) {
+			return true
+		} else if (alEqual(hs, "?") && alEqual(xaListLen(alTail(rawt)), 1)) {
+			return xaFncapRawtMayBeFnP(nth(1, rawt))
 		} else {
-			return pe
+			return nil
+		}
+	} else {
+		return nil
+	}
+}
+
+// Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+// returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+func xaFncapRawtOrFnEffLoop(ms any, found any, mask any, evs any) any {
+	if (pairp(ms) == nil) {
+		if alTruthy(found) {
+			return []any{"eff", mask, evs}
+		} else {
+			return nil
+		}
+	} else {
+		m := alHead(ms)
+		pe := xaFncapRawtFnEff(m)
+		if (!(pe == nil)) {
+			return xaFncapRawtOrFnEffLoop(alTail(ms), true, (mask | nth(1, pe)), xaFncapUnionCaps(nth(2, pe), evs))
+		} else if alTruthy(xaFncapRawtMayBeFnP(m)) {
+			return nil
+		} else {
+			return xaFncapRawtOrFnEffLoop(alTail(ms), found, mask, evs)
 		}
 	}
+}
+
+// Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+// member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+func xaFncapRawtOrFnEff(ms any) any {
+	return xaFncapRawtOrFnEffLoop(ms, nil, 0, nil)
 }
 
 // Builds initial lexical binding map `bnd0` mapping each parameter to `("eff" mask evars)` if effect-annotated,

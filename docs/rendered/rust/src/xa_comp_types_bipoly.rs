@@ -3453,7 +3453,13 @@ pub fn xa_gtyp_refine_lambda_args(hn: Val, args_orig: Val, arg_vals: Val, exps: 
 /// error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 pub fn xa_gtyp_chk_worker_pure(hn: Val, wt: Val, state: Val, dyn_: Val) -> Val {
     let ft = xa_gtyp_deref(wt, head(dyn_));
-    xa_gtyp_chk_worker_eff(hn, (if (pairp(ft) && (head(ft) == "fn")) { xa_gtyp_fn_eff(ft) } else { None }), state)
+    if (pairp(ft) && (head(ft) == "fn")) {
+        xa_gtyp_chk_worker_eff(hn, xa_gtyp_fn_eff(ft), state)
+    } else if al_truthy(&(xa_gtyp_or_p(ft))) {
+        xa_gtyp_chk_workers_pure(hn, nth(1, ft), state, dyn_)
+    } else {
+        true
+    }
 }
 
 /// `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).

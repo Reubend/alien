@@ -3424,7 +3424,8 @@ fun xaMpatRefMark(forms: Any?, rtab: Any?): Any? {
     }
 }
 
-// `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+// `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+// or in a module body.
 fun xaMpatAliasDefs(stk: Any?, acc: Any?, n: Any?): Any? {
     if (stk == null || n > 1000000L) {
         return acc
@@ -3434,12 +3435,14 @@ fun xaMpatAliasDefs(stk: Any?, acc: Any?, n: Any?): Any? {
             (pairp(f) &&
                 xaMpatHn(f) == "type" &&
                 pairp(f.second) &&
-                symbolp(nth(1L, f)) &&
-                (nth(1L, f)) != null &&
-                pairp(f.second.second)) -> {
+                pairp(f.second.second) &&
+                run {
+                    val nm = xaDefHdrName(nth(1L, f))
+                    (symbolp(nm) && nm != null)
+                }) -> {
                 return xaMpatAliasDefs(
                     stk.second,
-                    Pair(Pair(stringDowncase((nth(1L, f)).toString()), nth(2L, f)), acc),
+                    Pair(Pair(stringDowncase((xaDefHdrName(nth(1L, f))).toString()), nth(2L, f)), acc),
                     n + 1L
                 )
             }

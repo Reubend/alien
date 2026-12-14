@@ -604,7 +604,13 @@ func xaeSmvDupLoop(stk any, seen any, alts any, allowAdt any, tbl any, brcnt int
 			hn := stringDowncase(alStr(alHead(p)))
 			if (!alTruthy(xaeProperListP(alTail(p)))) {
 				return xaeRaise(func() any { if alEqual(hn, "or") { return "match: invalid or pattern" }; return "match: invalid pattern list" }())
-			} else if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
+			} else if alEqual(hn, "quote") {
+				if (pairp(alTail(p)) && (alTail(alTail(p)) == nil)) {
+					return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps)
+				} else {
+					return xaeRaise("Match error: quote pattern expects 1 argument")
+				}
+			} else if alEqual(hn, "__xa_vec_lit") {
 				return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps)
 			} else if alEqual(hn, ":") {
 				sub := func() any { if pairp(alTail(p)) { return alCons(alHead(alTail(p)), rem) }; return rem }()

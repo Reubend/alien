@@ -268,7 +268,11 @@ fun xaMacPtEval(pat: Any?, vexpr: Any?, allowAdt: Any?, kstk: Any?, stbl: Any?, 
                 val hn = stringDowncase(hd.toString())
                 when {
                     hn == "quote" -> {
-                        return xaMacPtCont(xaMacPtQuote(pat, args.first, vexpr), allowAdt, kstk, stbl, gid)
+                        if (pairp(args) && args.second == null) {
+                            return xaMacPtCont(xaMacPtQuote(pat, args.first, vexpr), allowAdt, kstk, stbl, gid)
+                        } else {
+                            error("Match error: quote pattern expects 1 argument")
+                        }
                     }
                     hn == "__xa_vec_lit" -> {
                         return xaMacPtCont(listOf("__xa_b_equal", vexpr, pat), allowAdt, kstk, stbl, gid)
@@ -2551,7 +2555,14 @@ fun xaMacPatDupLoop(stk: Any?, seen: Any?, alts: Any?, allowAdt: Any?, stbl: Any
                             xaProperListP(p.second) == null -> {
                                 error(if (hn == "or") "match: invalid or pattern" else "match: invalid pattern list")
                             }
-                            (hn == "quote" || hn == "__xa_vec_lit") -> {
+                            hn == "quote" -> {
+                                if (pairp(p.second) && p.second.second == null) {
+                                    return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps)
+                                } else {
+                                    error("Match error: quote pattern expects 1 argument")
+                                }
+                            }
+                            hn == "__xa_vec_lit" -> {
                                 return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps)
                             }
                             hn == "or" -> {

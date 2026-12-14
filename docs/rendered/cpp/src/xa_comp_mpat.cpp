@@ -4257,7 +4257,8 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+/// `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+/// or in a module body.
 [[nodiscard]] AlVal xa_mpat_alias_defs(auto stk, auto acc, auto n) {
   if (al_is_null(stk) || (n > int64_t{1000000})) {
     return acc;
@@ -4266,12 +4267,14 @@ inline std::string al_string_downcase(std::string s) {
     if (al_is_pair(f) &&
       al_equal(xa_mpat_hn(f), "type") &&
       al_is_pair(al_tail(f)) &&
-      al_is_sym(al_nth(int64_t{1}, f)) &&
-      (!(al_is_null(al_nth(int64_t{1}, f)))) &&
-      al_is_pair(al_tail(al_tail(f)))) {
+      al_is_pair(al_tail(al_tail(f))) &&
+      al_truthy([&]() -> AlVal {
+        const auto nm = xa_def_hdr_name(al_nth(int64_t{1}, f));
+        return (al_is_sym(nm) && (!al_is_null(nm)));
+      }())) {
       return xa_mpat_alias_defs(
         al_tail(stk),
-        al_cons(al_cons(al_string_downcase(al_str(al_nth(int64_t{1}, f))), al_nth(int64_t{2}, f)), acc),
+        al_cons(al_cons(al_string_downcase(al_str(xa_def_hdr_name(al_nth(int64_t{1}, f)))), al_nth(int64_t{2}, f)), acc),
         (n + int64_t{1})
       );
     } else if (al_is_pair(f) && al_equal(xa_mpat_hn(f), "module") && al_truthy(xa_proper_list_p(f))) {

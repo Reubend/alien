@@ -4261,11 +4261,13 @@ func xaGtypRefineLambdaArgs(hn any, args_orig any, arg_vals any, exps any, env a
 // error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 func xaGtypChkWorkerPure(hn any, wt any, state any, dyn any) any {
 	ft := xaGtypDeref(wt, alHead(dyn))
-	return xaGtypChkWorkerEff(
-		hn,
-		func() any { if (pairp(ft) && alEqual(alHead(ft), "fn")) { return xaGtypFnEff(ft) }; return nil }(),
-		state,
-	)
+	if (pairp(ft) && alEqual(alHead(ft), "fn")) {
+		return xaGtypChkWorkerEff(hn, xaGtypFnEff(ft), state)
+	} else if alTruthy(xaGtypOrP(ft)) {
+		return xaGtypChkWorkersPure(hn, nth(1, ft), state, dyn)
+	} else {
+		return true
+	}
 }
 
 // `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).

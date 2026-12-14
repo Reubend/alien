@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 174 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 176 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -501,17 +501,46 @@ def xa_fncap_rawt_fn_eff(rawt):
     else:
         return None
 
-# Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
-# union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
-def xa_fncap_rawt_or_fn_eff(ms):
-    if (pairp(ms) is None):
+# True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+# (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
+def xa_fncap_rawt_may_be_fn_p(rawt):
+    if (rawt is None):
         return None
-    else:
-        pe = xa_fncap_rawt_fn_eff(head(ms))
-        if (pe is None):
-            return xa_fncap_rawt_or_fn_eff(tail(ms))
+    elif symbolp(rawt):
+        return xa_str_in(string_downcase(str(rawt)), "any", "fn", "function")
+    elif (pairp(rawt) and al_truthy(xa_proper_list_p(rawt)) and symbolp(head(rawt))):
+        hs = string_downcase(str(head(rawt)))
+        if al_truthy(xa_str_in(hs, "fn", "function")):
+            return True
+        elif (al_equal(hs, "?") and al_equal(xa_list_len(tail(rawt)), 1)):
+            return xa_fncap_rawt_may_be_fn_p(nth(1, rawt))
         else:
-            return pe
+            return None
+    else:
+        return None
+
+# Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+# returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+def xa_fncap_rawt_or_fn_eff_loop(ms, found, mask, evs):
+    if (pairp(ms) is None):
+        if al_truthy(found):
+            return ["eff", mask, evs]
+        else:
+            return None
+    else:
+        m = head(ms)
+        pe = xa_fncap_rawt_fn_eff(m)
+        if (not (pe is None)):
+            return xa_fncap_rawt_or_fn_eff_loop(tail(ms), True, (mask | nth(1, pe)), xa_fncap_union_caps(nth(2, pe), evs))
+        elif al_truthy(xa_fncap_rawt_may_be_fn_p(m)):
+            return None
+        else:
+            return xa_fncap_rawt_or_fn_eff_loop(tail(ms), found, mask, evs)
+
+# Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+# member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+def xa_fncap_rawt_or_fn_eff(ms):
+    return xa_fncap_rawt_or_fn_eff_loop(ms, None, 0, None)
 
 # Builds initial lexical binding map `bnd0` mapping each parameter to `("eff" mask evars)` if effect-annotated,
 # to `("eff" mask evars "cont")` if it is a CONTAINER of effect-polymorphic callbacks, else `t`. A `"cont"`

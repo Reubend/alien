@@ -274,7 +274,11 @@ export function xaMacPtEval(pat: unknown, vexpr: unknown, allowAdt: unknown, kst
     } else {
       const hn = stringDowncase(al_str(hd));
       if (al_equal(hn, "quote")) {
-        return xaMacPtCont(xaMacPtQuote(pat, head(args), vexpr), allowAdt, kstk, stbl, gid);
+        if ((pairp(args) && (tail(args) === null))) {
+          return xaMacPtCont(xaMacPtQuote(pat, head(args), vexpr), allowAdt, kstk, stbl, gid);
+        } else {
+          throw new Error("Match error: quote pattern expects 1 argument");
+        }
       } else if (al_equal(hn, "__xa_vec_lit")) {
         return xaMacPtCont([sym("__xa_b_equal"), vexpr, pat], allowAdt, kstk, stbl, gid);
       } else if (al_equal(hn, "list")) {
@@ -2272,7 +2276,13 @@ export function xaMacPatDupLoop(stk: unknown, seen: unknown, alts: unknown, allo
           const hn = stringDowncase(al_str(hd));
           if ((xaProperListP(tail(p)) === null)) {
             throw new Error((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
-          } else if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
+          } else if (al_equal(hn, "quote")) {
+            if ((pairp(tail(p)) && (tail(tail(p)) === null))) {
+              return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps);
+            } else {
+              throw new Error("Match error: quote pattern expects 1 argument");
+            }
+          } else if (al_equal(hn, "__xa_vec_lit")) {
             return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps);
           } else if (al_equal(hn, "or")) {
             const nos = (orsteps + 1n);

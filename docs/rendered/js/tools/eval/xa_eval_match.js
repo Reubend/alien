@@ -419,7 +419,13 @@ function xaeSmvDupLoop(stk, seen, alts, allowAdt, tbl, brcnt, orsteps, steps) {
       const hn = stringDowncase(al_str(head(p)));
       if ((!al_truthy(xaeProperListP(tail(p))))) {
         return xaeRaise((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
-      } else if ((al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit"))) {
+      } else if (al_equal(hn, "quote")) {
+        if ((pairp(tail(p)) && (tail(tail(p)) === null))) {
+          return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps);
+        } else {
+          return xaeRaise("Match error: quote pattern expects 1 argument");
+        }
+      } else if (al_equal(hn, "__xa_vec_lit")) {
         return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps);
       } else if (al_equal(hn, ":")) {
         const sub = (pairp(tail(p)) ? cons(head(tail(p)), rem) : rem);

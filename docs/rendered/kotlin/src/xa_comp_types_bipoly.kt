@@ -4416,7 +4416,17 @@ fun xaGtypRefineLambdaArgs(hn: Any?, args_orig: Any?, arg_vals: Any?, exps: Any?
 // error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 fun xaGtypChkWorkerPure(hn: Any?, wt: Any?, state: Any?, dyn: Any?): Any? {
     val ft = xaGtypDeref(wt, dyn.first)
-    return xaGtypChkWorkerEff(hn, if (pairp(ft) && ft.first == "fn") xaGtypFnEff(ft) else null, state)
+    when {
+        (pairp(ft) && ft.first == "fn") -> {
+            return xaGtypChkWorkerEff(hn, xaGtypFnEff(ft), state)
+        }
+        xaGtypOrP(ft) != null -> {
+            return xaGtypChkWorkersPure(hn, nth(1L, ft), state, dyn)
+        }
+        else -> {
+            return true
+        }
+    }
 }
 
 // `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).

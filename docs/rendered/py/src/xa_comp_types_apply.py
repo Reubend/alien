@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 71 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 73 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -41,6 +41,26 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 # its arguments as `any` parameters would (`xa-gtyp-chk-apply-unk-callee`); returns `nil` if unhandled.
 def xa_gtyp_eval_ho_bi(hn, argc, args_orig, arg_vals, env, state, dyn):
     return xa_gtyp_eval_ho_bi_core(hn, argc, args_orig, arg_vals, env, state, xa_gtyp_chk_apply_unk_callee(hn, arg_vals, args_orig, env, state, dyn))
+
+# Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+# local
+def xa_gtyp_chk_fn_eff_list(hn, ms, state, subst):
+    if (ms is None):
+        return True
+    else:
+        _ok = xa_gtyp_chk_fn_eff_val(hn, head(ms), state, subst)
+        return xa_gtyp_chk_fn_eff_list(hn, tail(ms), state, subst)
+
+# Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+# local
+def xa_gtyp_chk_fn_eff_val(hn, ft, state, subst):
+    d = xa_gtyp_deref(ft, subst)
+    if (pairp(d) and al_equal(head(d), "fn")):
+        return xa_gtyp_chk_call_eff_allowed(hn, xa_gtyp_fn_eff(d), state)
+    elif al_truthy(xa_gtyp_or_p(d)):
+        return xa_gtyp_chk_fn_eff_list(hn, nth(1, d), state, subst)
+    else:
+        return True
 
 # Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
 # enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
@@ -89,11 +109,7 @@ def xa_gtyp_apply_map_fold(hn, args_orig, arg_vals, env, state, dyn):
     _sl = xa_gtyp_chk_strict_lam_args(args_orig, exps, state, dyn2)
     dyn3 = xa_gtyp_refine_lambda_args(hn, args_orig, arg_vals, exps, env, state, dyn2)
     ft = xa_gtyp_deref(nth(0, arg_vals), head(dyn3))
-    _efok = (
-        xa_gtyp_chk_call_eff_allowed(hn, xa_gtyp_fn_eff(ft), state)
-        if (pairp(ft) and al_equal(head(ft), "fn"))
-        else True
-    )
+    _efok = xa_gtyp_chk_fn_eff_val(hn, ft, state, head(dyn3))
     tinit = xa_gtyp_own_uv_or_nil(xa_gtyp_resolve_eval(uacc, head(dyn3), None), (gid + 2))
     tret = xa_gtyp_own_uv_or_nil(xa_gtyp_resolve_eval(uret, head(dyn3), None), (gid + 3))
     dyn4 = (

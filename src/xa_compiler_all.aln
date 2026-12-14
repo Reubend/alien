@@ -344481,11 +344481,18 @@ pH U2 ^ !pH0 xA8w
     ((or (equal (car ms) "nil") (xa-nt-known-p (car ms))) (xa-nt-all-known-p (cdr ms)))
     (t nil)))
 
+;; True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping).
+(def xa-nt-member-in-p (a m2)
+  (cond
+    ((null m2) nil)
+    ((or (equal a (car m2)) (xa-sym-mono-compat-p a (car m2))) t)
+    (t (xa-nt-member-in-p a (cdr m2)))))
+
 ;; True when the member lists share a member.
 (def xa-nt-common-p (m1 m2)
   (cond
     ((null m1) nil)
-    ((member (car m1) m2) t)
+    ((xa-nt-member-in-p (car m1) m2) t)
     (t (xa-nt-common-p (cdr m1) m2))))
 
 ;; Display name of a mono code for messages 13 and 19: nominal codes print as their newtype name.
@@ -344891,7 +344898,7 @@ pH U2 ^ !pH0 xA8w
   (let ((d (xa-gtyp-deref t0 (car dyn))))
     (cond
       ((and (pairp d) (equal (car d) "?")) (cons 'or (cons "nil" (xa-nt-gcode-list (list (nth 1 d)) dyn st nil))))
-      ((and (pairp d) (equal (car d) "or")) (cons 'or (xa-nt-gcode-list (cdr d) dyn st nil)))
+      ((and (pairp d) (equal (car d) "or") (pairp (cdr d))) (cons 'or (xa-nt-gcode-list (nth 1 d) dyn st nil)))
       (t (xa-nt-gmember-code d st)))))
 
 ;; Member codes of a list of generic terms, flattening nested unions.
@@ -345372,7 +345379,9 @@ pH U2 ^ !pH0 xA8w
          (let ((hn (string-downcase (str hd))))
            (cond
              ((equal hn "quote")
-              (xa-mac-pt-cont (xa-mac-pt-quote pat (car args) vexpr) allow-adt kstk stbl gid))
+              (if (and (pairp args) (null (cdr args)))
+                (xa-mac-pt-cont (xa-mac-pt-quote pat (car args) vexpr) allow-adt kstk stbl gid)
+                (error "Match error: quote pattern expects 1 argument")))
              ((equal hn "__xa_vec_lit")
               (xa-mac-pt-cont (list '__xa_b_equal vexpr pat) allow-adt kstk stbl gid))
              ((equal hn "list")
@@ -346763,7 +346772,11 @@ pH U2 ^ !pH0 xA8w
                    (cond
                      ((null (xa-proper-list-p (cdr p)))
                       (error (if (equal hn "or") "match: invalid or pattern" "match: invalid pattern list")))
-                     ((or (equal hn "quote") (equal hn "__xa_vec_lit"))
+                     ((equal hn "quote")
+                      (if (and (pairp (cdr p)) (null (cdr (cdr p))))
+                        (xa-mac-pat-dup-loop rem seen alts allow-adt stbl brcnt orsteps nsteps)
+                        (error "Match error: quote pattern expects 1 argument")))
+                     ((equal hn "__xa_vec_lit")
                       (xa-mac-pat-dup-loop rem seen alts allow-adt stbl brcnt orsteps nsteps))
                      ((equal hn "or")
                       (let ((nos (+ orsteps 1)))
@@ -349400,15 +349413,16 @@ pH U2 ^ !pH0 xA8w
 (def xa-mpat-ref-mark (forms rtab)
   (if (null rtab) forms (xa-mpat-ref-mark-eval forms (xa-mpat-ref-closure (xa-mpat-alias-defs forms nil 0) rtab 0) nil)))
 
-;; `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+;; `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+;; or in a module body.
 (def xa-mpat-alias-defs (stk acc n)
   (if (or (null stk) (> n 1000000))
     acc
     (let ((f (car stk)))
       (cond
-        ((and (pairp f) (equal (xa-mpat-hn f) "type") (pairp (cdr f)) (symbolp (nth 1 f)) (not (null (nth 1 f)))
-              (pairp (cdr (cdr f))))
-         (xa-mpat-alias-defs (cdr stk) (cons (cons (string-downcase (str (nth 1 f))) (nth 2 f)) acc) (+ n 1)))
+        ((and (pairp f) (equal (xa-mpat-hn f) "type") (pairp (cdr f)) (pairp (cdr (cdr f)))
+              (let ((nm (xa-def-hdr-name (nth 1 f)))) (and (symbolp nm) (not (null nm)))))
+         (xa-mpat-alias-defs (cdr stk) (cons (cons (string-downcase (str (xa-def-hdr-name (nth 1 f)))) (nth 2 f)) acc) (+ n 1)))
         ((and (pairp f) (equal (xa-mpat-hn f) "module") (xa-proper-list-p f))
          (xa-mpat-alias-defs (xa-append-fast (cdr f) (cdr stk)) acc (+ n 1)))
         (t (xa-mpat-alias-defs (cdr stk) acc (+ n 1)))))))
@@ -379778,8 +379792,8 @@ pH U2 ^ !pH0 xA8w
                              (if (null sres)
                                (xa-gtyp-narrow-env-loop rem env state dyn)
                                (xa-gtyp-narrow-env-loop rem (xa-gtyp-env-put vnm (cdr sres) env) state dyn))))))))
-                  ((and truth (vec-ref state 14))
-                   (let ((pr (xa-gtyp-tag-eq-pair c env state)))
+                  ((and truth (or (vec-ref state 14) (equal bn "eq")))
+                   (let ((pr (if (vec-ref state 14) (xa-gtyp-tag-eq-pair c env state) nil)))
                      (if (not (null pr))
                        (xa-gtyp-narrow-env-loop rem (xa-gtyp-refine-adt-var (car pr) (cdr pr) env state dyn) state dyn)
                        (xa-gtyp-narrow-env-loop rem (xa-gtyp-narrow-struct-tag-env c mset env state dyn) state dyn))))
@@ -384321,7 +384335,12 @@ pH U2 ^ !pH0 xA8w
 ;; error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 (def xa-gtyp-chk-worker-pure (hn wt state dyn)
   (let ((ft (xa-gtyp-deref wt (car dyn))))
-    (xa-gtyp-chk-worker-eff hn (if (and (pairp ft) (equal (car ft) "fn")) (xa-gtyp-fn-eff ft) nil) state)))
+    (cond
+      ((and (pairp ft) (equal (car ft) "fn"))
+       (xa-gtyp-chk-worker-eff hn (xa-gtyp-fn-eff ft) state))
+      ((xa-gtyp-or-p ft)
+       (xa-gtyp-chk-workers-pure hn (nth 1 ft) state dyn))
+      (t t))))
 
 ;; `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).
 (def xa-gtyp-chk-worker-eff (hn ef state)
@@ -384541,6 +384560,21 @@ pH U2 ^ !pH0 xA8w
   (xa-gtyp-eval-ho-bi-core hn argc args_orig arg_vals env state
     (xa-gtyp-chk-apply-unk-callee hn arg_vals args_orig env state dyn)))
 
+;; Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+(def- xa-gtyp-chk-fn-eff-list (hn ms state subst)
+  (if (null ms)
+    t
+    (let ((_ok (xa-gtyp-chk-fn-eff-val hn (car ms) state subst)))
+      (xa-gtyp-chk-fn-eff-list hn (cdr ms) state subst))))
+
+;; Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+(def- xa-gtyp-chk-fn-eff-val (hn ft state subst)
+  (let ((d (xa-gtyp-deref ft subst)))
+    (cond
+      ((and (pairp d) (equal (car d) "fn")) (xa-gtyp-chk-call-eff-allowed hn (xa-gtyp-fn-eff d) state))
+      ((xa-gtyp-or-p d) (xa-gtyp-chk-fn-eff-list hn (nth 1 d) state subst))
+      (t t))))
+
 ;; Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
 ;; enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
 ;; `fn`'s return type, and joins `init` with it via `xa-gtyp-strict-fold-acc-join`.
@@ -384601,9 +384635,7 @@ pH U2 ^ !pH0 xA8w
          (_sl (xa-gtyp-chk-strict-lam-args args_orig exps state dyn2))
          (dyn3 (xa-gtyp-refine-lambda-args hn args_orig arg_vals exps env state dyn2))
          (ft (xa-gtyp-deref (nth 0 arg_vals) (car dyn3)))
-         (_efok (if (and (pairp ft) (equal (car ft) "fn"))
-                  (xa-gtyp-chk-call-eff-allowed hn (xa-gtyp-fn-eff ft) state)
-                  t))
+         (_efok (xa-gtyp-chk-fn-eff-val hn ft state (car dyn3)))
          (tinit (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uacc (car dyn3) nil) (+ gid 2)))
          (tret (xa-gtyp-own-uv-or-nil (xa-gtyp-resolve-eval uret (car dyn3) nil) (+ gid 3)))
          (dyn4
@@ -389648,6 +389680,29 @@ pH U2 ^ !pH0 xA8w
               (cat ": argument to append expected list, got "
                 (xa-gtyp-fmt-eval d subst nil)))))))))
 
+;; True when any dereferenced type in `ts` is gradual `any` (`nil`).
+(def xa-gtyp-any-nil-p (ts subst)
+  (cond
+    ((null ts) nil)
+    ((null (xa-gtyp-deref (car ts) subst)) t)
+    (t (xa-gtyp-any-nil-p (cdr ts) subst))))
+
+;; Positional `--strict-types` `apply`/`spawn` check covering both monomorphic and generic callees: exact positional
+;; lists run `xa-gtyp-call-fn-type` so concrete and repeated-type-parameter mismatches never get swallowed, while
+;; generic callees receiving an `any` element run `xa-gtyp-chk-apply-claims` first so open variables absorb opaque `#ap`.
+(def xa-gtyp-apply-strict-pos (hn ft0 rem-vals rem-orig env state dyn)
+  (let ((ap (xa-gtyp-apply-args-opt ft0 rem-vals rem-orig env state dyn t)))
+    (if (nth 3 ap)
+      (if (and (xa-gtyp-has-uv-ge-p (nth 1 ft0) 0 (car dyn))
+               (xa-gtyp-any-nil-p (nth 0 ap) (car (nth 2 ap))))
+        (let ((dyn1 (xa-gtyp-chk-apply-claims hn rem-vals rem-orig (nth 1 ft0) env state (nth 2 ap))))
+          (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1))
+        (let* ((r0 (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state (nth 2 ap)))
+               (dyn1 (xa-gtyp-chk-apply-claims hn rem-vals rem-orig (nth 1 ft0) env state (cdr r0))))
+          (cons (car r0) dyn1)))
+      (let ((dyn1 (xa-gtyp-chk-apply-claims hn rem-vals rem-orig (nth 1 ft0) env state (nth 2 ap))))
+        (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
+
 ;; Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 ;; `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 ;; obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
@@ -389701,7 +389756,9 @@ pH U2 ^ !pH0 xA8w
               (has-vn (xa-vlu-type-has-vn-p ft0 (car dyn)))
               (is-rest (and (pairp args_orig) (symbolp (car args_orig)) (not (null (car args_orig)))
                             (not (null (xa-sb-get (cat " ?rest:" (str (car args_orig))) (vec-ref state 3))))))
-              (strict-mono (and sp (null has-vn) (null is-rest) (null (xa-gtyp-has-uv-ge-p (nth 1 ft0) 0 (car dyn)))))
+              (strict-pos (and sp (null has-vn) (null is-rest)
+                            (not (and (xa-gtyp-has-uv-ge-p (nth 1 ft0) 0 (car dyn))
+                                      (xa-gtyp-any-tp-p (cdr arg_vals) (car dyn))))))
               (_pe (if (and strict-pid-args
                             (xa-gtyp-type-has-bare-pid-p (list "values" (nth 1 ft0)) (car dyn)))
                      (error
@@ -389736,14 +389793,8 @@ pH U2 ^ !pH0 xA8w
                          (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
                   (has-vn
                    (xa-vlu-apply-vn hn ft0 args_orig arg_vals env state dyn))
-                  (strict-mono
-                   (let ((ap (xa-gtyp-apply-args-opt ft0 (cdr arg_vals) rem-orig env state dyn t)))
-                     (if (nth 3 ap)
-                       (let* ((r0 (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state (nth 2 ap)))
-                              (dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state (cdr r0))))
-                         (cons (car r0) dyn1))
-                       (let ((dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state (nth 2 ap))))
-                         (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
+                  (strict-pos
+                   (xa-gtyp-apply-strict-pos hn ft0 (cdr arg_vals) rem-orig env state dyn))
                   (t
                    (let ((bad (if (and sp (null has-vn) (null is-rest))
                                 (xa-gtyp-apply-bad-arity (xa-list-len (nth 1 ft0)) (cdr arg_vals) rem-orig env state dyn)
@@ -389872,14 +389923,17 @@ pH U2 ^ !pH0 xA8w
                    jt)))
         (cons (list "g" "vec" (list el)) dyn2)))))
 
-;; Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union when any slot carries
-;; positive effects (without negative obligations) or typed pids so effects and `(pid M)` protocols never erase to
-;; `any`, while preserving gradual `ja` (and the documented `lib/result` dynamic-index coercion) for plain values.
+;; Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union under `--strict-types`
+;; for concrete slots (or whenever any slot carries typed pids, strict newtypes, or positive effects without negative
+;; obligations), while keeping gradual `ja` (and `lib/result`'s rigid-`tp` dynamic-index coercion) otherwise.
 (def xa-gtyp-vecref-het-dyn (lits state dyn1)
   (let ((sub (car dyn1)))
     (cond
       ((not (pairp lits)) (cons nil dyn1))
-      ((or (xa-gtyp-any-typed-pid-p lits sub)
+      ((or (and (vec-ref state 10)
+                (null (xa-gtyp-any-tp-p lits sub))
+                (null (xa-gtyp-any-nil-p lits sub)))
+           (xa-gtyp-any-typed-pid-p lits sub)
            (xa-gtyp-strict-any-nt-p lits sub)
            (and (not (xa-gtyp-any-neg-p lits sub)) (xa-gtyp-type-has-eff-p lits)))
        (let* ((jr (xa-gtyp-join-list lits dyn1 (vec-ref state 10)))
@@ -390102,13 +390156,22 @@ pH U2 ^ !pH0 xA8w
       (xa-gtyp-close-or-join all state dyn1)
       (let ((_k (xa-gtyp-neg-kept-chk hn (list t0 tdef) nil state sub))) (cons nil dyn1)))))
 
-;; Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-;; typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
-;; `(at r 1)` cannot erase the result type to gradual `any`.
+;; Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, returns the exact
+;; disjoint tagged-tuple union `(or (tuple 'ok R) (tuple 'err str))` whenever the thunk has a known return type `R`
+;; (or `(tuple 'err str)` for diverging `"__err__"`), so `(at r 1)` cannot erase `R` to gradual `any` while
+;; `(if (eq (at r 0) 'ok) (at r 1) ...)` narrows `(at r 1)` cleanly to `R`.
 (def xa-gtyp-xatry-ret (ft state subst)
   (let ((d (xa-gtyp-deref ft subst)))
-    (if (and (vec-ref state 10) (pairp d) (equal (car d) "fn") (xa-gtyp-strict-keep-val-p (nth 2 d) subst))
-      (list "g" "tuple" (list "sym" (xa-gtyp-mk-or (list (xa-gtyp-resolve-eval (nth 2 d) subst nil) "str"))))
+    (if (and (vec-ref state 10) (pairp d) (equal (car d) "fn"))
+      (let ((r (xa-gtyp-deref (nth 2 d) subst)))
+        (cond
+          ((null r) "vec")
+          ((equal r "__err__") (list "g" "tuple" (list "sym:err" "str")))
+          (t
+           (let ((rr (xa-gtyp-resolve-eval (nth 2 d) subst nil)))
+             (xa-gtyp-mk-or
+               (list (list "g" "tuple" (list "sym:ok" rr))
+                     (list "g" "tuple" (list "sym:err" "str"))))))))
       "vec")))
 
 ;; Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
@@ -390237,34 +390300,68 @@ pH U2 ^ !pH0 xA8w
         nil))
     nil))
 
-;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
-;; dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+;; Extracts the lowercase symbol name from `(quote <sym>)`, or nil.
+(def xa-gtyp-quoted-sym-tag (q)
+  (if (and (pairp q) (equal (car q) 'quote) (pairp (cdr q)) (null (cdr (cdr q))) (symbolp (nth 1 q)) (not (null (nth 1 q))))
+    (string-downcase (str (nth 1 q)))
+    nil))
+
+;; Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+(def xa-gtyp-slot0-var (e env state)
+  (if (and (pairp e) (symbolp (car e))
+           (let ((bn (xa-bi-name (str (car e)))))
+             (and (or (equal bn "vec-ref") (equal bn "at"))
+                  (xa-gtyp-unshadowed-bi-p (str (car e)) env state)))
+           (equal (xa-list-len (cdr e)) 2) (symbolp (nth 1 e)) (not (null (nth 1 e))) (equal (nth 2 e) 0))
+    (str (nth 1 e))
+    nil))
+
+;; True when union member `m` is NOT a tagged tuple whose slot-0 singleton symbol provably differs from `tag`.
+(def xa-gtyp-tuple-tag-may-p (m tag subst)
+  (let ((d (xa-gtyp-deref m subst)))
+    (if (and (pairp d) (equal (car d) "g") (equal (nth 1 d) "tuple") (pairp (nth 2 d)))
+      (let ((s0 (xa-gtyp-deref (car (nth 2 d)) subst)))
+        (if (xa-sym-lit-p s0) (equal (xa-sym-lit-name s0) tag) t))
+      t)))
+
+;; Filters closed-union members `ms` to those whose slot-0 tag can equal `tag`.
+(def xa-gtyp-narrow-tuple-tag-ms (ms tag subst acc)
+  (if (null ms)
+    (reverse acc)
+    (xa-gtyp-narrow-tuple-tag-ms (cdr ms) tag subst
+      (if (xa-gtyp-tuple-tag-may-p (car ms) tag subst) (cons (car ms) acc) acc))))
+
+;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
+;; or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
 (def xa-gtyp-narrow-struct-tag-env (c mset env state dyn)
   (if (and (pairp c) (symbolp (car c)) (equal (xa-list-len (cdr c)) 2)
            (let ((rhn (str (car c))))
              (and (equal (xa-bi-name rhn) "eq") (xa-gtyp-unshadowed-bi-p rhn env state))))
     (let* ((a (nth 1 c))
            (b (nth 2 c))
-           (pr (cond
-                 ((and (pairp a) (symbolp (car a)) (equal (xa-bi-name (str (car a))) "vec-ref")
-                       (xa-gtyp-unshadowed-bi-p (str (car a)) env state)
-                       (equal (xa-list-len (cdr a)) 2) (symbolp (nth 1 a)) (equal (nth 2 a) 0))
-                  (let ((sn (xa-gtyp-quoted-struct-tag b))) (if (null sn) nil (cons (str (nth 1 a)) sn))))
-                 ((and (pairp b) (symbolp (car b)) (equal (xa-bi-name (str (car b))) "vec-ref")
-                       (xa-gtyp-unshadowed-bi-p (str (car b)) env state)
-                       (equal (xa-list-len (cdr b)) 2) (symbolp (nth 1 b)) (equal (nth 2 b) 0))
-                  (let ((sn (xa-gtyp-quoted-struct-tag a))) (if (null sn) nil (cons (str (nth 1 b)) sn))))
-                 (t nil))))
-      (if (or (null pr) (xa-sb-has-p (car pr) mset))
+           (va (xa-gtyp-slot0-var a env state))
+           (vb (if (null va) (xa-gtyp-slot0-var b env state) nil))
+           (vn (if (not (null va)) va vb))
+           (qexpr (if (not (null va)) b a))
+           (stag (if (null vn) nil (xa-gtyp-quoted-struct-tag qexpr)))
+           (qsym (if (or (null vn) (not (null stag))) nil (xa-gtyp-quoted-sym-tag qexpr))))
+      (if (or (null vn) (and (null stag) (null qsym)) (xa-sb-has-p vn mset))
         env
-        (let ((hit (xa-avl-get (car pr) (car env))))
+        (let ((hit (xa-avl-get vn (car env))))
           (if (null hit)
             env
             (let ((cur (xa-gtyp-deref-raw (cdr hit) (car dyn))))
-              (if (null (xa-gtyp-or-p cur))
-                env
-                (let ((sres (xa-gtyp-narrow-struct-type (cdr pr) cur t t t (car dyn) (vec-ref state 3))))
-                  (if (null sres) env (xa-gtyp-env-put (car pr) (cdr sres) env)))))))))
+              (cond
+                ((null (xa-gtyp-or-p cur)) env)
+                ((not (null stag))
+                 (let ((sres (xa-gtyp-narrow-struct-type stag cur t t t (car dyn) (vec-ref state 3))))
+                   (if (null sres) env (xa-gtyp-env-put vn (cdr sres) env))))
+                (t
+                 (let* ((ms (nth 1 cur))
+                        (kept (xa-gtyp-narrow-tuple-tag-ms ms qsym (car dyn) nil)))
+                   (if (and (pairp kept) (< (xa-list-len kept) (xa-list-len ms)))
+                     (xa-gtyp-env-put vn (if (null (cdr kept)) (car kept) (xa-gtyp-mk-or kept)) env)
+                     env)))))))))
     env))
 
 ;;; ============================================================================
@@ -423219,13 +423316,39 @@ pH U2 ^ !pH0 xA8w
      (xa-parse-fn-type-eff (nth 3 rawt) nil nil))
     (t nil)))
 
-;; Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
-;; union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
-(def xa-fncap-rawt-or-fn-eff (ms)
+;; True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+;; (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
+(def xa-fncap-rawt-may-be-fn-p (rawt)
+  (cond
+    ((null rawt) nil)
+    ((symbolp rawt)
+     (xa-str-in (string-downcase (str rawt)) "any" "fn" "function"))
+    ((and (pairp rawt) (xa-proper-list-p rawt) (symbolp (car rawt)))
+     (let ((hs (string-downcase (str (car rawt)))))
+       (cond
+         ((xa-str-in hs "fn" "function") t)
+         ((and (equal hs "?") (equal (xa-list-len (cdr rawt)) 1))
+          (xa-fncap-rawt-may-be-fn-p (nth 1 rawt)))
+         (t nil))))
+    (t nil)))
+
+;; Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+;; returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+(def xa-fncap-rawt-or-fn-eff-loop (ms found mask evs)
   (if (null (pairp ms))
-    nil
-    (let ((pe (xa-fncap-rawt-fn-eff (car ms))))
-      (if (null pe) (xa-fncap-rawt-or-fn-eff (cdr ms)) pe))))
+    (if found (list "eff" mask evs) nil)
+    (let* ((m (car ms))
+           (pe (xa-fncap-rawt-fn-eff m)))
+      (cond
+        ((not (null pe))
+         (xa-fncap-rawt-or-fn-eff-loop (cdr ms) t (fxor mask (nth 1 pe)) (xa-fncap-union-caps (nth 2 pe) evs)))
+        ((xa-fncap-rawt-may-be-fn-p m) nil)
+        (t (xa-fncap-rawt-or-fn-eff-loop (cdr ms) found mask evs))))))
+
+;; Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+;; member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+(def xa-fncap-rawt-or-fn-eff (ms)
+  (xa-fncap-rawt-or-fn-eff-loop ms nil 0 nil))
 
 ;; Builds initial lexical binding map `bnd0` mapping each parameter to `("eff" mask evars)` if effect-annotated,
 ;; to `("eff" mask evars "cont")` if it is a CONTAINER of effect-polymorphic callbacks, else `t`. A `"cont"`

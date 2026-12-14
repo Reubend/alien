@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 182 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1444,11 +1444,22 @@ function xaNtAllKnownP(ms) {
   }
 }
 
+/** True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping). */
+function xaNtMemberInP(a, m2) {
+  if ((m2 === null)) {
+    return null;
+  } else if ((al_equal(a, head(m2)) || al_truthy(xaSymMonoCompatP(a, head(m2))))) {
+    return true;
+  } else {
+    return xaNtMemberInP(a, tail(m2));
+  }
+}
+
 /** True when the member lists share a member. */
 function xaNtCommonP(m1, m2) {
   if ((m1 === null)) {
     return null;
-  } else if (al_truthy(member(head(m1), m2))) {
+  } else if (al_truthy(xaNtMemberInP(head(m1), m2))) {
     return true;
   } else {
     return xaNtCommonP(tail(m1), m2);
@@ -2149,8 +2160,8 @@ function xaNtGcode(t0, dyn, st) {
   const d = xaGtypDeref(t0, head(dyn));
   if ((pairp(d) && al_equal(head(d), "?"))) {
     return cons(sym("or"), cons("nil", xaNtGcodeList([nth(1n, d)], dyn, st, null)));
-  } else if ((pairp(d) && al_equal(head(d), "or"))) {
-    return cons(sym("or"), xaNtGcodeList(tail(d), dyn, st, null));
+  } else if ((pairp(d) && al_equal(head(d), "or") && pairp(tail(d)))) {
+    return cons(sym("or"), xaNtGcodeList(nth(1n, d), dyn, st, null));
   } else {
     return xaNtGmemberCode(d, st);
   }

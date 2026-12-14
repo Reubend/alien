@@ -1870,8 +1870,8 @@ function xaGtypNarrowEnvLoop(stk, env, state, dyn) {
                 }
               }
             }
-          } else if ((al_truthy(truth) && al_truthy(al_vec_ref(state, 14n)))) {
-            const pr = xaGtypTagEqPair(c, env, state);
+          } else if ((al_truthy(truth) && (al_truthy(al_vec_ref(state, 14n)) || al_equal(bn, "eq")))) {
+            const pr = (al_truthy(al_vec_ref(state, 14n)) ? xaGtypTagEqPair(c, env, state) : null);
             if ((!(pr === null))) {
               return xaGtypNarrowEnvLoop(rem, xaGtypRefineAdtVar(head(pr), tail(pr), env, state, dyn), state, dyn);
             } else {

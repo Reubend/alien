@@ -351,7 +351,12 @@ def xae_smv_dup_loop(stk, seen, alts, allow_adt, tbl, brcnt: int, orsteps: int, 
             hn = string_downcase(str(head(p)))
             if (not al_truthy(xae_proper_list_p(tail(p)))):
                 return xae_raise(("match: invalid or pattern" if al_equal(hn, "or") else "match: invalid pattern list"))
-            elif (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
+            elif al_equal(hn, "quote"):
+                if (pairp(tail(p)) and (tail(tail(p)) is None)):
+                    return xae_smv_dup_loop(rem, seen, alts, allow_adt, tbl, brcnt, orsteps, nsteps)
+                else:
+                    return xae_raise("Match error: quote pattern expects 1 argument")
+            elif al_equal(hn, "__xa_vec_lit"):
                 return xae_smv_dup_loop(rem, seen, alts, allow_adt, tbl, brcnt, orsteps, nsteps)
             elif al_equal(hn, ":"):
                 sub = (cons(head(tail(p)), rem) if pairp(tail(p)) else rem)

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 71 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 73 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_gtyp_eval_ho_bi/7, xa_gtyp_eval_ho_bi_core/7, xa_gtyp_ho_het_chk/4, xa_gtyp_apply_call/7, xa_gtyp_collect_uvs_loop/2, xa_gtyp_erase_uvset_eval/3, xa_gtyp_erase_uvset_cont/3, xa_gtyp_occ_bot_loop/4, xa_gtyp_occ_unknown/2, xa_gtyp_bot_qs/4, xa_gtyp_marker_tmap/2, xa_gtyp_tmap_names/1, xa_gtyp_fn_tparam_tmap/4, xa_gtyp_probe_body/9, xa_gtyp_tmap_merge/3, xa_gtyp_pres_qs/12, xa_gtyp_flags_round/9, xa_gtyp_flags_fix/9, xa_gtyp_flags_clear/2, xa_gtyp_flags_seed/2, xa_gtyp_flag_cands/6, xa_gtyp_flag_cands_idx/7, xa_gtyp_call_ret_tmap/6, xa_gtyp_call_ret_bot/2, xa_gtyp_call_ret_pres/5, xa_gtyp_erase_call_uvs/2, xa_gtyp_par_vec_slots/3, xa_gtyp_vecset_strict_exps/3, xa_gtyp_gen_union_all_err_p/1, xa_gtyp_gen_union_has_vals_p/1, xa_gtyp_gen_union_join_vals/3, xa_gtyp_gen_union_fits_p/3, xa_gtyp_gen_union_eval/5, xa_gtyp_gen_union_try/4, xa_gtyp_chk_bot_sinks/5, xa_gtyp_apply_call_val/6, xa_gtyp_push_case_items/6, xa_gtyp_case_has_def_p/2, xa_typ_mut_bytes_arg_type/3, xa_gtyp_never_nil_p/1, xa_gtyp_never_nil_all_p/1, xa_gtyp_cond_local_never_nil_p/4, xa_gtyp_ja_wash_p/3, xa_gtyp_join_nonexh/2, xa_gtyp_eval_cond/8, xa_gtyp_join_cond_arms/7, xa_gtyp_push_pairs_env_loop/3, xa_gtyp_push_pairs_env/2, xa_gtyp_short_circuit_items/6, xa_gtyp_tail_lambda_p/1, xa_gtyp_last_elt/1, xa_gtyp_push_clause_tails/2, xa_gtyp_eval_discard_args/5, xa_gtyp_eval_escape/6, xa_gtyp_mfld_spec/1, xa_gtyp_eval_mfld/6, xa_gtyp_eval_uniq/5, xa_gtyp_try_atom_val/2]).
 
@@ -14,6 +14,28 @@ xa_gtyp_eval_ho_bi(Hn, Argc, ArgsOrig, ArgVals, Env, State, Dyn) ->
         State,
         xa_gtyp_chk_apply_unk_callee(Hn, ArgVals, ArgsOrig, Env, State, Dyn)
     ).
+
+%% Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+% local
+xa_gtyp_chk_fn_eff_list(Hn, Ms, State, Subst) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> true;
+        false ->
+            _Ok = xa_gtyp_chk_fn_eff_val(Hn, al_car(Ms), State, Subst),
+            xa_gtyp_chk_fn_eff_list(Hn, al_cdr(Ms), State, Subst)
+    end.
+
+%% Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+% local
+xa_gtyp_chk_fn_eff_val(Hn, Ft, State, Subst) ->
+    D = xa_gtyp_deref(Ft, Subst),
+    case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "fn")) of
+        true -> xa_gtyp_chk_call_eff_allowed(Hn, xa_gtyp_fn_eff(D), State);
+        false -> case al_truthy(xa_gtyp_or_p(D)) of
+            true -> xa_gtyp_chk_fn_eff_list(Hn, al_nth(1, D), State, Subst);
+            false -> true
+        end
+    end.
 
 %% Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
 %% enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
@@ -75,10 +97,7 @@ xa_gtyp_apply_map_fold(Hn, ArgsOrig, ArgVals, Env, State, Dyn) ->
     _Sl = xa_gtyp_chk_strict_lam_args(ArgsOrig, Exps, State, Dyn2),
     Dyn3 = xa_gtyp_refine_lambda_args(Hn, ArgsOrig, ArgVals, Exps, Env, State, Dyn2),
     Ft = xa_gtyp_deref(al_nth(0, ArgVals), al_car(Dyn3)),
-    _Efok = case ((is_list(Ft) andalso Ft =/= []) andalso (al_car(Ft) =:= "fn")) of
-        true -> xa_gtyp_chk_call_eff_allowed(Hn, xa_gtyp_fn_eff(Ft), State);
-        false -> true
-    end,
+    _Efok = xa_gtyp_chk_fn_eff_val(Hn, Ft, State, al_car(Dyn3)),
     Tinit = xa_gtyp_own_uv_or_nil(xa_gtyp_resolve_eval(Uacc, al_car(Dyn3), nil), (Gid + 2)),
     Tret = xa_gtyp_own_uv_or_nil(xa_gtyp_resolve_eval(Uret, al_car(Dyn3), nil), (Gid + 3)),
     Dyn4 = case ((not (Tret =:= nil orelse Tret =:= [])) andalso (not (Tret =:= "__err__"))) of

@@ -213,7 +213,10 @@ xa_mac_pt_eval(Pat, Vexpr, AllowAdt, Kstk, Stbl, Gid) ->
                                 false ->
                                     Hn = string:lowercase(al_str(Hd)),
                                     case (Hn =:= "quote") of
-                                        true -> xa_mac_pt_cont(xa_mac_pt_quote(Pat, al_car(Args), Vexpr), AllowAdt, Kstk, Stbl, Gid);
+                                        true -> case ((is_list(Args) andalso Args =/= []) andalso al_null(al_cdr(Args))) of
+                                            true -> xa_mac_pt_cont(xa_mac_pt_quote(Pat, al_car(Args), Vexpr), AllowAdt, Kstk, Stbl, Gid);
+                                            false -> error("Match error: quote pattern expects 1 argument")
+                                        end;
                                         false -> case (Hn =:= "__xa_vec_lit") of
                                             true -> xa_mac_pt_cont(['__xa_b_equal', Vexpr, Pat], AllowAdt, Kstk, Stbl, Gid);
                                             false -> case (Hn =:= "list") of
@@ -2428,37 +2431,43 @@ xa_mac_pat_dup_loop(Stk, Seen, Alts, AllowAdt, Stbl, Brcnt, Orsteps, Steps) ->
     true -> "match: invalid or pattern";
     false -> "match: invalid pattern list"
 end);
-                                        false -> case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
-                                            true -> xa_mac_pat_dup_loop(Rem, Seen, Alts, AllowAdt, Stbl, Brcnt, Orsteps, Nsteps);
-                                            false -> case (Hn =:= "or") of
-                                                true -> Nos = (Orsteps + 1),
-                                                case (Nos > 512) of
-                                                    true -> error("Match error: pattern or-expansion limit exceeded");
-                                                    false -> case al_null(al_cdr(P)) of
-                                                        true -> xa_mac_pat_dup_loop(Rem, Seen, Alts, AllowAdt, Stbl, Brcnt, Nos, Nsteps);
-                                                        false -> Pr = xa_mac_pat_dup_push_or(al_cdr(al_cdr(P)), Rem, Seen, Alts, Brcnt),
-                                                        xa_mac_pat_dup_loop(
-                                                            al_cons(al_car(al_cdr(P)), Rem),
-                                                            Seen,
-                                                            al_car(Pr),
-                                                            AllowAdt,
-                                                            Stbl,
-                                                            al_cdr(Pr),
-                                                            Nos,
-                                                            Nsteps
-                                                        )
-                                                    end
-                                                end;
-                                                false -> xa_mac_pat_dup_loop(
-                                                    xa_rev_prepend(al_cdr(P), Rem),
-                                                    Seen,
-                                                    Alts,
-                                                    AllowAdt,
-                                                    Stbl,
-                                                    Brcnt,
-                                                    Orsteps,
-                                                    Nsteps
-                                                )
+                                        false -> case (Hn =:= "quote") of
+                                            true -> case (al_pairp(al_cdr(P)) andalso al_null(al_cdr(al_cdr(P)))) of
+                                                true -> xa_mac_pat_dup_loop(Rem, Seen, Alts, AllowAdt, Stbl, Brcnt, Orsteps, Nsteps);
+                                                false -> error("Match error: quote pattern expects 1 argument")
+                                            end;
+                                            false -> case (Hn =:= "__xa_vec_lit") of
+                                                true -> xa_mac_pat_dup_loop(Rem, Seen, Alts, AllowAdt, Stbl, Brcnt, Orsteps, Nsteps);
+                                                false -> case (Hn =:= "or") of
+                                                    true -> Nos = (Orsteps + 1),
+                                                    case (Nos > 512) of
+                                                        true -> error("Match error: pattern or-expansion limit exceeded");
+                                                        false -> case al_null(al_cdr(P)) of
+                                                            true -> xa_mac_pat_dup_loop(Rem, Seen, Alts, AllowAdt, Stbl, Brcnt, Nos, Nsteps);
+                                                            false -> Pr = xa_mac_pat_dup_push_or(al_cdr(al_cdr(P)), Rem, Seen, Alts, Brcnt),
+                                                            xa_mac_pat_dup_loop(
+                                                                al_cons(al_car(al_cdr(P)), Rem),
+                                                                Seen,
+                                                                al_car(Pr),
+                                                                AllowAdt,
+                                                                Stbl,
+                                                                al_cdr(Pr),
+                                                                Nos,
+                                                                Nsteps
+                                                            )
+                                                        end
+                                                    end;
+                                                    false -> xa_mac_pat_dup_loop(
+                                                        xa_rev_prepend(al_cdr(P), Rem),
+                                                        Seen,
+                                                        Alts,
+                                                        AllowAdt,
+                                                        Stbl,
+                                                        Brcnt,
+                                                        Orsteps,
+                                                        Nsteps
+                                                    )
+                                                end
                                             end
                                         end
                                     end

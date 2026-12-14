@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 73 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -413,6 +413,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
 
+[[nodiscard]] AlVal xa_gtyp_chk_fn_eff_val(auto hn, auto ft, auto state, auto subst);
 [[nodiscard]] AlVal xa_gtyp_eval_ho_bi_core(auto hn, auto argc, auto args_orig, auto arg_vals, auto env, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_ho_het_chk(auto hn, auto tc, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_erase_uvset_cont(auto val, auto uvset, auto kstk);
@@ -451,6 +452,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     state,
     xa_gtyp_chk_apply_unk_callee(hn, arg_vals, args_orig, env, state, dyn)
   );
+}
+
+/// Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+// local
+[[nodiscard]] AlVal xa_gtyp_chk_fn_eff_list(auto hn, auto ms, auto state, auto subst) {
+  if (al_is_null(ms)) {
+    return true;
+  } else {
+    [[maybe_unused]] const auto _ok = xa_gtyp_chk_fn_eff_val(hn, al_head(ms), state, subst);
+    return xa_gtyp_chk_fn_eff_list(hn, al_tail(ms), state, subst);
+  }
+}
+
+/// Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+// local
+[[nodiscard]] AlVal xa_gtyp_chk_fn_eff_val(auto hn, auto ft, auto state, auto subst) {
+  const auto d = xa_gtyp_deref(ft, subst);
+  if (al_is_pair(d) && al_equal(al_head(d), "fn")) {
+    return xa_gtyp_chk_call_eff_allowed(hn, xa_gtyp_fn_eff(d), state);
+  } else if (al_truthy(xa_gtyp_or_p(d))) {
+    return xa_gtyp_chk_fn_eff_list(hn, al_nth(int64_t{1}, d), state, subst);
+  } else {
+    return true;
+  }
 }
 
 /// Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
@@ -512,7 +537,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   [[maybe_unused]] const auto _sl = xa_gtyp_chk_strict_lam_args(args_orig, exps, state, dyn2);
   const auto dyn3 = xa_gtyp_refine_lambda_args(hn, args_orig, arg_vals, exps, env, state, dyn2);
   const auto ft = xa_gtyp_deref(al_nth(int64_t{0}, arg_vals), al_head(dyn3));
-  [[maybe_unused]] const auto _efok = al_if((al_is_pair(ft) && al_equal(al_head(ft), "fn")), [&]() { return xa_gtyp_chk_call_eff_allowed(hn, xa_gtyp_fn_eff(ft), state); }, [&]() { return true; });
+  [[maybe_unused]] const auto _efok = xa_gtyp_chk_fn_eff_val(hn, ft, state, al_head(dyn3));
   const auto tinit = xa_gtyp_own_uv_or_nil(
     xa_gtyp_resolve_eval(uacc, al_head(dyn3), nullptr),
     (gid + int64_t{2})

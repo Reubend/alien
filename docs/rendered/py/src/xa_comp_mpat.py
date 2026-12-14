@@ -2535,7 +2535,8 @@ def xa_mpat_ref_mark(forms, rtab):
     else:
         return xa_mpat_ref_mark_eval(forms, xa_mpat_ref_closure(xa_mpat_alias_defs(forms, None, 0), rtab, 0), None)
 
-# `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+# `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+# or in a module body.
 def xa_mpat_alias_defs(stk, acc, n):
     if ((stk is None) or (n > 1000000)):
         return acc
@@ -2544,10 +2545,9 @@ def xa_mpat_alias_defs(stk, acc, n):
         if (pairp(f) and
             al_equal(xa_mpat_hn(f), "type") and
             pairp(tail(f)) and
-            symbolp(nth(1, f)) and
-            (not (nth(1, f) is None)) and
-            pairp(tail(tail(f)))):
-            return xa_mpat_alias_defs(tail(stk), cons(cons(string_downcase(str(nth(1, f))), nth(2, f)), acc), (n + 1))
+            pairp(tail(tail(f))) and
+            al_truthy((lambda nm: (symbolp(nm) and al_bool((not (nm is None)))))(xa_def_hdr_name(nth(1, f))))):
+            return xa_mpat_alias_defs(tail(stk), cons(cons(string_downcase(str(xa_def_hdr_name(nth(1, f)))), nth(2, f)), acc), (n + 1))
         elif (pairp(f) and al_equal(xa_mpat_hn(f), "module") and al_truthy(xa_proper_list_p(f))):
             return xa_mpat_alias_defs(xa_append_fast(tail(f), tail(stk)), acc, (n + 1))
         else:

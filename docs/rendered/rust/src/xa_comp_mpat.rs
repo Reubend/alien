@@ -2928,7 +2928,8 @@ pub fn xa_mpat_ref_mark(forms: Val, rtab: Val) -> Val {
     }
 }
 
-/// `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+/// `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+/// or in a module body.
 pub fn xa_mpat_alias_defs(stk: Val, acc: Val, n: Val) -> Val {
     if (stk.is_none() || (n > 1000000)) {
         acc
@@ -2937,10 +2938,12 @@ pub fn xa_mpat_alias_defs(stk: Val, acc: Val, n: Val) -> Val {
         if (pairp(f) &&
             (xa_mpat_hn(f) == "type") &&
             pairp(tail(f)) &&
-            symbolp(nth(1, f)) &&
-            (!((nth(1, f)).is_none())) &&
-            pairp(tail(tail(f)))) {
-            xa_mpat_alias_defs(tail(stk), cons(cons(string_downcase((nth(1, f)).to_string()), nth(2, f)), acc), (n + 1))
+            pairp(tail(tail(f))) &&
+            al_truthy(&({
+                let nm = xa_def_hdr_name(nth(1, f));
+                (symbolp(nm) && (!nm.is_none()))
+            }))) {
+            xa_mpat_alias_defs(tail(stk), cons(cons(string_downcase((xa_def_hdr_name(nth(1, f))).to_string()), nth(2, f)), acc), (n + 1))
         } else if (pairp(f) && (xa_mpat_hn(f) == "module") && al_truthy(&(xa_proper_list_p(f)))) {
             xa_mpat_alias_defs(xa_append_fast(tail(f), tail(stk)), acc, (n + 1))
         } else {

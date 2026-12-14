@@ -401,7 +401,11 @@ func xaMacPtEval(pat any, vexpr any, allowAdt any, kstk any, stbl any, gid any) 
 		} else {
 			hn := stringDowncase(alStr(hd))
 			if alEqual(hn, "quote") {
-				return xaMacPtCont(xaMacPtQuote(pat, alHead(args), vexpr), allowAdt, kstk, stbl, gid)
+				if (pairp(args) && (alTail(args) == nil)) {
+					return xaMacPtCont(xaMacPtQuote(pat, alHead(args), vexpr), allowAdt, kstk, stbl, gid)
+				} else {
+					panic("Match error: quote pattern expects 1 argument")
+				}
 			} else if alEqual(hn, "__xa_vec_lit") {
 				return xaMacPtCont([]any{alSym("__xa_b_equal"), vexpr, pat}, allowAdt, kstk, stbl, gid)
 			} else if alEqual(hn, "list") {
@@ -2468,7 +2472,13 @@ func xaMacPatDupLoop(stk any, seen any, alts any, allowAdt any, stbl any, brcnt 
 					hn := stringDowncase(alStr(hd))
 					if (xaProperListP(alTail(p)) == nil) {
 						panic(func() any { if alEqual(hn, "or") { return "match: invalid or pattern" }; return "match: invalid pattern list" }())
-					} else if (alEqual(hn, "quote") || alEqual(hn, "__xa_vec_lit")) {
+					} else if alEqual(hn, "quote") {
+						if (pairp(alTail(p)) && (alTail(alTail(p)) == nil)) {
+							return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps)
+						} else {
+							panic("Match error: quote pattern expects 1 argument")
+						}
+					} else if alEqual(hn, "__xa_vec_lit") {
 						return xaMacPatDupLoop(rem, seen, alts, allowAdt, stbl, brcnt, orsteps, nsteps)
 					} else if alEqual(hn, "or") {
 						nos := (orsteps + 1)

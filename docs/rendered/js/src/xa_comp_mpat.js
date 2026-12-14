@@ -2921,7 +2921,10 @@ function xaMpatRefMark(forms, rtab) {
   }
 }
 
-/** `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body. */
+/**
+ * `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+ * or in a module body.
+ */
 function xaMpatAliasDefs(stk, acc, n) {
   if (((stk === null) || (n > 1000000n))) {
     return acc;
@@ -2930,10 +2933,12 @@ function xaMpatAliasDefs(stk, acc, n) {
     if ((pairp(f) &&
       al_equal(xaMpatHn(f), "type") &&
       pairp(tail(f)) &&
-      symbolp(nth(1n, f)) &&
-      (!(nth(1n, f) === null)) &&
-      pairp(tail(tail(f))))) {
-      return xaMpatAliasDefs(tail(stk), cons(cons(stringDowncase(al_str(nth(1n, f))), nth(2n, f)), acc), (n + 1n));
+      pairp(tail(tail(f))) &&
+      al_truthy((() => {
+        const nm = xaDefHdrName(nth(1n, f));
+        return (symbolp(nm) && al_bool((!(nm === null))));
+      })()))) {
+      return xaMpatAliasDefs(tail(stk), cons(cons(stringDowncase(al_str(xaDefHdrName(nth(1n, f)))), nth(2n, f)), acc), (n + 1n));
     } else if ((pairp(f) && al_equal(xaMpatHn(f), "module") && al_truthy(xaProperListP(f)))) {
       return xaMpatAliasDefs(xaAppendFast(tail(f), tail(stk)), acc, (n + 1n));
     } else {

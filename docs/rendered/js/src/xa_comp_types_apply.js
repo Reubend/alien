@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 73 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -55,6 +55,30 @@ function xaGtypEvalHoBi(hn, argc, args_orig, arg_vals, env, state, dyn) {
   return xaGtypEvalHoBiCore(hn, argc, args_orig, arg_vals, env, state, xaGtypChkApplyUnkCallee(hn, arg_vals, args_orig, env, state, dyn));
 }
 
+/** Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`. */
+// local
+function xaGtypChkFnEffList(hn, ms, state, subst) {
+  if ((ms === null)) {
+    return true;
+  } else {
+    const _ok = xaGtypChkFnEffVal(hn, head(ms), state, subst);
+    return xaGtypChkFnEffList(hn, tail(ms), state, subst);
+  }
+}
+
+/** Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`. */
+// local
+function xaGtypChkFnEffVal(hn, ft, state, subst) {
+  const d = xaGtypDeref(ft, subst);
+  if ((pairp(d) && al_equal(head(d), "fn"))) {
+    return xaGtypChkCallEffAllowed(hn, xaGtypFnEff(d), state);
+  } else if (al_truthy(xaGtypOrP(d))) {
+    return xaGtypChkFnEffList(hn, nth(1n, d), state, subst);
+  } else {
+    return true;
+  }
+}
+
 /**
  * Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
  * enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
@@ -108,11 +132,7 @@ function xaGtypApplyMapFold(hn, args_orig, arg_vals, env, state, dyn) {
   const _sl = xaGtypChkStrictLamArgs(args_orig, exps, state, dyn2);
   const dyn3 = xaGtypRefineLambdaArgs(hn, args_orig, arg_vals, exps, env, state, dyn2);
   const ft = xaGtypDeref(nth(0n, arg_vals), head(dyn3));
-  const _efok = (
-    (pairp(ft) && al_equal(head(ft), "fn"))
-      ? xaGtypChkCallEffAllowed(hn, xaGtypFnEff(ft), state)
-      : true
-  );
+  const _efok = xaGtypChkFnEffVal(hn, ft, state, head(dyn3));
   const tinit = xaGtypOwnUvOrNil(xaGtypResolveEval(uacc, head(dyn3), null), (gid + 2n));
   const tret = xaGtypOwnUvOrNil(xaGtypResolveEval(uret, head(dyn3), null), (gid + 3n));
   const dyn4 = (

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 73 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -163,6 +163,30 @@ func xaGtypEvalHoBi(hn any, argc any, args_orig any, arg_vals any, env any, stat
 	)
 }
 
+// Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+// local
+func xaGtypChkFnEffList(hn any, ms any, state any, subst any) any {
+	if (ms == nil) {
+		return true
+	} else {
+		_ok := xaGtypChkFnEffVal(hn, alHead(ms), state, subst)
+		return xaGtypChkFnEffList(hn, alTail(ms), state, subst)
+	}
+}
+
+// Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+// local
+func xaGtypChkFnEffVal(hn any, ft any, state any, subst any) any {
+	d := xaGtypDeref(ft, subst)
+	if (pairp(d) && alEqual(alHead(d), "fn")) {
+		return xaGtypChkCallEffAllowed(hn, xaGtypFnEff(d), state)
+	} else if alTruthy(xaGtypOrP(d)) {
+		return xaGtypChkFnEffList(hn, nth(1, d), state, subst)
+	} else {
+		return true
+	}
+}
+
 // Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
 // enforces callback effect bounds and `--strict-types` pid/record soundness, checks the second fold step with
 // `fn`'s return type, and joins `init` with it via `xa-gtyp-strict-fold-acc-join`.
@@ -218,7 +242,7 @@ func xaGtypApplyMapFold(hn any, args_orig any, arg_vals any, env any, state any,
 	_sl := xaGtypChkStrictLamArgs(args_orig, exps, state, dyn2)
 	dyn3 := xaGtypRefineLambdaArgs(hn, args_orig, arg_vals, exps, env, state, dyn2)
 	ft := xaGtypDeref(nth(0, arg_vals), alHead(dyn3))
-	_efok := func() any { if (pairp(ft) && alEqual(alHead(ft), "fn")) { return xaGtypChkCallEffAllowed(hn, xaGtypFnEff(ft), state) }; return true }()
+	_efok := xaGtypChkFnEffVal(hn, ft, state, alHead(dyn3))
 	tinit := xaGtypOwnUvOrNil(xaGtypResolveEval(uacc, alHead(dyn3), nil), (gid + 2))
 	tret := xaGtypOwnUvOrNil(xaGtypResolveEval(uret, alHead(dyn3), nil), (gid + 3))
 	dyn4 := func() any {

@@ -1780,8 +1780,8 @@ pub fn xa_gtyp_narrow_env_loop(stk: Val, env: Val, state: Val, dyn_: Val) -> Val
                             }
                         }
                     }
-                } else if (al_truthy(&(truth)) && al_truthy(&(state[14]))) {
-                    let pr = xa_gtyp_tag_eq_pair(c, env, state);
+                } else if (al_truthy(&(truth)) && (al_truthy(&(state[14])) || (bn == "eq"))) {
+                    let pr = (if al_truthy(&(state[14])) { xa_gtyp_tag_eq_pair(c, env, state) } else { None });
                     if (!pr.is_none()) {
                         xa_gtyp_narrow_env_loop(rem, xa_gtyp_refine_adt_var(head(pr), tail(pr), env, state, dyn_), state, dyn_)
                     } else {

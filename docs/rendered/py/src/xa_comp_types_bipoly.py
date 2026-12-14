@@ -3081,7 +3081,12 @@ def xa_gtyp_refine_lambda_args(hn, args_orig, arg_vals, exps, env, state, dyn):
 # error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 def xa_gtyp_chk_worker_pure(hn, wt, state, dyn):
     ft = xa_gtyp_deref(wt, head(dyn))
-    return xa_gtyp_chk_worker_eff(hn, (xa_gtyp_fn_eff(ft) if (pairp(ft) and al_equal(head(ft), "fn")) else None), state)
+    if (pairp(ft) and al_equal(head(ft), "fn")):
+        return xa_gtyp_chk_worker_eff(hn, xa_gtyp_fn_eff(ft), state)
+    elif al_truthy(xa_gtyp_or_p(ft)):
+        return xa_gtyp_chk_workers_pure(hn, nth(1, ft), state, dyn)
+    else:
+        return True
 
 # `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).
 def xa_gtyp_chk_worker_eff(hn, ef, state):

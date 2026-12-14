@@ -3342,7 +3342,8 @@ xa_mpat_ref_mark(Forms, Rtab) ->
         false -> xa_mpat_ref_mark_eval(Forms, xa_mpat_ref_closure(xa_mpat_alias_defs(Forms, nil, 0), Rtab, 0), nil)
     end.
 
-%% `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+%% `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+%% or in a module body.
 xa_mpat_alias_defs(Stk, Acc, N) ->
     case ((Stk =:= nil orelse Stk =:= []) orelse (N > 1000000)) of
         true -> Acc;
@@ -3351,12 +3352,14 @@ xa_mpat_alias_defs(Stk, Acc, N) ->
             case ((is_list(F) andalso F =/= []) andalso
                 (xa_mpat_hn(F) =:= "type") andalso
                 al_pairp(al_cdr(F)) andalso
-                is_atom(al_nth(1, F)) andalso
-                (not al_null(al_nth(1, F))) andalso
-                al_pairp(al_cdr(al_cdr(F)))) of
+                al_pairp(al_cdr(al_cdr(F))) andalso
+                al_truthy(begin
+                    Nm = xa_def_hdr_name(al_nth(1, F)),
+                    (is_atom(Nm) andalso (not (Nm =:= nil orelse Nm =:= [])))
+                end)) of
                 true -> xa_mpat_alias_defs(
                     al_cdr(Stk),
-                    al_cons(al_cons(string:lowercase(al_str(al_nth(1, F))), al_nth(2, F)), Acc),
+                    al_cons(al_cons(string:lowercase(al_str(xa_def_hdr_name(al_nth(1, F)))), al_nth(2, F)), Acc),
                     (N + 1)
                 );
                 false -> case ((is_list(F) andalso F =/= []) andalso

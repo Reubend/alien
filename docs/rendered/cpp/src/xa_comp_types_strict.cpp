@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 127 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2864,6 +2864,86 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// True when any dereferenced type in `ts` is gradual `any` (`nil`).
+[[nodiscard]] AlVal xa_gtyp_any_nil_p(auto ts, auto subst) {
+  if (al_is_null(ts)) {
+    return nullptr;
+  } else if (al_is_null(xa_gtyp_deref(al_head(ts), subst))) {
+    return true;
+  } else {
+    return xa_gtyp_any_nil_p(al_tail(ts), subst);
+  }
+}
+
+/// Positional `--strict-types` `apply`/`spawn` check covering both monomorphic and generic callees: exact positional
+/// lists run `xa-gtyp-call-fn-type` so concrete and repeated-type-parameter mismatches never get swallowed, while
+/// generic callees receiving an `any` element run `xa-gtyp-chk-apply-claims` first so open variables absorb opaque `#ap`.
+[[nodiscard]] AlVal xa_gtyp_apply_strict_pos(auto hn, auto ft0, auto rem_vals, auto rem_orig, auto env, auto state, auto dyn) {
+  const auto ap = xa_gtyp_apply_args_opt(ft0, rem_vals, rem_orig, env, state, dyn, true);
+  if (al_truthy(al_nth(int64_t{3}, ap))) {
+    if (al_truthy(xa_gtyp_has_uv_ge_p(al_nth(int64_t{1}, ft0), int64_t{0}, al_head(dyn))) &&
+      al_truthy(xa_gtyp_any_nil_p(al_nth(int64_t{0}, ap), al_head(al_nth(int64_t{2}, ap))))) {
+      const auto dyn1 = xa_gtyp_chk_apply_claims(
+        hn,
+        rem_vals,
+        rem_orig,
+        al_nth(int64_t{1}, ft0),
+        env,
+        state,
+        al_nth(int64_t{2}, ap)
+      );
+      return xa_gtyp_call_fn_type(
+        hn,
+        ft0,
+        al_nth(int64_t{0}, ap),
+        al_nth(int64_t{1}, ap),
+        env,
+        state,
+        dyn1
+      );
+    } else {
+      const auto r0 = xa_gtyp_call_fn_type(
+        hn,
+        ft0,
+        al_nth(int64_t{0}, ap),
+        al_nth(int64_t{1}, ap),
+        env,
+        state,
+        al_nth(int64_t{2}, ap)
+      );
+      const auto dyn1 = xa_gtyp_chk_apply_claims(
+        hn,
+        rem_vals,
+        rem_orig,
+        al_nth(int64_t{1}, ft0),
+        env,
+        state,
+        al_tail(r0)
+      );
+      return al_cons(al_head(r0), dyn1);
+    }
+  } else {
+    const auto dyn1 = xa_gtyp_chk_apply_claims(
+      hn,
+      rem_vals,
+      rem_orig,
+      al_nth(int64_t{1}, ft0),
+      env,
+      state,
+      al_nth(int64_t{2}, ap)
+    );
+    return xa_gtyp_call_fn_type(
+      hn,
+      ft0,
+      al_nth(int64_t{0}, ap),
+      al_nth(int64_t{1}, ap),
+      env,
+      state,
+      dyn1
+    );
+  }
+}
+
 /// Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 /// `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 /// obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
@@ -2938,12 +3018,13 @@ inline std::string al_string_downcase(std::string s) {
       al_is_sym(al_head(args_orig)) &&
       (!al_is_null(al_head(args_orig))) &&
       (!(al_is_null(xa_sb_get(al_cat(" ?rest:", al_str(al_head(args_orig))), al_at_c<3>(state))))));
-    const auto strict_mono = al_and(
+    const auto strict_pos = al_and(
       sp,
       [&]() -> AlVal {
         return (al_is_null(has_vn) &&
           al_is_null(is_rest) &&
-          al_is_null(xa_gtyp_has_uv_ge_p(al_nth(int64_t{1}, ft0), int64_t{0}, al_head(dyn))));
+          (!(al_truthy(xa_gtyp_has_uv_ge_p(al_nth(int64_t{1}, ft0), int64_t{0}, al_head(dyn))) &&
+            al_truthy(xa_gtyp_any_tp_p(al_tail(arg_vals), al_head(dyn))))));
       }
     );
     [[maybe_unused]] const auto _pe = [&]() -> AlVal {
@@ -3009,48 +3090,8 @@ inline std::string al_string_downcase(std::string s) {
         }
       } else if (al_truthy(has_vn)) {
         return xa_vlu_apply_vn(hn, ft0, args_orig, arg_vals, env, state, dyn);
-      } else if (al_truthy(strict_mono)) {
-        const auto ap = xa_gtyp_apply_args_opt(ft0, al_tail(arg_vals), rem_orig, env, state, dyn, true);
-        if (al_truthy(al_nth(int64_t{3}, ap))) {
-          const auto r0 = xa_gtyp_call_fn_type(
-            hn,
-            ft0,
-            al_nth(int64_t{0}, ap),
-            al_nth(int64_t{1}, ap),
-            env,
-            state,
-            al_nth(int64_t{2}, ap)
-          );
-          const auto dyn1 = xa_gtyp_chk_apply_claims(
-            hn,
-            al_tail(arg_vals),
-            rem_orig,
-            al_nth(int64_t{1}, ft0),
-            env,
-            state,
-            al_tail(r0)
-          );
-          return al_cons(al_head(r0), dyn1);
-        } else {
-          const auto dyn1 = xa_gtyp_chk_apply_claims(
-            hn,
-            al_tail(arg_vals),
-            rem_orig,
-            al_nth(int64_t{1}, ft0),
-            env,
-            state,
-            al_nth(int64_t{2}, ap)
-          );
-          return xa_gtyp_call_fn_type(
-            hn,
-            ft0,
-            al_nth(int64_t{0}, ap),
-            al_nth(int64_t{1}, ap),
-            env,
-            state,
-            dyn1
-          );
-        }
+      } else if (al_truthy(strict_pos)) {
+        return xa_gtyp_apply_strict_pos(hn, ft0, al_tail(arg_vals), rem_orig, env, state, dyn);
       } else {
         const auto bad = [&]() -> AlVal {
           if (al_truthy(sp) && al_is_null(has_vn) && al_is_null(is_rest)) {
@@ -3270,14 +3311,17 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union when any slot carries
-/// positive effects (without negative obligations) or typed pids so effects and `(pid M)` protocols never erase to
-/// `any`, while preserving gradual `ja` (and the documented `lib/result` dynamic-index coercion) for plain values.
+/// Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union under `--strict-types`
+/// for concrete slots (or whenever any slot carries typed pids, strict newtypes, or positive effects without negative
+/// obligations), while keeping gradual `ja` (and `lib/result`'s rigid-`tp` dynamic-index coercion) otherwise.
 [[nodiscard]] AlVal xa_gtyp_vecref_het_dyn(auto lits, auto state, auto dyn1) {
   const auto sub = al_head(dyn1);
   if (!al_is_pair(lits)) {
     return al_cons(nullptr, dyn1);
-  } else if (al_truthy(xa_gtyp_any_typed_pid_p(lits, sub)) ||
+  } else if ((al_truthy(al_at_c<10>(state)) &&
+      al_is_null(xa_gtyp_any_tp_p(lits, sub)) &&
+      al_is_null(xa_gtyp_any_nil_p(lits, sub))) ||
+    al_truthy(xa_gtyp_any_typed_pid_p(lits, sub)) ||
     al_truthy(xa_gtyp_strict_any_nt_p(lits, sub)) ||
     ((!(al_truthy(xa_gtyp_any_neg_p(lits, sub)))) && al_truthy(xa_gtyp_type_has_eff_p(lits)))) {
     const auto jr = xa_gtyp_join_list(lits, dyn1, al_at_c<10>(state));
@@ -3641,23 +3685,27 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-/// typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
-/// `(at r 1)` cannot erase the result type to gradual `any`.
+/// Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, returns the exact
+/// disjoint tagged-tuple union `(or (tuple 'ok R) (tuple 'err str))` whenever the thunk has a known return type `R`
+/// (or `(tuple 'err str)` for diverging `"__err__"`), so `(at r 1)` cannot erase `R` to gradual `any` while
+/// `(if (eq (at r 0) 'ok) (at r 1) ...)` narrows `(at r 1)` cleanly to `R`.
 [[nodiscard]] AlVal xa_gtyp_xatry_ret(auto ft, auto state, auto subst) {
   const auto d = xa_gtyp_deref(ft, subst);
-  if (al_truthy(al_at_c<10>(state)) &&
-    al_is_pair(d) &&
-    al_equal(al_head(d), "fn") &&
-    al_truthy(xa_gtyp_strict_keep_val_p(al_nth(int64_t{2}, d), subst))) {
-    return al_list(
-      "g",
-      "tuple",
-      al_list(
-        "sym",
-        xa_gtyp_mk_or(al_list(xa_gtyp_resolve_eval(al_nth(int64_t{2}, d), subst, nullptr), "str"))
-      )
-    );
+  if (al_truthy(al_at_c<10>(state)) && al_is_pair(d) && al_equal(al_head(d), "fn")) {
+    const auto r = xa_gtyp_deref(al_nth(int64_t{2}, d), subst);
+    if (al_is_null(r)) {
+      return "vec";
+    } else if (al_equal(r, "__err__")) {
+      return al_list("g", "tuple", al_list("sym:err", "str"));
+    } else {
+      const auto rr = xa_gtyp_resolve_eval(al_nth(int64_t{2}, d), subst, nullptr);
+      return xa_gtyp_mk_or(
+        al_list(
+          al_list("g", "tuple", al_list("sym:ok", rr)),
+          al_list("g", "tuple", al_list("sym:err", "str"))
+        )
+      );
+    }
   } else {
     return "vec";
   }
@@ -3900,8 +3948,77 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
-/// dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+/// Extracts the lowercase symbol name from `(quote <sym>)`, or nil.
+[[nodiscard]] AlVal xa_gtyp_quoted_sym_tag(auto q) {
+  if (al_is_pair(q) &&
+    al_equal(al_head(q), al_sym("quote")) &&
+    al_is_pair(al_tail(q)) &&
+    al_is_null(al_tail(al_tail(q))) &&
+    al_is_sym(al_nth(int64_t{1}, q)) &&
+    (!(al_is_null(al_nth(int64_t{1}, q))))) {
+    return al_string_downcase(al_str(al_nth(int64_t{1}, q)));
+  } else {
+    return nullptr;
+  }
+}
+
+/// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+[[nodiscard]] AlVal xa_gtyp_slot0_var(auto e, auto env, auto state) {
+  if (al_is_pair(e) &&
+    al_is_sym(al_head(e)) &&
+    al_truthy([&]() -> AlVal {
+      const auto bn = xa_bi_name(al_str(al_head(e)));
+      return al_and(
+        (al_equal(bn, "vec-ref") || al_equal(bn, "at")),
+        [&]() -> AlVal {
+          return xa_gtyp_unshadowed_bi_p(al_str(al_head(e)), env, state);
+        }
+      );
+    }()) &&
+    al_equal(xa_list_len(al_tail(e)), int64_t{2}) &&
+    al_is_sym(al_nth(int64_t{1}, e)) &&
+    (!(al_is_null(al_nth(int64_t{1}, e)))) &&
+    al_equal(al_nth(int64_t{2}, e), int64_t{0})) {
+    return al_str(al_nth(int64_t{1}, e));
+  } else {
+    return nullptr;
+  }
+}
+
+/// True when union member `m` is NOT a tagged tuple whose slot-0 singleton symbol provably differs from `tag`.
+[[nodiscard]] AlVal xa_gtyp_tuple_tag_may_p(auto m, auto tag, auto subst) {
+  const auto d = xa_gtyp_deref(m, subst);
+  if (al_is_pair(d) &&
+    al_equal(al_head(d), "g") &&
+    al_equal(al_nth(int64_t{1}, d), "tuple") &&
+    al_is_pair(al_nth(int64_t{2}, d))) {
+    const auto s0 = xa_gtyp_deref(al_head(al_nth(int64_t{2}, d)), subst);
+    if (al_truthy(xa_sym_lit_p(s0))) {
+      return al_equal(xa_sym_lit_name(s0), tag);
+    } else {
+      return true;
+    }
+  } else {
+    return true;
+  }
+}
+
+/// Filters closed-union members `ms` to those whose slot-0 tag can equal `tag`.
+[[nodiscard]] AlVal xa_gtyp_narrow_tuple_tag_ms(auto ms, auto tag, auto subst, auto acc) {
+  if (al_is_null(ms)) {
+    return al_reverse(acc);
+  } else {
+    return xa_gtyp_narrow_tuple_tag_ms(
+      al_tail(ms),
+      tag,
+      subst,
+      al_if(al_truthy(xa_gtyp_tuple_tag_may_p(al_head(ms), tag, subst)), [&]() { return al_cons(al_head(ms), acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
+/// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
 [[nodiscard]] AlVal xa_gtyp_narrow_struct_tag_env(auto c, auto mset, auto env, auto state, auto dyn) {
   if (al_is_pair(c) &&
     al_is_sym(al_head(c)) &&
@@ -3917,61 +4034,42 @@ inline std::string al_string_downcase(std::string s) {
     }())) {
     const auto a = al_nth(int64_t{1}, c);
     const auto b = al_nth(int64_t{2}, c);
-    const auto pr = [&]() -> AlVal {
-      if (al_is_pair(a) &&
-        al_is_sym(al_head(a)) &&
-        al_equal(xa_bi_name(al_str(al_head(a))), "vec-ref") &&
-        al_truthy(xa_gtyp_unshadowed_bi_p(al_str(al_head(a)), env, state)) &&
-        al_equal(xa_list_len(al_tail(a)), int64_t{2}) &&
-        al_is_sym(al_nth(int64_t{1}, a)) &&
-        al_equal(al_nth(int64_t{2}, a), int64_t{0})) {
-        const auto sn = xa_gtyp_quoted_struct_tag(b);
-        if (al_is_null(sn)) {
-          return nullptr;
-        } else {
-          return al_cons(al_str(al_nth(int64_t{1}, a)), sn);
-        }
-      } else if (al_is_pair(b) &&
-        al_is_sym(al_head(b)) &&
-        al_equal(xa_bi_name(al_str(al_head(b))), "vec-ref") &&
-        al_truthy(xa_gtyp_unshadowed_bi_p(al_str(al_head(b)), env, state)) &&
-        al_equal(xa_list_len(al_tail(b)), int64_t{2}) &&
-        al_is_sym(al_nth(int64_t{1}, b)) &&
-        al_equal(al_nth(int64_t{2}, b), int64_t{0})) {
-        const auto sn = xa_gtyp_quoted_struct_tag(a);
-        if (al_is_null(sn)) {
-          return nullptr;
-        } else {
-          return al_cons(al_str(al_nth(int64_t{1}, b)), sn);
-        }
-      } else {
-        return nullptr;
-      }
-    }();
-    if (al_is_null(pr) || al_truthy(xa_sb_has_p(al_head(pr), mset))) {
+    const auto va = xa_gtyp_slot0_var(a, env, state);
+    const auto vb = al_if(al_is_null(va), [&]() { return xa_gtyp_slot0_var(b, env, state); }, [&]() { return nullptr; });
+    const auto vn = al_if((!al_is_null(va)), [&]() { return va; }, [&]() { return vb; });
+    const auto qexpr = al_if((!al_is_null(va)), [&]() { return b; }, [&]() { return a; });
+    const auto stag = al_if(al_is_null(vn), [&]() { return nullptr; }, [&]() { return xa_gtyp_quoted_struct_tag(qexpr); });
+    const auto qsym = al_if((al_is_null(vn) || (!al_is_null(stag))), [&]() { return nullptr; }, [&]() { return xa_gtyp_quoted_sym_tag(qexpr); });
+    if (al_is_null(vn) ||
+      (al_is_null(stag) && al_is_null(qsym)) ||
+      al_truthy(xa_sb_has_p(vn, mset))) {
       return env;
     } else {
-      const auto hit = xa_avl_get(al_head(pr), al_head(env));
+      const auto hit = xa_avl_get(vn, al_head(env));
       if (al_is_null(hit)) {
         return env;
       } else {
         const auto cur = xa_gtyp_deref_raw(al_tail(hit), al_head(dyn));
         if (al_is_null(xa_gtyp_or_p(cur))) {
           return env;
-        } else {
-          const auto sres = xa_gtyp_narrow_struct_type(
-            al_tail(pr),
-            cur,
-            true,
-            true,
-            true,
-            al_head(dyn),
-            al_at_c<3>(state)
-          );
+        } else if (!al_is_null(stag)) {
+          const auto sres = xa_gtyp_narrow_struct_type(stag, cur, true, true, true, al_head(dyn), al_at_c<3>(state));
           if (al_is_null(sres)) {
             return env;
           } else {
-            return xa_gtyp_env_put(al_head(pr), al_tail(sres), env);
+            return xa_gtyp_env_put(vn, al_tail(sres), env);
+          }
+        } else {
+          const auto ms = al_nth(int64_t{1}, cur);
+          const auto kept = xa_gtyp_narrow_tuple_tag_ms(ms, qsym, al_head(dyn), nullptr);
+          if (al_is_pair(kept) && (xa_list_len(kept) < xa_list_len(ms))) {
+            return xa_gtyp_env_put(
+              vn,
+              al_if(al_is_null(al_tail(kept)), [&]() { return al_head(kept); }, [&]() { return xa_gtyp_mk_or(kept); }),
+              env
+            );
+          } else {
+            return env;
           }
         }
       }

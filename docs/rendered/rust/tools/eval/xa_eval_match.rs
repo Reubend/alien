@@ -341,7 +341,13 @@ pub fn xae_smv_dup_loop(stk: Val, seen: Val, alts: Val, allow_adt: Val, tbl: Val
             let hn = string_downcase(head(p).to_string());
             if (!al_truthy(&(xae_proper_list_p(tail(p))))) {
                 xae_raise((if (hn == "or") { "match: invalid or pattern" } else { "match: invalid pattern list" }))
-            } else if ((hn == "quote") || (hn == "__xa_vec_lit")) {
+            } else if (hn == "quote") {
+                if (pairp(tail(p)) && tail(tail(p)).is_none()) {
+                    xae_smv_dup_loop(rem, seen, alts, allow_adt, tbl, brcnt, orsteps, nsteps)
+                } else {
+                    xae_raise("Match error: quote pattern expects 1 argument")
+                }
+            } else if (hn == "__xa_vec_lit") {
                 xae_smv_dup_loop(rem, seen, alts, allow_adt, tbl, brcnt, orsteps, nsteps)
             } else if (hn == ":") {
                 let sub = (if pairp(tail(p)) { cons(head(tail(p)), rem) } else { rem });

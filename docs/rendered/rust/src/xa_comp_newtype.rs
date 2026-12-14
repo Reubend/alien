@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 182 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1413,11 +1413,22 @@ pub fn xa_nt_all_known_p(ms: Val) -> Val {
     }
 }
 
+/// True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping).
+pub fn xa_nt_member_in_p(a: Val, m2: Val) -> Val {
+    if m2.is_none() {
+        None
+    } else if ((a == head(m2)) || al_truthy(&(xa_sym_mono_compat_p(a, head(m2))))) {
+        true
+    } else {
+        xa_nt_member_in_p(a, tail(m2))
+    }
+}
+
 /// True when the member lists share a member.
 pub fn xa_nt_common_p(m1: Val, m2: Val) -> Val {
     if m1.is_none() {
         None
-    } else if al_truthy(&(member(head(m1), m2))) {
+    } else if al_truthy(&(xa_nt_member_in_p(head(m1), m2))) {
         true
     } else {
         xa_nt_common_p(tail(m1), m2)
@@ -2089,8 +2100,8 @@ pub fn xa_nt_gcode(t0: Val, dyn_: Val, st: Val) -> Val {
     let d = xa_gtyp_deref(t0, head(dyn_));
     if (pairp(d) && (head(d) == "?")) {
         cons(sym("or"), cons("nil", xa_nt_gcode_list(vec![nth(1, d)], dyn_, st, None)))
-    } else if (pairp(d) && (head(d) == "or")) {
-        cons(sym("or"), xa_nt_gcode_list(tail(d), dyn_, st, None))
+    } else if (pairp(d) && (head(d) == "or") && pairp(tail(d))) {
+        cons(sym("or"), xa_nt_gcode_list(nth(1, d), dyn_, st, None))
     } else {
         xa_nt_gmember_code(d, st)
     }

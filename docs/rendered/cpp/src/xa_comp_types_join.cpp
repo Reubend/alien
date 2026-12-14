@@ -2659,8 +2659,8 @@ inline std::string al_string_downcase(std::string s) {
               }
             }
           }
-        } else if (al_truthy(truth) && al_truthy(al_at_c<14>(state))) {
-          const auto pr = xa_gtyp_tag_eq_pair(c, env, state);
+        } else if (al_truthy(truth) && (al_truthy(al_at_c<14>(state)) || al_equal(bn, "eq"))) {
+          const auto pr = al_if(al_truthy(al_at_c<14>(state)), [&]() { return xa_gtyp_tag_eq_pair(c, env, state); }, [&]() { return nullptr; });
           if (!al_is_null(pr)) {
             return xa_gtyp_narrow_env_loop(
               rem,

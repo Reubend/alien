@@ -234,7 +234,11 @@ pub fn xa_mac_pt_eval(pat: Val, vexpr: Val, allow_adt: Val, kstk: Val, stbl: Val
         } else {
             let hn = string_downcase(hd.to_string());
             if (hn == "quote") {
-                xa_mac_pt_cont(xa_mac_pt_quote(pat, head(args), vexpr), allow_adt, kstk, stbl, gid)
+                if (pairp(args) && tail(args).is_none()) {
+                    xa_mac_pt_cont(xa_mac_pt_quote(pat, head(args), vexpr), allow_adt, kstk, stbl, gid)
+                } else {
+                    panic!("{}", "Match error: quote pattern expects 1 argument");
+                }
             } else if (hn == "__xa_vec_lit") {
                 xa_mac_pt_cont(vec![sym("__xa_b_equal"), vexpr, pat], allow_adt, kstk, stbl, gid)
             } else if (hn == "list") {
@@ -2244,7 +2248,13 @@ pub fn xa_mac_pat_dup_loop(stk: Val, seen: Val, alts: Val, allow_adt: Val, stbl:
                     let hn = string_downcase(hd.to_string());
                     if xa_proper_list_p(tail(p)).is_none() {
                         panic!("{}", (if (hn == "or") { "match: invalid or pattern" } else { "match: invalid pattern list" }));
-                    } else if ((hn == "quote") || (hn == "__xa_vec_lit")) {
+                    } else if (hn == "quote") {
+                        if (pairp(tail(p)) && tail(tail(p)).is_none()) {
+                            xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps)
+                        } else {
+                            panic!("{}", "Match error: quote pattern expects 1 argument");
+                        }
+                    } else if (hn == "__xa_vec_lit") {
                         xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps)
                     } else if (hn == "or") {
                         let nos = (orsteps + 1);

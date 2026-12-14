@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 174 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 176 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1026,19 +1026,58 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
-/// union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
-[[nodiscard]] AlVal xa_fncap_rawt_or_fn_eff(auto ms) {
-  if (al_is_null(al_is_pair(ms))) {
+/// True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+/// (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
+[[nodiscard]] AlVal xa_fncap_rawt_may_be_fn_p(auto rawt) {
+  if (al_is_null(rawt)) {
     return nullptr;
-  } else {
-    const auto pe = xa_fncap_rawt_fn_eff(al_head(ms));
-    if (al_is_null(pe)) {
-      return xa_fncap_rawt_or_fn_eff(al_tail(ms));
+  } else if (al_is_sym(rawt)) {
+    return xa_str_in(al_string_downcase(al_str(rawt)), "any", "fn", "function");
+  } else if (al_is_pair(rawt) && al_truthy(xa_proper_list_p(rawt)) && al_is_sym(al_head(rawt))) {
+    const auto hs = al_string_downcase(al_str(al_head(rawt)));
+    if (al_truthy(xa_str_in(hs, "fn", "function"))) {
+      return true;
+    } else if (al_equal(hs, "?") && al_equal(xa_list_len(al_tail(rawt)), int64_t{1})) {
+      return xa_fncap_rawt_may_be_fn_p(al_nth(int64_t{1}, rawt));
     } else {
-      return pe;
+      return nullptr;
+    }
+  } else {
+    return nullptr;
+  }
+}
+
+/// Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+/// returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+[[nodiscard]] AlVal xa_fncap_rawt_or_fn_eff_loop(auto ms, auto found, auto mask, auto evs) {
+  if (al_is_null(al_is_pair(ms))) {
+    if (al_truthy(found)) {
+      return al_list("eff", mask, evs);
+    } else {
+      return nullptr;
+    }
+  } else {
+    const auto m = al_head(ms);
+    const auto pe = xa_fncap_rawt_fn_eff(m);
+    if (!al_is_null(pe)) {
+      return xa_fncap_rawt_or_fn_eff_loop(
+        al_tail(ms),
+        true,
+        (mask | al_nth(int64_t{1}, pe)),
+        xa_fncap_union_caps(al_nth(int64_t{2}, pe), evs)
+      );
+    } else if (al_truthy(xa_fncap_rawt_may_be_fn_p(m))) {
+      return nullptr;
+    } else {
+      return xa_fncap_rawt_or_fn_eff_loop(al_tail(ms), found, mask, evs);
     }
   }
+}
+
+/// Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+/// member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+[[nodiscard]] AlVal xa_fncap_rawt_or_fn_eff(auto ms) {
+  return xa_fncap_rawt_or_fn_eff_loop(ms, nullptr, int64_t{0}, nullptr);
 }
 
 /// Builds initial lexical binding map `bnd0` mapping each parameter to `("eff" mask evars)` if effect-annotated,

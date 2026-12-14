@@ -428,6 +428,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_gtyp_chk_strict_lam_args(auto args_orig, auto exps, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_refine_lambda_args(auto hn, auto args_orig, auto arg_vals, auto exps, auto env, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_chk_worker_eff(auto hn, auto ef, auto state);
+[[nodiscard]] AlVal xa_gtyp_chk_workers_pure(auto hn, auto wts, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_get_claim_val(auto vt, auto subst);
 [[nodiscard]] AlVal xa_gtyp_chk_pure_ho_idxs(auto hn, auto pidxs, auto arg_vals, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_chk_claim_arg(auto hn, auto ta, auto tk, auto state, auto dyn);
@@ -5569,11 +5570,13 @@ inline std::string al_string_downcase(std::string s) {
 /// error rather than a charge on the enclosing function. An unknown effect is left to the capability pass.
 [[nodiscard]] AlVal xa_gtyp_chk_worker_pure(auto hn, auto wt, auto state, auto dyn) {
   const auto ft = xa_gtyp_deref(wt, al_head(dyn));
-  return xa_gtyp_chk_worker_eff(
-    hn,
-    al_if((al_is_pair(ft) && al_equal(al_head(ft), "fn")), [&]() { return xa_gtyp_fn_eff(ft); }, [&]() { return nullptr; }),
-    state
-  );
+  if (al_is_pair(ft) && al_equal(al_head(ft), "fn")) {
+    return xa_gtyp_chk_worker_eff(hn, xa_gtyp_fn_eff(ft), state);
+  } else if (al_truthy(xa_gtyp_or_p(ft))) {
+    return xa_gtyp_chk_workers_pure(hn, al_nth(int64_t{1}, ft), state, dyn);
+  } else {
+    return true;
+  }
 }
 
 /// `xa-gtyp-chk-worker-pure` for a worker whose static effect `ef` is already known (`nil` when unknown).

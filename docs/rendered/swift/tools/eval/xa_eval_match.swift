@@ -349,7 +349,13 @@ func xaeSmvDupLoop(_ stk: Any?, _ seen: Any?, _ alts: Any?, _ allowAdt: Any?, _ 
             let hn = stringDowncase(String(p.0))
             if !(xaeProperListP(p.1) != nil) {
                 return xaeRaise((hn == "or" ? "match: invalid or pattern" : "match: invalid pattern list"))
-            } else if (hn == "quote" || hn == "__xa_vec_lit") {
+            } else if hn == "quote" {
+                if (pairp(p.1) && cddr(p) == nil) {
+                    return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps)
+                } else {
+                    return xaeRaise("Match error: quote pattern expects 1 argument")
+                }
+            } else if hn == "__xa_vec_lit" {
                 return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps)
             } else if hn == ":" {
                 let sub = (pairp(p.1) ? (cadr(p), rem) : rem)

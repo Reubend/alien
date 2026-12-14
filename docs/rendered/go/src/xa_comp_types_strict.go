@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 127 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2302,6 +2302,38 @@ func xaGtypChkAppendArgs(xs any, state any, subst any) any {
 	}
 }
 
+// True when any dereferenced type in `ts` is gradual `any` (`nil`).
+func xaGtypAnyNilP(ts any, subst any) any {
+	if (ts == nil) {
+		return nil
+	} else if (xaGtypDeref(alHead(ts), subst) == nil) {
+		return true
+	} else {
+		return xaGtypAnyNilP(alTail(ts), subst)
+	}
+}
+
+// Positional `--strict-types` `apply`/`spawn` check covering both monomorphic and generic callees: exact positional
+// lists run `xa-gtyp-call-fn-type` so concrete and repeated-type-parameter mismatches never get swallowed, while
+// generic callees receiving an `any` element run `xa-gtyp-chk-apply-claims` first so open variables absorb opaque `#ap`.
+func xaGtypApplyStrictPos(hn any, ft0 any, remVals any, remOrig any, env any, state any, dyn any) any {
+	ap := xaGtypApplyArgsOpt(ft0, remVals, remOrig, env, state, dyn, true)
+	if alTruthy(nth(3, ap)) {
+		if (alTruthy(xaGtypHasUvGeP(nth(1, ft0), 0, alHead(dyn))) &&
+			alTruthy(xaGtypAnyNilP(nth(0, ap), alHead(nth(2, ap))))) {
+			dyn1 := xaGtypChkApplyClaims(hn, remVals, remOrig, nth(1, ft0), env, state, nth(2, ap))
+			return xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
+		} else {
+			r0 := xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, nth(2, ap))
+			dyn1 := xaGtypChkApplyClaims(hn, remVals, remOrig, nth(1, ft0), env, state, alTail(r0))
+			return alCons(alHead(r0), dyn1)
+		}
+	} else {
+		dyn1 := xaGtypChkApplyClaims(hn, remVals, remOrig, nth(1, ft0), env, state, nth(2, ap))
+		return xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
+	}
+}
+
 // Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 // `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 // obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
@@ -2361,10 +2393,13 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 			symbolp(alHead(args_orig)) &&
 			(!(alHead(args_orig) == nil)) &&
 			(!(xaSbGet(alCat(" ?rest:", alStr(alHead(args_orig))), alVecRef(state, 3)) == nil)))
-		strictMono := alAnd(
+		strictPos := alAnd(
 			sp,
 			func() any {
-				return ((hasVn == nil) && (isRest == nil) && (xaGtypHasUvGeP(nth(1, ft0), 0, alHead(dyn)) == nil))
+				return ((hasVn == nil) &&
+					(isRest == nil) &&
+					(!(alTruthy(xaGtypHasUvGeP(nth(1, ft0), 0, alHead(dyn))) &&
+						alTruthy(xaGtypAnyTpP(alTail(arg_vals), alHead(dyn))))))
 			},
 		)
 		_pe := func() any {
@@ -2392,16 +2427,8 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 				}
 			} else if alTruthy(hasVn) {
 				return xaVluApplyVn(hn, ft0, args_orig, arg_vals, env, state, dyn)
-			} else if alTruthy(strictMono) {
-				ap := xaGtypApplyArgsOpt(ft0, alTail(arg_vals), remOrig, env, state, dyn, true)
-				if alTruthy(nth(3, ap)) {
-					r0 := xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, nth(2, ap))
-					dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, alTail(r0))
-					return alCons(alHead(r0), dyn1)
-				} else {
-					dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, nth(2, ap))
-					return xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
-				}
+			} else if alTruthy(strictPos) {
+				return xaGtypApplyStrictPos(hn, ft0, alTail(arg_vals), remOrig, env, state, dyn)
 			} else {
 				bad := func() any { if (alTruthy(sp) && (hasVn == nil) && (isRest == nil)) { return xaGtypApplyBadArity(xaListLen(nth(1, ft0)), alTail(arg_vals), remOrig, env, state, dyn) }; return nil }()
 				if (!(bad == nil)) {
@@ -2575,14 +2602,17 @@ func xaGtypVecsetTupleDyn(t0 any, ts any, tval any, state any, dyn1 any) any {
 	}
 }
 
-// Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union when any slot carries
-// positive effects (without negative obligations) or typed pids so effects and `(pid M)` protocols never erase to
-// `any`, while preserving gradual `ja` (and the documented `lib/result` dynamic-index coercion) for plain values.
+// Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union under `--strict-types`
+// for concrete slots (or whenever any slot carries typed pids, strict newtypes, or positive effects without negative
+// obligations), while keeping gradual `ja` (and `lib/result`'s rigid-`tp` dynamic-index coercion) otherwise.
 func xaGtypVecrefHetDyn(lits any, state any, dyn1 any) any {
 	sub := alHead(dyn1)
 	if (!pairp(lits)) {
 		return alCons(nil, dyn1)
-	} else if (alTruthy(xaGtypAnyTypedPidP(lits, sub)) ||
+	} else if ((alTruthy(alVecRef(state, 10)) &&
+			(xaGtypAnyTpP(lits, sub) == nil) &&
+			(xaGtypAnyNilP(lits, sub) == nil)) ||
+		alTruthy(xaGtypAnyTypedPidP(lits, sub)) ||
 		alTruthy(xaGtypStrictAnyNtP(lits, sub)) ||
 		((!(alTruthy(xaGtypAnyNegP(lits, sub)))) && alTruthy(xaGtypTypeHasEffP(lits)))) {
 		jr := xaGtypJoinList(lits, dyn1, alVecRef(state, 10))
@@ -2911,19 +2941,21 @@ func xaGtypTupleGetorDyn(hn any, t0 any, ts any, tdef any, state any, dyn1 any) 
 	}
 }
 
-// Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-// typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
-// `(at r 1)` cannot erase the result type to gradual `any`.
+// Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, returns the exact
+// disjoint tagged-tuple union `(or (tuple 'ok R) (tuple 'err str))` whenever the thunk has a known return type `R`
+// (or `(tuple 'err str)` for diverging `"__err__"`), so `(at r 1)` cannot erase `R` to gradual `any` while
+// `(if (eq (at r 0) 'ok) (at r 1) ...)` narrows `(at r 1)` cleanly to `R`.
 func xaGtypXatryRet(ft any, state any, subst any) any {
 	d := xaGtypDeref(ft, subst)
-	if (alTruthy(alVecRef(state, 10)) &&
-		pairp(d) &&
-		alEqual(alHead(d), "fn") &&
-		alTruthy(xaGtypStrictKeepValP(nth(2, d), subst))) {
-		return []any{
-			"g",
-			"tuple",
-			[]any{"sym", xaGtypMkOr([]any{xaGtypResolveEval(nth(2, d), subst, nil), "str"})},
+	if (alTruthy(alVecRef(state, 10)) && pairp(d) && alEqual(alHead(d), "fn")) {
+		r := xaGtypDeref(nth(2, d), subst)
+		if (r == nil) {
+			return "vec"
+		} else if alEqual(r, "__err__") {
+			return []any{"g", "tuple", []any{"sym:err", "str"}}
+		} else {
+			rr := xaGtypResolveEval(nth(2, d), subst, nil)
+			return xaGtypMkOr([]any{[]any{"g", "tuple", []any{"sym:ok", rr}}, []any{"g", "tuple", []any{"sym:err", "str"}}})
 		}
 	} else {
 		return "vec"
@@ -3139,8 +3171,74 @@ func xaGtypQuotedStructTag(q any) any {
 	}
 }
 
-// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
-// dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+// Extracts the lowercase symbol name from `(quote <sym>)`, or nil.
+func xaGtypQuotedSymTag(q any) any {
+	if (pairp(q) &&
+		alEqual(alHead(q), alSym("quote")) &&
+		pairp(alTail(q)) &&
+		(alTail(alTail(q)) == nil) &&
+		symbolp(nth(1, q)) &&
+		(!(nth(1, q) == nil))) {
+		return stringDowncase(alStr(nth(1, q)))
+	} else {
+		return nil
+	}
+}
+
+// Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil.
+func xaGtypSlot0Var(e any, env any, state any) any {
+	if (pairp(e) &&
+		symbolp(alHead(e)) &&
+		alTruthy(func() any {
+			bn := xaBiName(alStr(alHead(e)))
+			return alAnd(
+				(alEqual(bn, "vec-ref") || alEqual(bn, "at")),
+				func() any {
+					return xaGtypUnshadowedBiP(alStr(alHead(e)), env, state)
+				},
+			)
+		}()) &&
+		alEqual(xaListLen(alTail(e)), 2) &&
+		symbolp(nth(1, e)) &&
+		(!(nth(1, e) == nil)) &&
+		alEqual(nth(2, e), 0)) {
+		return alStr(nth(1, e))
+	} else {
+		return nil
+	}
+}
+
+// True when union member `m` is NOT a tagged tuple whose slot-0 singleton symbol provably differs from `tag`.
+func xaGtypTupleTagMayP(m any, tag any, subst any) any {
+	d := xaGtypDeref(m, subst)
+	if (pairp(d) && alEqual(alHead(d), "g") && alEqual(nth(1, d), "tuple") && pairp(nth(2, d))) {
+		s0 := xaGtypDeref(alHead(nth(2, d)), subst)
+		if alTruthy(xaSymLitP(s0)) {
+			return alEqual(xaSymLitName(s0), tag)
+		} else {
+			return true
+		}
+	} else {
+		return true
+	}
+}
+
+// Filters closed-union members `ms` to those whose slot-0 tag can equal `tag`.
+func xaGtypNarrowTupleTagMs(ms any, tag any, subst any, acc any) any {
+	if (ms == nil) {
+		return reverse(acc)
+	} else {
+		return xaGtypNarrowTupleTagMs(
+			alTail(ms),
+			tag,
+			subst,
+			func() any { if alTruthy(xaGtypTupleTagMayP(alHead(ms), tag, subst)) { return alCons(alHead(ms), acc) }; return acc }(),
+		)
+	}
+}
+
+// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
+// or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
 func xaGtypNarrowStructTagEnv(c any, mset any, env any, state any, dyn any) any {
 	if (pairp(c) &&
 		symbolp(alHead(c)) &&
@@ -3151,53 +3249,40 @@ func xaGtypNarrowStructTagEnv(c any, mset any, env any, state any, dyn any) any 
 		}())) {
 		a := nth(1, c)
 		b := nth(2, c)
-		pr := func() any {
-			if (pairp(a) &&
-				symbolp(alHead(a)) &&
-				alEqual(xaBiName(alStr(alHead(a))), "vec-ref") &&
-				alTruthy(xaGtypUnshadowedBiP(alStr(alHead(a)), env, state)) &&
-				alEqual(xaListLen(alTail(a)), 2) &&
-				symbolp(nth(1, a)) &&
-				alEqual(nth(2, a), 0)) {
-				sn := xaGtypQuotedStructTag(b)
-				if (sn == nil) {
-					return nil
-				} else {
-					return alCons(alStr(nth(1, a)), sn)
-				}
-			} else if (pairp(b) &&
-				symbolp(alHead(b)) &&
-				alEqual(xaBiName(alStr(alHead(b))), "vec-ref") &&
-				alTruthy(xaGtypUnshadowedBiP(alStr(alHead(b)), env, state)) &&
-				alEqual(xaListLen(alTail(b)), 2) &&
-				symbolp(nth(1, b)) &&
-				alEqual(nth(2, b), 0)) {
-				sn := xaGtypQuotedStructTag(a)
-				if (sn == nil) {
-					return nil
-				} else {
-					return alCons(alStr(nth(1, b)), sn)
-				}
-			} else {
-				return nil
-			}
-		}()
-		if ((pr == nil) || alTruthy(xaSbHasP(alHead(pr), mset))) {
+		va := xaGtypSlot0Var(a, env, state)
+		vb := func() any { if (va == nil) { return xaGtypSlot0Var(b, env, state) }; return nil }()
+		vn := func() any { if (!(va == nil)) { return va }; return vb }()
+		qexpr := func() any { if (!(va == nil)) { return b }; return a }()
+		stag := func() any { if (vn == nil) { return nil }; return xaGtypQuotedStructTag(qexpr) }()
+		qsym := func() any { if ((vn == nil) || (!(stag == nil))) { return nil }; return xaGtypQuotedSymTag(qexpr) }()
+		if ((vn == nil) || ((stag == nil) && (qsym == nil)) || alTruthy(xaSbHasP(vn, mset))) {
 			return env
 		} else {
-			hit := xaAvlGet(alHead(pr), alHead(env))
+			hit := xaAvlGet(vn, alHead(env))
 			if (hit == nil) {
 				return env
 			} else {
 				cur := xaGtypDerefRaw(alTail(hit), alHead(dyn))
 				if (xaGtypOrP(cur) == nil) {
 					return env
-				} else {
-					sres := xaGtypNarrowStructType(alTail(pr), cur, true, true, true, alHead(dyn), alVecRef(state, 3))
+				} else if (!(stag == nil)) {
+					sres := xaGtypNarrowStructType(stag, cur, true, true, true, alHead(dyn), alVecRef(state, 3))
 					if (sres == nil) {
 						return env
 					} else {
-						return xaGtypEnvPut(alHead(pr), alTail(sres), env)
+						return xaGtypEnvPut(vn, alTail(sres), env)
+					}
+				} else {
+					ms := nth(1, cur)
+					kept := xaGtypNarrowTupleTagMs(ms, qsym, alHead(dyn), nil)
+					if (pairp(kept) && (xaListLen(kept) < xaListLen(ms))) {
+						return xaGtypEnvPut(
+							vn,
+							func() any { if (alTail(kept) == nil) { return alHead(kept) }; return xaGtypMkOr(kept) }(),
+							env,
+						)
+					} else {
+						return env
 					}
 				}
 			}

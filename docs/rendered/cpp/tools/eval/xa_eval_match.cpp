@@ -1035,7 +1035,13 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       const auto hn = al_string_downcase(al_str(al_head(p)));
       if (!al_truthy(xae_proper_list_p(al_tail(p)))) {
         return xae_raise((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list"));
-      } else if (al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
+      } else if (al_equal(hn, "quote")) {
+        if (al_is_pair(al_tail(p)) && al_is_null(al_tail(al_tail(p)))) {
+          return xae_smv_dup_loop(rem, seen, alts, allow_adt, tbl, brcnt, orsteps, nsteps);
+        } else {
+          return xae_raise("Match error: quote pattern expects 1 argument");
+        }
+      } else if (al_equal(hn, "__xa_vec_lit")) {
         return xae_smv_dup_loop(rem, seen, alts, allow_adt, tbl, brcnt, orsteps, nsteps);
       } else if (al_equal(hn, ":")) {
         const auto sub = al_if(al_is_pair(al_tail(p)), [&]() { return al_cons(al_head(al_tail(p)), rem); }, [&]() { return rem; });

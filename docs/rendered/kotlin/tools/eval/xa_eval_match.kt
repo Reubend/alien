@@ -394,7 +394,14 @@ fun xaeSmvDupLoop(stk: Any?, seen: Any?, alts: Any?, allowAdt: Any?, tbl: Any?, 
                     !(xaeProperListP(p.second) != null) -> {
                         return xaeRaise(if (hn == "or") "match: invalid or pattern" else "match: invalid pattern list")
                     }
-                    (hn == "quote" || hn == "__xa_vec_lit") -> {
+                    hn == "quote" -> {
+                        if (pairp(p.second) && cddr(p) == null) {
+                            return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps)
+                        } else {
+                            return xaeRaise("Match error: quote pattern expects 1 argument")
+                        }
+                    }
+                    hn == "__xa_vec_lit" -> {
                         return xaeSmvDupLoop(rem, seen, alts, allowAdt, tbl, brcnt, orsteps, nsteps)
                     }
                     hn == ":" -> {

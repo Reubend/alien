@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 174 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 176 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -597,20 +597,58 @@ function xaFncapRawtFnEff(rawt) {
 }
 
 /**
- * Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
- * union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
+ * True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+ * (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
  */
-function xaFncapRawtOrFnEff(ms) {
-  if ((pairp(ms) === null)) {
+function xaFncapRawtMayBeFnP(rawt) {
+  if ((rawt === null)) {
     return null;
-  } else {
-    const pe = xaFncapRawtFnEff(head(ms));
-    if ((pe === null)) {
-      return xaFncapRawtOrFnEff(tail(ms));
+  } else if (symbolp(rawt)) {
+    return xaStrIn(stringDowncase(al_str(rawt)), "any", "fn", "function");
+  } else if ((pairp(rawt) && al_truthy(xaProperListP(rawt)) && symbolp(head(rawt)))) {
+    const hs = stringDowncase(al_str(head(rawt)));
+    if (al_truthy(xaStrIn(hs, "fn", "function"))) {
+      return true;
+    } else if ((al_equal(hs, "?") && al_equal(xaListLen(tail(rawt)), 1n))) {
+      return xaFncapRawtMayBeFnP(nth(1n, rawt));
     } else {
-      return pe;
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+ * returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+ */
+function xaFncapRawtOrFnEffLoop(ms, found, mask, evs) {
+  if ((pairp(ms) === null)) {
+    if (al_truthy(found)) {
+      return ["eff", mask, evs];
+    } else {
+      return null;
+    }
+  } else {
+    const m = head(ms);
+    const pe = xaFncapRawtFnEff(m);
+    if ((!(pe === null))) {
+      return xaFncapRawtOrFnEffLoop(tail(ms), true, (mask | nth(1n, pe)), xaFncapUnionCaps(nth(2n, pe), evs));
+    } else if (al_truthy(xaFncapRawtMayBeFnP(m))) {
+      return null;
+    } else {
+      return xaFncapRawtOrFnEffLoop(tail(ms), found, mask, evs);
     }
   }
+}
+
+/**
+ * Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+ * member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+ */
+function xaFncapRawtOrFnEff(ms) {
+  return xaFncapRawtOrFnEffLoop(ms, null, 0n, null);
 }
 
 /**

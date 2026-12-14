@@ -684,7 +684,11 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       const auto hn = al_string_downcase(al_str(hd));
       if (al_equal(hn, "quote")) {
-        return xa_mac_pt_cont(xa_mac_pt_quote(pat, al_head(args), vexpr), allow_adt, kstk, stbl, gid);
+        if (al_is_pair(args) && al_is_null(al_tail(args))) {
+          return xa_mac_pt_cont(xa_mac_pt_quote(pat, al_head(args), vexpr), allow_adt, kstk, stbl, gid);
+        } else {
+          throw std::runtime_error(al_str("Match error: quote pattern expects 1 argument"));
+        }
       } else if (al_equal(hn, "__xa_vec_lit")) {
         return xa_mac_pt_cont(al_list(al_sym("__xa_b_equal"), vexpr, pat), allow_adt, kstk, stbl, gid);
       } else if (al_equal(hn, "list")) {
@@ -3116,7 +3120,13 @@ inline std::string al_string_downcase(std::string s) {
           const auto hn = al_string_downcase(al_str(hd));
           if (al_is_null(xa_proper_list_p(al_tail(p)))) {
             throw std::runtime_error(al_str((al_equal(hn, "or") ? "match: invalid or pattern" : "match: invalid pattern list")));
-          } else if (al_equal(hn, "quote") || al_equal(hn, "__xa_vec_lit")) {
+          } else if (al_equal(hn, "quote")) {
+            if (al_is_pair(al_tail(p)) && al_is_null(al_tail(al_tail(p)))) {
+              return xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps);
+            } else {
+              throw std::runtime_error(al_str("Match error: quote pattern expects 1 argument"));
+            }
+          } else if (al_equal(hn, "__xa_vec_lit")) {
             return xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps);
           } else if (al_equal(hn, "or")) {
             const auto nos = (orsteps + int64_t{1});

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 174 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 176 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -535,19 +535,53 @@ pub fn xa_fncap_rawt_fn_eff(rawt: Val) -> Val {
     }
 }
 
-/// Returns the effect spec of the first effect-annotated `(fn ...)` member of a union annotation, so a
-/// union-wrapped callback (`(or (fn (i64) i64 !e) i64)`) still counts as an effect-carrying parameter.
-pub fn xa_fncap_rawt_or_fn_eff(ms: Val) -> Val {
-    if pairp(ms).is_none() {
+/// True when a raw union member without an explicit `(fn ... eff)` annotation may still hold an unannotated callable
+/// (`any`, bare `fn`/`function`, effect-less `(fn ...)`/`(function ...)`, or a nullable wrapper around one).
+pub fn xa_fncap_rawt_may_be_fn_p(rawt: Val) -> Val {
+    if rawt.is_none() {
         None
-    } else {
-        let pe = xa_fncap_rawt_fn_eff(head(ms));
-        if pe.is_none() {
-            xa_fncap_rawt_or_fn_eff(tail(ms))
+    } else if symbolp(rawt) {
+        xa_str_in(string_downcase(rawt.to_string()), "any", "fn", "function")
+    } else if (pairp(rawt) && al_truthy(&(xa_proper_list_p(rawt))) && symbolp(head(rawt))) {
+        let hs = string_downcase(head(rawt).to_string());
+        if al_truthy(&(xa_str_in(hs, "fn", "function"))) {
+            true
+        } else if ((hs == "?") && (xa_list_len(tail(rawt)) == 1)) {
+            xa_fncap_rawt_may_be_fn_p(nth(1, rawt))
         } else {
-            pe
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Worker of `xa-fncap-rawt-or-fn-eff` joining the effects of every effect-annotated callable member in a union,
+/// returning `nil` (opaque callable) if any member may hold an unannotated callable or if no member carries an effect.
+pub fn xa_fncap_rawt_or_fn_eff_loop(ms: Val, found: Val, mask: Val, evs: Val) -> Val {
+    if pairp(ms).is_none() {
+        if al_truthy(&(found)) {
+            vec!["eff", mask, evs]
+        } else {
+            None
+        }
+    } else {
+        let m = head(ms);
+        let pe = xa_fncap_rawt_fn_eff(m);
+        if (!pe.is_none()) {
+            xa_fncap_rawt_or_fn_eff_loop(tail(ms), true, (mask | nth(1, pe)), xa_fncap_union_caps(nth(2, pe), evs))
+        } else if al_truthy(&(xa_fncap_rawt_may_be_fn_p(m))) {
+            None
+        } else {
+            xa_fncap_rawt_or_fn_eff_loop(tail(ms), found, mask, evs)
         }
     }
+}
+
+/// Returns the joined effect spec of all effect-annotated `(fn ...)` members of a union annotation, or `nil` when any
+/// member is an unannotated callable (`any`/`fn`/effect-less `(fn ...)`) so impure union arms cannot masquerade as pure.
+pub fn xa_fncap_rawt_or_fn_eff(ms: Val) -> Val {
+    xa_fncap_rawt_or_fn_eff_loop(ms, None, 0, None)
 }
 
 /// Builds initial lexical binding map `bnd0` mapping each parameter to `("eff" mask evars)` if effect-annotated,

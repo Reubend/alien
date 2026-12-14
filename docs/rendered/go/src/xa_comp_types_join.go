@@ -2089,8 +2089,8 @@ func xaGtypNarrowEnvLoop(stk any, env any, state any, dyn any) any {
 							}
 						}
 					}
-				} else if (alTruthy(truth) && alTruthy(alVecRef(state, 14))) {
-					pr := xaGtypTagEqPair(c, env, state)
+				} else if (alTruthy(truth) && (alTruthy(alVecRef(state, 14)) || alEqual(bn, "eq"))) {
+					pr := func() any { if alTruthy(alVecRef(state, 14)) { return xaGtypTagEqPair(c, env, state) }; return nil }()
 					if (!(pr == nil)) {
 						return xaGtypNarrowEnvLoop(
 							rem,

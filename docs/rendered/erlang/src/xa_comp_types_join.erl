@@ -2185,8 +2185,11 @@ xa_gtyp_narrow_env_loop(Stk, Env, State, Dyn) ->
                                                                 end
                                                         end
                                                 end;
-                                                false -> case (al_truthy(Truth) andalso al_truthy(al_at(State, 14))) of
-                                                    true -> Pr = xa_gtyp_tag_eq_pair(C, Env, State),
+                                                false -> case (al_truthy(Truth) andalso (al_truthy(al_at(State, 14)) orelse (Bn =:= "eq"))) of
+                                                    true -> Pr = case al_truthy(al_at(State, 14)) of
+                                                        true -> xa_gtyp_tag_eq_pair(C, Env, State);
+                                                        false -> nil
+                                                    end,
                                                     case (not (Pr =:= nil orelse Pr =:= [])) of
                                                         true ->
                                                             xa_gtyp_narrow_env_loop(

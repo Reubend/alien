@@ -2084,8 +2084,8 @@ fun xaGtypNarrowEnvLoop(stk: Any?, env: Any?, state: Any?, dyn: Any?): Any? {
                                     }
                                 }
                             }
-                            (truth != null && state[14] != null) -> {
-                                val pr = xaGtypTagEqPair(c, env, state)
+                            (truth != null && (state[14] != null || bn == "eq")) -> {
+                                val pr = if (state[14] != null) xaGtypTagEqPair(c, env, state) else null
                                 if (pr != null) {
                                     return xaGtypNarrowEnvLoop(rem, xaGtypRefineAdtVar(pr.first, pr.second, env, state, dyn), state, dyn)
                                 } else {

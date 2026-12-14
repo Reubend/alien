@@ -3432,7 +3432,8 @@ func xaMpatRefMark(forms any, rtab any) any {
 	}
 }
 
-// `(name . target)` of every plain `(type Name Target)` alias at top level or in a module body.
+// `(name . target)` of every plain or generic `(type Name Target)` / `(type (Name a ...) Target)` alias at top level
+// or in a module body.
 func xaMpatAliasDefs(stk any, acc any, n any) any {
 	if ((stk == nil) || (n > 1000000)) {
 		return acc
@@ -3441,12 +3442,14 @@ func xaMpatAliasDefs(stk any, acc any, n any) any {
 		if (pairp(f) &&
 			alEqual(xaMpatHn(f), "type") &&
 			pairp(alTail(f)) &&
-			symbolp(nth(1, f)) &&
-			(!(nth(1, f) == nil)) &&
-			pairp(alTail(alTail(f)))) {
+			pairp(alTail(alTail(f))) &&
+			alTruthy(func() any {
+				nm := xaDefHdrName(nth(1, f))
+				return (symbolp(nm) && (!(nm == nil)))
+			}())) {
 			return xaMpatAliasDefs(
 				alTail(stk),
-				alCons(alCons(stringDowncase(alStr(nth(1, f))), nth(2, f)), acc),
+				alCons(alCons(stringDowncase(alStr(xaDefHdrName(nth(1, f)))), nth(2, f)), acc),
 				(n + 1),
 			)
 		} else if (pairp(f) && alEqual(xaMpatHn(f), "module") && alTruthy(xaProperListP(f))) {

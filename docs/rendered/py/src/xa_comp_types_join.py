@@ -1653,8 +1653,8 @@ def xa_gtyp_narrow_env_loop(stk, env, state, dyn):
                                 return xa_gtyp_narrow_env_loop(rem, env, state, dyn)
                             else:
                                 return xa_gtyp_narrow_env_loop(rem, xa_gtyp_env_put(vnm, tail(sres), env), state, dyn)
-                elif (al_truthy(truth) and al_truthy(state[14])):
-                    pr = xa_gtyp_tag_eq_pair(c, env, state)
+                elif (al_truthy(truth) and (al_truthy(state[14]) or al_equal(bn, "eq"))):
+                    pr = (xa_gtyp_tag_eq_pair(c, env, state) if al_truthy(state[14]) else None)
                     if (not (pr is None)):
                         return xa_gtyp_narrow_env_loop(rem, xa_gtyp_refine_adt_var(head(pr), tail(pr), env, state, dyn), state, dyn)
                     else:

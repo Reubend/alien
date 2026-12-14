@@ -379,38 +379,44 @@ xae_smv_dup_loop(Stk, Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Steps) ->
                                     false -> "match: invalid pattern list"
                                 end
                             );
-                            false -> case ((Hn =:= "quote") orelse (Hn =:= "__xa_vec_lit")) of
-                                true -> xae_smv_dup_loop(Rem, Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
-                                false -> case (Hn =:= ":") of
-                                    true -> Sub = case al_pairp(al_cdr(P)) of
-                                        true -> al_cons(al_car(al_cdr(P)), Rem);
-                                        false -> Rem
-                                    end,
-                                    xae_smv_dup_loop(Sub, Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
-                                    false -> case (Hn =:= "record") of
-                                        true -> It = xae_t18_rec_extract_items(al_cdr(P), nil, nil),
-                                        Ns = xae_t18_smv_add_binders_dup(al_car(It), Seen),
-                                        xae_smv_dup_loop(xae_rev_onto(al_cdr(It), Rem), Ns, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
-                                        false -> case (Hn =:= "or") of
-                                            true -> Nos = al_wrap((Orsteps + 1)),
-                                            case (Nos > 512) of
-                                                true -> xae_raise("Match error: pattern or-expansion limit exceeded");
-                                                false -> case al_null(al_cdr(P)) of
-                                                    true -> xae_smv_dup_loop(Rem, Seen, Alts, AllowAdt, Tbl, Brcnt, Nos, Nsteps);
-                                                    false -> Pr = xae_smv_dup_push_or(al_cdr(al_cdr(P)), Rem, Seen, Alts, Brcnt),
-                                                    xae_smv_dup_loop(
-                                                        al_cons(al_car(al_cdr(P)), Rem),
-                                                        Seen,
-                                                        al_car(Pr),
-                                                        AllowAdt,
-                                                        Tbl,
-                                                        al_cdr(Pr),
-                                                        Nos,
-                                                        Nsteps
-                                                    )
-                                                end
-                                            end;
-                                            false -> xae_smv_dup_loop(xae_rev_onto(al_cdr(P), Rem), Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps)
+                            false -> case (Hn =:= "quote") of
+                                true -> case (al_pairp(al_cdr(P)) andalso al_null(al_cdr(al_cdr(P)))) of
+                                    true -> xae_smv_dup_loop(Rem, Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
+                                    false -> xae_raise("Match error: quote pattern expects 1 argument")
+                                end;
+                                false -> case (Hn =:= "__xa_vec_lit") of
+                                    true -> xae_smv_dup_loop(Rem, Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
+                                    false -> case (Hn =:= ":") of
+                                        true -> Sub = case al_pairp(al_cdr(P)) of
+                                            true -> al_cons(al_car(al_cdr(P)), Rem);
+                                            false -> Rem
+                                        end,
+                                        xae_smv_dup_loop(Sub, Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
+                                        false -> case (Hn =:= "record") of
+                                            true -> It = xae_t18_rec_extract_items(al_cdr(P), nil, nil),
+                                            Ns = xae_t18_smv_add_binders_dup(al_car(It), Seen),
+                                            xae_smv_dup_loop(xae_rev_onto(al_cdr(It), Rem), Ns, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps);
+                                            false -> case (Hn =:= "or") of
+                                                true -> Nos = al_wrap((Orsteps + 1)),
+                                                case (Nos > 512) of
+                                                    true -> xae_raise("Match error: pattern or-expansion limit exceeded");
+                                                    false -> case al_null(al_cdr(P)) of
+                                                        true -> xae_smv_dup_loop(Rem, Seen, Alts, AllowAdt, Tbl, Brcnt, Nos, Nsteps);
+                                                        false -> Pr = xae_smv_dup_push_or(al_cdr(al_cdr(P)), Rem, Seen, Alts, Brcnt),
+                                                        xae_smv_dup_loop(
+                                                            al_cons(al_car(al_cdr(P)), Rem),
+                                                            Seen,
+                                                            al_car(Pr),
+                                                            AllowAdt,
+                                                            Tbl,
+                                                            al_cdr(Pr),
+                                                            Nos,
+                                                            Nsteps
+                                                        )
+                                                    end
+                                                end;
+                                                false -> xae_smv_dup_loop(xae_rev_onto(al_cdr(P), Rem), Seen, Alts, AllowAdt, Tbl, Brcnt, Orsteps, Nsteps)
+                                            end
                                         end
                                     end
                                 end

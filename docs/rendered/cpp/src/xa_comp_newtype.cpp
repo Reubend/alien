@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 181 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 182 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2049,11 +2049,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping).
+[[nodiscard]] AlVal xa_nt_member_in_p(auto a, auto m2) {
+  if (al_is_null(m2)) {
+    return nullptr;
+  } else if (al_equal(a, al_head(m2)) || al_truthy(xa_sym_mono_compat_p(a, al_head(m2)))) {
+    return true;
+  } else {
+    return xa_nt_member_in_p(a, al_tail(m2));
+  }
+}
+
 /// True when the member lists share a member.
 [[nodiscard]] AlVal xa_nt_common_p(auto m1, auto m2) {
   if (al_is_null(m1)) {
     return nullptr;
-  } else if (al_truthy(al_member(al_head(m1), m2))) {
+  } else if (al_truthy(xa_nt_member_in_p(al_head(m1), m2))) {
     return true;
   } else {
     return xa_nt_common_p(al_tail(m1), m2);
@@ -2818,8 +2829,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto d = xa_gtyp_deref(t0, al_head(dyn));
   if (al_is_pair(d) && al_equal(al_head(d), "?")) {
     return al_cons(al_sym("or"), al_cons("nil", xa_nt_gcode_list(al_list(al_nth(int64_t{1}, d)), dyn, st, nullptr)));
-  } else if (al_is_pair(d) && al_equal(al_head(d), "or")) {
-    return al_cons(al_sym("or"), xa_nt_gcode_list(al_tail(d), dyn, st, nullptr));
+  } else if (al_is_pair(d) && al_equal(al_head(d), "or") && al_is_pair(al_tail(d))) {
+    return al_cons(al_sym("or"), xa_nt_gcode_list(al_nth(int64_t{1}, d), dyn, st, nullptr));
   } else {
     return xa_nt_gmember_code(d, st);
   }

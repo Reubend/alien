@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 181 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 182 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1208,11 +1208,20 @@ def xa_nt_all_known_p(ms):
     else:
         return None
 
+# True when member code `a` matches any code in `m2` (treating `sym` and singleton `"sym:<name>"` as overlapping).
+def xa_nt_member_in_p(a, m2):
+    if (m2 is None):
+        return None
+    elif (al_equal(a, head(m2)) or al_truthy(xa_sym_mono_compat_p(a, head(m2)))):
+        return True
+    else:
+        return xa_nt_member_in_p(a, tail(m2))
+
 # True when the member lists share a member.
 def xa_nt_common_p(m1, m2):
     if (m1 is None):
         return None
-    elif al_truthy(member(head(m1), m2)):
+    elif al_truthy(xa_nt_member_in_p(head(m1), m2)):
         return True
     else:
         return xa_nt_common_p(tail(m1), m2)
@@ -1794,8 +1803,8 @@ def xa_nt_gcode(t0, dyn, st):
     d = xa_gtyp_deref(t0, head(dyn))
     if (pairp(d) and al_equal(head(d), "?")):
         return cons(sym("or"), cons("nil", xa_nt_gcode_list([nth(1, d)], dyn, st, None)))
-    elif (pairp(d) and al_equal(head(d), "or")):
-        return cons(sym("or"), xa_nt_gcode_list(tail(d), dyn, st, None))
+    elif (pairp(d) and al_equal(head(d), "or") and pairp(tail(d))):
+        return cons(sym("or"), xa_nt_gcode_list(nth(1, d), dyn, st, None))
     else:
         return xa_nt_gmember_code(d, st)
 

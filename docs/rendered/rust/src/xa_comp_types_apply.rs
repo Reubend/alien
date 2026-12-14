@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 71 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 73 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -19,6 +19,30 @@ fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truth
 /// its arguments as `any` parameters would (`xa-gtyp-chk-apply-unk-callee`); returns `nil` if unhandled.
 pub fn xa_gtyp_eval_ho_bi(hn: Val, argc: Val, args_orig: Val, arg_vals: Val, env: Val, state: Val, dyn_: Val) -> Val {
     xa_gtyp_eval_ho_bi_core(hn, argc, args_orig, arg_vals, env, state, xa_gtyp_chk_apply_unk_callee(hn, arg_vals, args_orig, env, state, dyn_))
+}
+
+/// Checks that every callable member of `ft` (a single `fn` or a union of functions) has an effect allowed in `state`.
+// local
+fn xa_gtyp_chk_fn_eff_list(hn: Val, ms: Val, state: Val, subst: Val) -> Val {
+    if ms.is_none() {
+        true
+    } else {
+        let _ok = xa_gtyp_chk_fn_eff_val(hn, head(ms), state, subst);
+        xa_gtyp_chk_fn_eff_list(hn, tail(ms), state, subst)
+    }
+}
+
+/// Checks that `ft` (a function type or closed union containing function types) only uses effects allowed in `state`.
+// local
+fn xa_gtyp_chk_fn_eff_val(hn: Val, ft: Val, state: Val, subst: Val) -> Val {
+    let d = xa_gtyp_deref(ft, subst);
+    if (pairp(d) && (head(d) == "fn")) {
+        xa_gtyp_chk_call_eff_allowed(hn, xa_gtyp_fn_eff(d), state)
+    } else if al_truthy(&(xa_gtyp_or_p(d))) {
+        xa_gtyp_chk_fn_eff_list(hn, nth(1, d), state, subst)
+    } else {
+        true
+    }
 }
 
 /// Type-checks `(map-fold fn init m)`: unifies `m`'s key/value types into `fn`'s `(acc k v)` parameters,
@@ -69,11 +93,7 @@ fn xa_gtyp_apply_map_fold(hn: Val, args_orig: Val, arg_vals: Val, env: Val, stat
     let _sl = xa_gtyp_chk_strict_lam_args(args_orig, exps, state, dyn2);
     let dyn3 = xa_gtyp_refine_lambda_args(hn, args_orig, arg_vals, exps, env, state, dyn2);
     let ft = xa_gtyp_deref(nth(0, arg_vals), head(dyn3));
-    let _efok = if (pairp(ft) && (head(ft) == "fn")) {
-        xa_gtyp_chk_call_eff_allowed(hn, xa_gtyp_fn_eff(ft), state)
-    } else {
-        true
-    };
+    let _efok = xa_gtyp_chk_fn_eff_val(hn, ft, state, head(dyn3));
     let tinit = xa_gtyp_own_uv_or_nil(xa_gtyp_resolve_eval(uacc, head(dyn3), None), (gid + 2));
     let tret = xa_gtyp_own_uv_or_nil(xa_gtyp_resolve_eval(uret, head(dyn3), None), (gid + 3));
     let dyn4 = if ((!tret.is_none()) && (!(tret == "__err__"))) {

@@ -226,7 +226,10 @@ def xa_mac_pt_eval(pat, vexpr, allow_adt, kstk, stbl, gid):
         else:
             hn = string_downcase(str(hd))
             if al_equal(hn, "quote"):
-                return xa_mac_pt_cont(xa_mac_pt_quote(pat, head(args), vexpr), allow_adt, kstk, stbl, gid)
+                if (pairp(args) and (tail(args) is None)):
+                    return xa_mac_pt_cont(xa_mac_pt_quote(pat, head(args), vexpr), allow_adt, kstk, stbl, gid)
+                else:
+                    raise RuntimeError("Match error: quote pattern expects 1 argument")
             elif al_equal(hn, "__xa_vec_lit"):
                 return xa_mac_pt_cont([sym("__xa_b_equal"), vexpr, pat], allow_adt, kstk, stbl, gid)
             elif al_equal(hn, "list"):
@@ -1894,7 +1897,12 @@ def xa_mac_pat_dup_loop(stk, seen, alts, allow_adt, stbl, brcnt, orsteps, steps)
                     hn = string_downcase(str(hd))
                     if (xa_proper_list_p(tail(p)) is None):
                         raise RuntimeError(("match: invalid or pattern" if al_equal(hn, "or") else "match: invalid pattern list"))
-                    elif (al_equal(hn, "quote") or al_equal(hn, "__xa_vec_lit")):
+                    elif al_equal(hn, "quote"):
+                        if (pairp(tail(p)) and (tail(tail(p)) is None)):
+                            return xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps)
+                        else:
+                            raise RuntimeError("Match error: quote pattern expects 1 argument")
+                    elif al_equal(hn, "__xa_vec_lit"):
                         return xa_mac_pat_dup_loop(rem, seen, alts, allow_adt, stbl, brcnt, orsteps, nsteps)
                     elif al_equal(hn, "or"):
                         nos = (orsteps + 1)

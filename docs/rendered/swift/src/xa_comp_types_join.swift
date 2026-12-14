@@ -1689,8 +1689,8 @@ func xaGtypNarrowEnvLoop(_ stk: Any?, _ env: Any?, _ state: Any?, _ dyn: Any?) -
                             }
                         }
                     }
-                } else if (truth != nil && state[14] != nil) {
-                    let pr = xaGtypTagEqPair(c, env, state)
+                } else if (truth != nil && (state[14] != nil || bn == "eq")) {
+                    let pr = (state[14] != nil ? xaGtypTagEqPair(c, env, state) : nil)
                     if pr != nil {
                         return xaGtypNarrowEnvLoop(rem, xaGtypRefineAdtVar(pr.0, pr.1, env, state, dyn), state, dyn)
                     } else {

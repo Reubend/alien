@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 121 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 127 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2021,6 +2021,40 @@ function xaGtypChkAppendArgs(xs, state, subst) {
   }
 }
 
+/** True when any dereferenced type in `ts` is gradual `any` (`nil`). */
+function xaGtypAnyNilP(ts, subst) {
+  if ((ts === null)) {
+    return null;
+  } else if ((xaGtypDeref(head(ts), subst) === null)) {
+    return true;
+  } else {
+    return xaGtypAnyNilP(tail(ts), subst);
+  }
+}
+
+/**
+ * Positional `--strict-types` `apply`/`spawn` check covering both monomorphic and generic callees: exact positional
+ * lists run `xa-gtyp-call-fn-type` so concrete and repeated-type-parameter mismatches never get swallowed, while
+ * generic callees receiving an `any` element run `xa-gtyp-chk-apply-claims` first so open variables absorb opaque `#ap`.
+ */
+function xaGtypApplyStrictPos(hn, ft0, remVals, remOrig, env, state, dyn) {
+  const ap = xaGtypApplyArgsOpt(ft0, remVals, remOrig, env, state, dyn, true);
+  if (al_truthy(nth(3n, ap))) {
+    if ((al_truthy(xaGtypHasUvGeP(nth(1n, ft0), 0n, head(dyn))) &&
+      al_truthy(xaGtypAnyNilP(nth(0n, ap), head(nth(2n, ap)))))) {
+      const dyn1 = xaGtypChkApplyClaims(hn, remVals, remOrig, nth(1n, ft0), env, state, nth(2n, ap));
+      return xaGtypCallFnType(hn, ft0, nth(0n, ap), nth(1n, ap), env, state, dyn1);
+    } else {
+      const r0 = xaGtypCallFnType(hn, ft0, nth(0n, ap), nth(1n, ap), env, state, nth(2n, ap));
+      const dyn1 = xaGtypChkApplyClaims(hn, remVals, remOrig, nth(1n, ft0), env, state, tail(r0));
+      return cons(head(r0), dyn1);
+    }
+  } else {
+    const dyn1 = xaGtypChkApplyClaims(hn, remVals, remOrig, nth(1n, ft0), env, state, nth(2n, ap));
+    return xaGtypCallFnType(hn, ft0, nth(0n, ap), nth(1n, ap), env, state, dyn1);
+  }
+}
+
 /**
  * Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
  * `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
@@ -2074,11 +2108,15 @@ function xaGtypEvalApplyLike(hn, args_orig, arg_vals, env, state, dyn) {
         )
       )
     );
-    const strictMono = (
+    const strictPos = (
       al_truthy(sp)
         ? (
           al_bool((hasVn === null)) &&
-          (al_bool((isRest === null)) && al_bool((xaGtypHasUvGeP(nth(1n, ft0), 0n, head(dyn)) === null)))
+          (
+            al_bool((isRest === null)) &&
+            al_bool((!(al_truthy(xaGtypHasUvGeP(nth(1n, ft0), 0n, head(dyn))) &&
+              al_truthy(xaGtypAnyTpP(tail(arg_vals), head(dyn))))))
+          )
         )
         : null
     );
@@ -2106,17 +2144,7 @@ function xaGtypEvalApplyLike(hn, args_orig, arg_vals, env, state, dyn) {
         const dyn1 = xaGtypChkApplyClaims(hn, tail(arg_vals), remOrig, nth(1n, ft0), env, state, nth(2n, ap));
         return xaGtypCallFnType(hn, ft0, nth(0n, ap), nth(1n, ap), env, state, dyn1);
       }
-    })() : (al_truthy(hasVn) ? xaVluApplyVn(hn, ft0, args_orig, arg_vals, env, state, dyn) : (al_truthy(strictMono) ? (() => {
-      const ap = xaGtypApplyArgsOpt(ft0, tail(arg_vals), remOrig, env, state, dyn, true);
-      if (al_truthy(nth(3n, ap))) {
-        const r0 = xaGtypCallFnType(hn, ft0, nth(0n, ap), nth(1n, ap), env, state, nth(2n, ap));
-        const dyn1 = xaGtypChkApplyClaims(hn, tail(arg_vals), remOrig, nth(1n, ft0), env, state, tail(r0));
-        return cons(head(r0), dyn1);
-      } else {
-        const dyn1 = xaGtypChkApplyClaims(hn, tail(arg_vals), remOrig, nth(1n, ft0), env, state, nth(2n, ap));
-        return xaGtypCallFnType(hn, ft0, nth(0n, ap), nth(1n, ap), env, state, dyn1);
-      }
-    })() : (() => {
+    })() : (al_truthy(hasVn) ? xaVluApplyVn(hn, ft0, args_orig, arg_vals, env, state, dyn) : (al_truthy(strictPos) ? xaGtypApplyStrictPos(hn, ft0, tail(arg_vals), remOrig, env, state, dyn) : (() => {
       const bad = (
         (al_truthy(sp) && (hasVn === null) && (isRest === null))
           ? xaGtypApplyBadArity(xaListLen(nth(1n, ft0)), tail(arg_vals), remOrig, env, state, dyn)
@@ -2304,15 +2332,18 @@ function xaGtypVecsetTupleDyn(t0, ts, tval, state, dyn1) {
 }
 
 /**
- * Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union when any slot carries
- * positive effects (without negative obligations) or typed pids so effects and `(pid M)` protocols never erase to
- * `any`, while preserving gradual `ja` (and the documented `lib/result` dynamic-index coercion) for plain values.
+ * Types a dynamic-index read of heterogeneous vector literal slots `lits`: closes to a union under `--strict-types`
+ * for concrete slots (or whenever any slot carries typed pids, strict newtypes, or positive effects without negative
+ * obligations), while keeping gradual `ja` (and `lib/result`'s rigid-`tp` dynamic-index coercion) otherwise.
  */
 function xaGtypVecrefHetDyn(lits, state, dyn1) {
   const sub = head(dyn1);
   if ((!pairp(lits))) {
     return cons(null, dyn1);
-  } else if ((al_truthy(xaGtypAnyTypedPidP(lits, sub)) ||
+  } else if (((al_truthy(al_vec_ref(state, 10n)) &&
+      (xaGtypAnyTpP(lits, sub) === null) &&
+      (xaGtypAnyNilP(lits, sub) === null)) ||
+    al_truthy(xaGtypAnyTypedPidP(lits, sub)) ||
     al_truthy(xaGtypStrictAnyNtP(lits, sub)) ||
     ((!(al_truthy(xaGtypAnyNegP(lits, sub)))) && al_truthy(xaGtypTypeHasEffP(lits))))) {
     const jr = xaGtypJoinList(lits, dyn1, al_vec_ref(state, 10n));
@@ -2665,17 +2696,23 @@ function xaGtypTupleGetorDyn(hn, t0, ts, tdef, state, dyn1) {
 }
 
 /**
- * Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
- * typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
- * `(at r 1)` cannot erase the result type to gradual `any`.
+ * Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, returns the exact
+ * disjoint tagged-tuple union `(or (tuple 'ok R) (tuple 'err str))` whenever the thunk has a known return type `R`
+ * (or `(tuple 'err str)` for diverging `"__err__"`), so `(at r 1)` cannot erase `R` to gradual `any` while
+ * `(if (eq (at r 0) 'ok) (at r 1) ...)` narrows `(at r 1)` cleanly to `R`.
  */
 function xaGtypXatryRet(ft, state, subst) {
   const d = xaGtypDeref(ft, subst);
-  if ((al_truthy(al_vec_ref(state, 10n)) &&
-    pairp(d) &&
-    al_equal(head(d), "fn") &&
-    al_truthy(xaGtypStrictKeepValP(nth(2n, d), subst)))) {
-    return ["g", "tuple", ["sym", xaGtypMkOr([xaGtypResolveEval(nth(2n, d), subst, null), "str"])]];
+  if ((al_truthy(al_vec_ref(state, 10n)) && pairp(d) && al_equal(head(d), "fn"))) {
+    const r = xaGtypDeref(nth(2n, d), subst);
+    if ((r === null)) {
+      return "vec";
+    } else if (al_equal(r, "__err__")) {
+      return ["g", "tuple", ["sym:err", "str"]];
+    } else {
+      const rr = xaGtypResolveEval(nth(2n, d), subst, null);
+      return xaGtypMkOr([["g", "tuple", ["sym:ok", rr]], ["g", "tuple", ["sym:err", "str"]]]);
+    }
   } else {
     return "vec";
   }
@@ -2885,9 +2922,69 @@ function xaGtypQuotedStructTag(q) {
   }
 }
 
+/** Extracts the lowercase symbol name from `(quote <sym>)`, or nil. */
+function xaGtypQuotedSymTag(q) {
+  if ((pairp(q) &&
+    al_equal(head(q), sym("quote")) &&
+    pairp(tail(q)) &&
+    (tail(tail(q)) === null) &&
+    symbolp(nth(1n, q)) &&
+    (!(nth(1n, q) === null)))) {
+    return stringDowncase(al_str(nth(1n, q)));
+  } else {
+    return null;
+  }
+}
+
+/** Extracts the local variable name from an unshadowed `(at v 0)` or `(vec-ref v 0)` expression, or nil. */
+function xaGtypSlot0Var(e, env, state) {
+  if ((pairp(e) &&
+    symbolp(head(e)) &&
+    al_truthy((() => {
+      const bn = xaBiName(al_str(head(e)));
+      return (
+        (al_equal(bn, "vec-ref") || al_equal(bn, "at"))
+          ? xaGtypUnshadowedBiP(al_str(head(e)), env, state)
+          : null
+      );
+    })()) &&
+    al_equal(xaListLen(tail(e)), 2n) &&
+    symbolp(nth(1n, e)) &&
+    (!(nth(1n, e) === null)) &&
+    al_equal(nth(2n, e), 0n))) {
+    return al_str(nth(1n, e));
+  } else {
+    return null;
+  }
+}
+
+/** True when union member `m` is NOT a tagged tuple whose slot-0 singleton symbol provably differs from `tag`. */
+function xaGtypTupleTagMayP(m, tag, subst) {
+  const d = xaGtypDeref(m, subst);
+  if ((pairp(d) && al_equal(head(d), "g") && al_equal(nth(1n, d), "tuple") && pairp(nth(2n, d)))) {
+    const s0 = xaGtypDeref(head(nth(2n, d)), subst);
+    if (al_truthy(xaSymLitP(s0))) {
+      return al_equal(xaSymLitName(s0), tag);
+    } else {
+      return true;
+    }
+  } else {
+    return true;
+  }
+}
+
+/** Filters closed-union members `ms` to those whose slot-0 tag can equal `tag`. */
+function xaGtypNarrowTupleTagMs(ms, tag, subst, acc) {
+  if ((ms === null)) {
+    return reverse(acc);
+  } else {
+    return xaGtypNarrowTupleTagMs(tail(ms), tag, subst, (al_truthy(xaGtypTupleTagMayP(head(ms), tag, subst)) ? cons(head(ms), acc) : acc));
+  }
+}
+
 /**
- * Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
- * dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+ * Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`
+ * or tagged-tuple discriminant test `(eq (at|vec-ref v 0) '<sym>)`.
  */
 function xaGtypNarrowStructTagEnv(c, mset, env, state, dyn) {
   if ((pairp(c) &&
@@ -2899,49 +2996,36 @@ function xaGtypNarrowStructTagEnv(c, mset, env, state, dyn) {
     })()))) {
     const a = nth(1n, c);
     const b = nth(2n, c);
-    const pr = ((pairp(a) &&
-      symbolp(head(a)) &&
-      al_equal(xaBiName(al_str(head(a))), "vec-ref") &&
-      al_truthy(xaGtypUnshadowedBiP(al_str(head(a)), env, state)) &&
-      al_equal(xaListLen(tail(a)), 2n) &&
-      symbolp(nth(1n, a)) &&
-      al_equal(nth(2n, a), 0n)) ? (() => {
-      const sn = xaGtypQuotedStructTag(b);
-      if ((sn === null)) {
-        return null;
-      } else {
-        return cons(al_str(nth(1n, a)), sn);
-      }
-    })() : ((pairp(b) &&
-      symbolp(head(b)) &&
-      al_equal(xaBiName(al_str(head(b))), "vec-ref") &&
-      al_truthy(xaGtypUnshadowedBiP(al_str(head(b)), env, state)) &&
-      al_equal(xaListLen(tail(b)), 2n) &&
-      symbolp(nth(1n, b)) &&
-      al_equal(nth(2n, b), 0n)) ? (() => {
-      const sn = xaGtypQuotedStructTag(a);
-      if ((sn === null)) {
-        return null;
-      } else {
-        return cons(al_str(nth(1n, b)), sn);
-      }
-    })() : null));
-    if (((pr === null) || al_truthy(xaSbHasP(head(pr), mset)))) {
+    const va = xaGtypSlot0Var(a, env, state);
+    const vb = ((va === null) ? xaGtypSlot0Var(b, env, state) : null);
+    const vn = ((!(va === null)) ? va : vb);
+    const qexpr = ((!(va === null)) ? b : a);
+    const stag = ((vn === null) ? null : xaGtypQuotedStructTag(qexpr));
+    const qsym = (((vn === null) || (!(stag === null))) ? null : xaGtypQuotedSymTag(qexpr));
+    if (((vn === null) || ((stag === null) && (qsym === null)) || al_truthy(xaSbHasP(vn, mset)))) {
       return env;
     } else {
-      const hit = xaAvlGet(head(pr), head(env));
+      const hit = xaAvlGet(vn, head(env));
       if ((hit === null)) {
         return env;
       } else {
         const cur = xaGtypDerefRaw(tail(hit), head(dyn));
         if ((xaGtypOrP(cur) === null)) {
           return env;
-        } else {
-          const sres = xaGtypNarrowStructType(tail(pr), cur, true, true, true, head(dyn), al_vec_ref(state, 3n));
+        } else if ((!(stag === null))) {
+          const sres = xaGtypNarrowStructType(stag, cur, true, true, true, head(dyn), al_vec_ref(state, 3n));
           if ((sres === null)) {
             return env;
           } else {
-            return xaGtypEnvPut(head(pr), tail(sres), env);
+            return xaGtypEnvPut(vn, tail(sres), env);
+          }
+        } else {
+          const ms = nth(1n, cur);
+          const kept = xaGtypNarrowTupleTagMs(ms, qsym, head(dyn), null);
+          if ((pairp(kept) && (xaListLen(kept) < xaListLen(ms)))) {
+            return xaGtypEnvPut(vn, ((tail(kept) === null) ? head(kept) : xaGtypMkOr(kept)), env);
+          } else {
+            return env;
           }
         }
       }
