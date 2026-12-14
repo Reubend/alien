@@ -1,0 +1,10 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Rejects non-pair `:where` constraints even in trait-free programs across AOT and eval.
+
+;; Declares a generic function with a malformed non-pair `:where` constraint.
+(def (f a :where 123) ((x a)) -> a
+  x)
+
+;; Entry calling the malformed generic function.
+(def main () -> i64
+  (f 1))

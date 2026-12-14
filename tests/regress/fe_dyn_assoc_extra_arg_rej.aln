@@ -1,0 +1,20 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Rejects extra arguments in a `(dyn ...)` associated-type binding `(= (Item extra) i64)` in both AOT and eval.
+
+(trait (Iter a)
+  (:type Item)
+  (next ((x a)) -> (Item a)))
+
+(impl (Iter i64)
+  (:type Item i64)
+  ;; Advances the integer state by one.
+  (def next ((x i64)) -> i64
+    (+ x 1)))
+
+;; Uses a malformed associated-type binding with an extra argument inside dyn.
+(def use-it ((d (dyn (Iter (= (Item extra) i64))))) -> i64
+  (next d))
+
+;; Entry packing the malformed dyn type.
+(def main () -> i64
+  (use-it (pack-dyn (Iter (= (Item extra) i64)) 41)))

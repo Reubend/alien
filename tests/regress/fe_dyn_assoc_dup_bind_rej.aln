@@ -1,0 +1,20 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Rejects duplicate associated-type bindings inside a `(dyn ...)` type spec in both AOT and eval.
+
+(trait (Iter a)
+  (:type Item)
+  (next ((x a)) -> (Item a)))
+
+(impl (Iter i64)
+  (:type Item i64)
+  ;; Advances the integer state by one.
+  (def next ((x i64)) -> i64
+    (+ x 1)))
+
+;; Declares a dyn type with duplicate associated-type bindings for Item.
+(def use-it ((d (dyn (Iter (= (Item) i64) (= (Item) i64))))) -> i64
+  (next d))
+
+;; Entry returning a constant after the invalid dyn signature.
+(def main () -> i64
+  (use-it (pack-dyn (Iter (= (Item) i64) (= (Item) i64)) 41)))
