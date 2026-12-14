@@ -2385,8 +2385,9 @@
          (m6 (if (numberp (xa-lbl-get-val "rt_call_clo_vec" tbl)) (fxor m5 64) m5))
          (m7 (if (numberp (xa-lbl-get-val "m4b_parse_cli_dashdash" tbl)) (fxor m6 128) m6))
          (m8 (if (numberp (xa-lbl-get-val "rt_sb_longjmp" tbl)) (fxor m7 256) m7))
-         (m9 (if (numberp (xa-lbl-get-val "rt_crc32c_hw" tbl)) (fxor m8 512) m8)))
-    (if (numberp (xa-lbl-get-val "rt_x64_wr_slow" tbl)) (fxor m9 2048) m9)))
+         (m9 (if (numberp (xa-lbl-get-val "rt_crc32c_hw" tbl)) (fxor m8 512) m8))
+         (m10 (if (numberp (xa-lbl-get-val "rt_x64_wr_slow" tbl)) (fxor m9 2048) m9)))
+    (if (numberp (xa-lbl-get-val "m4b_detect_sse41" tbl)) (fxor m10 4096) m10)))
 
 ;; Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators
 ;; and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.
