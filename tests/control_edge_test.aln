@@ -318,23 +318,53 @@
 (def- (forge-put a b) ((x a) (i i64) (v b)) -> a
   (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
 
-;; Verifies forged MpcProblem records (mismatched dims, lengths, shift-map, act-runs) fail closed without OOB raises.
+;; Verifies forged MpcProblem records (mismatched dims, lengths, shift-map, act-runs, n=4/nu=15 caches) fail closed without OOB raises.
 (def- forged-mpc-rejected? ((l ss/ControlLimits) (mp-ok mpc/MpcProblem)) -> bool
   (let* ((x0 (f64-vec-from-list (list 0.5 0.0)))
          (u0 (f64-vec-from-list (list 0.1)))
+         (nc (cn/ctrl-lane (mpc/mpcproblem-nc mp-ok)))
          (bad-n (forge-put mp-ok 1 999))
          (bad-nc (forge-put mp-ok 5 999))
          (bad-rho (forge-put mp-ok 31 (f64/ 0.0 0.0)))
-         (bad-smap (forge-put mp-ok 26 (i64-vec-make (cn/ctrl-lane (mpc/mpcproblem-nc mp-ok)) 999)))
+         (bad-smap (forge-put mp-ok 26 (i64-vec-make nc 999)))
          (bad-runs (forge-put mp-ok 34 (i32-vec-make 0 0)))
+         (bad-acpad (forge-put mp-ok 35 (f64-vec-make (fxshl nc 4) 0.0)))
+         (bad-uxt (forge-put mp-ok 36 (f64-vec-make 12 0.0)))
+         (bad-sxt (forge-put mp-ok 37 (f64-vec-make 24 0.0)))
+         (bad-qdiag (forge-put mp-ok 38 t))
          (bad-a (forge-put mp-ok 7 (f64-vec-make 1 0.0))))
     (and (err-p (mpc/ctrl-mpc-step bad-n x0 nil l))
          (err-p (mpc/ctrl-mpc-step bad-nc x0 nil l))
          (err-p (mpc/ctrl-mpc-step bad-rho x0 nil l))
          (err-p (mpc/ctrl-mpc-step bad-smap x0 nil l))
          (err-p (mpc/ctrl-mpc-step bad-runs x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-acpad x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-uxt x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-sxt x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-qdiag x0 nil l))
          (err-p (mpc/ctrl-mpc-simulate-step bad-a x0 u0))
          (err-p (mpc/ctrl-mpc-simulate-step bad-n x0 u0)))))
+
+;; Verifies n=4 unconstrained AVX2 Ux*x0 / Sx*x0 preserves +0.0 sign bits on x0 = (0,0,0,0) (matching mat-vec-zero-v).
+(def- mpc-unconstrained-zero-sign-ok? ((l ss/ControlLimits)) -> bool
+  (let* ((a (f64-vec-from-list
+              (list 1.0 0.1 0.005 0.0  0.0 0.98 0.1 0.005  0.0 0.0 0.95 0.1  0.0 0.0 -0.1 0.92)))
+         (b (f64-vec-from-list (list 0.0 0.005 0.05 0.1)))
+         (q (f64-vec-from-list
+              (list 10.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 2.0 0.0  0.0 0.0 0.0 1.0)))
+         (r (f64-vec-from-list (list 0.1)))
+         (inf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0)))
+    (match (mpc/ctrl-mpc-prepare a b q r nil
+             (f64-vec-from-list (list -5.0)) (f64-vec-from-list (list 5.0))
+             (f64-vec-from-list (list ninf ninf ninf ninf)) (f64-vec-from-list (list inf inf inf inf))
+             4 1 15 l)
+      ((r/Err _) nil)
+      ((r/Ok prob)
+       (match (mpc/ctrl-mpc-step prob (f64-vec-make 4 0.0) nil l)
+         ((r/Err _) nil)
+         ((r/Ok sol)
+          (and (= (f64->bits (f64-vec-ref (mpc/mpcsolution-u0 sol) 0)) 0)
+               (= (f64->bits (f64-vec-ref (mpc/mpcsolution-x-seq sol) 0)) 0))))))))
 
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
@@ -361,7 +391,7 @@
             ((r/Ok mp-inf)
              (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)
                            (bode-equil-stack-check l) (chol-1e308-spd-check) (bode-mdb-xnorm-regress l)
-                           (forged-mpc-rejected? l mp-ok)))
+                           (forged-mpc-rejected? l mp-ok) (mpc-unconstrained-zero-sign-ok? l)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)
