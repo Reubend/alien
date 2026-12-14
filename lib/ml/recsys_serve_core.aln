@@ -419,22 +419,32 @@
       (let ((nxt (fx+ cur (car lens))))
         (lens-to-offs-loop (cdr lens) nxt (cons nxt acc)))))
 
-  ;; Collects raw (values . offsets) for sparse table index tidx across all items without Tensor wrappers.
-  (def- collect-table-raw-csr ((items (list PredictItem)) (tidx i64)
-                               (lens-acc (list i64)) (vals-acc (list i64))) -> (pair (list i64) (list i64))
-    (if (null items)
-      (cons (reverse vals-acc) (lens-to-offs-loop (reverse lens-acc) 0 '(0)))
-      (let* ((bag (nth-list (predictitem-sparse (car items)) tidx))
-             (blen (len bag)))
-        (collect-table-raw-csr (cdr items) tidx (cons blen lens-acc) (rev-prepend-i64 bag vals-acc)))))
+  ;; Scatters one item's sparse bags across tables 0..num-sparse-1 into interleaved [lens, vals] vec in O(T + nnz_item).
+  (def- scatter-item-bags! ((bags (list (list i64))) (tidx i64)
+                            (acc (!vec (list i64)))) -> (!vec (list i64))
+    (if (null bags)
+      acc
+      (let* ((bag (car bags))
+             (i0 (fxshl tidx 1))
+             (i1 (fx+ i0 1))
+             ((a1 (!vec (list i64))) (put acc i0 (cons (len bag) (at acc i0))))
+             ((a2 (!vec (list i64))) (put a1 i1 (rev-prepend-i64 bag (at a1 i1)))))
+        (scatter-item-bags! (cdr bags) (fx+ tidx 1) a2))))
 
-  ;; Builds per-table raw (values . offsets) bags for tables tidx .. num-sparse - 1.
-  (def- build-all-raw-bags ((items (list PredictItem)) (tidx i64) (num-sparse i64)
-                            (acc (list (pair (list i64) (list i64))))) -> (list (pair (list i64) (list i64)))
-    (if (fx>= tidx num-sparse)
-      (reverse acc)
-      (build-all-raw-bags items (fx+ tidx 1) num-sparse
-                          (cons (collect-table-raw-csr items tidx nil nil) acc))))
+  ;; Scatters all items' sparse bags into interleaved per-table accumulators in O(B * T + NNZ).
+  (def- scatter-all-items! ((items (list PredictItem)) (acc (!vec (list i64)))) -> (vec (list i64))
+    (if (null items)
+      acc
+      (scatter-all-items! (cdr items) (scatter-item-bags! (predictitem-sparse (car items)) 0 acc))))
+
+  ;; Materializes per-table (values . offsets) pairs from interleaved [lens, vals] vector in O(T + NNZ).
+  (def- finalize-raw-bags ((acc-v (vec (list i64))) (i i64)
+                           (acc (list (pair (list i64) (list i64))))) -> (list (pair (list i64) (list i64)))
+    (if (fx< i 0)
+      acc
+      (let* ((i0 (fxshl i 1))
+             (pair (cons (reverse (at acc-v (fx+ i0 1))) (lens-to-offs-loop (reverse (at acc-v i0)) 0 '(0)))))
+        (finalize-raw-bags acc-v (fx- i 1) (cons pair acc)))))
 
   ;; Validates that every item has exact dense and sparse feature counts before coalescing.
   (def- validate-coalesce-items ((items (list PredictItem)) (num-dense i64) (num-sparse i64)) -> bool
@@ -452,20 +462,24 @@
   (def coalesce-predict-requests-raw ((reqs (list PredictRequest)) (num-dense i64)
                                       (num-sparse i64)) -> RawCoalescedBatch
     (cond
-      ((or (fx<= num-dense 0) (fx<= num-sparse 0))
+      ((or (fx<= num-dense 0) (fx<= num-sparse 0) (fx> num-sparse 1048576))
        (error "coalesce-predict-requests: num-dense and num-sparse must be positive"))
       (t
        (let* ((pair (collect-items-and-splits reqs nil nil))
               (all-items (car pair))
               (splits (cdr pair))
               (b (len all-items)))
-         (if (fx<= b 0)
-           (error "coalesce-predict-requests: cannot coalesce empty request list")
-           (let* ((_ok (validate-coalesce-items all-items num-dense num-sparse))
-                  ((dense0 !f32-vec) (f32-vec-make (fx* b num-dense) 0.0))
-                  ((dense1 !f32-vec) (pack-dense-items all-items dense0 0 num-dense))
-                  (bags (build-all-raw-bags all-items 0 num-sparse nil)))
-             (make-rawcoalescedbatch b dense1 bags splits)))))))
+         (cond
+           ((fx<= b 0) (error "coalesce-predict-requests: cannot coalesce empty request list"))
+           ((fx> b (fx/ 33554432 num-dense))
+            (error "coalesce-predict-requests: dense element count exceeds 33554432 limit"))
+           (t
+            (let* ((_ok (validate-coalesce-items all-items num-dense num-sparse))
+                   ((dense0 !f32-vec) (f32-vec-make (fx* b num-dense) 0.0))
+                   ((dense1 !f32-vec) (pack-dense-items all-items dense0 0 num-dense))
+                   (acc-v (scatter-all-items! all-items (vec-make (fxshl num-sparse 1) nil)))
+                   (bags (finalize-raw-bags acc-v (fx- num-sparse 1) nil)))
+              (make-rawcoalescedbatch b dense1 bags splits))))))))
 
   ;; Finds the smallest power-of-2 bucket >= b starting from cur without overflowing 61-bit fixnums.
   (def- next-pow2-loop ((b i64) (cur i64)) -> i64
@@ -573,14 +587,24 @@
           (total-items (servetelemetry-total-items ,source))
           (total-requests (servetelemetry-total-requests ,source))) nil)))
 
+  ;; Validates ServeTelemetry rolling ring buffer invariants before indexing or modulo.
+  (def- check-telemetry-ring! ((who str) (telem ServeTelemetry)) -> bool
+    (let ((cap (servetelemetry-lat-cap telem)) (head (servetelemetry-lat-head telem))
+          (cnt (servetelemetry-lat-count telem)) (blen (pvec-len (servetelemetry-lat-buf telem))))
+      (if (and (fx>= cap 1) (fx<= cap 1048576) (fx>= head 0) (fx< head cap)
+               (fx>= cnt 0) (fx<= cnt cap) (fx= cnt blen))
+        t
+        (error (cat who ": invalid ServeTelemetry ring buffer")))))
+
   ;; Records a completed micro-batch covering num-reqs requests, num-items items, and per-request latencies (us).
   (def telemetry-record-batch ((telem ServeTelemetry) (num-reqs i64) (num-items i64)
                                (latencies-us (list i64))) -> ServeTelemetry
-    (let ((rst (ring-push-all (servetelemetry-lat-buf telem)
-                              (servetelemetry-lat-cap telem)
-                              (servetelemetry-lat-head telem)
-                              (servetelemetry-lat-count telem)
-                              latencies-us)))
+    (let* ((_ok (check-telemetry-ring! "telemetry-record-batch" telem))
+           (rst (ring-push-all (servetelemetry-lat-buf telem)
+                               (servetelemetry-lat-cap telem)
+                               (servetelemetry-lat-head telem)
+                               (servetelemetry-lat-count telem)
+                               latencies-us)))
       (telemetry-copy telem
         (total-requests (fx+ (servetelemetry-total-requests telem) num-reqs))
         (total-items (fx+ (servetelemetry-total-items telem) num-items))
@@ -645,7 +669,8 @@
 
   ;; Computes exact nearest-rank #(p50 p95 p99) latencies in microseconds from the rolling ring buffer.
   (def telemetry-percentiles ((telem ServeTelemetry)) -> (tuple i64 i64 i64)
-    (let ((cnt (servetelemetry-lat-count telem)))
+    (let* ((_ok (check-telemetry-ring! "telemetry-percentiles" telem))
+           (cnt (servetelemetry-lat-count telem)))
       (if (fx<= cnt 0)
         (vec 0 0 0)
         (let* ((xs (pvec-to-list-loop (servetelemetry-lat-buf telem) (fx- cnt 1) nil))

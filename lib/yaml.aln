@@ -1794,33 +1794,30 @@
     (TJSeq (items (list YVal)) (cnt i64) (acc (list v)))
     (TJMap (kvs (list (pair str YVal))) (cur-k str) (m (map str v))))
 
-  ;; Self-tail-recursive YVal -> json converter over an explicit TJFrame stack (phase 0=descend val, 1=deliver jv).
-  (def- (to-json-loop v) ((phase i64) (val YVal) (jv v) (depth i64) (st (list (TJFrame v)))) -> (res/Result v str)
+  ;; Self-tail-recursive YVal -> json converter over an explicit TJFrame stack, enforcing depth <= 128 and nodes <= 200,000.
+  (def- (to-json-loop v) ((phase i64) (val YVal) (jv v) (depth i64) (nodes i64) (st (list (TJFrame v)))) -> (res/Result v str)
     (cond
+      ((and (fx= phase 0) (fx>= nodes 200000)) (res/Err "yaml: maximum node count exceeded in yaml-to-json"))
       ((fx= phase 0)
-       (match val
-         ((YNull) (to-json-loop 1 val (erase-val (json/json-null)) depth st))
-         ((YBool b) (to-json-loop 1 val (erase-val (if b (json/json-true) (json/json-false))) depth st))
-         ((YInt n) (to-json-loop 1 val (erase-val n) depth st))
-         ((YFloat x)
-          (if (codec/f64-finite? x) (to-json-loop 1 val (erase-val x) depth st)
-            (res/Err "yaml: non-finite float cannot be represented in JSON")))
-         ((YStr s)
-          (if (jscan/valid-utf8-p s) (to-json-loop 1 val (erase-val s) depth st)
-            (res/Err "yaml: invalid UTF-8 string for JSON")))
-         ((YSeq items)
-          (cond
-            ((fx>= depth 128) (res/Err "yaml: nesting depth exceeds 128 for JSON"))
-            ((null items) (to-json-loop 1 val (erase-val (vec)) depth st))
-            (t (to-json-loop 0 (car items) jv (fx+ depth 1) (cons (TJSeq (cdr items) 0 nil) st)))))
-         ((YMap kvs)
-          (cond
-            ((fx>= depth 128) (res/Err "yaml: nesting depth exceeds 128 for JSON"))
-            ((null kvs) (let (((m0 (map str v)) (map))) (to-json-loop 1 val (erase-val m0) depth st)))
-            (t (let* ((kv (car kvs)) (k (car kv)) ((m0 (map str v)) (map)))
-                 (if (not (jscan/valid-utf8-p k))
-                   (res/Err "yaml: invalid UTF-8 mapping key for JSON")
-                   (to-json-loop 0 (cdr kv) jv (fx+ depth 1) (cons (TJMap (cdr kvs) k m0) st)))))))))
+       (let ((n1 (fx+ nodes 1)))
+         (match val
+           ((YNull) (to-json-loop 1 val (erase-val (json/json-null)) depth n1 st))
+           ((YBool b) (to-json-loop 1 val (erase-val (if b (json/json-true) (json/json-false))) depth n1 st))
+           ((YInt n) (to-json-loop 1 val (erase-val n) depth n1 st))
+           ((YFloat x) (if (codec/f64-finite? x) (to-json-loop 1 val (erase-val x) depth n1 st) (res/Err "yaml: non-finite float cannot be represented in JSON")))
+           ((YStr s) (if (jscan/valid-utf8-p s) (to-json-loop 1 val (erase-val s) depth n1 st) (res/Err "yaml: invalid UTF-8 string for JSON")))
+           ((YSeq items)
+            (cond
+              ((fx>= depth 128) (res/Err "yaml: nesting depth exceeds 128 for JSON"))
+              ((null items) (to-json-loop 1 val (erase-val (vec)) depth n1 st))
+              (t (to-json-loop 0 (car items) jv (fx+ depth 1) n1 (cons (TJSeq (cdr items) 0 nil) st)))))
+           ((YMap kvs)
+            (cond
+              ((fx>= depth 128) (res/Err "yaml: nesting depth exceeds 128 for JSON"))
+              ((null kvs) (let (((m0 (map str v)) (map))) (to-json-loop 1 val (erase-val m0) depth n1 st)))
+              (t (let* ((kv (car kvs)) (k (car kv)) ((m0 (map str v)) (map)))
+                   (if (not (jscan/valid-utf8-p k)) (res/Err "yaml: invalid UTF-8 mapping key for JSON")
+                     (to-json-loop 0 (cdr kv) jv (fx+ depth 1) n1 (cons (TJMap (cdr kvs) k m0) st))))))))))
       ((null st) (res/Ok jv))
       (t
        (let ((rest (cdr st)))
@@ -1828,22 +1825,21 @@
            ((TJSeq items cnt acc)
             (let ((cnt1 (fx+ cnt 1)) (acc1 (cons jv acc)))
               (if (null items)
-                (to-json-loop 1 val (erase-val (fill-rev-vec (cdr acc1) (vec-make cnt1 (car acc1)) (fx- cnt1 2)))
-                              (fx- depth 1) rest)
-                (to-json-loop 0 (car items) jv depth (cons (TJSeq (cdr items) cnt1 acc1) rest)))))
+                (to-json-loop 1 val (erase-val (fill-rev-vec (cdr acc1) (vec-make cnt1 (car acc1)) (fx- cnt1 2))) (fx- depth 1) nodes rest)
+                (to-json-loop 0 (car items) jv depth nodes (cons (TJSeq (cdr items) cnt1 acc1) rest)))))
            ((TJMap kvs cur-k m)
             (let ((m1 (put m cur-k jv)))
               (if (null kvs)
-                (to-json-loop 1 val (erase-val m1) (fx- depth 1) rest)
+                (to-json-loop 1 val (erase-val m1) (fx- depth 1) nodes rest)
                 (let* ((kv (car kvs)) (k (car kv)))
                   (cond
                     ((not (jscan/valid-utf8-p k)) (res/Err "yaml: invalid UTF-8 mapping key for JSON"))
                     ((has m1 k) (res/Err (cat "yaml: duplicate mapping key for JSON: " (lex/err-snippet k))))
-                    (t (to-json-loop 0 (cdr kv) jv depth (cons (TJMap (cdr kvs) k m1) rest)))))))))))))
+                    (t (to-json-loop 0 (cdr kv) jv depth nodes (cons (TJMap (cdr kvs) k m1) rest)))))))))))))
 
-  ;; Converts a YVal into a native lib/json.aln value in O(1) call stack within the 128-level RFC 8259 limit.
+  ;; Converts a YVal into a native lib/json.aln value in O(1) call stack within 128 levels and 200,000 nodes.
   (def (yaml-to-json v) ((val YVal)) -> (res/Result v str)
-    (to-json-loop 0 val (erase-val nil) 0 nil))
+    (to-json-loop 0 val (erase-val nil) 0 0 nil))
 
   ;; Explicit heap frame for O(1)-stack json -> YVal conversion under Wasm32 --wasm-no-tail-call.
   (data (FJFrame a)

@@ -411,8 +411,16 @@
              (ann Ann) (ks (list VK))) -> VStep
     (match ck
       ((sc/KType mask) (if (type-ok? mask inst) (vr cx 1 steps ann es ks) (vret-fail cx nd fr steps es ann "type" (sc/type-msg mask inst) ks)))
-      ((sc/KConst v) (if (jpt/json-equal? v inst) (vr cx 1 (fx- steps 1) ann es ks) (vret-fail cx nd fr steps es ann "const" "value does not equal the const value" ks)))
-      ((sc/KEnum vals keys strs) (if (sc/enum-ok? vals keys strs inst) (vr cx 1 (fx- steps (len vals)) ann es ks) (vret-fail cx nd fr steps es ann "enum" "value is not one of the enum values" ks)))
+      ((sc/KConst v)
+       (bind ((r i64) (s1 i64)) (sc/eq-budget v inst steps)
+         (cond ((fx< r 0) (vstop cx fr es (cat (sc/node-loc nd) "/const") "maxSteps" "validation exceeds max-steps" 0))
+               ((fx= r 1) (vr cx 1 s1 ann es ks))
+               (t (vret-fail cx nd fr s1 es ann "const" "value does not equal the const value" ks)))))
+      ((sc/KEnum vals keys strs)
+       (bind ((r i64) (s1 i64)) (sc/enum-check vals keys strs inst steps)
+         (cond ((fx< r 0) (vstop cx fr es (cat (sc/node-loc nd) "/enum") "maxSteps" "validation exceeds max-steps" 0))
+               ((fx= r 1) (vr cx 1 s1 ann es ks))
+               (t (vret-fail cx nd fr s1 es ann "enum" "value is not one of the enum values" ks)))))
       ((sc/KNum op lim) (bind ((v i64) (s1 i64) (a1 Ann) (e1 Errs)) (v-num cx nd fr steps es ann op lim inst) (vr cx v s1 a1 e1 ks)))
       ((sc/KMult m mant ex) (if (sc/mult-ok? inst mant ex) (vr cx 1 (fx- steps 1) ann es ks) (vret-fail cx nd fr steps es ann "multipleOf" (cat (sc/show inst) " is not a multiple of " (sc/show m)) ks)))
       ((sc/KLen op n) (bind ((v i64) (s1 i64) (a1 Ann) (e1 Errs)) (v-len cx nd fr steps es ann op n inst) (vr cx v s1 a1 e1 ks)))
@@ -520,8 +528,10 @@
          (cond
            ((fx<= n 1) (values 1 steps ann es))
            ((fx<= n 8)
-            (if (pairs-unique? xs 0 1 n) (values 1 (fx- steps (fx* n n)) ann es)
-              (fail-ck cx nd fr (fx- steps (fx* n n)) es ann "uniqueItems" "array items are not unique")))
+            (bind ((r i64) (s1 i64)) (pairs-unique-budget xs 0 1 n steps)
+              (cond ((fx< r 0) (stop cx fr es (cat (sc/node-loc nd) "/uniqueItems") "maxSteps" "validation exceeds max-steps" 0))
+                    ((fx= r 1) (values 1 s1 ann es))
+                    (t (fail-ck cx nd fr s1 es ann "uniqueItems" "array items are not unique")))))
            (t
             (let (((s0 (!map str bool)) (make-map)))
               (bind ((r i64) (s1 i64)) (sc/keys-unique-strs xs 0 n s0 steps)
@@ -531,20 +541,14 @@
                   (t (fail-ck cx nd fr s1 es ann "uniqueItems" "array items are not unique")))))))))
       (_ (values 1 steps ann es))))
 
-  ;; Fast equality for small uniqueItems arrays: direct string/int checks before falling back to json-equal?.
-  (def- item-eq? ((a jp/JVal) (b jp/JVal)) -> bool
-    (match a
-      ((jp/JStr s1) (match b ((jp/JStr s2) (equal s1 s2)) (_ nil)))
-      ((jp/JInt x1) (match b ((jp/JInt x2) (fx= x1 x2)) (_ (jpt/json-equal? a b))))
-      (_ (jpt/json-equal? a b))))
-
-  ;; True when no two of xs[0, n) are equal.
-  (def- pairs-unique? ((xs (vec jp/JVal)) (i i64) (j i64) (n i64)) -> bool
+  ;; Step-bounded pairwise uniqueness over xs[0, n), returning (values verdict rem-steps) (1=unique, 0=dup, -1=limit).
+  (def- pairs-unique-budget ((xs (vec jp/JVal)) (i i64) (j i64) (n i64) (steps i64)) -> (values i64 i64)
     (cond
-      ((fx>= i (fx- n 1)) t)
-      ((fx>= j n) (pairs-unique? xs (fx+ i 1) (fx+ i 2) n))
-      ((item-eq? (at xs i) (at xs j)) nil)
-      (t (pairs-unique? xs i (fx+ j 1) n))))
+      ((fx>= i (fx- n 1)) (values 1 steps))
+      ((fx>= j n) (pairs-unique-budget xs (fx+ i 1) (fx+ i 2) n steps))
+      (t (bind ((r i64) (s1 i64)) (sc/eq-budget (at xs i) (at xs j) steps)
+           (let ((s2 (if (fx< s1 steps) s1 (fx- steps 1))))
+             (cond ((fx< r 0) (values -1 0)) ((fx= r 1) (values 0 s2)) (t (pairs-unique-budget xs i (fx+ j 1) n s2))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Array and object applicators
@@ -1010,8 +1014,8 @@
       ((sc/KPattern _ re) (match inst ((jp/JStr x) (pk (fx- steps (fx+ 1 (fxshr (len x) 4))) (if (pd/pat-search re x) 0 1))) (_ (pk steps 0))))
       ((sc/KLen op n) (match inst ((jp/JStr x) (pk (fx- steps (fx+ 1 (fxshr (len x) 6))) (if (len-ok? op n x) 0 1))) (_ (pk steps 0))))
       ((sc/KNum op lim) (pk steps (if (sc/num-ok? op lim inst) 0 1)))
-      ((sc/KEnum vals keys strs) (if (sc/enum-ok? vals keys strs inst) (pk (fx- steps (len vals)) 0) (pk steps 1)))
-      ((sc/KConst v) (if (jpt/json-equal? v inst) (pk (fx- steps 1) 0) (pk steps 1)))
+      ((sc/KEnum vals keys strs) (bind ((r i64) (s1 i64)) (sc/enum-check vals keys strs inst steps) (if (fx< r 0) 2 (pk s1 (if (fx= r 1) 0 1)))))
+      ((sc/KConst v) (bind ((r i64) (s1 i64)) (sc/eq-budget v inst steps) (if (fx< r 0) 2 (pk s1 (if (fx= r 1) 0 1)))))
       ((sc/KMult _ mant ex) (if (sc/mult-ok? inst mant ex) (pk (fx- steps 1) 0) (pk steps 1)))
       ((sc/KFormat name) (match inst ((jp/JStr x) (pk (fx- steps (fx+ 1 (fxshr (len x) 4))) (if (fmt/format-check name x) 0 1))) (_ (pk steps 0))))
       ((sc/KCount op n) (pk steps (if (sc/count-ok? op n (sc/count-of inst)) 0 1)))
@@ -1207,8 +1211,8 @@
       ((sc/KPattern _ re) (match inst ((jp/JStr x) (frt (pk (fx- steps (fx+ 1 (fxshr (len x) 4))) (if (pd/pat-search re x) 0 1)) ks)) (_ (frt (pk steps 0) ks))))
       ((sc/KLen op n) (match inst ((jp/JStr x) (frt (pk (fx- steps (fx+ 1 (fxshr (len x) 6))) (if (len-ok? op n x) 0 1)) ks)) (_ (frt (pk steps 0) ks))))
       ((sc/KNum op lim) (frt (pk steps (if (sc/num-ok? op lim inst) 0 1)) ks))
-      ((sc/KEnum vals keys strs) (frt (if (sc/enum-ok? vals keys strs inst) (pk (fx- steps (len vals)) 0) (pk steps 1)) ks))
-      ((sc/KConst v) (frt (if (jpt/json-equal? v inst) (pk (fx- steps 1) 0) (pk steps 1)) ks))
+      ((sc/KEnum vals keys strs) (bind ((r i64) (s1 i64)) (sc/enum-check vals keys strs inst steps) (if (fx< r 0) (fabort) (frt (pk s1 (if (fx= r 1) 0 1)) ks))))
+      ((sc/KConst v) (bind ((r i64) (s1 i64)) (sc/eq-budget v inst steps) (if (fx< r 0) (fabort) (frt (pk s1 (if (fx= r 1) 0 1)) ks))))
       ((sc/KMult _ mant ex) (frt (if (sc/mult-ok? inst mant ex) (pk (fx- steps 1) 0) (pk steps 1)) ks))
       ((sc/KFormat name) (match inst ((jp/JStr x) (frt (pk (fx- steps (fx+ 1 (fxshr (len x) 4))) (if (fmt/format-check name x) 0 1)) ks)) (_ (frt (pk steps 0) ks))))
       ((sc/KCount op n) (frt (pk steps (if (sc/count-ok? op n (sc/count-of inst)) 0 1)) ks))
@@ -1239,7 +1243,9 @@
        (let ((n (len xs)))
          (cond
            ((fx<= n 1) (pk steps 0))
-           ((fx<= n 8) (pk (fx- steps (fx* n n)) (if (pairs-unique? xs 0 1 n) 0 1)))
+           ((fx<= n 8)
+            (bind ((r i64) (s1 i64)) (pairs-unique-budget xs 0 1 n steps)
+              (if (fx< r 0) 2 (pk s1 (if (fx= r 1) 0 1)))))
            (t
             (let (((s0 (!map str bool)) (make-map)))
               (bind ((r i64) (s1 i64)) (sc/keys-unique-strs xs 0 n s0 steps)
@@ -1499,10 +1505,13 @@
   (def- fd-plan-const ((p sc/FPlan) (inst jp/JVal) (s1 i64)) -> i64
     (match inst
       ((jp/JStr x)
-       (let ((mask (sc/fplan-mask p)))
-         (if (and (or (fx= mask 0) (not (fx= (fxand mask 16) 0))) (equal x (sc/fplan-s0 p)))
-           (pk (fx- s1 1) 0)
-           (pk s1 1))))
+       (let* ((mask (sc/fplan-mask p)) (s0 (sc/fplan-s0 p)) (nx (len x)))
+         (if (or (and (not (fx= mask 0)) (fx= (fxand mask 16) 0)) (not (fx= nx (len s0))))
+           (pk s1 1)
+           (let ((c (fxshr nx 6)))
+             (cond ((fx> (fx+ c 1) s1) 2)
+                   ((equal x s0) (pk (fx- s1 (fx+ c 1)) 0))
+                   (t (pk (fx- s1 c) 1)))))))
       (_ (pk s1 1))))
 
   ;; Executes specialized type-only plan (tag 2).
@@ -1511,12 +1520,15 @@
 
   ;; Validates unboxed string x against string-enum plan p (tag 5).
   (def- fd-enum-s ((p sc/FPlan) (x str) (s1 i64)) -> i64
-    (let ((mask (sc/fplan-mask p)))
-      (if (and (not (fx= mask 0)) (fx= (fxand mask 16) 0))
-        (pk s1 1)
-        (let* ((sm (sc/fplan-names p))
-               (hit (if (fx> (len sm) 0) (str-in-vec? sm 0 (len sm) x) (has (sc/fplan-smap p) x))))
-          (if hit (pk (fx- s1 (sc/fplan-a p)) 0) (pk s1 1))))))
+    (let* ((mask (sc/fplan-mask p)) (c (fxshr (len x) 6)))
+      (cond
+        ((fx> c s1) 2)
+        ((and (not (fx= mask 0)) (fx= (fxand mask 16) 0)) (pk s1 1))
+        (t (let* ((sm (sc/fplan-names p))
+                  (hit (if (fx> (len sm) 0) (str-in-vec? sm 0 (len sm) x) (has (sc/fplan-smap p) x))))
+             (if hit
+               (let ((s2 (fx- s1 (fx+ c (sc/fplan-a p))))) (if (fx< s2 0) 2 (pk s2 0)))
+               (pk (fx- s1 c) 1)))))))
 
   ;; Executes specialized string-enum plan (tag 5).
   (def- fd-plan-enum ((p sc/FPlan) (inst jp/JVal) (s1 i64)) -> i64
