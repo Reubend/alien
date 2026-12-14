@@ -1174,7 +1174,9 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         }
         case int64_t{120}:
         {
-          return (al_equal(rt_name, "rt_x64_detect_avx2_fma") || al_equal(rt_name, "rt_x64_detect_sse41"));
+          return (al_equal(rt_name, "rt_x64_detect_avx2_fma") ||
+            al_equal(rt_name, "rt_x64_detect_sse41") ||
+            al_equal(rt_name, "rt_x64_detect_sha_ni"));
         }
         default: break;
       }
@@ -1823,7 +1825,9 @@ template <typename Tk = AlVal, typename Tv = AlVal>
       }
       case int64_t{120}:
       {
-        if (al_equal(rt_name, "rt_x64_detect_avx2_fma") || al_equal(rt_name, "rt_x64_detect_sse41")) {
+        if (al_equal(rt_name, "rt_x64_detect_avx2_fma") ||
+          al_equal(rt_name, "rt_x64_detect_sse41") ||
+          al_equal(rt_name, "rt_x64_detect_sha_ni")) {
           return int64_t{0};
         } else {
           return int64_t{-1};

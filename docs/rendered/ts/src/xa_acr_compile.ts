@@ -2671,7 +2671,8 @@ function xaAcrX64ShaniTrampIr(t2: unknown, rtMod: unknown, optFns: unknown, user
       : t2b
   );
   const t2c = (
-    (!(xaAirRtInListP("rt_x64_detect_sse41", refs) === null))
+    ((!(xaAirRtInListP("rt_x64_detect_sse41", refs) === null)) ||
+      (!(xaAirRtInListP("rt_x64_detect_sha_ni", refs) === null)))
       ? xaRtX64DetectSse41Onto(t2c0)
       : t2c0
   );

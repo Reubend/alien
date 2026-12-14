@@ -2767,7 +2767,9 @@ fun xaRtDetectSse41Onto(acc: Any?): Any? {
     )
 }
 
-// Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+// Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries, plus
+// `rt_x64_detect_sha_ni()`: store 1 into `rt_has_sha_ni` when SSSE3 + SSE4.1 (CPUID.1:ECX bits 9, 19) and SHA
+// (CPUID.7.0:EBX bit 29) are all set, the static-ELF `m4b_detect_cpu_features` test. Both preserve rbx.
 fun xaRtX64DetectSse41Onto(acc: Any?): Any? {
     return xaAsm(
         acc,
@@ -2784,6 +2786,27 @@ fun xaRtX64DetectSse41Onto(acc: Any?): Any? {
         movRi(0L, 1L),
         movRipr("rt_has_sse41", 0L),
         label(".Lrt_det_sse41_done"),
+        pop(3L),
+        ret(),
+        label("rt_x64_detect_sha_ni"),
+        push(3L),
+        movRi(0L, 0L),
+        cpuid(),
+        cmpRi(0L, 7L),
+        jcc("b", ".Lrt_det_shani_done"),
+        movRi(0L, 1L),
+        cpuid(),
+        andRi(1L, 524800L),
+        cmpRi(1L, 524800L),
+        jcc("ne", ".Lrt_det_shani_done"),
+        movRi(0L, 7L),
+        xorRr(1L, 1L),
+        cpuid(),
+        testRi(3L, 536870912L),
+        jcc("e", ".Lrt_det_shani_done"),
+        movRi(0L, 1L),
+        movRipr("rt_has_sha_ni", 0L),
+        label(".Lrt_det_shani_done"),
         pop(3L),
         ret()
     )

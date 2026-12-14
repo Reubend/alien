@@ -787,7 +787,10 @@ export function xaBeX64RtNogcP(rtName: string): boolean {
       }
       case 120n:
       {
-        return (al_equal(rtName, "rt_x64_detect_avx2_fma") || al_equal(rtName, "rt_x64_detect_sse41"));
+        return (
+          al_equal(rtName, "rt_x64_detect_avx2_fma") ||
+          (al_equal(rtName, "rt_x64_detect_sse41") || al_equal(rtName, "rt_x64_detect_sha_ni"))
+        );
       }
       default:
       {
@@ -1431,7 +1434,9 @@ export function xaBeX64RtFixedArity2(rtName: unknown): unknown {
     }
     case 120n:
     {
-      if ((al_equal(rtName, "rt_x64_detect_avx2_fma") || al_equal(rtName, "rt_x64_detect_sse41"))) {
+      if ((al_equal(rtName, "rt_x64_detect_avx2_fma") ||
+        al_equal(rtName, "rt_x64_detect_sse41") ||
+        al_equal(rtName, "rt_x64_detect_sha_ni"))) {
         return 0n;
       } else {
         return -1n;

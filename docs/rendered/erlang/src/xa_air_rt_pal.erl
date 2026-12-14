@@ -102,6 +102,7 @@ xa_air_rt_pal_data() ->
         [data, "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"],
         [data, "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"],
         [data, "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"],
+        [data, "rt_d_pal_no_sha_ni", "string", "ALIEN_NO_SHA_NI"],
         [data, "rt_d_ffi_generic_err", "string", "Alien runtime error"],
         [data, "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"],
         [data, "rt_d_ffi_int_ovf", "string", "FFI: integer out of range\n"],
@@ -307,6 +308,27 @@ xa_air_rt_pal_core_open_flags() ->
                                 ['call-void', "rt_x64_detect_sse41"]
                             ]
                         ],
+                        [store, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0, 0],
+                        [
+                            'let',
+                            [
+                                [
+                                    p_no_sha,
+                                    i64,
+                                    ['call-ext-raw', "getenv", 0, ['+', ['val->i64', [data, "rt_d_pal_no_sha_ni"]], 14]]
+                                ]
+                            ],
+                            [
+                                'if',
+                                [
+                                    'or',
+                                    ['==', p_no_sha, 0],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_sha], 0]], 49],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_sha], 1]], 0]
+                                ],
+                                ['call-void', "rt_x64_detect_sha_ni"]
+                            ]
+                        ],
                         [ret]
                     ]
                 ],
@@ -383,6 +405,27 @@ xa_air_rt_pal_core_open_flags() ->
                                     ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_s41], 1]], 0]
                                 ],
                                 ['call-void', "rt_x64_detect_sse41"]
+                            ]
+                        ],
+                        [store, i64, ['i64->ptr', ['sym-addr', "rt_has_sha_ni"]], 0, 0],
+                        [
+                            'let',
+                            [
+                                [
+                                    p_no_sha,
+                                    i64,
+                                    ['call-ext-raw', "getenv", 0, ['+', ['val->i64', [data, "rt_d_pal_no_sha_ni"]], 14]]
+                                ]
+                            ],
+                            [
+                                'if',
+                                [
+                                    'or',
+                                    ['==', p_no_sha, 0],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_sha], 0]], 49],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_sha], 1]], 0]
+                                ],
+                                ['call-void', "rt_x64_detect_sha_ni"]
                             ]
                         ],
                         [ret]

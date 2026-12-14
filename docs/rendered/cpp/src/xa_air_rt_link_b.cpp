@@ -1918,6 +1918,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_crc32c_hw",
     "rt_x64_detect_avx2_fma",
     "rt_x64_detect_sse41",
+    "rt_x64_detect_sha_ni",
     "rt_aead_hw_probe",
     "rt_aead_aes128_ecb_hw",
     "rt_aead_aes_ecb_hw",

@@ -4111,7 +4111,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
-/// Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+/// Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries, plus
+/// `rt_x64_detect_sha_ni()`: store 1 into `rt_has_sha_ni` when SSSE3 + SSE4.1 (CPUID.1:ECX bits 9, 19) and SHA
+/// (CPUID.7.0:EBX bit 29) are all set, the static-ELF `m4b_detect_cpu_features` test. Both preserve rbx.
 [[nodiscard]] AlVal xa_rt_x64_detect_sse41_onto(auto acc) {
   return xa_asm(
     acc,
@@ -4128,6 +4130,27 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     mov_ri(int64_t{0}, int64_t{1}),
     mov_ripr("rt_has_sse41", int64_t{0}),
     label(".Lrt_det_sse41_done"),
+    pop(int64_t{3}),
+    ret(),
+    label("rt_x64_detect_sha_ni"),
+    push(int64_t{3}),
+    mov_ri(int64_t{0}, int64_t{0}),
+    cpuid(),
+    cmp_ri(int64_t{0}, int64_t{7}),
+    jcc("b", ".Lrt_det_shani_done"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    cpuid(),
+    and_ri(int64_t{1}, int64_t{524800}),
+    cmp_ri(int64_t{1}, int64_t{524800}),
+    jcc("ne", ".Lrt_det_shani_done"),
+    mov_ri(int64_t{0}, int64_t{7}),
+    xor_rr(int64_t{1}, int64_t{1}),
+    cpuid(),
+    test_ri(int64_t{3}, int64_t{536870912}),
+    jcc("e", ".Lrt_det_shani_done"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    mov_ripr("rt_has_sha_ni", int64_t{0}),
+    label(".Lrt_det_shani_done"),
     pop(int64_t{3}),
     ret()
   );

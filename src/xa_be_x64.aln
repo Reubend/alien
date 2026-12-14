@@ -303,7 +303,8 @@
        (115 (or (equal rt-name "rt_slice_chk") (equal rt-name "rt_str_range_eq")
                 (equal rt-name "rt_sha256_blocks_shani") (equal rt-name "rt_sha1_blocks_shani")))
        (118 (or (equal rt-name "rt_val_to_i64") (equal rt-name "rt_val_to_raw_i64")))
-       (120 (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")))
+       (120 (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")
+                (equal rt-name "rt_x64_detect_sha_ni")))
        (else nil)))))
 
 ;; `rt_b_*` arity-lookup helper for the low char buckets 'a'..'i' (handles 'a','b','c','e','f','g','h','i').
@@ -563,7 +564,8 @@
            ((or (equal rt-name "rt_val_to_i64") (equal rt-name "rt_val_to_raw_i64")) 1)
            ((or (equal rt-name "rt_vref_f64s") (equal rt-name "rt_vref_i64s")) 2)
            (t -1)))
-    (120 (if (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")) 0 -1))
+    (120 (if (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")
+                 (equal rt-name "rt_x64_detect_sha_ni")) 0 -1))
     (else -1)))
 
 ;; Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)

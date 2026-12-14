@@ -573,100 +573,103 @@ pub fn xa_air_rt_nogc_ext_p(fnm: Val) -> Val {
                     (
                         (fnm == "rt_x64_detect_sse41") ||
                         (
-                            (fnm == "rt_aead_hw_probe") ||
+                            (fnm == "rt_x64_detect_sha_ni") ||
                             (
-                                (fnm == "rt_aead_aes128_ecb_hw") ||
+                                (fnm == "rt_aead_hw_probe") ||
                                 (
-                                    (fnm == "rt_aead_aes_ecb_hw") ||
+                                    (fnm == "rt_aead_aes128_ecb_hw") ||
                                     (
-                                        (fnm == "rt_aead_aes128_cbcmac_hw") ||
+                                        (fnm == "rt_aead_aes_ecb_hw") ||
                                         (
-                                            (fnm == "rt_aead_aes128_ctr_hw") ||
+                                            (fnm == "rt_aead_aes128_cbcmac_hw") ||
                                             (
-                                                (fnm == "rt_aead_aes128_gcm_hw") ||
+                                                (fnm == "rt_aead_aes128_ctr_hw") ||
                                                 (
-                                                    (fnm == "rt_aead_aes256_gcm_hw") ||
+                                                    (fnm == "rt_aead_aes128_gcm_hw") ||
                                                     (
-                                                        (fnm == "rt_aead_chacha20_avx2") ||
+                                                        (fnm == "rt_aead_aes256_gcm_hw") ||
                                                         (
-                                                            (fnm == "rt_aead_chacha20_avx512") ||
+                                                            (fnm == "rt_aead_chacha20_avx2") ||
                                                             (
-                                                                (fnm == "rt_aead_aes256_gcm_siv_hw") ||
+                                                                (fnm == "rt_aead_chacha20_avx512") ||
                                                                 (
-                                                                    (fnm == "rt_argon2_fill_block_avx512") ||
+                                                                    (fnm == "rt_aead_aes256_gcm_siv_hw") ||
                                                                     (
-                                                                        (fnm == "rt_argon2_fill_block_avx2") ||
+                                                                        (fnm == "rt_argon2_fill_block_avx512") ||
                                                                         (
-                                                                            (fnm == "rt_sha512_hw_probe") ||
+                                                                            (fnm == "rt_argon2_fill_block_avx2") ||
                                                                             (
-                                                                                (fnm == "rt_sha512_blocks_hw") ||
+                                                                                (fnm == "rt_sha512_hw_probe") ||
                                                                                 (
-                                                                                    (fnm == "rt_sha512_blocks_avx512") ||
+                                                                                    (fnm == "rt_sha512_blocks_hw") ||
                                                                                     (
-                                                                                        (fnm == "rt_pqc_hw_probe") ||
+                                                                                        (fnm == "rt_sha512_blocks_avx512") ||
                                                                                         (
-                                                                                            (fnm == "rt_keccak4x_hw") ||
+                                                                                            (fnm == "rt_pqc_hw_probe") ||
                                                                                             (
-                                                                                                (fnm == "rt_keccak1x_hw") ||
+                                                                                                (fnm == "rt_keccak4x_hw") ||
                                                                                                 (
-                                                                                                    (fnm == "rt_keccak1x_avx512") ||
+                                                                                                    (fnm == "rt_keccak1x_hw") ||
                                                                                                     (
-                                                                                                        (fnm == "rt_keccak1x_absorb_avx512") ||
+                                                                                                        (fnm == "rt_keccak1x_avx512") ||
                                                                                                         (
-                                                                                                            (fnm == "rt_pqmul_avx2") ||
+                                                                                                            (fnm == "rt_keccak1x_absorb_avx512") ||
                                                                                                             (
-                                                                                                                (fnm == "rt_ntt_avx2") ||
+                                                                                                                (fnm == "rt_pqmul_avx2") ||
                                                                                                                 (
-                                                                                                                    (fnm == "rt_ecc_hw_probe") ||
+                                                                                                                    (fnm == "rt_ntt_avx2") ||
                                                                                                                     (
-                                                                                                                        (fnm == "rt_fe25519_mul_hw") ||
+                                                                                                                        (fnm == "rt_ecc_hw_probe") ||
                                                                                                                         (
-                                                                                                                            (fnm == "rt_fe25519_sq_hw") ||
+                                                                                                                            (fnm == "rt_fe25519_mul_hw") ||
                                                                                                                             (
-                                                                                                                                (fnm == "rt_p256_mont_mul_hw") ||
+                                                                                                                                (fnm == "rt_fe25519_sq_hw") ||
                                                                                                                                 (
-                                                                                                                                    (fnm == "rt_p256_mont_sq_hw") ||
+                                                                                                                                    (fnm == "rt_p256_mont_mul_hw") ||
                                                                                                                                     (
-                                                                                                                                        (fnm == "rt_fe25519_add_hw") ||
+                                                                                                                                        (fnm == "rt_p256_mont_sq_hw") ||
                                                                                                                                         (
-                                                                                                                                            (fnm == "rt_fe25519_sub_hw") ||
+                                                                                                                                            (fnm == "rt_fe25519_add_hw") ||
                                                                                                                                             (
-                                                                                                                                                (fnm == "rt_p256_add_hw") ||
+                                                                                                                                                (fnm == "rt_fe25519_sub_hw") ||
                                                                                                                                                 (
-                                                                                                                                                    (fnm == "rt_p256_sub_hw") ||
+                                                                                                                                                    (fnm == "rt_p256_add_hw") ||
                                                                                                                                                     (
-                                                                                                                                                        (fnm == "rt_p256_dbl_hw") ||
+                                                                                                                                                        (fnm == "rt_p256_sub_hw") ||
                                                                                                                                                         (
-                                                                                                                                                            (fnm == "rt_p256_madd_hw") ||
+                                                                                                                                                            (fnm == "rt_p256_dbl_hw") ||
                                                                                                                                                             (
-                                                                                                                                                                (fnm == "rt_fe25519_ed_dbl_hw") ||
+                                                                                                                                                                (fnm == "rt_p256_madd_hw") ||
                                                                                                                                                                 (
-                                                                                                                                                                    (fnm == "rt_fe25519_ed_add_hw") ||
+                                                                                                                                                                    (fnm == "rt_fe25519_ed_dbl_hw") ||
                                                                                                                                                                     (
-                                                                                                                                                                        (fnm == "rt_ecc_lookup_hw") ||
+                                                                                                                                                                        (fnm == "rt_fe25519_ed_add_hw") ||
                                                                                                                                                                         (
-                                                                                                                                                                            (fnm == "rt_p384_mont_mul_hw") ||
+                                                                                                                                                                            (fnm == "rt_ecc_lookup_hw") ||
                                                                                                                                                                             (
-                                                                                                                                                                                (fnm == "rt_p384_mont_sq_hw") ||
+                                                                                                                                                                                (fnm == "rt_p384_mont_mul_hw") ||
                                                                                                                                                                                 (
-                                                                                                                                                                                    (fnm == "rt_p384_add_hw") ||
+                                                                                                                                                                                    (fnm == "rt_p384_mont_sq_hw") ||
                                                                                                                                                                                     (
-                                                                                                                                                                                        (fnm == "rt_p384_sub_hw") ||
+                                                                                                                                                                                        (fnm == "rt_p384_add_hw") ||
                                                                                                                                                                                         (
-                                                                                                                                                                                            (fnm == "rt_p384_lookup_hw") ||
+                                                                                                                                                                                            (fnm == "rt_p384_sub_hw") ||
                                                                                                                                                                                             (
-                                                                                                                                                                                                (fnm == "rt_modexp_hw_probe") ||
+                                                                                                                                                                                                (fnm == "rt_p384_lookup_hw") ||
                                                                                                                                                                                                 (
-                                                                                                                                                                                                    (fnm == "rt_mont_mul_hw") ||
+                                                                                                                                                                                                    (fnm == "rt_modexp_hw_probe") ||
                                                                                                                                                                                                     (
-                                                                                                                                                                                                        (fnm == "rt_mont_sqr_hw") ||
+                                                                                                                                                                                                        (fnm == "rt_mont_mul_hw") ||
                                                                                                                                                                                                         (
-                                                                                                                                                                                                            (fnm == "rt_mont_gather_hw") ||
+                                                                                                                                                                                                            (fnm == "rt_mont_sqr_hw") ||
                                                                                                                                                                                                             (
-                                                                                                                                                                                                                (fnm == "rt_mont_rmodn_hw") ||
+                                                                                                                                                                                                                (fnm == "rt_mont_gather_hw") ||
                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                    (fnm == "rt_ffi_bmi2_probe") ||
-                                                                                                                                                                                                                    ((fnm == "rt_ffi_leb128_dec_bmi2") || (fnm == "rt_ffi_leb128_enc_bmi2"))
+                                                                                                                                                                                                                    (fnm == "rt_mont_rmodn_hw") ||
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        (fnm == "rt_ffi_bmi2_probe") ||
+                                                                                                                                                                                                                        ((fnm == "rt_ffi_leb128_dec_bmi2") || (fnm == "rt_ffi_leb128_enc_bmi2"))
+                                                                                                                                                                                                                    )
                                                                                                                                                                                                                 )
                                                                                                                                                                                                             )
                                                                                                                                                                                                         )
@@ -737,62 +740,63 @@ pub fn xa_air_rt_default_sigs() -> Val {
     let m_12 = xa_sb_put("rt_crc32c_hw", vec!["i64"], m_11);
     let m_13 = xa_sb_put("rt_x64_detect_avx2_fma", None, m_12);
     let m_14 = xa_sb_put("rt_x64_detect_sse41", None, m_13);
-    let m_15 = xa_sb_put("rt_aead_hw_probe", vec!["i64"], m_14);
-    let m_16 = xa_sb_put("rt_aead_aes128_ecb_hw", vec!["i64"], m_15);
-    let m_17 = xa_sb_put("rt_aead_aes_ecb_hw", vec!["i64"], m_16);
-    let m_18 = xa_sb_put("rt_aead_aes128_cbcmac_hw", vec!["i64"], m_17);
-    let m_19 = xa_sb_put("rt_aead_aes128_ctr_hw", vec!["i64"], m_18);
-    let m_20 = xa_sb_put("rt_aead_aes128_gcm_hw", vec!["i64"], m_19);
-    let m_21 = xa_sb_put("rt_aead_aes256_gcm_hw", vec!["i64"], m_20);
-    let m_22 = xa_sb_put("rt_aead_chacha20_avx2", vec!["i64"], m_21);
-    let m_23 = xa_sb_put("rt_aead_chacha20_avx512", vec!["i64"], m_22);
-    let m_24 = xa_sb_put("rt_aead_aes256_gcm_siv_hw", vec!["i64"], m_23);
-    let m_25 = xa_sb_put("rt_argon2_fill_block_avx512", vec!["i64"], m_24);
-    let m_26 = xa_sb_put("rt_argon2_fill_block_avx2", vec!["i64"], m_25);
-    let m_27 = xa_sb_put("rt_sha512_hw_probe", vec!["i64"], m_26);
-    let m_28 = xa_sb_put("rt_wasm_memory_size", vec!["i64"], m_27);
-    let m_29 = xa_sb_put("rt_sha512_blocks_hw", vec!["i64"], m_28);
-    let m_30 = xa_sb_put("rt_sha512_blocks_avx512", vec!["i64"], m_29);
-    let m_31 = xa_sb_put("rt_pqc_hw_probe", vec!["i64"], m_30);
-    let m_32 = xa_sb_put("rt_keccak4x_hw", vec!["i64"], m_31);
-    let m_33 = xa_sb_put("rt_keccak1x_hw", vec!["i64"], m_32);
-    let m_34 = xa_sb_put("rt_keccak1x_avx512", vec!["i64"], m_33);
-    let m_35 = xa_sb_put("rt_keccak1x_absorb_avx512", vec!["i64"], m_34);
-    let m_36 = xa_sb_put("rt_pqmul_avx2", vec!["i64"], m_35);
-    let m_37 = xa_sb_put("rt_ntt_avx2", vec!["i64"], m_36);
-    let m_38 = xa_sb_put("rt_ecc_hw_probe", vec!["i64"], m_37);
-    let m_39 = xa_sb_put("rt_fe25519_mul_hw", vec!["i64"], m_38);
-    let m_40 = xa_sb_put("rt_fe25519_sq_hw", vec!["i64"], m_39);
-    let m_41 = xa_sb_put("rt_p256_mont_mul_hw", vec!["i64"], m_40);
-    let m_42 = xa_sb_put("rt_p256_mont_sq_hw", vec!["i64"], m_41);
-    let m_43 = xa_sb_put("rt_fe25519_add_hw", vec!["i64"], m_42);
-    let m_44 = xa_sb_put("rt_fe25519_sub_hw", vec!["i64"], m_43);
-    let m_45 = xa_sb_put("rt_p256_add_hw", vec!["i64"], m_44);
-    let m_46 = xa_sb_put("rt_p256_sub_hw", vec!["i64"], m_45);
-    let m_47 = xa_sb_put("rt_p256_dbl_hw", vec!["i64"], m_46);
-    let m_48 = xa_sb_put("rt_p256_madd_hw", vec!["i64"], m_47);
-    let m_49 = xa_sb_put("rt_fe25519_ed_dbl_hw", vec!["i64"], m_48);
-    let m_50 = xa_sb_put("rt_fe25519_ed_add_hw", vec!["i64"], m_49);
-    let m_51 = xa_sb_put("rt_ecc_lookup_hw", vec!["i64"], m_50);
-    let m_52 = xa_sb_put("rt_p384_mont_mul_hw", vec!["i64"], m_51);
-    let m_53 = xa_sb_put("rt_p384_mont_sq_hw", vec!["i64"], m_52);
-    let m_54 = xa_sb_put("rt_p384_add_hw", vec!["i64"], m_53);
-    let m_55 = xa_sb_put("rt_p384_sub_hw", vec!["i64"], m_54);
-    let m_56 = xa_sb_put("rt_p384_lookup_hw", vec!["i64"], m_55);
-    let m_57 = xa_sb_put("rt_modexp_hw_probe", vec!["i64"], m_56);
-    let m_58 = xa_sb_put("rt_mont_mul_hw", vec!["i64"], m_57);
-    let m_59 = xa_sb_put("rt_mont_sqr_hw", vec!["i64"], m_58);
-    let m_60 = xa_sb_put("rt_mont_gather_hw", vec!["i64"], m_59);
-    let m_61 = xa_sb_put("rt_mont_rmodn_hw", vec!["i64"], m_60);
-    let m_62 = xa_sb_put("rt_ffi_bmi2_probe", vec!["i64"], m_61);
-    let m_63 = xa_sb_put("rt_ffi_leb128_dec_bmi2", vec!["val"], m_62);
-    let m_64 = xa_sb_put("rt_ffi_leb128_enc_bmi2", vec!["val"], m_63);
-    let m_65 = xa_sb_put("rt_b_xa_try", vec!["val"], m_64);
-    let m_66 = xa_sb_put("rt_unwind_return", None, m_65);
-    let m_67 = xa_sb_put("rt_lib_run_init_on_tc", vec!["i64"], m_66);
-    let m_68 = xa_sb_put("rt_restore_heap_regs", None, m_67);
-    let m_69 = xa_sb_put("xa_init_program", None, m_68);
-    m_69
+    let m_15 = xa_sb_put("rt_x64_detect_sha_ni", None, m_14);
+    let m_16 = xa_sb_put("rt_aead_hw_probe", vec!["i64"], m_15);
+    let m_17 = xa_sb_put("rt_aead_aes128_ecb_hw", vec!["i64"], m_16);
+    let m_18 = xa_sb_put("rt_aead_aes_ecb_hw", vec!["i64"], m_17);
+    let m_19 = xa_sb_put("rt_aead_aes128_cbcmac_hw", vec!["i64"], m_18);
+    let m_20 = xa_sb_put("rt_aead_aes128_ctr_hw", vec!["i64"], m_19);
+    let m_21 = xa_sb_put("rt_aead_aes128_gcm_hw", vec!["i64"], m_20);
+    let m_22 = xa_sb_put("rt_aead_aes256_gcm_hw", vec!["i64"], m_21);
+    let m_23 = xa_sb_put("rt_aead_chacha20_avx2", vec!["i64"], m_22);
+    let m_24 = xa_sb_put("rt_aead_chacha20_avx512", vec!["i64"], m_23);
+    let m_25 = xa_sb_put("rt_aead_aes256_gcm_siv_hw", vec!["i64"], m_24);
+    let m_26 = xa_sb_put("rt_argon2_fill_block_avx512", vec!["i64"], m_25);
+    let m_27 = xa_sb_put("rt_argon2_fill_block_avx2", vec!["i64"], m_26);
+    let m_28 = xa_sb_put("rt_sha512_hw_probe", vec!["i64"], m_27);
+    let m_29 = xa_sb_put("rt_wasm_memory_size", vec!["i64"], m_28);
+    let m_30 = xa_sb_put("rt_sha512_blocks_hw", vec!["i64"], m_29);
+    let m_31 = xa_sb_put("rt_sha512_blocks_avx512", vec!["i64"], m_30);
+    let m_32 = xa_sb_put("rt_pqc_hw_probe", vec!["i64"], m_31);
+    let m_33 = xa_sb_put("rt_keccak4x_hw", vec!["i64"], m_32);
+    let m_34 = xa_sb_put("rt_keccak1x_hw", vec!["i64"], m_33);
+    let m_35 = xa_sb_put("rt_keccak1x_avx512", vec!["i64"], m_34);
+    let m_36 = xa_sb_put("rt_keccak1x_absorb_avx512", vec!["i64"], m_35);
+    let m_37 = xa_sb_put("rt_pqmul_avx2", vec!["i64"], m_36);
+    let m_38 = xa_sb_put("rt_ntt_avx2", vec!["i64"], m_37);
+    let m_39 = xa_sb_put("rt_ecc_hw_probe", vec!["i64"], m_38);
+    let m_40 = xa_sb_put("rt_fe25519_mul_hw", vec!["i64"], m_39);
+    let m_41 = xa_sb_put("rt_fe25519_sq_hw", vec!["i64"], m_40);
+    let m_42 = xa_sb_put("rt_p256_mont_mul_hw", vec!["i64"], m_41);
+    let m_43 = xa_sb_put("rt_p256_mont_sq_hw", vec!["i64"], m_42);
+    let m_44 = xa_sb_put("rt_fe25519_add_hw", vec!["i64"], m_43);
+    let m_45 = xa_sb_put("rt_fe25519_sub_hw", vec!["i64"], m_44);
+    let m_46 = xa_sb_put("rt_p256_add_hw", vec!["i64"], m_45);
+    let m_47 = xa_sb_put("rt_p256_sub_hw", vec!["i64"], m_46);
+    let m_48 = xa_sb_put("rt_p256_dbl_hw", vec!["i64"], m_47);
+    let m_49 = xa_sb_put("rt_p256_madd_hw", vec!["i64"], m_48);
+    let m_50 = xa_sb_put("rt_fe25519_ed_dbl_hw", vec!["i64"], m_49);
+    let m_51 = xa_sb_put("rt_fe25519_ed_add_hw", vec!["i64"], m_50);
+    let m_52 = xa_sb_put("rt_ecc_lookup_hw", vec!["i64"], m_51);
+    let m_53 = xa_sb_put("rt_p384_mont_mul_hw", vec!["i64"], m_52);
+    let m_54 = xa_sb_put("rt_p384_mont_sq_hw", vec!["i64"], m_53);
+    let m_55 = xa_sb_put("rt_p384_add_hw", vec!["i64"], m_54);
+    let m_56 = xa_sb_put("rt_p384_sub_hw", vec!["i64"], m_55);
+    let m_57 = xa_sb_put("rt_p384_lookup_hw", vec!["i64"], m_56);
+    let m_58 = xa_sb_put("rt_modexp_hw_probe", vec!["i64"], m_57);
+    let m_59 = xa_sb_put("rt_mont_mul_hw", vec!["i64"], m_58);
+    let m_60 = xa_sb_put("rt_mont_sqr_hw", vec!["i64"], m_59);
+    let m_61 = xa_sb_put("rt_mont_gather_hw", vec!["i64"], m_60);
+    let m_62 = xa_sb_put("rt_mont_rmodn_hw", vec!["i64"], m_61);
+    let m_63 = xa_sb_put("rt_ffi_bmi2_probe", vec!["i64"], m_62);
+    let m_64 = xa_sb_put("rt_ffi_leb128_dec_bmi2", vec!["val"], m_63);
+    let m_65 = xa_sb_put("rt_ffi_leb128_enc_bmi2", vec!["val"], m_64);
+    let m_66 = xa_sb_put("rt_b_xa_try", vec!["val"], m_65);
+    let m_67 = xa_sb_put("rt_unwind_return", None, m_66);
+    let m_68 = xa_sb_put("rt_lib_run_init_on_tc", vec!["i64"], m_67);
+    let m_69 = xa_sb_put("rt_restore_heap_regs", None, m_68);
+    let m_70 = xa_sb_put("xa_init_program", None, m_69);
+    m_70
 }
 
 /// Pre-scans module forms to collect every routine's declared return-type list before lowering calls.

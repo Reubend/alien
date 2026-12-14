@@ -1653,7 +1653,9 @@ function xaObjX64TrampsShaken(tcR15P, androidP, win64P, ffiP, usesJitP, gcRtP, b
       : t2b
   );
   const t2c = (
-    (al_truthy(usesJitP) || al_truthy(xaSbHasP("rt_x64_detect_sse41", refM)))
+    (al_truthy(usesJitP) ||
+      al_truthy(xaSbHasP("rt_x64_detect_sse41", refM)) ||
+      al_truthy(xaSbHasP("rt_x64_detect_sha_ni", refM)))
       ? xaRtX64DetectSse41Onto(t2c0)
       : t2c0
   );

@@ -2462,7 +2462,8 @@ def xa_acr_x64_shani_tramp_ir(t2, rt_mod, opt_fns, user_lfuncs):
     )
     t2c = (
         xa_rt_x64_detect_sse41_onto(t2c0)
-        if (not (xa_air_rt_in_list_p("rt_x64_detect_sse41", refs) is None))
+        if ((not (xa_air_rt_in_list_p("rt_x64_detect_sse41", refs) is None)) or
+            (not (xa_air_rt_in_list_p("rt_x64_detect_sha_ni", refs) is None)))
         else t2c0
     )
     if ((not (xa_air_rt_in_list_p("rt_sha256_blocks_shani", refs) is None)) or

@@ -476,7 +476,9 @@ xa_be_x64_rt_nogc_p(RtName) ->
                                 (RtName =:= "rt_sha256_blocks_shani") orelse
                                 (RtName =:= "rt_sha1_blocks_shani"));
                             118 -> ((RtName =:= "rt_val_to_i64") orelse (RtName =:= "rt_val_to_raw_i64"));
-                            120 -> ((RtName =:= "rt_x64_detect_avx2_fma") orelse (RtName =:= "rt_x64_detect_sse41"));
+                            120 -> ((RtName =:= "rt_x64_detect_avx2_fma") orelse
+                                (RtName =:= "rt_x64_detect_sse41") orelse
+                                (RtName =:= "rt_x64_detect_sha_ni"));
                             _ -> nil
                         end
                     end
@@ -1030,7 +1032,9 @@ xa_be_x64_rt_fixed_arity_2(RtName) ->
                 false -> -1
             end
         end;
-        120 -> case ((RtName =:= "rt_x64_detect_avx2_fma") orelse (RtName =:= "rt_x64_detect_sse41")) of
+        120 -> case ((RtName =:= "rt_x64_detect_avx2_fma") orelse
+            (RtName =:= "rt_x64_detect_sse41") orelse
+            (RtName =:= "rt_x64_detect_sha_ni")) of
             true -> 0;
             false -> -1
         end;

@@ -1884,7 +1884,9 @@ xa_obj_x64_tramps_shaken(TcR15P, AndroidP, Win64P, FfiP, UsesJitP, GcRtP, Bmi2P,
         true -> xa_rt_x64_detect_avx2_onto(T2b);
         false -> T2b
     end,
-    T2c = case (al_truthy(UsesJitP) orelse al_truthy(xa_sb_has_p("rt_x64_detect_sse41", RefM))) of
+    T2c = case (al_truthy(UsesJitP) orelse
+        al_truthy(xa_sb_has_p("rt_x64_detect_sse41", RefM)) orelse
+        al_truthy(xa_sb_has_p("rt_x64_detect_sha_ni", RefM))) of
         true -> xa_rt_x64_detect_sse41_onto(T2c0);
         false -> T2c0
     end,

@@ -124,6 +124,7 @@ def xa_air_rt_pal_data():
         [sym("data"), "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"],
         [sym("data"), "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"],
         [sym("data"), "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"],
+        [sym("data"), "rt_d_pal_no_sha_ni", "string", "ALIEN_NO_SHA_NI"],
         [sym("data"), "rt_d_ffi_generic_err", "string", "Alien runtime error"],
         [sym("data"), "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"],
         [sym("data"), "rt_d_ffi_int_ovf", "string", "FFI: integer out of range\n"],
@@ -389,6 +390,40 @@ def xa_air_rt_pal_core_open_flags():
                                 [sym("call-void"), "rt_x64_detect_sse41"]
                             ]
                         ],
+                        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_sha_ni"]], 0, 0],
+                        [
+                            sym("let"),
+                            [
+                                [
+                                    sym("p_no_sha"),
+                                    sym("i64"),
+                                    [
+                                        sym("call-ext-raw"),
+                                        "getenv",
+                                        0,
+                                        [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_pal_no_sha_ni"]], 14]
+                                    ]
+                                ]
+                            ],
+                            [
+                                sym("if"),
+                                [
+                                    sym("or"),
+                                    [sym("=="), sym("p_no_sha"), 0],
+                                    [
+                                        sym("!="),
+                                        [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_sha")], 0]],
+                                        49
+                                    ],
+                                    [
+                                        sym("!="),
+                                        [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_sha")], 1]],
+                                        0
+                                    ]
+                                ],
+                                [sym("call-void"), "rt_x64_detect_sha_ni"]
+                            ]
+                        ],
                         [sym("ret")]
                     ]
                 ],
@@ -543,6 +578,40 @@ def xa_air_rt_pal_core_open_flags():
                                     ]
                                 ],
                                 [sym("call-void"), "rt_x64_detect_sse41"]
+                            ]
+                        ],
+                        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_sha_ni"]], 0, 0],
+                        [
+                            sym("let"),
+                            [
+                                [
+                                    sym("p_no_sha"),
+                                    sym("i64"),
+                                    [
+                                        sym("call-ext-raw"),
+                                        "getenv",
+                                        0,
+                                        [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_pal_no_sha_ni"]], 14]
+                                    ]
+                                ]
+                            ],
+                            [
+                                sym("if"),
+                                [
+                                    sym("or"),
+                                    [sym("=="), sym("p_no_sha"), 0],
+                                    [
+                                        sym("!="),
+                                        [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_sha")], 0]],
+                                        49
+                                    ],
+                                    [
+                                        sym("!="),
+                                        [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_sha")], 1]],
+                                        0
+                                    ]
+                                ],
+                                [sym("call-void"), "rt_x64_detect_sha_ni"]
                             ]
                         ],
                         [sym("ret")]

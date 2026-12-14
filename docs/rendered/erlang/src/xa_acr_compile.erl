@@ -2195,7 +2195,8 @@ xa_acr_x64_shani_tramp_ir(T2, RtMod, OptFns, UserLfuncs) ->
         true -> xa_rt_x64_detect_avx2_onto(T2b);
         false -> T2b
     end,
-    T2c = case (not al_null(xa_air_rt_in_list_p("rt_x64_detect_sse41", Refs))) of
+    T2c = case ((not al_null(xa_air_rt_in_list_p("rt_x64_detect_sse41", Refs))) orelse
+        (not al_null(xa_air_rt_in_list_p("rt_x64_detect_sha_ni", Refs)))) of
         true -> xa_rt_x64_detect_sse41_onto(T2c0);
         false -> T2c0
     end,

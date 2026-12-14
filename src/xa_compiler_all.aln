@@ -58138,7 +58138,7 @@
 ;; Reports whether an external hand-assembled trampoline symbol is a non-GC leaf (read/write only).
 (def xa-air-rt-nogc-ext-p (fnm)
   (or (equal fnm "rt_sha256_blocks_shani") (equal fnm "rt_sha1_blocks_shani") (equal fnm "rt_crc32c_hw")
-      (equal fnm "rt_x64_detect_avx2_fma") (equal fnm "rt_x64_detect_sse41")
+      (equal fnm "rt_x64_detect_avx2_fma") (equal fnm "rt_x64_detect_sse41") (equal fnm "rt_x64_detect_sha_ni")
       (equal fnm "rt_aead_hw_probe") (equal fnm "rt_aead_aes128_ecb_hw")
       (equal fnm "rt_aead_aes_ecb_hw") (equal fnm "rt_aead_aes128_cbcmac_hw") (equal fnm "rt_aead_aes128_ctr_hw")
       (equal fnm "rt_aead_aes128_gcm_hw") (equal fnm "rt_aead_aes256_gcm_hw") (equal fnm "rt_aead_chacha20_avx2")
@@ -58175,6 +58175,7 @@
          (m (xa-sb-put "rt_crc32c_hw" (list "i64") m))
          (m (xa-sb-put "rt_x64_detect_avx2_fma" nil m))
          (m (xa-sb-put "rt_x64_detect_sse41" nil m))
+         (m (xa-sb-put "rt_x64_detect_sha_ni" nil m))
          (m (xa-sb-put "rt_aead_hw_probe" (list "i64") m))
          (m (xa-sb-put "rt_aead_aes128_ecb_hw" (list "i64") m))
          (m (xa-sb-put "rt_aead_aes_ecb_hw" (list "i64") m))
@@ -67447,6 +67448,7 @@
     (xa-sb-put "rt_sha256_blocks_shani" (list "rt_sha256_blocks_shani" nil 3))
     (xa-sb-put "rt_crc32c_hw" (list "rt_crc32c_hw" nil 3)) (xa-sb-put "rt_x64_detect_avx2_fma" (list "rt_x64_detect_avx2_fma" nil 0))
     (xa-sb-put "rt_x64_detect_sse41" (list "rt_x64_detect_sse41" nil 0))
+    (xa-sb-put "rt_x64_detect_sha_ni" (list "rt_x64_detect_sha_ni" nil 0))
     (xa-sb-put "rt_aead_hw_probe" (list "rt_aead_hw_probe" nil 1))
     (xa-sb-put "rt_aead_aes128_ecb_hw" (list "rt_aead_aes128_ecb_hw" nil 1))
     (xa-sb-put "rt_aead_aes_ecb_hw" (list "rt_aead_aes_ecb_hw" nil 1))
@@ -70011,6 +70013,7 @@
                        "rt_b_xa_try" "rt_unwind_return" "rt_bad_ret" "rt_try_catch"
                        "rt_clone_thread" "rt_jit_invoke_tramp" "rt_sb_longjmp"
                        "rt_sha256_blocks_shani" "rt_crc32c_hw" "rt_x64_detect_avx2_fma" "rt_x64_detect_sse41"
+                       "rt_x64_detect_sha_ni"
                        "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw"
                        "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
                        "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw" "rt_aead_chacha20_avx2"
@@ -70805,6 +70808,7 @@
     (list 'data "rt_d_pal_no_fma3" "string" "ALIEN_FORCE_NO_FMA3")
     (list 'data "rt_d_pal_no_sse42" "string" "ALIEN_NO_SSE42")
     (list 'data "rt_d_pal_no_sse41" "string" "ALIEN_NO_SSE41")
+    (list 'data "rt_d_pal_no_sha_ni" "string" "ALIEN_NO_SHA_NI")
     (list 'data "rt_d_ffi_generic_err" "string" "Alien runtime error")
     (list 'data "rt_d_ffi_null_ptr" "string" "FFI: null pointer\n")
     (list 'data "rt_d_ffi_int_ovf" "string" "FFI: integer out of range\n")
@@ -70873,9 +70877,11 @@
   '(
     ;; Apple arms sign-extend libSystem int results, (sext i64 (trunc i32 ...)): AAPCS64 leaves the upper half
     ;; of x0 unspecified for a 32-bit return, so a -1 would otherwise read as 4294967295.
-    ;; Probe Linux x86-64 AT_HWCAP2(26) bit 1 (HWCAP2_FSGSBASE=2) and Linux/Android AVX2+FMA+F16C CPUID/XGETBV for
-    ;; C-hosted objects/libs, honoring ALIEN_NO_AVX2=1, ALIEN_FORCE_NO_FMA3=1, and ALIEN_NO_SSE42=1 matching static-ELF
-    ;; startup. Android x86-64 uses tc-r15 and skips getauxval to keep Bionic imports zero-glibc.
+    ;; Probe Linux x86-64 AT_HWCAP2(26) bit 1 (HWCAP2_FSGSBASE=2) and Linux/Android AVX2+FMA+F16C, SSE4.1 and SHA-NI
+    ;; CPUID/XGETBV for C-hosted objects/libs, honoring ALIEN_NO_AVX2=1, ALIEN_FORCE_NO_FMA3=1, ALIEN_NO_SSE42=1,
+    ;; ALIEN_NO_SSE41=1 and ALIEN_NO_SHA_NI=1 matching static-ELF
+    ;; startup. Android x86-64 uses tc-r15 and skips getauxval to keep Bionic imports zero-glibc. Windows x64 keeps
+    ;; rt_has_sha_ni 0: its rt_sha1_blocks_shani is not lowered to the SHA-NI leaf there.
     (routine "rt_pal_init_fsgsbase" () -> ()
       (attrs noguard no-tc)
       (impl
@@ -70907,6 +70913,13 @@
                       (!= (zext i64 (load i8 (i64->ptr p_no_s41) 0)) 49)
                       (!= (zext i64 (load i8 (i64->ptr p_no_s41) 1)) 0))
                 (call-void "rt_x64_detect_sse41")))
+            ;; Clear first so a retried init (after a failed attempt) honors a newly set ALIEN_NO_SHA_NI=1.
+            (store i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0 0)
+            (let ((p_no_sha i64 (call-ext-raw "getenv" 0 (+ (val->i64 (data "rt_d_pal_no_sha_ni")) 14))))
+              (if (or (== p_no_sha 0)
+                      (!= (zext i64 (load i8 (i64->ptr p_no_sha) 0)) 49)
+                      (!= (zext i64 (load i8 (i64->ptr p_no_sha) 1)) 0))
+                (call-void "rt_x64_detect_sha_ni")))
             (ret)))
         (x86-64-linux-android
           (let* ((p_no_avx i64 (call-ext-raw "getenv" 0 (+ (val->i64 (data "rt_d_pal_no_avx2")) 14)))
@@ -70932,6 +70945,13 @@
                       (!= (zext i64 (load i8 (i64->ptr p_no_s41) 0)) 49)
                       (!= (zext i64 (load i8 (i64->ptr p_no_s41) 1)) 0))
                 (call-void "rt_x64_detect_sse41")))
+            ;; Clear first so a retried init (after a failed attempt) honors a newly set ALIEN_NO_SHA_NI=1.
+            (store i64 (i64->ptr (sym-addr "rt_has_sha_ni")) 0 0)
+            (let ((p_no_sha i64 (call-ext-raw "getenv" 0 (+ (val->i64 (data "rt_d_pal_no_sha_ni")) 14))))
+              (if (or (== p_no_sha 0)
+                      (!= (zext i64 (load i8 (i64->ptr p_no_sha) 0)) 49)
+                      (!= (zext i64 (load i8 (i64->ptr p_no_sha) 1)) 0))
+                (call-void "rt_x64_detect_sha_ni")))
             (ret)))
         (portable (ret))))
 
@@ -215393,7 +215413,8 @@ pH U2 ^ !pH0 xA8w
        (115 (or (equal rt-name "rt_slice_chk") (equal rt-name "rt_str_range_eq")
                 (equal rt-name "rt_sha256_blocks_shani") (equal rt-name "rt_sha1_blocks_shani")))
        (118 (or (equal rt-name "rt_val_to_i64") (equal rt-name "rt_val_to_raw_i64")))
-       (120 (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")))
+       (120 (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")
+                (equal rt-name "rt_x64_detect_sha_ni")))
        (else nil)))))
 
 ;; `rt_b_*` arity-lookup helper for the low char buckets 'a'..'i' (handles 'a','b','c','e','f','g','h','i').
@@ -215653,7 +215674,8 @@ pH U2 ^ !pH0 xA8w
            ((or (equal rt-name "rt_val_to_i64") (equal rt-name "rt_val_to_raw_i64")) 1)
            ((or (equal rt-name "rt_vref_f64s") (equal rt-name "rt_vref_i64s")) 2)
            (t -1)))
-    (120 (if (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")) 0 -1))
+    (120 (if (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")
+                 (equal rt-name "rt_x64_detect_sha_ni")) 0 -1))
     (else -1)))
 
 ;; Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)
@@ -468398,7 +468420,9 @@ pH U2 ^ !pH0 xA8w
     (label ".Lm4b_s41_dn")
     (ret)))
 
-;; Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+;; Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries, plus
+;; `rt_x64_detect_sha_ni()`: store 1 into `rt_has_sha_ni` when SSSE3 + SSE4.1 (CPUID.1:ECX bits 9, 19) and SHA
+;; (CPUID.7.0:EBX bit 29) are all set, the static-ELF `m4b_detect_cpu_features` test. Both preserve rbx.
 (def xa-rt-x64-detect-sse41-onto (acc)
   (xa-asm acc
     (label "rt_x64_detect_sse41")
@@ -468409,6 +468433,17 @@ pH U2 ^ !pH0 xA8w
     (test-ri 1 524288) (jcc "e" ".Lrt_det_sse41_done")
     (mov-ri 0 1) (mov-ripr "rt_has_sse41" 0)
     (label ".Lrt_det_sse41_done")
+    (pop 3) (ret)
+    (label "rt_x64_detect_sha_ni")
+    (push 3)
+    (mov-ri 0 0) (cpuid)
+    (cmp-ri 0 7) (jcc "b" ".Lrt_det_shani_done")
+    (mov-ri 0 1) (cpuid)
+    (and-ri 1 524800) (cmp-ri 1 524800) (jcc "ne" ".Lrt_det_shani_done")
+    (mov-ri 0 7) (xor-rr 1 1) (cpuid)
+    (test-ri 3 536870912) (jcc "e" ".Lrt_det_shani_done")
+    (mov-ri 0 1) (mov-ripr "rt_has_sha_ni" 0)
+    (label ".Lrt_det_shani_done")
     (pop 3) (ret)))
 
 ;; Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table.
@@ -479392,7 +479427,8 @@ pH U2 ^ !pH0 xA8w
          (t2 (xa-air-m4b-tramp-par-sb-ir-shaken t1 tc-r15-p android-p clone-p sblj-p uses-jit-p))
          (t2b (if (or uses-jit-p (xa-sb-has-p "rt_crc32c_hw" ref-m)) (xa-rt-crc32c-hw-onto t2) t2))
          (t2c0 (if (or uses-jit-p (xa-sb-has-p "rt_x64_detect_avx2_fma" ref-m)) (xa-rt-x64-detect-avx2-onto t2b) t2b))
-         (t2c (if (or uses-jit-p (xa-sb-has-p "rt_x64_detect_sse41" ref-m)) (xa-rt-x64-detect-sse41-onto t2c0) t2c0))
+         (t2c (if (or uses-jit-p (xa-sb-has-p "rt_x64_detect_sse41" ref-m) (xa-sb-has-p "rt_x64_detect_sha_ni" ref-m))
+                (xa-rt-x64-detect-sse41-onto t2c0) t2c0))
          (t3 (if (or uses-jit-p (xa-sb-has-p "rt_sha256_blocks_shani" ref-m) (xa-sb-has-p "rt_sha1_blocks_shani" ref-m))
                (xa-air-m4b-tramp-shani-only-ir t2c) t2c))
          (tb0 (xa-append-fast (reverse t3) pswap-ir))
@@ -537615,7 +537651,9 @@ pH U2 ^ !pH0 xA8w
                    (xa-air-rt-shake-scan-mod-fns user-lfuncs nil))))
          (t2b (if (not (null (xa-air-rt-in-list-p "rt_crc32c_hw" refs))) (xa-rt-crc32c-hw-onto t2) t2))
          (t2c0 (if (not (null (xa-air-rt-in-list-p "rt_x64_detect_avx2_fma" refs))) (xa-rt-x64-detect-avx2-onto t2b) t2b))
-         (t2c (if (not (null (xa-air-rt-in-list-p "rt_x64_detect_sse41" refs))) (xa-rt-x64-detect-sse41-onto t2c0) t2c0)))
+         (t2c (if (or (not (null (xa-air-rt-in-list-p "rt_x64_detect_sse41" refs)))
+                      (not (null (xa-air-rt-in-list-p "rt_x64_detect_sha_ni" refs))))
+                (xa-rt-x64-detect-sse41-onto t2c0) t2c0)))
     (if (or (not (null (xa-air-rt-in-list-p "rt_sha256_blocks_shani" refs)))
             (not (null (xa-air-rt-in-list-p "rt_sha1_blocks_shani" refs))))
       (xa-air-m4b-tramp-shani-only-ir t2c) t2c)))

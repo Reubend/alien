@@ -111,6 +111,7 @@ fun xaAirRtPalData(): Any? {
         listOf("data", "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"),
         listOf("data", "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"),
         listOf("data", "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"),
+        listOf("data", "rt_d_pal_no_sha_ni", "string", "ALIEN_NO_SHA_NI"),
         listOf("data", "rt_d_ffi_generic_err", "string", "Alien runtime error"),
         listOf("data", "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"),
         listOf("data", "rt_d_ffi_int_ovf", "string", "FFI: integer out of range\n"),
@@ -413,6 +414,40 @@ private fun xaAirRtPalCoreOpenFlags(): Any? {
                                 listOf("call-void", "rt_x64_detect_sse41")
                             )
                         ),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_sha_ni")), 0L, 0L),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "p_no_sha",
+                                    "i64",
+                                    listOf(
+                                        "call-ext-raw",
+                                        "getenv",
+                                        0L,
+                                        listOf("+", listOf("val->i64", listOf("data", "rt_d_pal_no_sha_ni")), 14L)
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "or",
+                                    listOf("==", "p_no_sha", 0L),
+                                    listOf(
+                                        "!=",
+                                        listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "p_no_sha"), 0L)),
+                                        49L
+                                    ),
+                                    listOf(
+                                        "!=",
+                                        listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "p_no_sha"), 1L)),
+                                        0L
+                                    )
+                                ),
+                                listOf("call-void", "rt_x64_detect_sha_ni")
+                            )
+                        ),
                         listOf("ret")
                     )
                 ),
@@ -567,6 +602,40 @@ private fun xaAirRtPalCoreOpenFlags(): Any? {
                                     )
                                 ),
                                 listOf("call-void", "rt_x64_detect_sse41")
+                            )
+                        ),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_sha_ni")), 0L, 0L),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "p_no_sha",
+                                    "i64",
+                                    listOf(
+                                        "call-ext-raw",
+                                        "getenv",
+                                        0L,
+                                        listOf("+", listOf("val->i64", listOf("data", "rt_d_pal_no_sha_ni")), 14L)
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "or",
+                                    listOf("==", "p_no_sha", 0L),
+                                    listOf(
+                                        "!=",
+                                        listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "p_no_sha"), 0L)),
+                                        49L
+                                    ),
+                                    listOf(
+                                        "!=",
+                                        listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "p_no_sha"), 1L)),
+                                        0L
+                                    )
+                                ),
+                                listOf("call-void", "rt_x64_detect_sha_ni")
                             )
                         ),
                         listOf("ret")

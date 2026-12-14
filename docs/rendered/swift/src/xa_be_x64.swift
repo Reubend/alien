@@ -488,7 +488,9 @@ func xaBeX64RtNogcP(_ rtName: String) -> Bool {
         case 118:
             return (rtName == "rt_val_to_i64" || rtName == "rt_val_to_raw_i64")
         case 120:
-            return (rtName == "rt_x64_detect_avx2_fma" || rtName == "rt_x64_detect_sse41")
+            return (rtName == "rt_x64_detect_avx2_fma" ||
+                rtName == "rt_x64_detect_sse41" ||
+                rtName == "rt_x64_detect_sha_ni")
         default:
             return nil
         }
@@ -1046,7 +1048,9 @@ func xaBeX64RtFixedArity2(_ rtName: Any?) -> Any? {
             return -1
         }
     case 120:
-        if (rtName == "rt_x64_detect_avx2_fma" || rtName == "rt_x64_detect_sse41") {
+        if (rtName == "rt_x64_detect_avx2_fma" ||
+            rtName == "rt_x64_detect_sse41" ||
+            rtName == "rt_x64_detect_sha_ni") {
             return 0
         } else {
             return -1

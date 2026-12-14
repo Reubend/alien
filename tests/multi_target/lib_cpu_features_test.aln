@@ -1,0 +1,224 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/lib_cpu_features_test.aln -- C-hosted `--lib` CPU feature initialization regression test.
+;;;
+;;; `alien_lib_init` runs `rt_pal_init_fsgsbase` instead of the static-ELF `m4b_detect_cpu_features`. This test checks
+;;; that the library path sets `rt_has_sha_ni` exactly like static startup, so `--lib` SHA-256 / HMAC-SHA256 / HKDF use
+;;; the SHA-NI block kernel instead of the scalar fallback:
+;;;   1. Structural (any x86-64 host with objdump): `rt_pal_init_fsgsbase` calls `rt_x64_detect_sha_ni` in the
+;;;      Linux gs, `--lib-tc=r15` and Android x86-64 objects, and never in Windows x64 objects (whose
+;;;      `rt_sha1_blocks_shani` is not lowered to the SHA-NI leaf, so the flag must stay 0 there).
+;;;   2. Runtime (Linux x86-64 host with gcc + objcopy): after `alien_lib_init`, `rt_has_sha_ni` equals the host's
+;;;      SSSE3 + SSE4.1 + SHA CPU flags and `ALIEN_NO_SSE41=1` clears only `rt_has_sse41`; on a SHA-NI host
+;;;      `ALIEN_NO_SHA_NI=1` clears it, `=0` and `=10` do not, and an init retried after a failed first attempt honors
+;;;      an override set in between (these print [SKIP] elsewhere). Every run clears inherited overrides. Chained
+;;;      HMAC-SHA256 and SHA-1 output is identical across the standalone binary, the gs and r15 libraries and every
+;;;      override.
+;;; Usage: build/alien-run --lib-dir lib tests/multi_target/lib_cpu_features_test.aln
+
+(import str :as s)
+(import sh :as sh)
+
+;; Shared kernel: `n` chained HMAC-SHA256 MACs over a fixed key and message plus one SHA-1, folded to one integer.
+(def- kernel-src () -> str
+  (cat "(def- chain ((i i64) (n i64) (k str) (m str)) -> str\n"
+       "  (if (fx>= i n) m (chain (fx+ i 1) n k (hmac-sha256 k m))))\n"
+       "(def run-hmac ((n i64)) -> i64\n"
+       "  (let* ((r (chain 0 n \"key-0123456789abcdef\" \"message-payload-0123456789\"))\n"
+       "         (h1 (bytes-sha1 (cat r r r))))\n"
+       "    (fxxor (fxor (fxshl (char-code-at r 0) 16) (fxor (fxshl (char-code-at r 15) 8) (char-code-at r 31)))\n"
+       "           (fxshl (fxor (fxshl (char-code-at h1 0) 8) (char-code-at h1 19)) 24))))\n"))
+
+;; Library fixture exporting the kernel through the C ABI.
+(def- lib-src () -> str
+  (cat (kernel-src) "(export-c \"al_hmac\" run-hmac ((n i64)) -> i64)\n"))
+
+;; Standalone fixture printing the same kernel result.
+(def- bin-src () -> str
+  (cat (kernel-src) "(def main () -> i64 !io (progn (print (cat \"HMAC \" (str (run-hmac 300)))) 0))\n"))
+
+;; C host: initialize the library, then print the feature flags it published and the kernel result. With argument
+;; `retry`, a first alien_lib_init on a 24 KiB pthread stack must fail retryably (FIRST <rc>), then ALIEN_NO_SHA_NI=1
+;; is set before the successful retry on the main thread.
+(def- host-c () -> str
+  (cat "#define _POSIX_C_SOURCE 200809L\n#include <pthread.h>\n#include <stdint.h>\n#include <stdio.h>\n"
+       "#include <stdlib.h>\n#include <string.h>\n"
+       "int32_t alien_lib_init(void);\nint32_t alien_lib_shutdown(void);\nint64_t al_hmac(int64_t n);\n"
+       "extern int64_t rt_has_sha_ni;\nextern int64_t rt_has_sse41;\n"
+       "static int32_t first_rc;\n"
+       "static void *first_init(void *a){(void)a; first_rc=alien_lib_init(); return NULL;}\n"
+       "int main(int argc,char **argv){\n"
+       "  if(argc>1&&strcmp(argv[1],\"retry\")==0){pthread_attr_t at; pthread_t th;\n"
+       "    if(pthread_attr_init(&at)!=0||pthread_attr_setstacksize(&at,24576)!=0) return 3;\n"
+       "    if(pthread_create(&th,&at,first_init,NULL)!=0) return 3;\n"
+       "    pthread_join(th,NULL); printf(\"FIRST %d\\n\",(int)first_rc); setenv(\"ALIEN_NO_SHA_NI\",\"1\",1);}\n"
+       "  if(alien_lib_init()!=0){fprintf(stderr,\"init fail\\n\");return 2;}\n"
+       "  int64_t h=al_hmac(300);\n"
+       "  printf(\"FLAGS %lld %lld\\nHMAC %lld\\n\",(long long)rt_has_sha_ni,(long long)rt_has_sse41,(long long)h);\n"
+       "  alien_lib_shutdown();\n  return 0;\n}\n"))
+
+;; Return the value after `pfx` on the first line that starts with it, or "".
+(def- find-prefixed ((lines (list str)) (pfx str)) -> str
+  (cond
+    ((null lines) "")
+    ((s/starts-with (car lines) pfx) (s/trim (sub (car lines) (len pfx) (len (car lines)))))
+    (t (find-prefixed (cdr lines) pfx))))
+
+;; True when the space-separated cpuinfo flag list contains `f`.
+(def- has-flag ((flags (list str)) (f str)) -> bool
+  (cond ((null flags) nil) ((equal (car flags) f) t) (t (has-flag (cdr flags) f))))
+
+;; Expected rt_has_sha_ni from /proc/cpuinfo: "1" when sha_ni, ssse3 and sse4_1 are all present, else "0".
+(def- expected-sha () -> str (!io !fs-ro)
+  (let* ((txt (read-file "/proc/cpuinfo"))
+         (line (find-prefixed (s/split-lines txt) "flags"))
+         (flags (s/split-ws line)))
+    (if (and (has-flag flags "sha_ni") (has-flag flags "ssse3") (has-flag flags "sse4_1")) "1" "0")))
+
+;; Expected rt_has_sse41 from /proc/cpuinfo.
+(def- expected-sse41 () -> str (!io !fs-ro)
+  (let ((flags (s/split-ws (find-prefixed (s/split-lines (read-file "/proc/cpuinfo")) "flags"))))
+    (if (has-flag flags "sse4_1") "1" "0")))
+
+;; Count one check: print PASS/FAIL and return the updated (pass . fail) pair.
+(def- check ((st (pair i64 i64)) (ok bool) (name str) (detail str)) -> (pair i64 i64) !io
+  (if ok
+    (progn (print (cat "[PASS] " name)) (cons (fx+ (car st) 1) (cdr st)))
+    (progn (print-err (cat "[FAIL] " name ": " detail)) (cons (car st) (fx+ (cdr st) 1)))))
+
+;; Return the disassembly text of the function `fname` in `dis` (from its header line to the next blank line).
+(def- fn-body ((dis str) (fname str)) -> str
+  (let ((i (s/index-of dis (cat "<" fname ">:"))))
+    (if (fx< i 0)
+      ""
+      (let* ((rest (sub dis i (len dis)))
+             (j (s/index-of rest "\n\n")))
+        (if (fx< j 0) rest (sub rest 0 j))))))
+
+;; Structural checks over the emitted objects.
+(def- structural ((wd str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let* ((src (sh/path-join wd "lb.aln"))
+         (o-gs (sh/path-join wd "gs.o"))
+         (o-r15 (sh/path-join wd "r15.o"))
+         (o-win (sh/path-join wd "win.o"))
+         (o-and (sh/path-join wd "and.o"))
+         (c1 (sh/exec-cmd (list "build/alien" "-O2" "--lib" "--file" src "--out-obj" o-gs) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--lib" "--lib-tc=r15" "--file" src "--out-obj" o-r15) ""))
+         (c3 (sh/exec-cmd (list "build/alien" "-O2" "--target" "x86-64-pc-windows-msvc" "--lib" "--file" src "--out-obj" o-win) ""))
+         (c4 (sh/exec-cmd (list "build/alien" "-O2" "--target" "x86_64-linux-android" "--lib" "--file" src "--out-obj" o-and) ""))
+         (built (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at c3 0) 0) (fx= (at c4 0) 0)))
+         (st1 (check st built "lib objects build (gs, r15, win64, android)"
+                (cat (at c1 2) (at c2 2) (at c3 2) (at c4 2))))
+         (objdump (sh/which "objdump")))
+    (if (or (not built) (null objdump))
+      (progn (if built (print "[SKIP] lib cpu features structural checks: objdump not found")) st1)
+      (let* ((d-gs (at (sh/exec-cmd (list objdump "-d" "--no-show-raw-insn" o-gs) "") 1))
+             (d-r15 (at (sh/exec-cmd (list objdump "-d" "--no-show-raw-insn" o-r15) "") 1))
+             (b-gs (fn-body d-gs "rt_pal_init_fsgsbase"))
+             (b-r15 (fn-body d-r15 "rt_pal_init_fsgsbase"))
+             (p-gs (fn-body d-gs "rt_x64_detect_sha_ni"))
+             (st2 (check st1 (s/contains b-gs "<rt_x64_detect_sha_ni>") "gs rt_pal_init_fsgsbase calls rt_x64_detect_sha_ni"
+                    (if (equal b-gs "") "rt_pal_init_fsgsbase not found" "no call")))
+             (st3 (check st2 (s/contains b-r15 "<rt_x64_detect_sha_ni>") "r15 rt_pal_init_fsgsbase calls rt_x64_detect_sha_ni"
+                    (if (equal b-r15 "") "rt_pal_init_fsgsbase not found" "no call")))
+             (st4 (check st3 (and (s/contains p-gs "cpuid") (s/contains p-gs "0x20000000") (s/contains p-gs "0x80200"))
+                    "rt_x64_detect_sha_ni tests SSSE3+SSE4.1 (0x80200) and CPUID.7:EBX.SHA (0x20000000)" p-gs)))
+        (let* ((d-and (at (sh/exec-cmd (list objdump "-d" "--no-show-raw-insn" o-and) "") 1))
+               (b-and (fn-body d-and "rt_pal_init_fsgsbase"))
+               (st5 (check st4 (s/contains b-and "<rt_x64_detect_sha_ni>") "android rt_pal_init_fsgsbase calls rt_x64_detect_sha_ni"
+                      (if (equal b-and "") "rt_pal_init_fsgsbase not found" "no call")))
+               (wr (sh/exec-cmd (list objdump "-d" "--no-show-raw-insn" o-win) ""))
+               (b-win (fn-body (at wr 1) "rt_pal_init_fsgsbase")))
+          (if (or (not (fx= (at wr 0) 0)) (equal b-win ""))
+            (progn (print "[SKIP] win64 rt_pal_init_fsgsbase check: objdump cannot disassemble this COFF object") st5)
+            (check st5 (not (s/contains b-win "rt_x64_detect_sha_ni"))
+              "win64 rt_pal_init_fsgsbase leaves rt_has_sha_ni unset (no SHA-NI SHA-1 leaf on Windows)" "probe called")))))))
+
+;; Overrides cleared for every run so a caller's ALIEN_NO_SHA_NI / ALIEN_NO_SSE41 cannot leak in; case pairs follow.
+(def- clean-env ((env (list (pair str (? str))))) -> (list (pair str (? str)))
+  (cons (cons "ALIEN_NO_SHA_NI" nil) (cons (cons "ALIEN_NO_SSE41" nil) env)))
+
+;; Build one C host against `obj` with the two flag symbols made global, run it with `args` under the cleaned `env`,
+;; and return its stdout.
+(def- run-host ((wd str) (gcc str) (objcopy str) (obj str) (tag str) (env (list (pair str (? str)))) (args (list str))) -> str (!io !fs-ro !fs !exec)
+  (let* ((og (sh/path-join wd (cat tag "_g.o")))
+         (exe (sh/path-join wd (cat tag "_host")))
+         (cp (sh/exec-cmd (list objcopy "--globalize-symbol=rt_has_sha_ni" "--globalize-symbol=rt_has_sse41" obj og) ""))
+         (cc (if (fx= (at cp 0) 0)
+               (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" (sh/path-join wd "host.c") og
+                                  "-lpthread" "-lm" "-o" exe) "")
+               cp)))
+    (if (fx= (at cc 0) 0)
+      (let ((r (sh/exec-in-dir "." (clean-env env) (cons exe args) "")))
+        (if (fx= (at r 0) 0) (at r 1) (cat "RUNFAIL " (at r 2))))
+      (cat "BUILDFAIL " (at cc 2)))))
+
+;; The "FLAGS <sha> <sse41>" and "HMAC <n>" lines of one host run.
+(def- fl ((out str)) -> str (find-prefixed (s/split-lines out) "FLAGS "))
+(def- hm ((out str)) -> str (find-prefixed (s/split-lines out) "HMAC "))
+
+;; Runtime checks: published flags and HMAC parity under each override.
+(def- runtime ((wd str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !fs !exec)
+  (let ((gcc (sh/which "gcc"))
+        (objcopy (sh/which "objcopy")))
+    (cond
+      ((null gcc) (progn (print "[SKIP] lib cpu features runtime checks: gcc not found") st))
+      ((null objcopy) (progn (print "[SKIP] lib cpu features runtime checks: objcopy not found") st))
+      ((not (s/contains (read-file "/proc/cpuinfo") "flags")) (progn (print "[SKIP] lib cpu features runtime checks: no x86 /proc/cpuinfo flags") st))
+      (t
+        (let* ((_w (write-file (sh/path-join wd "host.c") (host-c)))
+               (exe (sh/path-join wd "sa"))
+               (cb (sh/exec-cmd (list "build/alien" "-O2" "--file" (sh/path-join wd "sa.aln") "--out-elf" exe) ""))
+               (want-h (if (fx= (at cb 0) 0)
+                         (find-prefixed (s/split-lines (at (sh/exec-in-dir "." (clean-env nil) (list exe "--call" "main") "") 1)) "HMAC ")
+                         ""))
+               (es (expected-sha))
+               (e41 (expected-sse41))
+               (o-gs (sh/path-join wd "gs.o"))
+               (o-r15 (sh/path-join wd "r15.o"))
+               (r-def (run-host wd gcc objcopy o-gs "gs" nil nil))
+               (r-r15 (run-host wd gcc objcopy o-r15 "r15" nil nil))
+               (r-off (run-host wd gcc objcopy o-gs "gs" (list (cons "ALIEN_NO_SHA_NI" "1")) nil))
+               (r-zero (run-host wd gcc objcopy o-gs "gs" (list (cons "ALIEN_NO_SHA_NI" "0")) nil))
+               (r-ten (run-host wd gcc objcopy o-gs "gs" (list (cons "ALIEN_NO_SHA_NI" "10")) nil))
+               (r-s41 (run-host wd gcc objcopy o-gs "gs" (list (cons "ALIEN_NO_SSE41" "1")) nil))
+               (r-retry (if (equal es "1") (run-host wd gcc objcopy o-gs "gs" nil (list "retry")) ""))
+               (want-def (cat es " " e41))
+               (st1 (check st (and (not (equal want-h "")) (equal (fl r-def) want-def))
+                      (cat "gs alien_lib_init publishes rt_has_sha_ni/rt_has_sse41 = " want-def) (cat "got " (fl r-def) " " r-def)))
+               (st2 (check st1 (equal (fl r-r15) want-def) (cat "r15 alien_lib_init publishes " want-def) (cat "got " (fl r-r15) " " r-r15)))
+               (st3 (if (equal es "1")
+                      (check st2 (equal (fl r-off) (cat "0 " e41)) "ALIEN_NO_SHA_NI=1 clears rt_has_sha_ni" (cat "got " (fl r-off)))
+                      (progn (print "[SKIP] ALIEN_NO_SHA_NI=1 override check: host has no SHA-NI") st2)))
+               (st4 (if (equal es "1")
+                      (check st3 (equal (fl r-zero) want-def) "ALIEN_NO_SHA_NI=0 keeps the hardware value" (cat "got " (fl r-zero)))
+                      (progn (print "[SKIP] ALIEN_NO_SHA_NI=0 override check: host has no SHA-NI") st3)))
+               (st4b (if (equal es "1")
+                       (check st4 (equal (fl r-ten) want-def) "ALIEN_NO_SHA_NI=10 keeps the hardware value (exact match)" (cat "got " (fl r-ten)))
+                       (progn (print "[SKIP] ALIEN_NO_SHA_NI=10 override check: host has no SHA-NI") st4)))
+               (st4c (if (equal es "1")
+                       (check st4b (and (not (equal (find-prefixed (s/split-lines r-retry) "FIRST ") "0"))
+                                        (not (equal (find-prefixed (s/split-lines r-retry) "FIRST ") ""))
+                                        (equal (fl r-retry) (cat "0 " e41)))
+                         "a retried alien_lib_init honors ALIEN_NO_SHA_NI=1 set after a failed first attempt" r-retry)
+                       (progn (print "[SKIP] retried-init override check: host has no SHA-NI") st4b)))
+               (st5 (check st4c (equal (fl r-s41) (cat es " 0")) "ALIEN_NO_SSE41=1 clears only rt_has_sse41" (cat "got " (fl r-s41)))))
+          (check st5 (and (not (equal want-h ""))
+                          (equal (hm r-def) want-h) (equal (hm r-r15) want-h) (equal (hm r-off) want-h)
+                          (equal (hm r-zero) want-h) (equal (hm r-ten) want-h) (equal (hm r-s41) want-h)
+                          (or (not (equal es "1")) (equal (hm r-retry) want-h)))
+            (cat "HMAC-SHA256 + SHA-1 parity standalone == gs == r15 == every override (" want-h ", host SHA-NI " es ")")
+            (cat "bin=" want-h " gs=" (hm r-def) " r15=" (hm r-r15) " off=" (hm r-off) " zero=" (hm r-zero) " s41=" (hm r-s41))))))))
+
+(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
+  (let ((arch (s/trim (at (sh/exec-cmd (list "uname" "-m") "") 1))))
+    (if (not (equal arch "x86_64"))
+      (progn (print (cat "[SKIP] lib_cpu_features_test: x86-64 Linux host required (got " arch ")")) 0)
+      (let ((wd (sh/mktemp-dir "lib_cpu_features")))
+        (if (null wd)
+          (error "lib_cpu_features_test: mktemp-dir failed")
+          (let* ((_w1 (write-file (sh/path-join wd "lb.aln") (lib-src)))
+                 (_w2 (write-file (sh/path-join wd "sa.aln") (bin-src)))
+                 (st (runtime wd (structural wd (cons 0 0))))
+                 (_rm (sh/rm-rf wd)))
+            (print (cat "=== lib_cpu_features_test: PASS=" (str (car st)) " FAIL=" (str (cdr st)) " ==="))
+            (if (fx= (cdr st) 0) 0 (error "lib_cpu_features_test failed"))))))))
