@@ -471,9 +471,15 @@
          (f3 (launder (vec '__struct_power_fault/powersequence (sc/powersequence-zero z3) (sc/powersequence-pos z3) (sc/powersequence-neg z3) 2 seal-old)))
          (f4 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta fake-tok-fn)))
          (f5 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta sseal)))
-         ;; Relay closure: forwards the genuine vectors to the genuine seal while the record carries short ones.
+         ;; Relay closure: forwards the genuine vectors to the genuine seal while the record carries short or non-finite ones.
          (relay (relay-seal sseal (at zraw 1) (at zraw 2) (at zraw 3)))
-         (f6 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta relay))))
+         (f6 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta relay)))
+         (z1-nan (f64-vec-set (f64-vec-scale (at zraw 2) 1.0) 0 (f64/ 0.0 0.0)))
+         (z2-nan (f64-vec-set (f64-vec-scale (at zraw 3) 1.0) 0 (f64/ 0.0 0.0)))
+         (z0-inf (f64-vec-set (f64-vec-scale (at zraw 1) 1.0) 0 (f64/ 1.0 0.0)))
+         (f7 (launder (vec '__struct_power_fault/powersequence (at zraw 1) z1-nan (at zraw 3) smeta relay)))
+         (f8 (launder (vec '__struct_power_fault/powersequence (at zraw 1) (at zraw 2) z2-nan smeta relay)))
+         (f9 (launder (vec '__struct_power_fault/powersequence z0-inf (at zraw 2) (at zraw 3) smeta relay))))
     (if (and (check-ffv-lens 0)
              (must-err (sc/power-fault-solve-seq 'three-phase 1 f1 p 0.0 0.0 lim) "forge tiny")
              (must-err (sc/power-fault-solve-seq 'slg 1 f2 p 0.0 0.0 lim) "forge nan")
@@ -482,6 +488,9 @@
              (must-err (sc/power-fault-solve-seq 'three-phase 1 f5 p 0.0 0.0 lim) "forge transplant")
              (must-err (sc/power-fault-solve-seq 'three-phase 1 f6 p 0.0 0.0 lim) "forge relay short")
              (must-err (sc/power-fault-solve-seq 'slg 1 f6 p 0.0 0.0 lim) "forge relay short slg")
+             (must-err (sc/power-fault-solve-seq 'three-phase 1 f7 p 0.0 0.0 lim) "forge relay nan col")
+             (must-err (sc/power-fault-solve-seq 'three-phase 1 f8 p 0.0 0.0 lim) "forge relay nan z2")
+             (must-err (sc/power-fault-solve-seq 'three-phase 1 f9 p 0.0 0.0 lim) "forge relay inf z0")
              (must-err (sc/power-fault-solve-seq 'slg 1 42 p 0.0 0.0 lim) "non-vec seq"))
       (cat "seq=" (str (num/max-f (num/max-f e3p eslg) (num/max-f ell edlg))) ",ffv=ok")
       (error "fault-seq-and-ffv failed"))))
@@ -515,6 +524,53 @@
          (let ((dr (num/abs (f64- re (if (fx= i j) 1.0 0.0)))) (di (num/abs im)))
            (inverse-check-n a b n i (fx+ j 1) (num/max-f err (num/max-f dr di))))))))
 
+;; Builds bus modes for an n-bus ring+chord AC NR O(1)-stack regression with PV Q-limit demotions.
+(def- ac-tramp-kinds ((n i64) (i i64) (v (vec i64))) -> (vec i64)
+  (if (fx>= i n) v
+    (ac-tramp-kinds n (fx+ i 1) (put v i (cond ((fx= i 0) 2) ((fx= (fxmod i 6) 0) 1) (t 0))))))
+
+;; Builds bus records for the 65-bus AC NR O(1)-stack regression.
+(def- ac-tramp-bus ((n i64) (i i64) (v !f64-vec)) -> f64-vec
+  (if (fx>= i n)
+    v
+    (let ((o (fx* i 9))
+          (p
+            (cond
+              ((fx= i 0) 0.0)
+              ((fx= (fxmod i 6) 0) 0.01)
+              (t -0.008)))
+          (q (if (fx= i 0) 0.0 -0.002)))
+      (ac-tramp-bus n (fx+ i 1)
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set v o p) (fx+ o 1) q)
+          (fx+ o 2) 1.0) (fx+ o 7) -0.005) (fx+ o 8) 0.005)))))
+
+;; Builds ring+chord branch endpoints for the 65-bus AC NR O(1)-stack regression.
+(def- ac-tramp-ends ((n i64) (i i64) (v (vec i64))) -> (vec i64)
+  (if (fx>= i n) v
+    (let ((o (fx* 4 i)))
+      (ac-tramp-ends n (fx+ i 1)
+        (put (put (put (put v o i) (fx+ o 1) (fxmod (fx+ i 1) n)) (fx+ o 2) i) (fx+ o 3) (fxmod (fx+ i 3) n))))))
+
+;; Builds branch parameters for the 65-bus AC NR O(1)-stack regression.
+(def- ac-tramp-br ((m i64) (i i64) (v !f64-vec)) -> f64-vec
+  (if (fx>= i m) v
+    (let ((o (fx* i 6)))
+      (ac-tramp-br m (fx+ i 1)
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set v o 0.01) (fx+ o 1) 0.05)
+          (fx+ o 2) 0.01) (fx+ o 3) 1.0) (fx+ o 5) 1.0)))))
+
+;; Verifies 65-bus sparse AC NR with PV Q-limit demotions converges in O(1) stack on Wasm32 --wasm-no-tail-call.
+(def- ac-nr-trampoline-check ((lim c/PowerLimits)) -> int
+  (let* ((n 65)
+         (pa (ok (ac/power-ac-nr (ac-tramp-kinds n 0 (vec-make n 0))
+                   (ac-tramp-bus n 0 (f64-vec-make (fx* n 9) 0.0))
+                   (ac-tramp-ends n 0 (vec-make (fx* 4 n) 0))
+                   (ac-tramp-br (fx* 2 n) 0 (f64-vec-make (fx* 12 n) 0.0))
+                   t 1e-10 40 lim))))
+    (if (f64< (ac/powerac-mismatch pa) 1e-10)
+      (ac/powerac-iterations pa)
+      (error "ac-nr-trampoline-check mismatch too large"))))
+
 ;; Verifies n=36 sequence-zbus inversion crosses the Wasm32 trampoline boundary accurately (||Y*Z - I|| <= 1e-13).
 (def- fault-trampoline-check ((lim c/PowerLimits)) -> f64
   (let* ((n 36) (y (diag-dom-y (f64-vec-make (fx* 2 (fx* n n)) 0.0) 0 0 n))
@@ -529,4 +585,5 @@
       (ieee (vec 2 1 1 0 0 0 0 0 0) (bus9) (ends9) (line9) lim) " "
       (ieee (vec 2 1 1 0 0 1 0 1 0 0 0 0 0 0) (bus14) (ends14) (line14) lim) " "
       (sensitivities lim) " " (opf3 lim) " " (opf14 lim) " " (opf14-linear lim) " "
-      (faults lim) " " (fault-seq-and-ffv lim) " tramp=" (str (fault-trampoline-check lim)) " ALL_TESTS_PASSED")))
+      (faults lim) " " (fault-seq-and-ffv lim) " tramp=" (str (fault-trampoline-check lim))
+      " ac65=" (str (ac-nr-trampoline-check lim)) " ALL_TESTS_PASSED")))
