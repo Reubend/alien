@@ -255,27 +255,28 @@
   ;; preceding token (`//-`, `\/-`, `<--`, anything not at line start, right after a closed block comment, or after a
   ;; blank byte) fails closed by emitting `xa_glued_comment_opener`. Closing depth 1 emits a separator space so tokens
   ;; across a stripped block comment (`'a'/- -/def`, `omega/- -/def`) can never glue together.
-  (def- code-scan ((line str) (i i64) (depth i64) (acc str)) -> (pair str i64)
+  (def- code-scan ((line str) (i i64) (depth i64) (sb !strbuf)) -> (pair str i64)
     (if (fx> depth 0)
       (let* ((o (string-find line "/-" i))
              (c (string-find line "-/" i)))
-        (cond ((and (fx< o 0) (fx< c 0)) (cons acc depth))
-              ((and (fx>= o 0) (or (fx< c 0) (fx< o c))) (code-scan line (fx+ o 2) (fx+ depth 1) acc))
-              (t (code-scan line (fx+ c 2) (fx- depth 1) (if (fx= depth 1) (cat acc " ") acc)))))
+        (cond ((and (fx< o 0) (fx< c 0)) (cons (strbuf-to-str sb) depth))
+              ((and (fx>= o 0) (or (fx< c 0) (fx< o c))) (code-scan line (fx+ o 2) (fx+ depth 1) sb))
+              (t (code-scan line (fx+ c 2) (fx- depth 1) (if (fx= depth 1) (strbuf-push-byte! sb 32) sb)))))
       (let* ((d (string-find line "--" i))
              (o (string-find line "/-" i))
              (k (cond ((fx< d 0) o) ((fx< o 0) d) ((fx< d o) d) (t o))))
-        (cond ((fx< k 0) (cons (cat acc (sub line i (len line))) 0))
+        (cond ((fx< k 0) (cons (strbuf-to-str (strbuf-push-str! sb (sub line i (len line)))) 0))
               ((not (or (fx= k i) (blank-byte-p (byte line (fx- k 1)))))
-               (cons (cat acc (sub line i k) " xa_glued_comment_opener ") 0))
-              ((fx= k d) (cons (cat acc (sub line i d)) 0))
-              (t (code-scan line (fx+ o (opener-len line o)) 1 (cat acc (sub line i o))))))))
+               (cons (strbuf-to-str (strbuf-push-str! (strbuf-push-str! sb (sub line i k)) " xa_glued_comment_opener ")) 0))
+              ((fx= k d) (cons (strbuf-to-str (strbuf-push-str! sb (sub line i d))) 0))
+              (t (code-scan line (fx+ o (opener-len line o)) 1 (strbuf-push-str! sb (sub line i o))))))))
 
   ;; The code lines of text, comments removed and line structure kept, from block-comment depth depth.
   (def- code-lines-from ((lines (list str)) (depth i64) (acc (list str))) -> (list str)
     (if (null lines)
       (reverse acc)
-      (let ((r (code-scan (car lines) 0 depth "")))
+      (let* ((ln (car lines))
+             (r (code-scan ln 0 depth (strbuf-new (len ln)))))
         (code-lines-from (cdr lines) (cdr r) (cons (car r) acc)))))
 
   ;; The code lines of a certificate source: every line, with its comments removed.
@@ -284,7 +285,7 @@
 
   ;; The block-comment depth at the end of lines, from depth (0 when every block comment is closed).
   (def- final-depth ((lines (list str)) (depth i64)) -> i64
-    (if (null lines) depth (final-depth (cdr lines) (cdr (code-scan (car lines) 0 depth "")))))
+    (if (null lines) depth (final-depth (cdr lines) (cdr (code-scan (car lines) 0 depth (strbuf-new 64))))))
 
   ;; The end of the identifier (identifier bytes and `.`) that starts at i in text.
   (def- ident-end ((text str) (i i64)) -> i64

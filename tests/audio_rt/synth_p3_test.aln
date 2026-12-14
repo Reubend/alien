@@ -768,6 +768,12 @@
          (_11 (need (and (fx= (mu/mpealloc-rollovers (car ov-r)) 1)
                          (match (car (cdr ov-r)) ((mu/VoiceResetAll) t) (_ nil)))
                     "2^50 rollover fail-closed reset guard failed"))
+         ;; 6b) Forged `make-mpealloc` with huge `n-voices` clamps to 128 on rollover instead of OOM
+         (ov-big (mu/make-mpealloc (list lim-slot) 1000000000 10 15 0 nil nil nil 0))
+         (ov-big-r (mu/mpe-note-on ov-big 0 1 64 1.0))
+         (_11b (need (and (fx= (mu/mpealloc-n-voices (car ov-big-r)) 128)
+                          (fx= (len (mu/mpealloc-slots (car ov-big-r))) 128))
+                     "forged n-voices rollover failed to clamp to 128"))
          ;; 7) Security/soundness regressions: NaN clamping, cross-group isolation, mpe-set-zones bounds, PerNoteMgmt reset
          (nan (f64/ 0.0 0.0))
          (inf (f64/ 1.0 0.0))

@@ -199,6 +199,16 @@
   (let ((i (string-find text old 0)))
     (if (fx< i 0) text (cat (sub text 0 i) new (sub text (fx+ i (len old)) (len text))))))
 
+;; Repeat string `s` `n` times into `sb`.
+(def- rep-str-sb ((sb !strbuf) (s str) (n i64)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-str-sb (strbuf-push-str! sb s) s (fx- n 1))))
+
+;; Verify `cert-spec` comment stripping stays O(N) on long lines containing many block comments.
+(def- t-linear-code-scan () -> bool
+  (let* ((many (cat "theorem ok : True := " (rep-str-sb (strbuf-new 60000) "/- -/ " 10000) "trivial\n"))
+         (sp (cert/cert-spec many)))
+    (equal sp "theorem ok : True\n")))
+
 ;; Return the 1-based index of the first false result, or 0 when all are true.
 (def- first-fail ((rs (list bool)) (i i64)) -> i64
   (cond ((null rs) 0)
@@ -207,4 +217,4 @@
 
 ;; Entry point: 0 when every group passes.
 (def main () -> i64
-  (first-fail (list (t-names) (t-violations) (t-axioms) (t-render) (t-paths) (t-spec)) 1))
+  (first-fail (list (t-names) (t-violations) (t-axioms) (t-render) (t-paths) (t-spec) (t-linear-code-scan)) 1))

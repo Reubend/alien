@@ -115,13 +115,17 @@
                 (ecdec-nend-bits d) (ecdec-nbits-total d) (ecdec-offs d) (ecdec-rng d) (ecdec-val d)
                 (ecdec-ext d) (ecdec-rem d) t))
 
+  ;; Read byte at `idx` from `buf`, failing closed to `0` if `idx` is outside `[0, len(buf))`.
+  (def- safe-byte ((buf str) (idx i64)) -> i64
+    (if (and (fx>= idx 0) (fx< idx (len buf))) (byte buf idx) 0))
+
   ;; Scalar renormalization loop for `EcDec` (avoids intermediate 13-field struct allocations).
   (def- dec-norm-scalars ((buf str) (base i64) (stor i64) (nbits i64) (offs i64) (rng i64) (val i64) (rem i64))
     -> (values i64 i64 i64 i64 i64)
     (if (or (fx> rng (EC-CODE-BOT)) (fx<= rng 0))
       (values nbits offs rng val rem)
-      (let* ((has-b (fx< offs stor))
-             (next-b (if has-b (byte buf (fx+ base offs)) 0))
+      (let* ((has-b (and (fx>= offs 0) (fx< offs stor)))
+             (next-b (if has-b (safe-byte buf (fx+ base offs)) 0))
              (new-offs (if has-b (fx+ offs 1) offs))
              (sym0 (fxshr (fxor (fxshl rem 8) next-b) 1))
              (inv (fxxor (fxand sym0 255) 255))
@@ -280,9 +284,9 @@
 
   ;; Refill `end-window` from the tail of the buffer until `available > 24` (`EC_WINDOW_SIZE - 8`).
   (def- dec-refill-tail ((buf str) (base i64) (stor i64) (eo i64) (win i64) (avail i64)) -> (values i64 i64 i64)
-    (let* ((has-b (fx< eo stor))
+    (let* ((has-b (and (fx>= eo 0) (fx< eo stor)))
            (neo (if has-b (fx+ eo 1) eo))
-           (b (if has-b (byte buf (fx+ base (fx- stor neo))) 0))
+           (b (if has-b (safe-byte buf (fx+ base (fx- stor neo))) 0))
            (nwin (fxand (fxor win (fxshl b avail)) (U32-MASK)))
            (navail (fx+ avail 8)))
       (if (fx<= navail 24)
@@ -353,10 +357,10 @@
     (rem i64)
     (error bool))
 
-  ;; Initialize an `EcEnc` with target buffer capacity `storage` bytes (`rng = 2^31`).
+  ;; Initialize an `EcEnc` with target buffer capacity `storage` bytes clamped to `[0, 65536]` (`rng = 2^31`).
   (def ec-enc-init ((storage i64)) -> EcEnc
-    (let ((s (if (fx< storage 0) 0 storage)))
-      (make-ecenc s 0 nil nil 0 0 0 33 0 (EC-CODE-TOP) 0 0 -1 nil)))
+    (let ((s (cond ((fx< storage 0) 0) ((fx> storage 65536) 65536) (t storage))))
+      (make-ecenc s 0 nil nil 0 0 0 33 0 (EC-CODE-TOP) 0 0 -1 (or (fx< storage 0) (fx> storage 65536)))))
 
   ;; Whole bits consumed by the range encoder (`ec_tell`).
   (def ec-enc-tell ((e EcEnc)) -> i64
@@ -614,13 +618,19 @@
              (nend (fxand (fxshl end 8) (TOP-MASK))))
         (enc-done-loop e1 nend (fx- l 8)))))
 
-  ;; Write reversed front bytes `front-rev` into `buf` descending from `idx`.
+  ;; Write reversed front bytes `front-rev` into `buf` descending from `idx` (bounds-safe for forged EcEnc).
   (def- fill-front-rev ((buf !i64-vec) (idx i64) (xs (list i64))) -> !i64-vec
-    (if (null xs) buf (fill-front-rev (i64-vec-set buf idx (car xs)) (fx- idx 1) (cdr xs))))
+    (if (or (null xs) (fx< idx 0))
+      buf
+      (let (((b1 !i64-vec) (if (fx< idx (i64-vec-len buf)) (i64-vec-set buf idx (car xs)) buf)))
+        (fill-front-rev b1 (fx- idx 1) (cdr xs)))))
 
-  ;; Write reversed tail bytes `tail-rev` into `buf` ascending from `idx`.
+  ;; Write reversed tail bytes `tail-rev` into `buf` ascending from `idx` (bounds-safe for forged EcEnc).
   (def- fill-tail-rev ((buf !i64-vec) (idx i64) (xs (list i64))) -> !i64-vec
-    (if (null xs) buf (fill-tail-rev (i64-vec-set buf idx (car xs)) (fx+ idx 1) (cdr xs))))
+    (if (or (null xs) (fx>= idx (i64-vec-len buf)))
+      buf
+      (let (((b1 !i64-vec) (if (fx>= idx 0) (i64-vec-set buf idx (car xs)) buf)))
+        (fill-tail-rev b1 (fx+ idx 1) (cdr xs)))))
 
   ;; Push `v[i..n)` bytes into `sb`.
   (def- vec-to-strbuf ((v i64-vec) (i i64) (n i64) (sb !strbuf)) -> !strbuf
@@ -628,15 +638,16 @@
 
   ;; Materialize the finalized `storage`-byte buffer, applying the optional shared-byte tail OR.
   (def- materialize-buf ((e EcEnc) (or-idx i64) (or-val i64)) -> str
-    (let* ((stor (ecenc-storage e))
+    (let* ((raw-stor (ecenc-storage e))
+           (stor (cond ((fx< raw-stor 0) 0) ((fx> raw-stor 65536) 65536) (t raw-stor)))
            (offs (ecenc-offs e))
            (eo (ecenc-end-offs e))
            ((b0 !i64-vec) (i64-vec-make stor 0))
-           ((b1 !i64-vec) (if (fx> offs 0)
+           ((b1 !i64-vec) (if (and (fx> offs 0) (fx> stor 0))
                             (fill-front-rev (i64-vec-set b0 0 (ecenc-first-byte e)) (fx- offs 1) (ecenc-front-rev e))
                             b0))
            ((b2 !i64-vec) (if (fx> eo 0) (fill-tail-rev b1 (fx- stor eo) (ecenc-tail-rev e)) b1))
-           ((b3 !i64-vec) (if (fx>= or-idx 0)
+           ((b3 !i64-vec) (if (and (fx>= or-idx 0) (fx< or-idx stor))
                             (i64-vec-set b2 or-idx (fxor (i64-vec-ref b2 or-idx) (fxand or-val 255)))
                             b2)))
       (strbuf-to-str (vec-to-strbuf b3 0 stor (strbuf-new stor)))))
@@ -961,8 +972,8 @@
       ((fx> rng (EC-CODE-BOT))
        (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set st 5 nbits) 6 offs) 7 rng) 8 val) 10 rem))
       (t
-       (let* ((has-b (fx< offs stor))
-              (next-b (if has-b (byte buf (fx+ base offs)) 0))
+       (let* ((has-b (and (fx>= offs 0) (fx< offs stor)))
+              (next-b (if has-b (safe-byte buf (fx+ base offs)) 0))
               (new-offs (if has-b (fx+ offs 1) offs))
               (sym0 (fxshr (fxor (fxshl rem 8) next-b) 1))
               (inv (fxxor (fxand sym0 255) 255))

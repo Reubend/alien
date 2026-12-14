@@ -169,6 +169,19 @@
          ((res/Ok _) (error "[FAIL] manifest_test: build-x64-coff-bundle accepted unfused profile")))))
     0))
 
+;; Repeat byte `b` `n` times into a string for linear-time escaping checks.
+(def- rep-byte-str ((sb !strbuf) (b i64) (n i64)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-byte-str (strbuf-push-byte! sb b) b (fx- n 1))))
+
+;; Verify `json-escape` stays O(N) on large strings with control characters and quotes.
+(def- t-linear-json-escape () -> i64
+  (let* ((big (rep-byte-str (strbuf-new 32768) 97 32768))
+         (esc (man/json-escape big)))
+    (progn
+      (assert-true (fx= (len esc) 32768) "json-escape 32K length")
+      (assert-true (equal (man/json-escape "\"\\\n\t") "\\\"\\\\\\n\\t") "json-escape specials")
+      0)))
+
 ;; Suite entry point: returns 0 when all manifest checks pass.
 (def main () -> i64
   (progn
@@ -176,6 +189,7 @@
     (t-negatives)
     (t-wasm-buses)
     (t-phase3-and-coff)
+    (t-linear-json-escape)
     (check-kernel "gain_mix" "adsp_w1_gain_mix" "adsp_w1_gain_mix" "fused")
     (check-kernel "gain_mix_unfused" "adsp_w1_gain_mix" "adsp_w1_gain_mix_unfused" "unfused")
     (check-kernel "biquad8" "adsp_w1_biquad8" "adsp_w1_biquad8" "fused")

@@ -1764,11 +1764,13 @@
   ;; Clamps bounds and prepares a pure OpWork descriptor for one FillOp (returns OpSkip for empty/transparent ops).
   (def- prepare-op ((w i64) (h i64) (clip ClipRect) (ed rp/Edges) (fill-rule sym) (paint Paint)) -> OpWork
     (let* ((ecnt (rp/edges-count ed))
+           (edata (rp/edges-data ed))
+           (elen (f64-vec-len edata))
            (cx0 (if (fx< (cliprect-x0 clip) 0) 0 (cliprect-x0 clip)))
            (cy0 (if (fx< (cliprect-y0 clip) 0) 0 (cliprect-y0 clip)))
            (cx1 (if (fx> (cliprect-x1 clip) w) w (cliprect-x1 clip)))
            (cy1 (if (fx> (cliprect-y1 clip) h) h (cliprect-y1 clip))))
-      (if (or (fx<= ecnt 0) (fx>= cx0 cx1) (fx>= cy0 cy1))
+      (if (or (fx<= ecnt 0) (fx< elen 5) (fx> ecnt (fxshr (fx- elen 5) 2)) (fx>= cx0 cx1) (fx>= cy0 cy1))
         (OpSkip)
         (let* ((bx0 (loc-floor-i (rp/edges-min-x ed) cx0 cx1))
                (by0 (loc-floor-i (rp/edges-min-y ed) cy0 cy1))
@@ -1779,8 +1781,7 @@
                (eo (eq fill-rule 'evenodd)))
           (if (or (fx<= bw 0) (fx<= bh 0))
             (OpSkip)
-            (let ((edata (rp/edges-data ed))
-                  (stride (fx+ bw 1)))
+            (let ((stride (fx+ bw 1)))
               (match paint
                 ((PaintSolid c)
                  (let ((sa (clamp-u8 (color-a c))))
