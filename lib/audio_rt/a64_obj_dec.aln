@@ -89,6 +89,21 @@
           (hi (rd-u32 bs (fx+ off 4))))
       (if (fx< hi 65536) (fxor lo (fxshl hi 32)) -1)))
 
+  ;; Maximum cumulative newly-scanned string-table bytes across unique offsets.
+  (def- MAX-STR-BUDGET () -> i64 4194304)
+  ;; Maximum total relocations across all sections in one object.
+  (def- MAX-RELOCS-TOTAL () -> i64 65536)
+
+  ;; Offset-keyed string-table cache with a remaining unique-scan byte budget (blocks exact and staggered aliasing).
+  (struct StrCache (seen (map i64 str)) (rem i64))
+
+  ;; Construct a fresh string-table cache bounded to min(max(4 * tab-sz, 65536), 4 MiB).
+  (def- str-cache-new ((tab-sz i64)) -> StrCache
+    (let* ((q (fxshl tab-sz 2))
+           (b0 (if (fx< q 65536) 65536 q))
+           (b1 (if (fx> b0 (MAX-STR-BUDGET)) (MAX-STR-BUDGET) b0)))
+      (make-StrCache (map) b1)))
+
   ;; Scan for NUL terminator starting at `p` strictly before `lim`, returning NUL index or `-1`.
   (def- find-nul ((bs str) (p i64) (lim i64)) -> i64
     (cond
@@ -96,15 +111,36 @@
       ((fx= (byte bs p) 0) p)
       (t (find-nul bs (fx+ p 1) lim))))
 
-  ;; Read a NUL-terminated string from `[tab-off, tab-off + tab-sz)` at relative index `strx`.
-  (def- rd-cstr ((bs str) (tab-off i64) (tab-sz i64) (strx i64)) -> (res/Result str str)
+  ;; Read cached NUL-terminated string from `[tab-off, tab-off + tab-sz)` at relative `strx` under byte budget.
+  (def- rd-cstr-cached ((bs str) (tab-off i64) (tab-sz i64) (strx i64) (sc StrCache))
+      -> (res/Result (pair str StrCache) str)
     (if (or (fx< strx 0) (fx>= strx tab-sz))
       (res/Err (cat "string table offset out of range: " (str strx)))
-      (let* ((st (fx+ tab-off strx))
-             (en (find-nul bs st (fx+ tab-off tab-sz))))
-        (if (fx< en 0)
-          (res/Err "unterminated string in string table")
-          (res/Ok (sub bs st en))))))
+      (if-some (hit (map-get (StrCache-seen sc) strx))
+        (res/Ok (cons hit sc))
+        (let* ((st (fx+ tab-off strx))
+               (tab-end (fx+ tab-off tab-sz))
+               (rem (StrCache-rem sc))
+               (scan-lim (let ((c (fx+ st (fx+ rem 1)))) (if (fx< c tab-end) c tab-end)))
+               (en (find-nul bs st scan-lim)))
+          (cond
+            ((and (fx< en 0) (fx< scan-lim tab-end))
+             (res/Err "string table byte budget exceeded"))
+            ((fx< en 0)
+             (res/Err "unterminated string in string table"))
+            (t
+             (let* ((s (sub bs st en))
+                    (cost (fx+ (fx- en st) 1)))
+               (res/Ok (cons s (make-StrCache (map-put (StrCache-seen sc) strx s) (fx- rem cost)))))))))))
+
+  ;; True when `[a0, a1)` overlaps any non-empty span `(b0 . b1)` recorded in `spans`.
+  (def- span-overlaps-any ((a0 i64) (a1 i64) (spans (list (pair i64 i64)))) -> bool
+    (if (null spans)
+      nil
+      (let ((sp (car spans)))
+        (if (and (fx< a0 (cdr sp)) (fx< (car sp) a1))
+          t
+          (span-overlaps-any a0 a1 (cdr spans))))))
 
   ;; Read a fixed 16-byte NUL-padded Mach-O section/segment name (rejects non-NUL bytes after first NUL).
   (def- rd-name16 ((bs str) (off i64)) -> (res/Result str str)
@@ -155,17 +191,17 @@
           (t (elf-parse-shdrs bs shoff (fx+ i 1) n blen
                               (cons (make-RawElfSh ni st fl ad of sz lk inf al es) acc)))))))
 
-  ;; Resolve section names from `.shstrtab` into `DecSec` list.
-  (def- elf-name-secs ((bs str) (shs (list RawElfSh)) (sto i64) (sts i64) (acc (list DecSec)))
+  ;; Resolve section names from `.shstrtab` into `DecSec` list with cached, budget-bounded string reads.
+  (def- elf-name-secs ((bs str) (shs (list RawElfSh)) (sto i64) (sts i64) (sc StrCache) (acc (list DecSec)))
       -> (res/Result (list DecSec) str)
     (if (null shs)
       (res/Ok (reverse acc))
       (let ((s (car shs)))
-        (match (rd-cstr bs sto sts (RawElfSh-name-idx s))
+        (match (rd-cstr-cached bs sto sts (RawElfSh-name-idx s) sc)
           ((res/Err m) (res/Err (cat "elf64: shstrtab: " m)))
-          ((res/Ok nm)
-           (elf-name-secs bs (cdr shs) sto sts
-                          (cons (make-DecSec nm "" (RawElfSh-stype s) (RawElfSh-flags s) (RawElfSh-addr s)
+          ((res/Ok np)
+           (elf-name-secs bs (cdr shs) sto sts (cdr np)
+                          (cons (make-DecSec (car np) "" (RawElfSh-stype s) (RawElfSh-flags s) (RawElfSh-addr s)
                                              (RawElfSh-off s) (RawElfSh-sz s) (RawElfSh-align s)
                                              (RawElfSh-link s) (RawElfSh-info s) 0 (RawElfSh-entsz s))
                                 acc)))))))
@@ -184,9 +220,9 @@
       ((equal (DecSec-name (car secs)) want) (cons i (car secs)))
       (t (find-sec-by-name (cdr secs) want (fx+ i 1)))))
 
-  ;; Decode ELF64 `.symtab` entries into `DecSym` list.
+  ;; Decode ELF64 `.symtab` entries into `DecSym` list with cached, budget-bounded `.strtab` reads.
   (def- elf-decode-syms ((bs str) (off i64) (i i64) (n i64) (sto i64) (sts i64) (secs (vec DecSec))
-                         (acc (list DecSym))) -> (res/Result (list DecSym) str)
+                         (sc StrCache) (acc (list DecSym))) -> (res/Result (list DecSym) str)
     (if (fx>= i n)
       (res/Ok (reverse acc))
       (let* ((p (fx+ off (fx* i 24)))
@@ -204,28 +240,30 @@
            (res/Err (cat "elf64: symbol #" (str i) " has overflowing value/size")))
           ((fx= i 0)
            (if (and (fx= st-nm 0) (fx= info 0) (fx= other 0) (fx= shndx 0) (fx= val 0) (fx= sz 0))
-             (elf-decode-syms bs off 1 n sto sts secs acc)
+             (elf-decode-syms bs off 1 n sto sts secs sc acc)
              (res/Err "elf64: symbol 0 must be null STN_UNDEF")))
           (t
-           (match (rd-cstr bs sto sts st-nm)
+           (match (rd-cstr-cached bs sto sts st-nm sc)
              ((res/Err m) (res/Err (cat "elf64: sym #" (str i) ": " m)))
-             ((res/Ok nm)
-              (let* ((is-undef (or (fx= shndx 0) (fx= shndx 65522))) ;; SHN_UNDEF or SHN_COMMON
+             ((res/Ok np)
+              (let* ((nm (car np))
+                     (sc2 (cdr np))
+                     (is-undef (or (fx= shndx 0) (fx= shndx 65522))) ;; SHN_UNDEF or SHN_COMMON
                      (is-abs (fx= shndx 65521))                       ;; SHN_ABS
                      (bad-sh (and (not is-undef) (not is-abs) (or (fx< shndx 1) (fx>= shndx (len secs)))))
                      (snm (cond (is-undef "") (is-abs "ABS") (bad-sh "") (t (DecSec-name (at secs shndx))))))
                 (if bad-sh
                   (res/Err (cat "elf64: symbol '" nm "' references invalid section index " (str shndx)))
-                  (elf-decode-syms bs off (fx+ i 1) n sto sts secs
+                  (elf-decode-syms bs off (fx+ i 1) n sto sts secs sc2
                                    (cons (make-DecSym i nm shndx snm val sz bind vis stype is-undef is-abs nil)
                                          acc)))))))))))
 
-  ;; Decode all entries of one `SHT_RELA` section into `DecReloc`.
+  ;; Decode all entries of one `SHT_RELA` section, prepending onto `acc` in O(N) time.
   (def- elf-decode-rela-entries ((bs str) (sec-nm str) (off i64) (i i64) (n i64)
                                  (svec (vec (? DecSym))) (acc (list DecReloc)))
       -> (res/Result (list DecReloc) str)
     (if (fx>= i n)
-      (res/Ok (reverse acc))
+      (res/Ok acc)
       (let* ((p (fx+ off (fx* i 24)))
              (roff (rd-u64-u32 bs p))
              (rt (rd-u32 bs (fx+ p 8)))
@@ -244,31 +282,40 @@
                                             acc))
              (res/Err (cat "elf64: rela #" (str i) " missing symbol #" (str si)))))))))
 
-  ;; Decode all `SHT_RELA` sections (and reject any `SHT_REL` section).
+  ;; Decode all `SHT_RELA` sections in O(N) time, rejecting `SHT_REL`, overlapping tables, and excess relocations.
   (def- elf-decode-all-relas ((bs str) (secs (list DecSec)) (svec-secs (vec DecSec)) (sym-shndx i64)
-                              (svec (vec (? DecSym))) (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
+                              (svec (vec (? DecSym))) (rel-tot i64) (byte-tot i64) (blen i64)
+                              (spans (list (pair i64 i64))) (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
     (if (null secs)
-      (res/Ok acc)
+      (res/Ok (reverse acc))
       (let* ((s (car secs))
              (st (DecSec-stype s)))
         (cond
           ((fx= st 9) (res/Err (cat "elf64: SHT_REL section unsupported/forbidden: " (DecSec-name s))))
           ((fx= st 4)
-           (let ((sz (DecSec-size s))
-                 (lk (DecSec-link s))
-                 (tgt (DecSec-info s)))
+           (let* ((sz (DecSec-size s))
+                  (off (DecSec-offset s))
+                  (lk (DecSec-link s))
+                  (tgt (DecSec-info s))
+                  (nr (fx/ sz 24))
+                  (ntot (fx+ rel-tot nr))
+                  (btot (fx+ byte-tot sz)))
              (cond
                ((or (not (fx= (DecSec-entsz s) 24)) (not (fx= (fxmod sz 24) 0)))
                 (res/Err (cat "elf64: malformed RELA entsize/size in " (DecSec-name s))))
                ((not (fx= lk sym-shndx)) (res/Err (cat "elf64: RELA sh_link != symtab in " (DecSec-name s))))
                ((or (fx< tgt 1) (fx>= tgt (len svec-secs)))
                 (res/Err (cat "elf64: RELA sh_info target invalid in " (DecSec-name s))))
+               ((or (fx> ntot (MAX-RELOCS-TOTAL)) (fx> btot blen)
+                    (and (fx> sz 0) (span-overlaps-any off (fx+ off sz) spans)))
+                (res/Err (cat "elf64: overlapping or excessive RELA table in " (DecSec-name s))))
                (t
-                (match (elf-decode-rela-entries bs (DecSec-name (at svec-secs tgt))
-                                                (DecSec-offset s) 0 (fx/ sz 24) svec nil)
-                  ((res/Err m) (res/Err m))
-                  ((res/Ok rs) (elf-decode-all-relas bs (cdr secs) svec-secs sym-shndx svec (append acc rs))))))))
-          (t (elf-decode-all-relas bs (cdr secs) svec-secs sym-shndx svec acc))))))
+                (let ((spans2 (if (fx> sz 0) (cons (cons off (fx+ off sz)) spans) spans)))
+                  (match (elf-decode-rela-entries bs (DecSec-name (at svec-secs tgt)) off 0 nr svec acc)
+                    ((res/Err m) (res/Err m))
+                    ((res/Ok acc2)
+                     (elf-decode-all-relas bs (cdr secs) svec-secs sym-shndx svec ntot btot blen spans2 acc2))))))))
+          (t (elf-decode-all-relas bs (cdr secs) svec-secs sym-shndx svec rel-tot byte-tot blen spans acc))))))
 
   ;; Build a vector indexed by `DecSym-idx` for O(1) relocation target lookup.
   (def- build-sym-vec ((syms (list DecSym)) (v (vec (? DecSym)))) -> (vec (? DecSym))
@@ -315,56 +362,63 @@
                  (let ((shstr (nth shstrndx rshs)))
                    (if (not (fx= (RawElfSh-stype shstr) 3))
                      (res/Err "elf64: shstrndx is not SHT_STRTAB")
-                     (match (elf-name-secs bs rshs (RawElfSh-off shstr) (RawElfSh-sz shstr) nil)
+                     (match (elf-name-secs bs rshs (RawElfSh-off shstr) (RawElfSh-sz shstr)
+                                           (str-cache-new (RawElfSh-sz shstr)) nil)
                        ((res/Err m) (res/Err m))
                        ((res/Ok secs) (elf-finish-decode bs eflags secs))))))))))))))
 
-  ;; Check that all non-empty section names in `secs` are unique (prevents duplicate `.text`/`.rodata` shadowing).
-  (def- check-dup-sec-names ((secs (list DecSec)) (seen (list str))) -> (? str)
+  ;; Check that all non-empty section names in `secs` are unique in O(N) time via map lookup.
+  (def- check-dup-sec-names ((secs (list DecSec)) (seen (map str bool))) -> (? str)
     (if (null secs)
       nil
       (let ((nm (DecSec-name (car secs))))
         (cond
           ((equal nm "") (check-dup-sec-names (cdr secs) seen))
-          ((not (null (member nm seen))) (cat "duplicate section name forbidden: " nm))
-          (t (check-dup-sec-names (cdr secs) (cons nm seen)))))))
+          ((map-has seen nm) (cat "duplicate section name forbidden: " nm))
+          (t (check-dup-sec-names (cdr secs) (map-put seen nm t)))))))
 
   ;; Count sections with ELF `stype == want`.
   (def- count-sec-type ((secs (list DecSec)) (want i64) (acc i64)) -> i64
     (if (null secs) acc
       (count-sec-type (cdr secs) want (if (fx= (DecSec-stype (car secs)) want) (fx+ acc 1) acc))))
 
-  ;; Collect `(name . bytes)` for every ELF section carrying `SHF_EXECINSTR` (`4`).
-  (def- collect-elf-exec-secs ((bs str) (secs (list DecSec)) (acc (list (pair str str)))) -> (list (pair str str))
+  ;; Collect `(name . bytes)` for every ELF section carrying `SHF_EXECINSTR` (`4`), rejecting overlapping exec spans.
+  (def- collect-elf-exec-secs ((bs str) (secs (list DecSec)) (blen i64) (tot i64)
+                               (spans (list (pair i64 i64))) (acc (list (pair str str))))
+      -> (res/Result (list (pair str str)) str)
     (if (null secs)
-      (reverse acc)
+      (res/Ok (reverse acc))
       (let ((s (car secs)))
         (if (and (not (fx= (fxand (DecSec-flags s) 4) 0)) (fx> (DecSec-size s) 0))
-          (collect-elf-exec-secs bs (cdr secs)
-                                 (cons (cons (DecSec-name s)
-                                             (sub bs (DecSec-offset s) (fx+ (DecSec-offset s) (DecSec-size s))))
-                                       acc))
-          (collect-elf-exec-secs bs (cdr secs) acc)))))
+          (let* ((off (DecSec-offset s)) (sz (DecSec-size s)) (ntot (fx+ tot sz)))
+            (if (or (fx> ntot blen) (span-overlaps-any off (fx+ off sz) spans))
+              (res/Err (cat "elf64: overlapping executable section: " (DecSec-name s)))
+              (collect-elf-exec-secs bs (cdr secs) blen ntot (cons (cons off (fx+ off sz)) spans)
+                                     (cons (cons (DecSec-name s) (sub bs off (fx+ off sz))) acc))))
+          (collect-elf-exec-secs bs (cdr secs) blen tot spans acc)))))
 
-  ;; Collect `(name . bytes)` for every Mach-O section carrying pure/some instruction flags or `__text`.
-  (def- collect-macho-exec-secs ((bs str) (secs (list DecSec)) (acc (list (pair str str)))) -> (list (pair str str))
+  ;; Collect `(name . bytes)` for every Mach-O executable section, rejecting overlapping exec spans.
+  (def- collect-macho-exec-secs ((bs str) (secs (list DecSec)) (blen i64) (tot i64)
+                                 (spans (list (pair i64 i64))) (acc (list (pair str str))))
+      -> (res/Result (list (pair str str)) str)
     (if (null secs)
-      (reverse acc)
+      (res/Ok (reverse acc))
       (let* ((s (car secs))
              (fl (DecSec-flags s))
              (is-ex (or (equal (DecSec-name s) "__TEXT,__text")
                         (not (fx= (fxand fl 2147483648) 0))
                         (not (fx= (fxand fl 1024) 0)))))
         (if (and is-ex (fx> (DecSec-size s) 0))
-          (collect-macho-exec-secs bs (cdr secs)
-                                   (cons (cons (DecSec-name s)
-                                               (sub bs (DecSec-offset s) (fx+ (DecSec-offset s) (DecSec-size s))))
-                                         acc))
-          (collect-macho-exec-secs bs (cdr secs) acc)))))
+          (let* ((off (DecSec-offset s)) (sz (DecSec-size s)) (ntot (fx+ tot sz)))
+            (if (or (fx> ntot blen) (span-overlaps-any off (fx+ off sz) spans))
+              (res/Err (cat "macho: overlapping executable section: " (DecSec-name s)))
+              (collect-macho-exec-secs bs (cdr secs) blen ntot (cons (cons off (fx+ off sz)) spans)
+                                       (cons (cons (DecSec-name s) (sub bs off (fx+ off sz))) acc))))
+          (collect-macho-exec-secs bs (cdr secs) blen tot spans acc)))))
 
   ;; Finish ELF64 decoding after section table resolution: decode `.symtab`, relocations, `.text`, `.rodata`.
   (def- elf-finish-decode ((bs str) (eflags i64) (secs (list DecSec))) -> (res/Result DecObj str)
-    (let* ((dup-e (check-dup-sec-names secs nil))
+    (let* ((dup-e (check-dup-sec-names secs (map)))
            (nsym-sec (count-sec-type secs 2 0))
            (sv (secs-to-vec-loop secs (vec-make (len secs) (car secs)) 0))
            (sp (find-sec-by-type secs 2 0)) ;; SHT_SYMTAB
@@ -388,17 +442,18 @@
               (res/Err "elf64: .symtab sh_link does not point to SHT_STRTAB"))
              (t
               (let* ((str-s (at sv str-idx))
-                     (nsyms (fx/ sym-sz 24)))
+                     (nsyms (fx/ sym-sz 24))
+                     (blen (len bs)))
                 (match (elf-decode-syms bs (DecSec-offset sym-s) 0 nsyms
-                                        (DecSec-offset str-s) (DecSec-size str-s) sv nil)
+                                        (DecSec-offset str-s) (DecSec-size str-s) sv
+                                        (str-cache-new (DecSec-size str-s)) nil)
                   ((res/Err m) (res/Err m))
                   ((res/Ok syms)
                    (let ((svec (build-sym-vec syms (vec-make nsyms nil))))
-                     (match (elf-decode-all-relas bs secs sv sym-idx svec nil)
+                     (match (elf-decode-all-relas bs secs sv sym-idx svec 0 0 blen nil nil)
                        ((res/Err m) (res/Err m))
                        ((res/Ok rels)
-                        (let ((ts (cdr tp))
-                              (blen (len bs)))
+                        (let ((ts (cdr tp)))
                           (cond
                             ((or (fx= (DecSec-stype ts) 8) (not (span-ok (DecSec-offset ts) (DecSec-size ts) blen)))
                              (res/Err "elf64: .text cannot be SHT_NOBITS or exceed file bounds"))
@@ -407,14 +462,16 @@
                                       (not (span-ok (DecSec-offset (cdr rp)) (DecSec-size (cdr rp)) blen))))
                              (res/Err "elf64: .rodata cannot be SHT_NOBITS or exceed file bounds"))
                             (t
-                             (let* ((text (sub bs (DecSec-offset ts) (fx+ (DecSec-offset ts) (DecSec-size ts))))
-                                    (rodata (if (null rp) ""
-                                              (let ((rs (cdr rp)))
-                                                (sub bs (DecSec-offset rs) (fx+ (DecSec-offset rs) (DecSec-size rs))))))
-                                    (ro-al (if (null rp) 16 (DecSec-align (cdr rp)))))
-                               (res/Ok (make-DecObj (OBJ-FMT-ELF) 0 0 0 eflags nil (count-undef syms 0) 0 0 0 t
-                                                    secs (collect-elf-exec-secs bs secs nil) text rodata ro-al
-                                                    syms rels)))))))))))))))))))
+                             (match (collect-elf-exec-secs bs secs blen 0 nil nil)
+                               ((res/Err m) (res/Err m))
+                               ((res/Ok exec-secs)
+                                (let* ((text (sub bs (DecSec-offset ts) (fx+ (DecSec-offset ts) (DecSec-size ts))))
+                                       (rodata (if (null rp) ""
+                                                 (let ((rs (cdr rp)))
+                                                   (sub bs (DecSec-offset rs) (fx+ (DecSec-offset rs) (DecSec-size rs))))))
+                                       (ro-al (if (null rp) 16 (DecSec-align (cdr rp)))))
+                                  (res/Ok (make-DecObj (OBJ-FMT-ELF) 0 0 0 eflags nil (count-undef syms 0) 0 0 0 t
+                                                       secs exec-secs text rodata ro-al syms rels)))))))))))))))))))))
 
   ;; ---- Mach-O (`MH_OBJECT`, `arm64`) Decoder ----
 
@@ -466,11 +523,19 @@
                                                          (fxshl 1 al-log) 0 nrel reloff 0)
                                             acc))))))))))))
 
-  ;; Walk `ncmds` Mach-O load commands starting at `off`, bounding strictly by `cmd-end`.
+  ;; Walk `ncmds` Mach-O load commands starting at `off`, bounding strictly by `cmd-end` in O(N) time.
   (def- macho-walk-lcmds ((bs str) (off i64) (i i64) (ncmds i64) (cmd-end i64) (blen i64) (st MachLC)) -> (res/Result MachLC str)
     (cond
       ((fx>= i ncmds)
-       (if (fx= off cmd-end) (res/Ok st) (res/Err "macho: sizeofcmds does not match sum of load commands")))
+       (if (fx= off cmd-end)
+         (res/Ok (make-MachLC (reverse (MachLC-lcmds st)) (MachLC-has-seg st) (MachLC-secs st)
+                              (MachLC-has-bv st) (MachLC-plat st) (MachLC-minos st) (MachLC-ntools st)
+                              (MachLC-has-sym st) (MachLC-symoff st) (MachLC-nsyms st)
+                              (MachLC-stroff st) (MachLC-strsz st)
+                              (MachLC-has-dysym st) (MachLC-iloc st) (MachLC-nloc st)
+                              (MachLC-iext st) (MachLC-next st) (MachLC-iund st)
+                              (MachLC-nund st) (MachLC-nind st) (MachLC-nextr st) (MachLC-nlocr st)))
+         (res/Err "macho: sizeofcmds does not match sum of load commands")))
       ((not (span-ok off 8 cmd-end))
        (res/Err "macho: load command header truncated"))
       (t
@@ -478,7 +543,7 @@
               (csz (rd-u32 bs (fx+ off 4))))
          (if (or (fx< csz 8) (not (fx= (fxand csz 7) 0)) (not (span-ok off csz cmd-end)))
            (res/Err (cat "macho: invalid load command size for cmd " (str cmd)))
-           (let ((lcmds1 (append (MachLC-lcmds st) (list cmd)))
+           (let ((lcmds1 (cons cmd (MachLC-lcmds st)))
                  (nxt (fx+ off csz)))
              (cond
                ;; LC_SEGMENT_64 (0x19 = 25)
@@ -575,9 +640,9 @@
                                                (MachLC-nund st) (MachLC-nind st) (MachLC-nextr st)
                                                (MachLC-nlocr st)))))))))))
 
-  ;; Decode Mach-O `nlist_64` symbol table entries into `DecSym` list (section-relative offsets).
+  ;; Decode Mach-O `nlist_64` symbol table entries into `DecSym` list with cached, budget-bounded string reads.
   (def- macho-decode-syms ((bs str) (off i64) (i i64) (n i64) (sto i64) (sts i64) (svec (vec DecSec))
-                           (acc (list DecSym))) -> (res/Result (list DecSym) str)
+                           (sc StrCache) (acc (list DecSym))) -> (res/Result (list DecSym) str)
     (if (fx>= i n)
       (res/Ok (reverse acc))
       (let* ((p (fx+ off (fx* i 16)))
@@ -594,28 +659,29 @@
              (is-sect (fx= nkind 14)))                    ;; N_SECT
         (if (fx< nval 0)
           (res/Err (cat "macho: symbol #" (str i) " n_value overflow"))
-          (let ((nm-res (if (fx= strx 0) (res/Ok "") (rd-cstr bs sto sts strx))))
+          (let ((nm-res (if (fx= strx 0) (res/Ok (cons "" sc)) (rd-cstr-cached bs sto sts strx sc))))
             (match nm-res
               ((res/Err m) (res/Err (cat "macho: sym #" (str i) ": " m)))
-              ((res/Ok nm)
-               (if (and is-sect (or (fx< nsect 1) (fx> nsect (len svec))))
-                 (res/Err (cat "macho: symbol '" nm "' references invalid n_sect " (str nsect)))
-                 (let* ((sec-o (if is-sect (at svec (fx- nsect 1)) nil))
-                        (snm (cond ((not (null sec-o)) (DecSec-name sec-o)) (is-abs "ABS") (t "")))
-                        (rel-off (if (not (null sec-o)) (fx- nval (DecSec-addr sec-o)) nval)))
-                   (if (and is-sect (fx< rel-off 0))
-                     (res/Err (cat "macho: symbol '" nm "' n_value precedes section addr"))
-                     (macho-decode-syms bs off (fx+ i 1) n sto sts svec
-                                        (cons (make-DecSym i nm nsect snm rel-off 0
-                                                           (if is-ext 1 0) (if is-pext 2 0) nt
-                                                           is-undef is-abs stab)
-                                              acc))))))))))))
+              ((res/Ok np)
+               (let ((nm (car np)) (sc2 (cdr np)))
+                 (if (and is-sect (or (fx< nsect 1) (fx> nsect (len svec))))
+                   (res/Err (cat "macho: symbol '" nm "' references invalid n_sect " (str nsect)))
+                   (let* ((sec-o (if is-sect (at svec (fx- nsect 1)) nil))
+                          (snm (cond ((not (null sec-o)) (DecSec-name sec-o)) (is-abs "ABS") (t "")))
+                          (rel-off (if (not (null sec-o)) (fx- nval (DecSec-addr sec-o)) nval)))
+                     (if (and is-sect (fx< rel-off 0))
+                       (res/Err (cat "macho: symbol '" nm "' n_value precedes section addr"))
+                       (macho-decode-syms bs off (fx+ i 1) n sto sts svec sc2
+                                          (cons (make-DecSym i nm nsect snm rel-off 0
+                                                             (if is-ext 1 0) (if is-pext 2 0) nt
+                                                             is-undef is-abs stab)
+                                                acc)))))))))))))
 
-  ;; Decode 8-byte Mach-O `relocation_info` entries for one section.
+  ;; Decode 8-byte Mach-O `relocation_info` entries for one section, prepending onto `acc` in O(N) time.
   (def- macho-decode-sec-rels ((bs str) (sec-nm str) (reloff i64) (i i64) (n i64) (nsyms i64)
                                (svec (vec (? DecSym))) (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
     (if (fx>= i n)
-      (res/Ok (reverse acc))
+      (res/Ok acc)
       (let* ((p (fx+ reloff (fx* i 8)))
              (raddr (rd-u32 bs p))
              (w (rd-u32 bs (fx+ p 4))))
@@ -635,18 +701,27 @@
                                        (cons (make-DecReloc sec-nm raddr snum snm rtype 0 pcrel rlen ext)
                                              acc)))))))))
 
-  ;; Decode relocations across all Mach-O sections.
+  ;; Decode relocations across all Mach-O sections in O(N) time, rejecting overlapping tables and excess counts.
   (def- macho-decode-all-rels ((bs str) (secs (list DecSec)) (nsyms i64) (svec (vec (? DecSym)))
+                               (rel-tot i64) (byte-tot i64) (blen i64) (spans (list (pair i64 i64)))
                                (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
     (if (null secs)
-      (res/Ok acc)
+      (res/Ok (reverse acc))
       (let* ((s (car secs))
              (nr (DecSec-info s)))
         (if (fx<= nr 0)
-          (macho-decode-all-rels bs (cdr secs) nsyms svec acc)
-          (match (macho-decode-sec-rels bs (DecSec-name s) (DecSec-reloff s) 0 nr nsyms svec nil)
-            ((res/Err m) (res/Err m))
-            ((res/Ok rs) (macho-decode-all-rels bs (cdr secs) nsyms svec (append acc rs))))))))
+          (macho-decode-all-rels bs (cdr secs) nsyms svec rel-tot byte-tot blen spans acc)
+          (let* ((off (DecSec-reloff s))
+                 (rbytes (fx* nr 8))
+                 (ntot (fx+ rel-tot nr))
+                 (btot (fx+ byte-tot rbytes)))
+            (if (or (fx> ntot (MAX-RELOCS-TOTAL)) (fx> btot blen) (span-overlaps-any off (fx+ off rbytes) spans))
+              (res/Err (cat "macho: overlapping or excessive relocation table in " (DecSec-name s)))
+              (match (macho-decode-sec-rels bs (DecSec-name s) off 0 nr nsyms svec acc)
+                ((res/Err m) (res/Err m))
+                ((res/Ok acc2)
+                 (macho-decode-all-rels bs (cdr secs) nsyms svec ntot btot blen
+                                        (cons (cons off (fx+ off rbytes)) spans) acc2)))))))))
 
   ;; Decode an `arm64` Mach-O relocatable object (`MH_OBJECT`) from raw bytes.
   (def decode-macho64-reloc ((bs str)) -> (res/Result DecObj str)
@@ -679,7 +754,7 @@
   ;; Finish Mach-O decoding after walking load commands: decode symbols, relocs, `__TEXT,__text`, `__TEXT,__const`.
   (def- macho-finish-decode ((bs str) (flags i64) (st MachLC)) -> (res/Result DecObj str)
     (let* ((secs (MachLC-secs st))
-           (dup-e (check-dup-sec-names secs nil))
+           (dup-e (check-dup-sec-names secs (map)))
            (tp (find-sec-by-name secs "__TEXT,__text" 0))
            (cp (find-sec-by-name secs "__TEXT,__const" 0)))
       (cond
@@ -691,25 +766,29 @@
         (t
          (let* ((sv (secs-to-vec-loop secs (vec-make (len secs) (car secs)) 0))
                 (ns (MachLC-nsyms st))
+                (blen (len bs))
                 (dys-ok (and (fx= (MachLC-iloc st) 0)
                              (fx= (MachLC-iext st) (MachLC-nloc st))
                              (fx= (MachLC-iund st) (fx+ (MachLC-iext st) (MachLC-next st)))
                              (fx= (fx+ (MachLC-iund st) (MachLC-nund st)) ns))))
-           (match (macho-decode-syms bs (MachLC-symoff st) 0 ns (MachLC-stroff st) (MachLC-strsz st) sv nil)
+           (match (macho-decode-syms bs (MachLC-symoff st) 0 ns (MachLC-stroff st) (MachLC-strsz st) sv
+                                     (str-cache-new (MachLC-strsz st)) nil)
              ((res/Err m) (res/Err m))
              ((res/Ok syms)
               (let ((svec (build-sym-vec syms (vec-make (if (fx< ns 1) 1 ns) nil))))
-                (match (macho-decode-all-rels bs secs ns svec nil)
+                (match (macho-decode-all-rels bs secs ns svec 0 0 blen nil nil)
                   ((res/Err m) (res/Err m))
                   ((res/Ok rels)
-                   (let* ((ts (cdr tp))
-                          (text (sub bs (DecSec-offset ts) (fx+ (DecSec-offset ts) (DecSec-size ts))))
-                          (rodata (if (null cp) ""
-                                    (let ((cs (cdr cp)))
-                                      (sub bs (DecSec-offset cs) (fx+ (DecSec-offset cs) (DecSec-size cs))))))
-                          (ro-al (if (null cp) 16 (DecSec-align (cdr cp)))))
-                     (res/Ok (make-DecObj (OBJ-FMT-MACHO) (MachLC-plat st) (MachLC-minos st) (MachLC-ntools st)
-                                          flags (MachLC-lcmds st) (MachLC-nund st) (MachLC-nind st)
-                                          (MachLC-nextr st) (MachLC-nlocr st) dys-ok
-                                          secs (collect-macho-exec-secs bs secs nil) text rodata ro-al
-                                          syms rels))))))))))))))
+                   (match (collect-macho-exec-secs bs secs blen 0 nil nil)
+                     ((res/Err m) (res/Err m))
+                     ((res/Ok exec-secs)
+                      (let* ((ts (cdr tp))
+                             (text (sub bs (DecSec-offset ts) (fx+ (DecSec-offset ts) (DecSec-size ts))))
+                             (rodata (if (null cp) ""
+                                       (let ((cs (cdr cp)))
+                                         (sub bs (DecSec-offset cs) (fx+ (DecSec-offset cs) (DecSec-size cs))))))
+                             (ro-al (if (null cp) 16 (DecSec-align (cdr cp)))))
+                        (res/Ok (make-DecObj (OBJ-FMT-MACHO) (MachLC-plat st) (MachLC-minos st) (MachLC-ntools st)
+                                             flags (MachLC-lcmds st) (MachLC-nund st) (MachLC-nind st)
+                                             (MachLC-nextr st) (MachLC-nlocr st) dys-ok
+                                             secs exec-secs text rodata ro-al syms rels))))))))))))))))

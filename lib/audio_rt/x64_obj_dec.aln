@@ -93,19 +93,52 @@
         ((and (fx= hi 4294967295) (fx>= lo 2147483648)) (cons t (fx- lo 4294967296)))
         (t (cons nil 0)))))
 
-  ;; Extract NUL-terminated ASCII string starting at `off` in `tab`, or `nil` if unterminated/OOB.
+  ;; Hard object, section, symbol, relocation, and string-table ceilings blocking amplification and O(N^2) bombs.
+  (def- MAX-OBJ-BYTES () -> i64 33554432)
+  ;; Maximum ELF64 section count accepted by the decoder.
+  (def- MAX-SHNUM () -> i64 256)
+  ;; Maximum ELF64 symbol count accepted by the decoder.
+  (def- MAX-SYMS () -> i64 65536)
+  ;; Maximum ELF64 relocation count accepted by the decoder.
+  (def- MAX-RELS () -> i64 65536)
+  ;; Maximum cumulative newly-scanned string-table bytes across unique offsets.
+  (def- MAX-STR-BUDGET () -> i64 4194304)
+
+  ;; Offset-keyed string-table cache with a remaining unique-scan byte budget (blocks exact and staggered aliasing).
+  (struct StrCache (seen (map i64 str)) (rem i64))
+
+  ;; Construct a fresh string-table cache bounded to min(max(4 * tab-len, 65536), 4 MiB).
+  (def- str-cache-new ((tab-len i64)) -> StrCache
+    (let* ((q (fxshl tab-len 2))
+           (b0 (if (fx< q 65536) 65536 q))
+           (b1 (if (fx> b0 (MAX-STR-BUDGET)) (MAX-STR-BUDGET) b0)))
+      (make-StrCache (map) b1)))
+
+  ;; Extract NUL-terminated ASCII string starting at `off` in `tab`, or `-1` if unterminated before `lim`.
   (def- rd-cstr-loop ((tab str) (pos i64) (lim i64)) -> i64
     (cond
       ((fx>= pos lim) -1)
       ((fx= (byte tab pos) 0) pos)
       (t (rd-cstr-loop tab (fx+ pos 1) lim))))
 
-  ;; Read NUL-terminated string at `off` within byte string `tab`.
-  (def- rd-cstr ((tab str) (off i64)) -> (? str)
+  ;; Read cached NUL-terminated string at `off` within `tab`, enforcing the remaining unique-scan byte budget.
+  (def- rd-cstr-cached ((tab str) (off i64) (sc StrCache)) -> (res/Result (pair str StrCache) str)
     (let ((lim (len tab)))
-      (if (or (fx< off 0) (fx>= off lim)) nil
-        (let ((e (rd-cstr-loop tab off lim)))
-          (if (fx< e 0) nil (sub tab off e))))))
+      (if (or (fx< off 0) (fx>= off lim))
+        (res/Err "x64_obj_dec: string table offset out of range")
+        (if-some (hit (map-get (StrCache-seen sc) off))
+          (res/Ok (cons hit sc))
+          (let* ((rem (StrCache-rem sc))
+                 (scan-lim (let ((c (fx+ off (fx+ rem 1)))) (if (fx< c lim) c lim)))
+                 (e (rd-cstr-loop tab off scan-lim)))
+            (cond
+              ((and (fx< e 0) (fx< scan-lim lim))
+               (res/Err "x64_obj_dec: string table byte budget exceeded"))
+              ((fx< e 0) (res/Err "x64_obj_dec: unterminated string table entry"))
+              (t
+               (let* ((s (sub tab off e))
+                      (cost (fx+ (fx- e off) 1)))
+                 (res/Ok (cons s (make-StrCache (map-put (StrCache-seen sc) off s) (fx- rem cost))))))))))))
 
   ;; ---- Section table parsing ----
 
@@ -147,18 +180,22 @@
            (parse-raw-shdrs bs shoff (fx+ i 1) shnum fl
                             (cons (make-RawShdr i nm-off stype flags soff ssz link info al esz) acc)))))))
 
-  ;; Resolve section names using `shstrtab` bytes.
-  (def- resolve-secs ((rsh (list RawShdr)) (shstr str) (acc (list DecSec))) -> (res/Result (list DecSec) str)
+  ;; Resolve section names using `shstrtab` bytes with cached, budget-bounded string decoding.
+  (def- resolve-secs ((rsh (list RawShdr)) (shstr str) (sc StrCache) (acc (list DecSec))) -> (res/Result (list DecSec) str)
     (if (null rsh) (res/Ok (reverse acc))
-      (let* ((r (car rsh))
-             (nm (rd-cstr shstr (RawShdr-nm-off r))))
-        (if (null nm)
-          (res/Err (cat "x64_obj_dec: invalid section name offset in section " (str (RawShdr-idx r))))
-          (resolve-secs (cdr rsh) shstr
-                        (cons (make-DecSec (RawShdr-idx r) nm (RawShdr-stype r) (RawShdr-flags r)
-                                           (RawShdr-off r) (RawShdr-size r) (RawShdr-align r)
-                                           (RawShdr-link r) (RawShdr-info r))
-                              acc))))))
+      (let ((r (car rsh)))
+        (match (rd-cstr-cached shstr (RawShdr-nm-off r) sc)
+          ((res/Err m) (res/Err (cat "x64_obj_dec: section " (str (RawShdr-idx r)) ": " m)))
+          ((res/Ok np)
+           (resolve-secs (cdr rsh) shstr (cdr np)
+                         (cons (make-DecSec (RawShdr-idx r) (car np) (RawShdr-stype r) (RawShdr-flags r)
+                                            (RawShdr-off r) (RawShdr-size r) (RawShdr-align r)
+                                            (RawShdr-link r) (RawShdr-info r))
+                               acc)))))))
+
+  ;; Convert section list into a 0-based vector for O(1) section lookup during symbol decoding.
+  (def- secs-to-vec ((secs (list DecSec)) (v (vec DecSec)) (i i64)) -> (vec DecSec)
+    (if (null secs) v (secs-to-vec (cdr secs) (vec-set v i (car secs)) (fx+ i 1))))
 
   ;; Find section by exact name, or `nil`.
   (def- find-sec-name ((secs (list DecSec)) (nm str)) -> (? DecSec)
@@ -183,9 +220,10 @@
 
   ;; ---- Symbol table & relocation parsing ----
 
-  ;; Parse `.symtab` entries, verifying `sh_info` local/global split and valid `.strtab` offsets.
+  ;; Parse `.symtab` entries with O(1) section-vector lookup and cached, budget-bounded `.strtab` decoding.
   (def- parse-syms ((bs str) (off i64) (i i64) (nsyms i64) (sh-info i64)
-                    (strtab str) (secs (list DecSec)) (shnum i64) (acc (list DecSym))) -> (res/Result (list DecSym) str)
+                    (strtab str) (svec (vec DecSec)) (shnum i64) (sc StrCache)
+                    (acc (list DecSym))) -> (res/Result (list DecSym) str)
     (if (fx>= i nsyms)
       (res/Ok (reverse acc))
       (let* ((o (fx+ off (fx* i 24)))
@@ -197,18 +235,8 @@
              (st-sz (rd-u64-safe bs (fx+ o 16)))
              (bind (fxshr st-info 4))
              (stype (fxand st-info 15))
-             (vis (fxand st-other 3))
-             (nm (rd-cstr strtab st-nm))
-             (snm
-               (cond
-                 ((fx= st-shndx 0) "")
-                 ((fx>= st-shndx 65280) "<special>")
-                 (t
-                  (if-some (s (find-sec-idx secs st-shndx))
-                    (DecSec-name s)
-                    "<bad>")))))
+             (vis (fxand st-other 3)))
         (cond
-          ((null nm) (res/Err (cat "x64_obj_dec: invalid symbol name offset at sym " (str i))))
           ((or (fx< st-val 0) (fx< st-sz 0)) (res/Err (cat "x64_obj_dec: symbol value/size overflow at sym " (str i))))
           ((and (fx> i 0) (fx< i sh-info) (not (fx= bind 0)))
            (res/Err (cat "x64_obj_dec: non-local symbol before symtab sh_info at sym " (str i))))
@@ -216,17 +244,27 @@
            (res/Err (cat "x64_obj_dec: local symbol at or after symtab sh_info at sym " (str i))))
           ((and (fx> st-shndx 0) (fx< st-shndx 65280) (fx>= st-shndx shnum))
            (res/Err (cat "x64_obj_dec: symbol section index OOB at sym " (str i))))
-          (t (parse-syms bs off (fx+ i 1) nsyms sh-info strtab secs shnum
-                         (cons (make-DecSym i nm bind stype vis st-shndx snm st-val st-sz) acc)))))))
+          (t
+           (match (rd-cstr-cached strtab st-nm sc)
+             ((res/Err m) (res/Err (cat "x64_obj_dec: sym " (str i) ": " m)))
+             ((res/Ok np)
+              (let ((nm (car np))
+                    (sc2 (cdr np))
+                    (snm (cond
+                           ((fx= st-shndx 0) "")
+                           ((fx>= st-shndx 65280) "<special>")
+                           (t (DecSec-name (at svec st-shndx))))))
+                (parse-syms bs off (fx+ i 1) nsyms sh-info strtab svec shnum sc2
+                            (cons (make-DecSym i nm bind stype vis st-shndx snm st-val st-sz) acc))))))))))
 
   ;; Build `sym-idx -> DecSym` map.
   (def- build-sym-map ((syms (list DecSym)) (acc (map i64 DecSym))) -> (map i64 DecSym)
     (if (null syms) acc (build-sym-map (cdr syms) (map-put acc (DecSym-idx (car syms)) (car syms)))))
 
-  ;; Parse `.rela.text` entries, joining each relocation with its decoded symbol.
-  (def- parse-relas ((bs str) (off i64) (i i64) (nrels i64) (smap (map i64 DecSym))
-                     (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
-    (if (fx>= i nrels) (res/Ok (reverse acc))
+  ;; Parse `.rela.text` entries, prepending onto `acc` in O(N) time.
+  (def- parse-relas-acc ((bs str) (off i64) (i i64) (nrels i64) (smap (map i64 DecSym))
+                         (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
+    (if (fx>= i nrels) (res/Ok acc)
       (let* ((o (fx+ off (fx* i 24)))
              (r-off (rd-u64-safe bs o))
              (r-type (rd-u32 bs (fx+ o 8)))
@@ -236,11 +274,11 @@
           ((fx< r-off 0) (res/Err (cat "x64_obj_dec: relocation offset overflow at rela " (str i))))
           ((not (car r-add-p)) (res/Err (cat "x64_obj_dec: relocation addend overflow at rela " (str i))))
           (t (if-some (sym (map-get smap r-sym))
-               (parse-relas bs off (fx+ i 1) nrels smap
-                            (cons (make-DecReloc r-off r-type (cdr r-add-p) r-sym (DecSym-name sym) (DecSym-bind sym)
-                                                 (DecSym-shndx sym) (DecSym-sec-name sym)
-                                                 (DecSym-val sym) (DecSym-size sym))
-                                  acc))
+               (parse-relas-acc bs off (fx+ i 1) nrels smap
+                                (cons (make-DecReloc r-off r-type (cdr r-add-p) r-sym (DecSym-name sym) (DecSym-bind sym)
+                                                     (DecSym-shndx sym) (DecSym-sec-name sym)
+                                                     (DecSym-val sym) (DecSym-size sym))
+                                      acc))
                (res/Err (cat "x64_obj_dec: relocation references out-of-range symbol " (str r-sym)))))))))
 
   ;; Count sections with exact name `nm`.
@@ -273,28 +311,32 @@
              (t (validate-sec-uniqueness (cdr secs) text-idx (fx+ n-rela 1)))))
           (t (validate-sec-uniqueness (cdr secs) text-idx n-rela))))))
 
-  ;; Parse the single `.rela.text` section targeting `target-idx` (fail-closed on any other relocation section).
+  ;; Parse the single `.rela.text` section targeting `target-idx` in O(N) time under the relocation count ceiling.
   (def- parse-text-relas ((bs str) (secs (list DecSec)) (target-idx i64) (symtab-idx i64)
                           (smap (map i64 DecSym)) (acc (list DecReloc))) -> (res/Result (list DecReloc) str)
-    (if (null secs) (res/Ok acc)
+    (if (null secs) (res/Ok (reverse acc))
       (let ((s (car secs)))
         (if (and (fx= (DecSec-stype s) 4) (fx= (DecSec-info s) target-idx))
-          (cond
-            ((not (fx= (DecSec-link s) symtab-idx))
-             (res/Err "x64_obj_dec: .rela.text sh_link does not reference .symtab"))
-            ((not (fx= (mod (DecSec-size s) 24) 0))
-             (res/Err "x64_obj_dec: .rela.text size not a multiple of 24"))
-            (t
-             (match (parse-relas bs (DecSec-off s) 0 (fx/ (DecSec-size s) 24) smap nil)
-               ((res/Err m) (res/Err m))
-               ((res/Ok rs) (parse-text-relas bs (cdr secs) target-idx symtab-idx smap (append acc rs))))))
+          (let ((nrels (fx/ (DecSec-size s) 24)))
+            (cond
+              ((not (fx= (DecSec-link s) symtab-idx))
+               (res/Err "x64_obj_dec: .rela.text sh_link does not reference .symtab"))
+              ((not (fx= (mod (DecSec-size s) 24) 0))
+               (res/Err "x64_obj_dec: .rela.text size not a multiple of 24"))
+              ((fx> nrels (MAX-RELS))
+               (res/Err "x64_obj_dec: .rela.text relocation count exceeds limit"))
+              (t
+               (match (parse-relas-acc bs (DecSec-off s) 0 nrels smap acc)
+                 ((res/Err m) (res/Err m))
+                 ((res/Ok acc2) (parse-text-relas bs (cdr secs) target-idx symtab-idx smap acc2))))))
           (parse-text-relas bs (cdr secs) target-idx symtab-idx smap acc)))))
 
   ;; Validate ELF64 header and parse sections, `.symtab`, and `.rela.text` for an x86-64 `ET_REL` object.
   (def decode-x64-elf64 ((bs str)) -> (res/Result DecObj str)
     (let ((fl (len bs)))
       (cond
-        ((fx< fl 64) (res/Err "x64_obj_dec: file shorter than 64-byte ELF64 header"))
+        ((or (fx< fl 64) (fx> fl (MAX-OBJ-BYTES)))
+         (res/Err "x64_obj_dec: invalid ELF64 object size"))
         ((not (and (fx= (byte bs 0) 127) (fx= (byte bs 1) 69) (fx= (byte bs 2) 76) (fx= (byte bs 3) 70)))
          (res/Err "x64_obj_dec: bad ELF magic"))
         ((not (and (fx= (byte bs 4) 2) (fx= (byte bs 5) 1) (fx= (byte bs 6) 1)))
@@ -310,7 +352,7 @@
                 (shstrndx (rd-u16 bs 62))
                 (sht-bytes (fx* shnum 64)))
            (cond
-             ((or (fx< shoff 64) (fx<= shnum 1) (fx>= shstrndx shnum)
+             ((or (fx< shoff 64) (fx<= shnum 1) (fx> shnum (MAX-SHNUM)) (fx>= shstrndx shnum)
                   (fx> shoff fl) (fx> sht-bytes (fx- fl shoff)))
               (res/Err "x64_obj_dec: section header table out of bounds or invalid shstrndx"))
              (t
@@ -323,7 +365,7 @@
                      (let ((shstr (sub bs (RawShdr-off shs-raw) (fx+ (RawShdr-off shs-raw) (RawShdr-size shs-raw)))))
                        (if (not (and (fx> (len shstr) 0) (fx= (byte shstr (fx- (len shstr) 1)) 0)))
                          (res/Err "x64_obj_dec: invalid or unterminated .shstrtab")
-                         (match (resolve-secs rshs shstr nil)
+                         (match (resolve-secs rshs shstr (str-cache-new (len shstr)) nil)
                            ((res/Err m) (res/Err m))
                            ((res/Ok secs) (decode-sections bs secs shnum))))))))))))))))
 
@@ -346,11 +388,14 @@
         ((null s-sym) (res/Err "x64_obj_dec: missing SHT_SYMTAB section"))
         ((fx> (count-sec-type secs 2 0) 1) (res/Err "x64_obj_dec: duplicate SHT_SYMTAB section forbidden"))
         ((not (fx= (mod (DecSec-size s-sym) 24) 0)) (res/Err "x64_obj_dec: .symtab size not a multiple of 24"))
+        ((fx> (fx/ (DecSec-size s-sym) 24) (MAX-SYMS)) (res/Err "x64_obj_dec: .symtab symbol count exceeds limit"))
         (t
          (let ((uerr (validate-sec-uniqueness secs (DecSec-idx s-text) 0)))
            (if (not (equal uerr ""))
              (res/Err uerr)
-             (let ((s-str (find-sec-idx secs (DecSec-link s-sym))))
+             (let* ((svec (secs-to-vec secs (vec-make shnum (car secs)) 0))
+                    (lk (DecSec-link s-sym))
+                    (s-str (if (and (fx>= lk 0) (fx< lk shnum)) (at svec lk) nil)))
                (if (or (null s-str) (not (fx= (DecSec-stype s-str) 3)))
                  (res/Err "x64_obj_dec: invalid .symtab sh_link string table")
                  (let* ((strtab (sub bs (DecSec-off s-str) (fx+ (DecSec-off s-str) (DecSec-size s-str))))
@@ -359,7 +404,8 @@
                    (if (or (fx<= (len strtab) 0) (not (fx= (byte strtab (fx- (len strtab) 1)) 0))
                            (fx< sh-info 1) (fx> sh-info nsyms))
                      (res/Err "x64_obj_dec: invalid .strtab or .symtab sh_info")
-                     (match (parse-syms bs (DecSec-off s-sym) 0 nsyms sh-info strtab secs shnum nil)
+                     (match (parse-syms bs (DecSec-off s-sym) 0 nsyms sh-info strtab svec shnum
+                                        (str-cache-new (len strtab)) nil)
                        ((res/Err m) (res/Err m))
                        ((res/Ok syms)
                         (let ((smap (build-sym-map syms (map))))

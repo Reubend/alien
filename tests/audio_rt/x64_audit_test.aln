@@ -1289,6 +1289,68 @@
          (null (vec/try-bulk-readout p-bad))
          aud-ok aud-bad)))
 
+;; Append `n` copies of byte `b` onto `sb`.
+(def- push-rep-x ((sb !strbuf) (b i64) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (push-rep-x (strbuf-push-byte! sb b) b (fx- n 1))))
+
+;; Append one 64-byte ELF64 section header onto `sb`.
+(def- push-sh64-x ((sb !strbuf) (nm i64) (st i64) (fl i64) (off i64) (sz i64) (lk i64) (inf i64) (al i64) (es i64)) -> !strbuf
+  (let* (((s1 !strbuf) (strbuf-push-u32! (strbuf-push-u32! sb nm) st))
+         ((s2 !strbuf) (strbuf-push-u64! (strbuf-push-u64! s1 fl) 0))
+         ((s3 !strbuf) (strbuf-push-u64! (strbuf-push-u64! s2 off) sz))
+         ((s4 !strbuf) (strbuf-push-u32! (strbuf-push-u32! s3 lk) inf)))
+    (strbuf-push-u64! (strbuf-push-u64! s4 al) es)))
+
+;; Append `n` ELF64 symbol entries referencing `.strtab` offsets `1 + i * step` (index 0 is STN_UNDEF).
+(def- push-syms-x ((sb !strbuf) (i i64) (n i64) (step i64)) -> !strbuf
+  (if (fx>= i n) sb
+    (let* ((z (fx= i 0))
+           ((s1 !strbuf) (strbuf-push-u32! sb (if z 0 (fx+ 1 (fx* i step)))))
+           ((s2 !strbuf) (strbuf-push-u16! (strbuf-push-byte! (strbuf-push-byte! s1 (if z 0 18)) 0) (if z 0 1)))
+           ((s3 !strbuf) (strbuf-push-u64! (strbuf-push-u64! s2 0) 0)))
+      (push-syms-x s3 (fx+ i 1) n step))))
+
+;; Build a synthetic x86-64 ELF64 ET_REL object with `nsyms` symbols referencing a `strsz`-byte `.strtab`.
+(def- mk-hostile-x64-elf ((nsyms i64) (strsz i64) (step i64) (extra-sh i64)) -> str
+  (let* ((nul (bytes-byte 0))
+         (shstr (cat nul ".text" nul ".symtab" nul ".strtab" nul ".shstrtab" nul))
+         (shstr-off 64) (shstr-len (len shstr))
+         (str-off (fx+ shstr-off shstr-len)) (str-len (fx+ strsz 2))
+         (sym-off (fx+ str-off str-len)) (sym-len (fx* nsyms 24))
+         (sh-off (fx+ sym-off sym-len)) (shnum (fx+ 5 extra-sh))
+         ((s0 !strbuf) (strbuf-new (fx+ sh-off (fx* shnum 64))))
+         ((s1 !strbuf) (push-rep-x (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-str! (strbuf-push-byte! s0 127) "ELF") 2) 1) 1) 0 9))
+         ((s2 !strbuf) (strbuf-push-u32! (strbuf-push-u16! (strbuf-push-u16! s1 1) 62) 1))
+         ((s3 !strbuf) (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! s2 0) 0) sh-off))
+         ((s4 !strbuf) (strbuf-push-u16! (strbuf-push-u16! (strbuf-push-u16! (strbuf-push-u32! s3 0) 64) 0) 0))
+         ((s5 !strbuf) (strbuf-push-u16! (strbuf-push-u16! (strbuf-push-u16! s4 64) shnum) 4))
+         ((s6 !strbuf) (strbuf-push-str! s5 shstr))
+         ((s7 !strbuf) (strbuf-push-byte! (push-rep-x (strbuf-push-byte! s6 0) 65 strsz) 0))
+         ((s8 !strbuf) (push-syms-x s7 0 nsyms step))
+         ((s9 !strbuf) (push-sh64-x s8 0 0 0 0 0 0 0 0 0))
+         ((s10 !strbuf) (push-sh64-x s9 1 1 6 64 4 0 0 4 0))
+         ((s11 !strbuf) (push-sh64-x s10 7 2 0 sym-off sym-len 3 1 8 24))
+         ((s12 !strbuf) (push-sh64-x s11 15 3 0 str-off str-len 0 0 1 0))
+         ((s13 !strbuf) (push-sh64-x s12 23 3 0 shstr-off shstr-len 0 0 1 0)))
+    (strbuf-to-str (push-rep-x s13 0 (fx* extra-sh 64)))))
+
+;; Verify `x64_obj_dec/decode-x64-elf64` blocks staggered-suffix strtab bombs and excess shnum while keeping
+;; exact-offset `.strtab` aliasing fast and O(N) via StrCache.
+(def- t-x64-obj-dec-bomb-guards () -> bool
+  (let* ((b-stag (mk-hostile-x64-elf 32 32768 1 0))
+         (b-exact (mk-hostile-x64-elf 1500 16384 0 0))
+         (b-shnum (mk-hostile-x64-elf 2 16 0 260))
+         (ok-stag (match (od/decode-x64-elf64 b-stag)
+                    ((res/Err m) (fx>= (string-find m "string table byte budget exceeded" 0) 0))
+                    (_ nil)))
+         (ok-exact (match (od/decode-x64-elf64 b-exact)
+                     ((res/Ok o) (fx= (len (od/decobj-syms o)) 1500))
+                     (_ nil)))
+         (ok-shnum (match (od/decode-x64-elf64 b-shnum)
+                     ((res/Err _) t)
+                     (_ nil))))
+    (and ok-stag ok-exact ok-shnum)))
+
 ;; Entry point: returns 0 on full pass, or bitmask of failed suites.
 (def main () -> i64
   (let ((r0 (if (t-positive-audits) 0 1))
@@ -1304,5 +1366,6 @@
         (r10 (if (t-mutants-opus-h3-h5) 0 1024))
         (r11 (if (t-mutants-ymm256) 0 2048))
         (r12 (if (t-ymm-widen-soundness) 0 4096))
-        (r13 (if (t-bulk-readout-soundness) 0 8192)))
-    (fxor r0 (fxor r1 (fxor r2 (fxor r3 (fxor r4 (fxor r5 (fxor r6 (fxor r7 (fxor r8 (fxor r9 (fxor r10 (fxor r11 (fxor r12 r13)))))))))))))))
+        (r13 (if (t-bulk-readout-soundness) 0 8192))
+        (r14 (if (t-x64-obj-dec-bomb-guards) 0 16384)))
+    (fxor r0 (fxor r1 (fxor r2 (fxor r3 (fxor r4 (fxor r5 (fxor r6 (fxor r7 (fxor r8 (fxor r9 (fxor r10 (fxor r11 (fxor r12 (fxor r13 r14))))))))))))))))

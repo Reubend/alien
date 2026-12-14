@@ -593,17 +593,79 @@
                (progn (print-err (cat "[FAIL] lld-link:\n" (at r 2))) 1)))))))
     (progn (print "[SKIP] x64_coff_test (lld-link): lld-link not found") 0)))
 
+;; Append `n` copies of byte `b` onto `sb`.
+(def- push-rep-b ((sb !strbuf) (b i64) (n i64)) -> !strbuf
+  (if (fx<= n 0) sb (push-rep-b (strbuf-push-byte! sb b) b (fx- n 1))))
+
+;; Push an 8-byte NUL-padded COFF section name.
+(def- push-pad8 ((sb !strbuf) (s str)) -> !strbuf
+  (push-rep-b (strbuf-push-str! sb s) 0 (fx- 8 (len s))))
+
+;; Emit `n` synthetic COFF section headers for hostile bomb regressions.
+(def- push-hostile-coff-secs ((sb !strbuf) (i i64) (n i64) (rptr i64) (rsz i64) (relp i64) (nrel i64)) -> !strbuf
+  (if (fx>= i n) sb
+    (let* ((nm (cond ((fx= i 0) ".text") ((fx= i 1) ".rdata") ((fx= i 2) ".pdata") ((fx= i 3) ".xdata") (t "/4")))
+           ((s1 !strbuf) (push-pad8 sb nm))
+           ((s2 !strbuf) (strbuf-push-u32! (strbuf-push-u32! s1 0) 0))
+           ((s3 !strbuf) (strbuf-push-u32! (strbuf-push-u32! s2 (if (fx= i 2) 0 rsz)) (if (fx= i 2) 0 rptr)))
+           ((s4 !strbuf) (strbuf-push-u32! (strbuf-push-u32! s3 (if (fx>= i 4) relp 0)) 0))
+           ((s5 !strbuf) (strbuf-push-u16! (strbuf-push-u16! s4 (if (fx>= i 4) nrel 0)) 0))
+           ((s6 !strbuf) (strbuf-push-u32! s5 1610612768)))
+      (push-hostile-coff-secs s6 (fx+ i 1) n rptr rsz relp nrel))))
+
+;; Emit `n` synthetic COFF symbols referencing string-table offsets `4 + i * step`.
+(def- push-hostile-coff-syms ((sb !strbuf) (i i64) (n i64) (step i64) (snum i64)) -> !strbuf
+  (if (fx>= i n) sb
+    (let* (((s1 !strbuf) (strbuf-push-u32! (strbuf-push-u32! sb 0) (fx+ 4 (fx* i step))))
+           ((s2 !strbuf) (strbuf-push-u16! (strbuf-push-u32! s1 0) snum))
+           ((s3 !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-u16! s2 0) 2) 0)))
+      (push-hostile-coff-syms s3 (fx+ i 1) n step snum))))
+
+;; Build a minimal synthetic x64 COFF object exercising section/reloc overlap or string-table aliasing.
+(def- mk-hostile-coff ((nsec i64) (nsyms i64) (strsz i64) (step i64) (overlap-raw bool) (nrel i64)) -> str
+  (let* ((rel-off (fx+ 20 (fx* nsec 40)))
+         (rel-bytes (fx* nrel 10))
+         (sym-off (fx+ rel-off rel-bytes))
+         (str-off (fx+ sym-off (fx* nsyms 18)))
+         (tot (fx+ str-off (fx+ 4 (fx+ strsz 1))))
+         (rsz (if overlap-raw tot 0))
+         ((s0 !strbuf) (strbuf-new tot))
+         ((s1 !strbuf) (strbuf-push-u16! (strbuf-push-u16! s0 34404) nsec))
+         ((s2 !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! s1 0) sym-off) nsyms))
+         ((s3 !strbuf) (strbuf-push-u16! (strbuf-push-u16! s2 0) 0))
+         ((s4 !strbuf) (push-hostile-coff-secs s3 0 nsec 0 rsz rel-off nrel))
+         ((s5 !strbuf) (push-rep-b s4 0 rel-bytes))
+         ((s6 !strbuf) (push-hostile-coff-syms s5 0 nsyms step 1))
+         ((s7 !strbuf) (strbuf-push-byte! (push-rep-b (strbuf-push-u32! s6 (fx+ strsz 5)) 65 strsz) 0)))
+    (strbuf-to-str s7)))
+
+;; Verify `decode-x64-coff` blocks section-count, overlapping-raw, overlapping-reloc, and staggered strtab bombs
+;; while keeping exact-offset string-table aliasing fast via StrCache.
+(def- t-coff-bomb-guards () -> bool
+  (let* ((b-nsec (mk-hostile-coff 300 4 16 0 nil 0))
+         (b-raw (mk-hostile-coff 16 4 16 0 t 0))
+         (b-rel (mk-hostile-coff 16 4 16 0 nil 200))
+         (b-stag (mk-hostile-coff 4 32 32768 1 nil 0))
+         (b-exact (mk-hostile-coff 4 1000 16384 0 nil 0))
+         (ok-nsec (match (cd/decode-x64-coff b-nsec) ((res/Err m) (fx>= (string-find m "exceeds limit" 0) 0)) (_ nil)))
+         (ok-raw (match (cd/decode-x64-coff b-raw) ((res/Err m) (fx>= (string-find m "overlapping section raw data" 0) 0)) (_ nil)))
+         (ok-rel (match (cd/decode-x64-coff b-rel) ((res/Err m) (fx>= (string-find m "total relocations exceed bounds" 0) 0)) (_ nil)))
+         (ok-stag (match (cd/decode-x64-coff b-stag) ((res/Err m) (fx>= (string-find m "string table byte budget exceeded" 0) 0)) (_ nil)))
+         (ok-exact (match (cd/decode-x64-coff b-exact) ((res/Ok o) (fx= (len (cd/coffdecobj-syms o)) 1000)) (_ nil))))
+    (and ok-nsec ok-raw ok-rel ok-stag ok-exact)))
+
 ;; Verify decode-unwind-info rejects 61-bit wrapping offsets cleanly with Err instead of OOB.
 (def- t-unwind-wrap-guard () -> bool
   (match (cd/decode-unwind-info "AAAA" 1152921504606846972)
     ((res/Err _) t)
     ((res/Ok _) nil)))
 
-;; Entry point: run positive audits, unwind walker, all negative mutants, and optional `lld-link` cross-link.
+;; Entry point: run positive audits, unwind walker, all negative mutants, bomb guards, and optional `lld-link` cross-link.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((r1 (if (t-positive-audits) 0 (progn (print-err "[FAIL] x64_coff_test: positive audits") 1)))
          (r2 (if (t-unwind-walker) 0 (progn (print-err "[FAIL] x64_coff_test: software unwind walker") 1)))
          (r3 (if (t-negative-mutants) 0 (progn (print-err "[FAIL] x64_coff_test: negative mutants") 1)))
          (r3b (if (t-unwind-wrap-guard) 0 (progn (print-err "[FAIL] x64_coff_test: unwind 61-bit wrap guard") 1)))
+         (r3c (if (t-coff-bomb-guards) 0 (progn (print-err "[FAIL] x64_coff_test: COFF alloc/O(N^2) bomb guards") 1)))
          (r4 (t-optional-lld-link)))
-    (fx+ r1 (fx+ r2 (fx+ r3 (fx+ r3b r4))))))
+    (fx+ r1 (fx+ r2 (fx+ r3 (fx+ r3b (fx+ r3c r4)))))))

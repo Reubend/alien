@@ -547,13 +547,45 @@
   ;; Narrow non-negative exact integer known to fit 32 bits to fixnum.
   (def- lk-u32 ((x int)) -> i64 (if (fixnump x) x 0))
 
-  ;; Scan NUL-terminated string in `tab` starting at `start`.
-  (def- lk-cstr-scan ((tab str) (start i64) (i i64)) -> str
-    (if (or (fx>= i (len tab)) (fx= (byte tab i) 0)) (sub tab start i) (lk-cstr-scan tab start (fx+ i 1))))
+  ;; Hard linker caps blocking alignment-padding, overlapping-section, string-aliasing, and relocation bombs.
+  (def- LK-MAX-SHNUM () -> i64 256)
+  ;; Maximum linked output file size (32 MiB) enforced before strbuf allocation.
+  (def- LK-MAX-IMAGE-BYTES () -> i64 33554432)
+  ;; Maximum total relocations applied during one link.
+  (def- LK-MAX-RELOCS () -> i64 65536)
+  ;; Maximum cumulative newly-scanned string-table bytes across unique offsets.
+  (def- LK-MAX-STR-BUDGET () -> i64 4194304)
 
-  ;; Read NUL-terminated C string at checked offset `off` in `tab` (empty string if out-of-bounds).
-  (def- lk-cstr ((tab str) (off i64)) -> str
-    (if (or (fx< off 0) (fx>= off (len tab))) "" (lk-cstr-scan tab off off)))
+  ;; Offset-keyed string-table cache with a remaining unique-scan byte budget.
+  (struct LkStrCache (seen (map i64 str)) (rem i64))
+
+  ;; Construct a fresh linker string-table cache bounded to min(max(4 * tab-len, 65536), 4 MiB).
+  (def- lk-sc-new ((tab-len i64)) -> LkStrCache
+    (let* ((q (fxshl tab-len 2))
+           (b0 (if (fx< q 65536) 65536 q))
+           (b1 (if (fx> b0 (LK-MAX-STR-BUDGET)) (LK-MAX-STR-BUDGET) b0)))
+      (make-lkstrcache (map) b1)))
+
+  ;; Scan NUL terminator in `tab[i..lim)`, returning index or `-1`.
+  (def- lk-find-nul ((tab str) (i i64) (lim i64)) -> i64
+    (cond ((fx>= i lim) -1) ((fx= (byte tab i) 0) i) (t (lk-find-nul tab (fx+ i 1) lim))))
+
+  ;; Read cached NUL-terminated C string at `off` in `tab` under remaining byte budget (empty string when OOB).
+  (def- lk-cstr-cached ((tab str) (off i64) (sc LkStrCache)) -> (res/Result (pair str LkStrCache) str)
+    (let ((lim (len tab)))
+      (if (or (fx< off 0) (fx>= off lim))
+        (res/Ok (cons "" sc))
+        (if-some (hit (map-get (lkstrcache-seen sc) off))
+          (res/Ok (cons hit sc))
+          (let* ((rem (lkstrcache-rem sc))
+                 (scan-lim (let ((c (fx+ off (fx+ rem 1)))) (if (fx< c lim) c lim)))
+                 (e (lk-find-nul tab off scan-lim)))
+            (if (and (fx< e 0) (fx< scan-lim lim))
+              (res/Err "ELF string table byte budget exceeded")
+              (let* ((en (if (fx< e 0) lim e))
+                     (s (sub tab off en))
+                     (cost (fx+ (fx- en off) 1)))
+                (res/Ok (cons s (make-lkstrcache (map-put (lkstrcache-seen sc) off s) (fx- rem cost)))))))))))
 
   ;; Align `x` up to a positive multiple of `al`.
   (def- lk-align ((x i64) (al i64)) -> i64
@@ -565,10 +597,17 @@
   ;; Placed section with assigned virtual address and output file offset.
   (struct LkPlaced (oi i64) (si i64) (vaddr i64) (foff i64) (sz i64) (nobits bool) (raw str))
 
-  ;; Parse `n` section headers from ELF object `oi`, checking every offset and extent against `len(raw)`.
-  (def- lk-parse-secs ((oi i64) (raw str) (shoff i64) (shent i64) (i i64) (n i64) (acc (list LkSec)))
+  ;; True when `[a0, a1)` overlaps any span in `spans`.
+  (def- lk-span-overlaps ((a0 i64) (a1 i64) (spans (list (pair i64 i64)))) -> bool
+    (if (null spans) nil
+      (let ((sp (car spans)))
+        (if (and (fx< a0 (cdr sp)) (fx< (car sp) a1)) t (lk-span-overlaps a0 a1 (cdr spans))))))
+
+  ;; Parse `n` section headers from ELF object `oi`, checking bounds and rejecting overlapping alloc spans.
+  (def- lk-parse-secs ((oi i64) (raw str) (shoff i64) (shent i64) (i i64) (n i64)
+                       (alloc-tot i64) (spans (list (pair i64 i64))) (acc (list LkSec)))
       -> (res/Result (list LkSec) str)
-    (if (fx>= i n) (res/Ok (reverse acc))
+    (if (fx>= i n) (res/Ok acc)
       (let* ((rlen (len raw))
              (p (fx+ shoff (fx* i shent))))
         (if (or (fx< p 0) (fx> (fx+ p 64) rlen))
@@ -578,30 +617,43 @@
                  (of-u (lk-rd64-u raw (fx+ p 24)))
                  (sz-u (lk-rd64-u raw (fx+ p 32)))
                  (of (lk-check-u of-u rlen))
-                 (sz (lk-check-u sz-u 134217728))
+                 (sz (lk-check-u sz-u (LK-MAX-IMAGE-BYTES)))
                  (lk (bytes-u32-at raw (fx+ p 40)))
                  (inf (bytes-u32-at raw (fx+ p 44)))
-                 (al (lk-check-u (lk-rd64-u raw (fx+ p 48)) 65536)))
-            (if (or (fx< fl 0) (fx< of 0) (fx< sz 0) (fx< al 0)
-                    (and (not (fx= st 8)) (> (+ of-u sz-u) rlen)))
-              (res/Err "ELF section extent out of file bounds")
-              (lk-parse-secs oi raw shoff shent (fx+ i 1) n
-                             (cons (make-lksec oi i st fl of sz lk inf al raw) acc))))))))
+                 (al (lk-check-u (lk-rd64-u raw (fx+ p 48)) 65536))
+                 (alloc-pb (and (not (fx= (fxand fl 2) 0)) (not (fx= st 8)) (fx> sz 0)))
+                 (ntot (if alloc-pb (fx+ alloc-tot sz) alloc-tot)))
+            (cond
+              ((or (fx< fl 0) (fx< of 0) (fx< sz 0) (fx< al 0)
+                   (and (not (fx= st 8)) (> (+ of-u sz-u) rlen)))
+               (res/Err "ELF section extent out of file bounds"))
+              ((and alloc-pb (or (fx> ntot rlen) (lk-span-overlaps of (fx+ of sz) spans)))
+               (res/Err "ELF overlapping allocatable section bytes"))
+              (t
+               (let ((spans2 (if alloc-pb (cons (cons of (fx+ of sz)) spans) spans)))
+                 (lk-parse-secs oi raw shoff shent (fx+ i 1) n ntot spans2
+                                (cons (make-lksec oi i st fl of sz lk inf al raw) acc))))))))))
 
-  ;; Parse all section headers across all input ELF64 `.o` byte strings with bounds validation.
+  ;; Parse all section headers across all input ELF64 `.o` byte strings in O(N) time with ELF header validation.
   (def- lk-parse-objs ((objs (list str)) (oi i64) (acc (list LkSec))) -> (res/Result (list LkSec) str)
-    (if (null objs) (res/Ok acc)
+    (if (null objs) (res/Ok (reverse acc))
       (let* ((raw (car objs)) (rlen (len raw)))
-        (if (fx< rlen 64)
-          (res/Err "truncated ELF64 header")
-          (let* ((shoff (lk-check-u (lk-rd64-u raw 40) rlen))
-                 (shent (bytes-u16-at raw 58))
-                 (shnum (bytes-u16-at raw 60)))
-            (if (or (fx< shoff 0) (fx< shent 64) (> (+ shoff (* shnum shent)) rlen))
-              (res/Err "invalid ELF64 section header table")
-              (match (lk-parse-secs oi raw shoff shent 0 shnum nil)
-                ((res/Err m) (res/Err m))
-                ((res/Ok ss) (lk-parse-objs (cdr objs) (fx+ oi 1) (append acc ss))))))))))
+        (cond
+          ((or (fx< rlen 64) (fx> rlen (LK-MAX-IMAGE-BYTES)))
+           (res/Err "invalid ELF64 object size"))
+          ((or (not (fx= (byte raw 0) 127)) (not (string-eq-at raw 1 "ELF"))
+               (not (fx= (byte raw 4) 2)) (not (fx= (byte raw 5) 1)) (not (fx= (byte raw 6) 1))
+               (not (fx= (bytes-u16-at raw 16) 1)) (not (fx= (bytes-u16-at raw 18) 183)))
+           (res/Err "invalid AArch64 ELF64 ET_REL header"))
+          (t
+           (let* ((shoff (lk-check-u (lk-rd64-u raw 40) rlen))
+                  (shent (bytes-u16-at raw 58))
+                  (shnum (bytes-u16-at raw 60)))
+             (if (or (fx< shoff 0) (fx< shent 64) (fx> shnum (LK-MAX-SHNUM)) (> (+ shoff (* shnum shent)) rlen))
+               (res/Err "invalid ELF64 section header table")
+               (match (lk-parse-secs oi raw shoff shent 0 shnum 0 nil acc)
+                 ((res/Err m) (res/Err m))
+                 ((res/Ok acc2) (lk-parse-objs (cdr objs) (fx+ oi 1) acc2))))))))))
 
   ;; Composite section map key `"oi:si"`.
   (def- lk-skey ((oi i64) (si i64)) -> str (cat (str oi) ":" (str si)))
@@ -631,9 +683,8 @@
           ((and (fx= (lksec-oi (car ss)) oi) (fx= (lksec-si (car ss)) si)) (car ss))
           (t (lk-find-sec (cdr ss) oi si))))
 
-  ;; Collect global/weak defined symbol addresses (`(addr . is-strong)`) with strong-over-weak precedence
-  ;; and fail-closed duplicate-strong rejection.
-  (def- lk-scan-symtab ((oi i64) (raw str) (off i64) (n i64) (i i64) (strtab str)
+  ;; Collect global/weak defined symbol addresses (`(addr . is-strong)`) with cached, budget-bounded `.strtab` reads.
+  (def- lk-scan-symtab ((oi i64) (raw str) (off i64) (n i64) (i i64) (strtab str) (sc LkStrCache)
                         (pm (map str LkPlaced)) (gm (map str (pair i64 bool))))
       -> (res/Result (map str (pair i64 bool)) str)
     (if (fx>= i n) (res/Ok gm)
@@ -641,25 +692,29 @@
              (nm-off (bytes-u32-at raw p))
              (bind (fxshr (byte raw (fx+ p 4)) 4))
              (shndx (bytes-u16-at raw (fx+ p 6)))
-             (val (lk-check-u (lk-rd64-u raw (fx+ p 8)) 134217728))
+             (val (lk-check-u (lk-rd64-u raw (fx+ p 8)) (LK-MAX-IMAGE-BYTES)))
              (pl (if (and (fx> shndx 0) (fx< shndx 65280)) (map-get pm (lk-skey oi shndx)) nil)))
         (cond
           ((and (or (fx= bind 1) (fx= bind 2)) (not (null pl)))
            (if (fx< val 0)
              (res/Err "symbol offset out of bounds")
-             (let* ((nm (lk-cstr strtab nm-off))
-                    (strong (fx= bind 1))
-                    (addr (fx+ (lkplaced-vaddr pl) val))
-                    (prev (map-get gm nm)))
-               (cond
-                 ((null prev)
-                  (lk-scan-symtab oi raw off n (fx+ i 1) strtab pm (map-put gm nm (cons addr strong))))
-                 ((and strong (cdr prev))
-                  (res/Err (cat "duplicate strong symbol: " nm)))
-                 (strong
-                  (lk-scan-symtab oi raw off n (fx+ i 1) strtab pm (map-put gm nm (cons addr t))))
-                 (t (lk-scan-symtab oi raw off n (fx+ i 1) strtab pm gm))))))
-          (t (lk-scan-symtab oi raw off n (fx+ i 1) strtab pm gm))))))
+             (match (lk-cstr-cached strtab nm-off sc)
+               ((res/Err m) (res/Err m))
+               ((res/Ok np)
+                (let* ((nm (car np))
+                       (sc2 (cdr np))
+                       (strong (fx= bind 1))
+                       (addr (fx+ (lkplaced-vaddr pl) val))
+                       (prev (map-get gm nm)))
+                  (cond
+                    ((null prev)
+                     (lk-scan-symtab oi raw off n (fx+ i 1) strtab sc2 pm (map-put gm nm (cons addr strong))))
+                    ((and strong (cdr prev))
+                     (res/Err (cat "duplicate strong symbol: " nm)))
+                    (strong
+                     (lk-scan-symtab oi raw off n (fx+ i 1) strtab sc2 pm (map-put gm nm (cons addr t))))
+                    (t (lk-scan-symtab oi raw off n (fx+ i 1) strtab sc2 pm gm))))))))
+          (t (lk-scan-symtab oi raw off n (fx+ i 1) strtab sc pm gm))))))
 
   ;; Collect all global/weak defined symbols across all input objects.
   (def- lk-collect-globals ((ss (list LkSec)) (all (list LkSec)) (pm (map str LkPlaced))
@@ -670,28 +725,32 @@
           (lk-collect-globals (cdr ss) all pm gm)
           (let* ((str-sec (lk-find-sec all (lksec-oi s) (lksec-link s)))
                  (strtab (if (null str-sec) "" (sub (lksec-raw str-sec) (lksec-off str-sec) (fx+ (lksec-off str-sec) (lksec-sz str-sec))))))
-            (match (lk-scan-symtab (lksec-oi s) (lksec-raw s) (lksec-off s) (fx/ (lksec-sz s) 24) 0 strtab pm gm)
+            (match (lk-scan-symtab (lksec-oi s) (lksec-raw s) (lksec-off s) (fx/ (lksec-sz s) 24) 0
+                                   strtab (lk-sc-new (len strtab)) pm gm)
               ((res/Err m) (res/Err m))
               ((res/Ok gm2) (lk-collect-globals (cdr ss) all pm gm2))))))))
 
-  ;; Resolve checked symbol index `symi` in object `oi` to its linked virtual address, or `-1` if invalid/undefined.
-  (def- lk-resolve-sym ((oi i64) (symtab LkSec) (strtab str) (symi i64) (pm (map str LkPlaced))
-                        (gm (map str (pair i64 bool)))) -> i64
+  ;; Resolve checked symbol index `symi` in object `oi` to `(addr . updated-cache)`, or `(-1 . sc)` if unresolved.
+  (def- lk-resolve-sym ((oi i64) (symtab LkSec) (strtab str) (sc LkStrCache) (symi i64) (pm (map str LkPlaced))
+                        (gm (map str (pair i64 bool)))) -> (res/Result (pair i64 LkStrCache) str)
     (let ((nsyms (fx/ (lksec-sz symtab) 24)))
       (if (or (fx< symi 0) (fx>= symi nsyms))
-        -1
+        (res/Ok (cons -1 sc))
         (let* ((raw (lksec-raw symtab))
                (p (fx+ (lksec-off symtab) (fx* symi 24)))
                (nm-off (bytes-u32-at raw p))
                (shndx (bytes-u16-at raw (fx+ p 6)))
-               (val (lk-check-u (lk-rd64-u raw (fx+ p 8)) 134217728)))
+               (val (lk-check-u (lk-rd64-u raw (fx+ p 8)) (LK-MAX-IMAGE-BYTES))))
           (cond
-            ((fx< val 0) -1)
+            ((fx< val 0) (res/Ok (cons -1 sc)))
             ((fx= shndx 0)
-             (if-some (ent (map-get gm (lk-cstr strtab nm-off))) (car ent) -1))
+             (match (lk-cstr-cached strtab nm-off sc)
+               ((res/Err m) (res/Err m))
+               ((res/Ok np)
+                (res/Ok (cons (if-some (ent (map-get gm (car np))) (car ent) -1) (cdr np))))))
             (t
              (let ((pl (map-get pm (lk-skey oi shndx))))
-               (if (null pl) -1 (fx+ (lkplaced-vaddr pl) val)))))))))
+               (res/Ok (cons (if (null pl) -1 (fx+ (lkplaced-vaddr pl) val)) sc)))))))))
 
   ;; Append `n` zero bytes onto `sb`.
   (def- lk-push-zeros! ((sb !strbuf) (n i64)) -> !strbuf
@@ -712,58 +771,77 @@
                  ((sb2 !strbuf) (strbuf-push-str! sb1 slice)))
             (lk-emit-placed! sb2 (cdr ps)))))))
 
-  ;; Apply one AArch64 ELF relocation at file offset `fo` / VA `pv` with target `val`.
-  (def- lk-patch-reloc ((img str) (rtype i64) (fo i64) (pv i64) (val int)) -> (res/Result str str)
-    (let ((insn (bytes-u32-at img fo)))
-      (cond
-        ((fx= rtype 0) (res/Ok img))
-        ((fx= rtype 257)
-         (let ((lo (lk-u32 (mod val 4294967296))) (hi (lk-u32 (mod (/ val 4294967296) 4294967296))))
-           (res/Ok (bytes-patch-u32 (bytes-patch-u32 img fo lo) (fx+ fo 4) hi))))
-        ((fx= rtype 261)
-         (let ((diff (- val pv)))
-           (if (or (< diff -2147483648) (> diff 2147483647))
-             (res/Err "R_AARCH64_PREL32 out of range")
-             (res/Ok (bytes-patch-u32 img fo (lk-u32 (mod diff 4294967296)))))))
-        ((or (fx= rtype 282) (fx= rtype 283))
-         (let ((diff (- val pv)))
-           (if (or (not (= (mod diff 4) 0)) (< diff -134217728) (> diff 134217724))
-             (res/Err "R_AARCH64_CALL26/JUMP26 out of range or misaligned")
-             (let* ((imm26 (lk-u32 (mod (/ diff 4) 67108864)))
-                    (w (fxor (fxand insn (fx- 4294967295 67108863)) imm26)))
-               (res/Ok (bytes-patch-u32 img fo w))))))
-        ((fx= rtype 275)
-         (let ((pdiff (- (/ val 4096) (/ pv 4096))))
-           (if (or (< pdiff -1048576) (> pdiff 1048575))
-             (res/Err "R_AARCH64_ADR_PREL_PG_HI21 out of range")
-             (let* ((imm21 (lk-u32 (mod pdiff 2097152))) (immlo (fxand imm21 3)) (immhi (fxshr imm21 2))
-                    (cleared (fxand insn (fxand (fx- 4294967295 (fxshl 3 29)) (fx- 4294967295 (fxshl 524287 5)))))
-                    (w (fxor cleared (fxor (fxshl immlo 29) (fxshl immhi 5)))))
-               (res/Ok (bytes-patch-u32 img fo w))))))
-        ((fx= rtype 274)
-         (let ((diff (- val pv)))
-           (if (or (< diff -1048576) (> diff 1048575))
-             (res/Err "R_AARCH64_ADR_PREL_LO21 out of range")
-             (let* ((imm21 (lk-u32 (mod diff 2097152))) (immlo (fxand imm21 3)) (immhi (fxshr imm21 2))
-                    (cleared (fxand insn (fxand (fx- 4294967295 (fxshl 3 29)) (fx- 4294967295 (fxshl 524287 5)))))
-                    (w (fxor cleared (fxor (fxshl immlo 29) (fxshl immhi 5)))))
-               (res/Ok (bytes-patch-u32 img fo w))))))
-        ((or (fx= rtype 277) (fx= rtype 278) (fx= rtype 284) (fx= rtype 285) (fx= rtype 286) (fx= rtype 299))
-         (let* ((sh (cond ((fx= rtype 284) 1) ((fx= rtype 285) 2) ((fx= rtype 286) 3) ((fx= rtype 299) 4) (t 0)))
-                (al (fxshl 1 sh)) (lo12 (lk-u32 (mod val 4096))))
-           (if (not (fx= (fxand lo12 (fx- al 1)) 0))
-             (res/Err (cat "R_AARCH64_LDST_LO12 misaligned for type " (str rtype)))
-             (let* ((imm12 (fxshr lo12 sh))
-                    (cleared (fxand insn (fx- 4294967295 (fxshl 4095 10))))
-                    (w (fxor cleared (fxshl imm12 10))))
-               (res/Ok (bytes-patch-u32 img fo w))))))
-        (t (res/Err (cat "unsupported AArch64 relocation type " (str rtype)))))))
+  ;; Write little-endian u32 `w` in place into `!u8-vec` `buf` at offset `fo` (zero whole-image copy).
+  (def- lk-put-u32! ((buf !u8-vec) (fo i64) (w i64)) -> !u8-vec
+    (u8-vec-set
+      (u8-vec-set
+        (u8-vec-set
+          (u8-vec-set buf fo (fxand w 255))
+          (fx+ fo 1) (fxand (fxshr w 8) 255))
+        (fx+ fo 2) (fxand (fxshr w 16) 255))
+      (fx+ fo 3) (fxand (fxshr w 24) 255)))
 
-  ;; Apply all `SHT_RELA` entries of one relocation section (with checked exact-int offset & symbol bounds).
-  (def- lk-apply-rela ((img str) (raw str) (off i64) (n i64) (i i64) (oi i64) (sym-sec LkSec) (strtab str)
-                       (tpl LkPlaced) (pm (map str LkPlaced)) (gm (map str (pair i64 bool))))
-      -> (res/Result str str)
-    (if (fx>= i n) (res/Ok img)
+  ;; Apply planned `(fo, lo, hi)` relocation word patches in place into `!u8-vec` `buf` in O(N) time.
+  (def- lk-write-patches! ((buf !u8-vec) (ps (list (tuple i64 i64 i64)))) -> !u8-vec
+    (if (null ps)
+      buf
+      (let* ((p (car ps))
+             (fo (at p 0)) (lo (at p 1)) (hi (at p 2))
+             ((b1 !u8-vec) (lk-put-u32! buf fo lo))
+             ((b2 !u8-vec) (if (fx>= hi 0) (lk-put-u32! b1 (fx+ fo 4) hi) b1)))
+        (lk-write-patches! b2 (cdr ps)))))
+
+  ;; Compute patched u32/u64 words for one AArch64 ELF relocation, returning `(res/Ok (cons lo hi))` (`hi = -1` for 32-bit).
+  (def- lk-compute-reloc ((insn i64) (rtype i64) (pv i64) (val int)) -> (res/Result (pair i64 i64) str)
+    (cond
+      ((fx= rtype 0) (res/Ok (cons insn -1)))
+      ((fx= rtype 257)
+       (res/Ok (cons (lk-u32 (mod val 4294967296)) (lk-u32 (mod (/ val 4294967296) 4294967296)))))
+      ((fx= rtype 261)
+       (let ((diff (- val pv)))
+         (if (or (< diff -2147483648) (> diff 2147483647))
+           (res/Err "R_AARCH64_PREL32 out of range")
+           (res/Ok (cons (lk-u32 (mod diff 4294967296)) -1)))))
+      ((or (fx= rtype 282) (fx= rtype 283))
+       (let ((diff (- val pv)))
+         (if (or (not (= (mod diff 4) 0)) (< diff -134217728) (> diff 134217724))
+           (res/Err "R_AARCH64_CALL26/JUMP26 out of range or misaligned")
+           (let* ((imm26 (lk-u32 (mod (/ diff 4) 67108864)))
+                  (w (fxor (fxand insn (fx- 4294967295 67108863)) imm26)))
+             (res/Ok (cons w -1))))))
+      ((fx= rtype 275)
+       (let ((pdiff (- (/ val 4096) (/ pv 4096))))
+         (if (or (< pdiff -1048576) (> pdiff 1048575))
+           (res/Err "R_AARCH64_ADR_PREL_PG_HI21 out of range")
+           (let* ((imm21 (lk-u32 (mod pdiff 2097152))) (immlo (fxand imm21 3)) (immhi (fxshr imm21 2))
+                  (cleared (fxand insn (fxand (fx- 4294967295 (fxshl 3 29)) (fx- 4294967295 (fxshl 524287 5)))))
+                  (w (fxor cleared (fxor (fxshl immlo 29) (fxshl immhi 5)))))
+             (res/Ok (cons w -1))))))
+      ((fx= rtype 274)
+       (let ((diff (- val pv)))
+         (if (or (< diff -1048576) (> diff 1048575))
+           (res/Err "R_AARCH64_ADR_PREL_LO21 out of range")
+           (let* ((imm21 (lk-u32 (mod diff 2097152))) (immlo (fxand imm21 3)) (immhi (fxshr imm21 2))
+                  (cleared (fxand insn (fxand (fx- 4294967295 (fxshl 3 29)) (fx- 4294967295 (fxshl 524287 5)))))
+                  (w (fxor cleared (fxor (fxshl immlo 29) (fxshl immhi 5)))))
+             (res/Ok (cons w -1))))))
+      ((or (fx= rtype 277) (fx= rtype 278) (fx= rtype 284) (fx= rtype 285) (fx= rtype 286) (fx= rtype 299))
+       (let* ((sh (cond ((fx= rtype 284) 1) ((fx= rtype 285) 2) ((fx= rtype 286) 3) ((fx= rtype 299) 4) (t 0)))
+              (al (fxshl 1 sh)) (lo12 (lk-u32 (mod val 4096))))
+         (if (not (fx= (fxand lo12 (fx- al 1)) 0))
+           (res/Err (cat "R_AARCH64_LDST_LO12 misaligned for type " (str rtype)))
+           (let* ((imm12 (fxshr lo12 sh))
+                  (cleared (fxand insn (fx- 4294967295 (fxshl 4095 10))))
+                  (w (fxor cleared (fxshl imm12 10))))
+             (res/Ok (cons w -1))))))
+      (t (res/Err (cat "unsupported AArch64 relocation type " (str rtype))))))
+
+  ;; Validate and plan `(fo, lo, hi)` word patches for one `SHT_RELA` section without copying `raw-img`.
+  (def- lk-plan-rela ((raw-img str) (raw str) (off i64) (n i64) (i i64) (oi i64) (sym-sec LkSec)
+                      (strtab str) (sc LkStrCache) (tpl LkPlaced) (pm (map str LkPlaced))
+                      (gm (map str (pair i64 bool))) (acc (list (tuple i64 i64 i64))))
+      -> (res/Result (list (tuple i64 i64 i64)) str)
+    (if (fx>= i n) (res/Ok acc)
       (let* ((p (fx+ off (fx* i 24)))
              (roff-u (lk-rd64-u raw p))
              (rinfo (lk-rd64-u raw (fx+ p 8)))
@@ -771,7 +849,7 @@
              (rtype (lk-u32 (mod rinfo 4294967296)))
              (radd (lk-rd64-s raw (fx+ p 16))))
         (if (fx= rtype 0)
-          (lk-apply-rela img raw off n (fx+ i 1) oi sym-sec strtab tpl pm gm)
+          (lk-plan-rela raw-img raw off n (fx+ i 1) oi sym-sec strtab sc tpl pm gm acc)
           (let* ((pwidth (if (fx= rtype 257) 8 4))
                  (need-al4 (not (or (fx= rtype 257) (fx= rtype 261))))
                  (tsz (lkplaced-sz tpl))
@@ -785,31 +863,44 @@
               ((fx< symi 0)
                (res/Err (cat "relocation symbol index out of range: " (str symi-u))))
               (t
-               (let ((sv (lk-resolve-sym oi sym-sec strtab symi pm gm)))
-                 (if (fx< sv 0)
-                   (res/Err (cat "unresolved symbol idx=" (str symi) " obj=" (str oi)))
-                   (match (lk-patch-reloc img rtype (fx+ (lkplaced-foff tpl) roff) (fx+ (lkplaced-vaddr tpl) roff) (+ sv radd))
-                     ((res/Err m) (res/Err m))
-                     ((res/Ok img2) (lk-apply-rela img2 raw off n (fx+ i 1) oi sym-sec strtab tpl pm gm))))))))))))
+               (match (lk-resolve-sym oi sym-sec strtab sc symi pm gm)
+                 ((res/Err m) (res/Err m))
+                 ((res/Ok sp)
+                  (let ((sv (car sp)) (sc2 (cdr sp)))
+                    (if (fx< sv 0)
+                      (res/Err (cat "unresolved symbol idx=" (str symi) " obj=" (str oi)))
+                      (let* ((fo (fx+ (lkplaced-foff tpl) roff))
+                             (insn (bytes-u32-at raw-img fo)))
+                        (match (lk-compute-reloc insn rtype (fx+ (lkplaced-vaddr tpl) roff) (+ sv radd))
+                          ((res/Err m) (res/Err m))
+                          ((res/Ok words)
+                           (lk-plan-rela raw-img raw off n (fx+ i 1) oi sym-sec strtab sc2 tpl pm gm
+                                         (cons (vec fo (car words) (cdr words)) acc))))))))))))))))
 
-  ;; Apply all `SHT_RELA` sections across all input objects.
-  (def- lk-apply-all-relas ((img str) (ss (list LkSec)) (all (list LkSec))
-                            (pm (map str LkPlaced)) (gm (map str (pair i64 bool)))) -> (res/Result str str)
+  ;; Validate and plan all `SHT_RELA` sections across all input objects under the total relocation ceiling.
+  (def- lk-plan-all-relas ((raw-img str) (ss (list LkSec)) (all (list LkSec)) (rel-tot i64)
+                           (pm (map str LkPlaced)) (gm (map str (pair i64 bool)))
+                           (acc (list (tuple i64 i64 i64))))
+      -> (res/Result (list (tuple i64 i64 i64)) str)
     (cond
-      ((null ss) (res/Ok img))
-      ((not (fx= (lksec-stype (car ss)) 4)) (lk-apply-all-relas img (cdr ss) all pm gm))
+      ((null ss) (res/Ok (reverse acc)))
+      ((not (fx= (lksec-stype (car ss)) 4)) (lk-plan-all-relas raw-img (cdr ss) all rel-tot pm gm acc))
       (t
        (let* ((rs (car ss)) (tpl (map-get pm (lk-skey (lksec-oi rs) (lksec-info rs)))))
-         (if (null tpl) (lk-apply-all-relas img (cdr ss) all pm gm)
-           (let* ((sym-sec (lk-find-sec all (lksec-oi rs) (lksec-link rs)))
+         (if (null tpl) (lk-plan-all-relas raw-img (cdr ss) all rel-tot pm gm acc)
+           (let* ((nr (fx/ (lksec-sz rs) 24))
+                  (ntot (fx+ rel-tot nr))
+                  (sym-sec (lk-find-sec all (lksec-oi rs) (lksec-link rs)))
                   (str-sec (if (null sym-sec) nil (lk-find-sec all (lksec-oi rs) (lksec-link sym-sec)))))
-             (if (or (null sym-sec) (null str-sec))
-               (res/Err "missing symtab/strtab")
-               (let ((strtab (sub (lksec-raw str-sec) (lksec-off str-sec) (fx+ (lksec-off str-sec) (lksec-sz str-sec)))))
-                 (match (lk-apply-rela img (lksec-raw rs) (lksec-off rs) (fx/ (lksec-sz rs) 24) 0
-                                       (lksec-oi rs) sym-sec strtab tpl pm gm)
-                   ((res/Err m) (res/Err m))
-                   ((res/Ok img2) (lk-apply-all-relas img2 (cdr ss) all pm gm)))))))))))
+             (cond
+               ((fx> ntot (LK-MAX-RELOCS)) (res/Err "total relocation count exceeds linker limit"))
+               ((or (null sym-sec) (null str-sec)) (res/Err "missing symtab/strtab"))
+               (t
+                (let ((strtab (sub (lksec-raw str-sec) (lksec-off str-sec) (fx+ (lksec-off str-sec) (lksec-sz str-sec)))))
+                  (match (lk-plan-rela raw-img (lksec-raw rs) (lksec-off rs) nr 0
+                                       (lksec-oi rs) sym-sec strtab (lk-sc-new (len strtab)) tpl pm gm acc)
+                    ((res/Err m) (res/Err m))
+                    ((res/Ok acc2) (lk-plan-all-relas raw-img (cdr ss) all ntot pm gm acc2))))))))))))
 
   ;; Link freestanding AArch64 ELF64 relocatable objects (`ET_REL`) into a static `ET_EXEC` binary
   ;; starting at `entry-sym` (zero external linker; used for `qemu-aarch64` differential oracles).
@@ -829,27 +920,39 @@
               (p-bss (lk-place-bk bss-secs rw-end-va rw-end-fo t nil (cdr (cdr p-rw))))
               (bss-end-va (car (car p-bss)))
               (pm (cdr (cdr p-bss))))
-         (match (lk-collect-globals all all pm (map))
-           ((res/Err m) (res/Err m))
-           ((res/Ok gm)
-            (let ((ent (map-get gm entry-sym)))
-              (if (null ent)
-                (res/Err (cat "entry symbol not found: " entry-sym))
-                (let* ((entry (car ent))
-                       (rx-sz (fx- rx-end-va rx-base))
-                       (rw-fsz (fx- rw-end-fo rw-fo))
-                       (rw-msz (fx- bss-end-va rw-va))
-                       (has-rw (fx> rw-msz 0))
-                       (nph (if has-rw 3 2))
-                       ((sb0 !strbuf) (strbuf-new (fx+ rw-end-fo 1024)))
-                       ((sb1 !strbuf) (push-elf-ident! sb0))
-                       ((sb2 !strbuf) (push-u32! (push-u16! (push-u16! sb1 2) 183) 1))
-                       ((sb3 !strbuf) (push-u64! (push-u64! (push-u64! sb2 entry) 64) 0))
-                       ((sb4 !strbuf) (push-u16! (push-u16! (push-u16! (push-u32! sb3 0) 64) 56) nph))
-                       ((sb5 !strbuf) (push-u16! (push-u16! (push-u16! sb4 0) 0) 0))
-                       ((sb6 !strbuf) (push-phdr! sb5 1 5 0 rx-base rx-sz rx-sz 65536))
-                       ((sb7 !strbuf) (if has-rw (push-phdr! sb6 1 6 rw-fo rw-va rw-fsz rw-msz 65536) sb6))
-                       ((sb8 !strbuf) (push-phdr! sb7 1685382481 6 0 0 0 0 16))
-                       ((sb9 !strbuf) (lk-emit-placed! sb8 (car (cdr p-rx))))
-                       ((sb10 !strbuf) (lk-emit-placed! sb9 (car (cdr p-rw)))))
-                  (lk-apply-all-relas (strbuf-to-str sb10) all all pm gm)))))))))))
+         (if (or (fx< rw-end-fo 0) (fx> rw-end-fo (LK-MAX-IMAGE-BYTES))
+                 (fx< bss-end-va rx-base) (fx> (fx- bss-end-va rx-base) (fxshl (LK-MAX-IMAGE-BYTES) 1)))
+           (res/Err "linked ELF64 image exceeds size limit")
+           (match (lk-collect-globals all all pm (map))
+             ((res/Err m) (res/Err m))
+             ((res/Ok gm)
+              (let ((ent (map-get gm entry-sym)))
+                (if (null ent)
+                  (res/Err (cat "entry symbol not found: " entry-sym))
+                  (let* ((entry (car ent))
+                         (rx-sz (fx- rx-end-va rx-base))
+                         (rw-fsz (fx- rw-end-fo rw-fo))
+                         (rw-msz (fx- bss-end-va rw-va))
+                         (has-rw (fx> rw-msz 0))
+                         (nph (if has-rw 3 2))
+                         ((sb0 !strbuf) (strbuf-new (fx+ rw-end-fo 1024)))
+                         ((sb1 !strbuf) (push-elf-ident! sb0))
+                         ((sb2 !strbuf) (push-u32! (push-u16! (push-u16! sb1 2) 183) 1))
+                         ((sb3 !strbuf) (push-u64! (push-u64! (push-u64! sb2 entry) 64) 0))
+                         ((sb4 !strbuf) (push-u16! (push-u16! (push-u16! (push-u32! sb3 0) 64) 56) nph))
+                         ((sb5 !strbuf) (push-u16! (push-u16! (push-u16! sb4 0) 0) 0))
+                         ((sb6 !strbuf) (push-phdr! sb5 1 5 0 rx-base rx-sz rx-sz 65536))
+                         ((sb7 !strbuf) (if has-rw (push-phdr! sb6 1 6 rw-fo rw-va rw-fsz rw-msz 65536) sb6))
+                         ((sb8 !strbuf) (push-phdr! sb7 1685382481 6 0 0 0 0 16))
+                         ((sb9 !strbuf) (lk-emit-placed! sb8 (car (cdr p-rx))))
+                         ((sb10 !strbuf) (lk-emit-placed! sb9 (car (cdr p-rw))))
+                         (raw-img (strbuf-to-str sb10))
+                         (img-len (len raw-img)))
+                    (match (lk-plan-all-relas raw-img all all 0 pm gm nil)
+                      ((res/Err m) (res/Err m))
+                      ((res/Ok patches)
+                       (if (null patches)
+                         (res/Ok raw-img)
+                         (let* (((img-buf !u8-vec) (u8-vec-copy-str (u8-vec-make img-len 0) 0 raw-img))
+                                ((patched !u8-vec) (lk-write-patches! img-buf patches)))
+                           (res/Ok (bytes-from-tvec patched 0 img-len)))))))))))))))))
