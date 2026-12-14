@@ -623,7 +623,9 @@
 (def- cluster-start-retry ((nid i64) (port i64) (tries i64)) -> (pair cluster/ClusterNode i64) (!net !actors !try !dyn)
   (let ((r (xa-try (lambda () (cluster/cluster-start nid port)))))
     (cond
-      ((and (vecp r) (eq (at r 0) 'ok)) (cons (at r 1) port))
+      ((and (vecp r) (eq (at r 0) 'ok))
+       (let ((v (at r 1)))
+         (if (stringp v) (error v) (cons v port))))
       ((fx> tries 1) (cluster-start-retry nid (fx+ port 3) (fx- tries 1)))
       (t (cons (cluster/cluster-start nid port) port)))))
 

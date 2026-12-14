@@ -64,7 +64,9 @@
 (def- start ((nid i64) (port i64) (left i64)) -> (pair cluster/ClusterNode i64) (!io !net !actors !try !dyn)
   (let ((r (xa-try (lambda () (cluster/cluster-start nid port)))))
     (cond
-      ((eq (at r 0) 'ok) (cons (at r 1) port))
+      ((eq (at r 0) 'ok)
+       (let ((v (at r 1)))
+         (if (stringp v) (error v) (cons v port))))
       ((fx> left 0) (start nid (fx+ port 2) (fx- left 1)))
       (t (error "registry listen failed")))))
 

@@ -69,7 +69,7 @@
 (def- act-src () -> str
   (cat ";; Sum lo..hi into acc.\n"
        "(def worker-sum ((lo i64) (hi i64) (acc i64)) -> i64\n"
-       "  (if (fx> lo hi) acc (worker-sum (fx+ lo 1) hi (fx+ acc lo))))\n\n"
+       "  (if (fx> lo hi) acc (fx+ lo (worker-sum (fx+ lo 1) hi acc))))\n\n"
        ";; Receive a bound and send back the scaled sum.\n"
        "(def worker-loop ((parent pid) (scale i64)) !actors\n"
        "  (let ((n (recv)))\n"
@@ -483,19 +483,26 @@
         (chk t1 (cat "--acr without --check-contracts leaves contracts inert [" tag "]")
           (and (fx= (at x2 0) 0) (equal (s/trim (at x2 1)) "(42 -2 6 5 -2)\ncrasher=normal")) (both x2))))))
 
-;; Flag combinations that stay rejected: --trace, -g with --xao-cache, --acr-rt-qos with --xao-cache, and --acr --lib objects with --caps / -g.
+;; Flag combinations that stay rejected (--trace, --acr-rt-qos with --xao-cache, --acr --lib objects with --caps / -g),
+;; plus positive check that --acr -g --xao-cache builds and runs with DWARF on x86-64-linux.
 (def- fail-closed ((tly Tally) (ctx Ctx)) -> Tally (!io !fs !exec)
   (let* ((src (wp ctx "act.aln"))
+         (xbin (wp ctx "xao_g"))
+         (xr (sh/exec-timeout 120 nil
+               (list (at ctx 0) "--compiler" (at ctx 1) "--acr" "-g" "--xao-cache" (wp ctx "xao_g_cache")
+                     "--bin" xbin "--file" src) ""))
+         (xx (if (fx= (at xr 0) 0) (run-bin ctx nil xbin) xr))
+         (t1 (chk tly "--acr -g --xao-cache builds and runs (sum=2550)"
+               (and (fx= (at xr 0) 0) (fx= (at xx 0) 0) (equal (s/trim (at xx 1)) "sum=2550"))
+               (cat (both xr) " | " (both xx))))
          (cases (list (cons (list "--trace" "worker-sum" "--bin" (wp ctx "fc0")) "--acr does not support --trace")
-                      (cons (list "-g" "--xao-cache" (wp ctx "xao") "--bin" (wp ctx "fc1"))
-                            "-g is not supported with --xao-cache")
                       (cons (list "--acr-rt-qos" "--xao-cache" (wp ctx "xao") "--bin" (wp ctx "fc1b"))
                             "--acr-rt-qos cannot be combined with --xao-cache")
                       (cons (list "--lib" "--caps" "none" "--out-obj" (wp ctx "fc2.o"))
                             "does not support --caps (other than all), --check-contracts or -g")
                       (cons (list "--lib" "-g" "--out-obj" (wp ctx "fc3.o"))
                             "does not support --caps (other than all), --check-contracts or -g"))))
-    (fail-closed-loop tly ctx src cases)))
+    (fail-closed-loop t1 ctx src cases)))
 
 ;; Run each `(flags . expected-error)` fail-closed case.
 (def- fail-closed-loop ((tly Tally) (ctx Ctx) (src str) cases) -> Tally (!io !fs !exec)

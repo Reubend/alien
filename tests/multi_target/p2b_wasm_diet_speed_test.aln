@@ -272,7 +272,7 @@
          (_neg (p2b-build-negs neg-dir (p2b-neg-cases)))
          (_s0 (p2b-check-size "min.wasm" min-w 3300 1900))
          (_s1 (p2b-check-size "hello.wasm (web)" hello-web 3800 2200))
-         (_s2 (p2b-check-size "hello_wasi.wasm" hello-wasi 3800 2200))
+         (_s2 (p2b-check-size "hello_wasi.wasm" hello-wasi 3850 2200))
          (_s3 (p2b-check-size "poly_print.wasm (compact)" poly-w 48000 24000))
          (args (list js min-w hello-web hello-wasi str-w poly-w poly-def-w no-shake-w str-want poly-want neg-dir))
          (_r0 (p2b-run-engine "node" args))

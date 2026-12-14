@@ -2307,39 +2307,46 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// isolate runtime symbols in `"rtcall:T#K"` / `"rcc:T"` so they never collide with user AIR call ordinals.
 // local
 [[nodiscard]] AlVal xav_t2_step_call_tok(std::string arch, auto tgt, auto lbl_to_air, int64_t idx, auto tmap) {
-  const auto t1 = xav_t2_keep_call_tokens(arch, al_map_keys(tmap), tmap, AlMap{});
-  if (!al_is_str(tgt)) {
-    return t1;
-  } else if ((!(al_has(lbl_to_air, tgt))) && al_equal(tgt, "rt_f64_unbox")) {
-    const auto t1c = al_if(al_has(tmap, "hclean"), [&]() { return al_put(t1, "hclean", "1"); }, [&]() { return t1; });
-    const auto a0k = (al_equal(arch, "a64") ? "g:0" : "g:7");
-    const auto a0t = al_if(al_has(tmap, a0k), [&]() { return al_get(tmap, a0k); }, [&]() { return nullptr; });
-    if (al_is_str(a0t)) {
-      return al_put(t1c, "f:0", al_cat("(load ", a0t, " 3)"));
+  if (al_equal(arch, "x64") &&
+    al_is_str(tgt) &&
+    (!(al_has(lbl_to_air, tgt))) &&
+    al_equal(tgt, "rt_x64_wr_slow")) {
+    return al_put(al_del(tmap, "g:11"), "g:10", al_cat("inst:", al_str(idx)));
+  } else {
+    const auto t1 = xav_t2_keep_call_tokens(arch, al_map_keys(tmap), tmap, AlMap{});
+    if (!al_is_str(tgt)) {
+      return t1;
+    } else if ((!(al_has(lbl_to_air, tgt))) && al_equal(tgt, "rt_f64_unbox")) {
+      const auto t1c = al_if(al_has(tmap, "hclean"), [&]() { return al_put(t1, "hclean", "1"); }, [&]() { return t1; });
+      const auto a0k = (al_equal(arch, "a64") ? "g:0" : "g:7");
+      const auto a0t = al_if(al_has(tmap, a0k), [&]() { return al_get(tmap, a0k); }, [&]() { return nullptr; });
+      if (al_is_str(a0t)) {
+        return al_put(t1c, "f:0", al_cat("(load ", a0t, " 3)"));
+      } else {
+        const auto ck = "rcc:rt_f64_unbox";
+        const auto k = al_if(al_has(t1c, ck), [&]() { return al_get(t1c, ck); }, [&]() { return int64_t{0}; });
+        if (al_truthy(fixnump(k))) {
+          const auto ctok = al_cat("rtcall:rt_f64_unbox#", al_str(k));
+          return al_put(al_put(al_put(t1c, ck, al_fx_add(k, int64_t{1})), "f:0", ctok), "g:0", ctok);
+        } else {
+          const auto itok = al_cat("inst:", al_str(idx));
+          return al_put(al_put(al_put(t1c, ck, "?"), "f:0", itok), "g:0", itok);
+        }
+      }
     } else {
-      const auto ck = "rcc:rt_f64_unbox";
-      const auto k = al_if(al_has(t1c, ck), [&]() { return al_get(t1c, ck); }, [&]() { return int64_t{0}; });
+      const auto is_air = al_has(lbl_to_air, tgt);
+      const auto t1a = al_if(((!al_truthy(is_air)) && al_equal(tgt, "rt_w1d_vec_writable") && al_has(tmap, "hclean")), [&]() { return al_put(t1, "hclean", "1"); }, [&]() { return t1; });
+      const auto cname = al_if(al_truthy(is_air), [&]() { return al_get(lbl_to_air, tgt); }, [&]() { return tgt; });
+      const auto ck = al_cat((al_truthy(is_air) ? "cc:" : "rcc:"), cname);
+      const auto pfx = (al_truthy(is_air) ? "call:" : "rtcall:");
+      const auto k = al_if(al_has(t1a, ck), [&]() { return al_get(t1a, ck); }, [&]() { return int64_t{0}; });
       if (al_truthy(fixnump(k))) {
-        const auto ctok = al_cat("rtcall:rt_f64_unbox#", al_str(k));
-        return al_put(al_put(al_put(t1c, ck, al_fx_add(k, int64_t{1})), "f:0", ctok), "g:0", ctok);
+        const auto ctok = al_cat(pfx, cname, "#", al_str(k));
+        return al_put(al_put(al_put(t1a, ck, al_fx_add(k, int64_t{1})), "f:0", ctok), "g:0", ctok);
       } else {
         const auto itok = al_cat("inst:", al_str(idx));
-        return al_put(al_put(al_put(t1c, ck, "?"), "f:0", itok), "g:0", itok);
+        return al_put(al_put(al_put(t1a, ck, "?"), "f:0", itok), "g:0", itok);
       }
-    }
-  } else {
-    const auto is_air = al_has(lbl_to_air, tgt);
-    const auto t1a = al_if(((!al_truthy(is_air)) && al_equal(tgt, "rt_w1d_vec_writable") && al_has(tmap, "hclean")), [&]() { return al_put(t1, "hclean", "1"); }, [&]() { return t1; });
-    const auto cname = al_if(al_truthy(is_air), [&]() { return al_get(lbl_to_air, tgt); }, [&]() { return tgt; });
-    const auto ck = al_cat((al_truthy(is_air) ? "cc:" : "rcc:"), cname);
-    const auto pfx = (al_truthy(is_air) ? "call:" : "rtcall:");
-    const auto k = al_if(al_has(t1a, ck), [&]() { return al_get(t1a, ck); }, [&]() { return int64_t{0}; });
-    if (al_truthy(fixnump(k))) {
-      const auto ctok = al_cat(pfx, cname, "#", al_str(k));
-      return al_put(al_put(al_put(t1a, ck, al_fx_add(k, int64_t{1})), "f:0", ctok), "g:0", ctok);
-    } else {
-      const auto itok = al_cat("inst:", al_str(idx));
-      return al_put(al_put(al_put(t1a, ck, "?"), "f:0", itok), "g:0", itok);
     }
   }
 }

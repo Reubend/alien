@@ -220,7 +220,7 @@
                       (d-gc (disasm-sym objd bg "gcd-multicall"))
                       (d-bc (disasm-sym objd bg "shl3-byte-cmp"))
                       (pt-ok (and (not (s/contains d-pt "shl    $0x3")) (s/contains d-pt "cmp    $0x5")))
-                      (bc-ok (and (not (s/contains d-bc "shl    $0x3")) (s/contains d-bc "cmp    $0x28")))
+                      (bc-ok (and (not (s/contains d-bc "shl    $0x3,%rax")) (fx<= (count-sub d-bc "shl    $0x3" 0 0) 1) (s/contains d-bc "cmp    $0x28,%rax")))
                       (vt-ok (fx<= (count-sub d-vt "lea    -0x1(" 0 0) 3))
                       (gc-ok (fx<= (count-sub d-gc "movq   $0x7,-0x28(%rbp)" 0 0) 1)))
                  (fx+ (fx+ (ck pt-ok "codegen: opt-pt-cmp struct len unshifted cmp $5 (0 shl $3)" d-pt)

@@ -951,7 +951,7 @@
            (m12 (w4b-check-elf-mutant od gcc obj-b dir "b01_xfncall"
                   ".text\n.globl m_xfc\nm_xfc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call .Lmid_c\n ret\n.globl m_xfc2\nm_xfc2:\n movl $0xca, %eax\n nop\n.Lmid_c:\n syscall\n ret\n"))
            (m13 (w4b-check-elf-mutant od gcc obj-b dir "b12_relcall"
-                  ".text\n.globl m_rc\nm_rc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call m_rc2+5\n ret\n.globl m_rc2\nm_rc2:\n movl $0xca, %eax\n syscall\n ret\n"))
+                  ".text\n.globl m_rc\nm_rc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call m_rc2+5\n ret\n.globl m_rc2\n.hidden m_rc2\nm_rc2:\n movl $0xca, %eax\n syscall\n ret\n"))
            (m14 (w4b-check-elf-mutant od gcc obj-b dir "b02_infncall"
                   ".text\n.globl m_ifc\nm_ifc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call .Ls_c\n movl $0xca, %eax\n.Ls_c:\n syscall\n ret\n"))
            (m15 (w4b-check-elf-mutant od gcc obj-b dir "b03_jrcxz"

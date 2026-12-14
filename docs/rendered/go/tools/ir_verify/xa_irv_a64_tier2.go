@@ -1808,39 +1808,46 @@ func xavT2LblToAirMap(fents any, acc any) any {
 // isolate runtime symbols in `"rtcall:T#K"` / `"rcc:T"` so they never collide with user AIR call ordinals.
 // local
 func xavT2StepCallTok(arch string, tgt any, lblToAir any, idx int64, tmap any) any {
-	t1 := xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, map[any]any{})
-	if (!stringp(tgt)) {
-		return t1
-	} else if ((!(alHas(lblToAir, tgt))) && alEqual(tgt, "rt_f64_unbox")) {
-		t1c := func() any { if alHas(tmap, "hclean") { return alPut(t1, "hclean", "1") }; return t1 }()
-		a0k := func() any { if alEqual(arch, "a64") { return "g:0" }; return "g:7" }()
-		a0t := func() any { if alHas(tmap, a0k) { return alGet(tmap, a0k) }; return nil }()
-		if stringp(a0t) {
-			return alPut(t1c, "f:0", alCat("(load ", a0t, " 3)"))
+	if (alEqual(arch, "x64") &&
+		stringp(tgt) &&
+		(!(alHas(lblToAir, tgt))) &&
+		alEqual(tgt, "rt_x64_wr_slow")) {
+		return alPut(alDel(tmap, "g:11"), "g:10", alCat("inst:", alStr(idx)))
+	} else {
+		t1 := xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, map[any]any{})
+		if (!stringp(tgt)) {
+			return t1
+		} else if ((!(alHas(lblToAir, tgt))) && alEqual(tgt, "rt_f64_unbox")) {
+			t1c := func() any { if alHas(tmap, "hclean") { return alPut(t1, "hclean", "1") }; return t1 }()
+			a0k := func() any { if alEqual(arch, "a64") { return "g:0" }; return "g:7" }()
+			a0t := func() any { if alHas(tmap, a0k) { return alGet(tmap, a0k) }; return nil }()
+			if stringp(a0t) {
+				return alPut(t1c, "f:0", alCat("(load ", a0t, " 3)"))
+			} else {
+				ck := "rcc:rt_f64_unbox"
+				k := func() any { if alHas(t1c, ck) { return alGet(t1c, ck) }; return 0 }()
+				if alTruthy(fixnump(k)) {
+					ctok := alCat("rtcall:rt_f64_unbox#", alStr(k))
+					return alPut(alPut(alPut(t1c, ck, alWrap((k + 1))), "f:0", ctok), "g:0", ctok)
+				} else {
+					itok := alCat("inst:", alStr(idx))
+					return alPut(alPut(alPut(t1c, ck, "?"), "f:0", itok), "g:0", itok)
+				}
+			}
 		} else {
-			ck := "rcc:rt_f64_unbox"
-			k := func() any { if alHas(t1c, ck) { return alGet(t1c, ck) }; return 0 }()
+			isAir := alHas(lblToAir, tgt)
+			t1a := func() any { if ((!alTruthy(isAir)) && alEqual(tgt, "rt_w1d_vec_writable") && alHas(tmap, "hclean")) { return alPut(t1, "hclean", "1") }; return t1 }()
+			cname := func() any { if alTruthy(isAir) { return alGet(lblToAir, tgt) }; return tgt }()
+			ck := alCat(func() any { if alTruthy(isAir) { return "cc:" }; return "rcc:" }(), cname)
+			pfx := func() any { if alTruthy(isAir) { return "call:" }; return "rtcall:" }()
+			k := func() any { if alHas(t1a, ck) { return alGet(t1a, ck) }; return 0 }()
 			if alTruthy(fixnump(k)) {
-				ctok := alCat("rtcall:rt_f64_unbox#", alStr(k))
-				return alPut(alPut(alPut(t1c, ck, alWrap((k + 1))), "f:0", ctok), "g:0", ctok)
+				ctok := alCat(pfx, cname, "#", alStr(k))
+				return alPut(alPut(alPut(t1a, ck, alWrap((k + 1))), "f:0", ctok), "g:0", ctok)
 			} else {
 				itok := alCat("inst:", alStr(idx))
-				return alPut(alPut(alPut(t1c, ck, "?"), "f:0", itok), "g:0", itok)
+				return alPut(alPut(alPut(t1a, ck, "?"), "f:0", itok), "g:0", itok)
 			}
-		}
-	} else {
-		isAir := alHas(lblToAir, tgt)
-		t1a := func() any { if ((!alTruthy(isAir)) && alEqual(tgt, "rt_w1d_vec_writable") && alHas(tmap, "hclean")) { return alPut(t1, "hclean", "1") }; return t1 }()
-		cname := func() any { if alTruthy(isAir) { return alGet(lblToAir, tgt) }; return tgt }()
-		ck := alCat(func() any { if alTruthy(isAir) { return "cc:" }; return "rcc:" }(), cname)
-		pfx := func() any { if alTruthy(isAir) { return "call:" }; return "rtcall:" }()
-		k := func() any { if alHas(t1a, ck) { return alGet(t1a, ck) }; return 0 }()
-		if alTruthy(fixnump(k)) {
-			ctok := alCat(pfx, cname, "#", alStr(k))
-			return alPut(alPut(alPut(t1a, ck, alWrap((k + 1))), "f:0", ctok), "g:0", ctok)
-		} else {
-			itok := alCat("inst:", alStr(idx))
-			return alPut(alPut(alPut(t1a, ck, "?"), "f:0", itok), "g:0", itok)
 		}
 	}
 }

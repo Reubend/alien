@@ -205,7 +205,7 @@
        "        while (p < fend) {\n"
        "          instStarts.add(p - codeStart);\n"
        "          const op = b[p++];\n"
-       "          if (op===66) { if (sleb64() === -34359738368n) hh++; }\n"
+       "          if (op===66) { const v = sleb64(); if (v === -34359738368n || v === 34359738368n) hh++; }\n"
        "          else if (op===2||op===3||op===4||op===6) sleb64();\n"
        "          else if (op===7||op===8||op===9||op===12||op===13||op===16||op===18||op===24||op===210) uleb();\n"
        "          else if (op===14) { const n=uleb(); for(let k=0;k<=n;k++) uleb(); }\n"

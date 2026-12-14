@@ -1404,39 +1404,46 @@ private func xavT2LblToAirMap(_ fents: Any?, _ acc: Any?) -> Any? {
 /// `(load <arg0> 3)`, bind `f:0`/`g:0` to `"call:C#K"` for user AIR calls resolved via `lbl-to-air` (`"cc:C"`), and
 /// isolate runtime symbols in `"rtcall:T#K"` / `"rcc:T"` so they never collide with user AIR call ordinals.
 private func xavT2StepCallTok(_ arch: String, _ tgt: Any?, _ lblToAir: Any?, _ idx: Int64, _ tmap: Any?) -> Any? {
-    let t1 = xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, [:])
-    if !stringp(tgt) {
-        return t1
-    } else if (!(lblToAir.index(forKey: tgt) != nil) && tgt == "rt_f64_unbox") {
-        let t1c = ((tmap.index(forKey: "hclean") != nil) ? t1.merging(["hclean": "1"]) { _, new in new } : t1)
-        let a0k = (arch == "a64" ? "g:0" : "g:7")
-        let a0t = ((tmap.index(forKey: a0k) != nil) ? tmap[a0k] : nil)
-        if stringp(a0t) {
-            return t1c.merging(["f:0": "(load " + a0t + " 3)"]) { _, new in new }
+    if (arch == "x64" &&
+        stringp(tgt) &&
+        !(lblToAir.index(forKey: tgt) != nil) &&
+        tgt == "rt_x64_wr_slow") {
+        return (tmap.filter { $0.key != "g:11" }).merging(["g:10": "inst:" + String(idx)]) { _, new in new }
+    } else {
+        let t1 = xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, [:])
+        if !stringp(tgt) {
+            return t1
+        } else if (!(lblToAir.index(forKey: tgt) != nil) && tgt == "rt_f64_unbox") {
+            let t1c = ((tmap.index(forKey: "hclean") != nil) ? t1.merging(["hclean": "1"]) { _, new in new } : t1)
+            let a0k = (arch == "a64" ? "g:0" : "g:7")
+            let a0t = ((tmap.index(forKey: a0k) != nil) ? tmap[a0k] : nil)
+            if stringp(a0t) {
+                return t1c.merging(["f:0": "(load " + a0t + " 3)"]) { _, new in new }
+            } else {
+                let ck = "rcc:rt_f64_unbox"
+                let k = ((t1c.index(forKey: ck) != nil) ? t1c[ck] : 0)
+                if fixnump(k) != nil {
+                    let ctok = "rtcall:rt_f64_unbox#" + String(k)
+                    return ((t1c.merging([ck: k + 1]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
+                } else {
+                    let itok = "inst:" + String(idx)
+                    return ((t1c.merging([ck: "?"]) { _, new in new }).merging(["f:0": itok]) { _, new in new }).merging(["g:0": itok]) { _, new in new }
+                }
+            }
         } else {
-            let ck = "rcc:rt_f64_unbox"
-            let k = ((t1c.index(forKey: ck) != nil) ? t1c[ck] : 0)
+            let isAir = (lblToAir.index(forKey: tgt) != nil)
+            let t1a = ((!(isAir != nil) && tgt == "rt_w1d_vec_writable" && (tmap.index(forKey: "hclean") != nil)) ? t1.merging(["hclean": "1"]) { _, new in new } : t1)
+            let cname = (isAir != nil ? lblToAir[tgt] : tgt)
+            let ck = ((isAir != nil ? "cc:" : "rcc:")) + cname
+            let pfx = (isAir != nil ? "call:" : "rtcall:")
+            let k = ((t1a.index(forKey: ck) != nil) ? t1a[ck] : 0)
             if fixnump(k) != nil {
-                let ctok = "rtcall:rt_f64_unbox#" + String(k)
-                return ((t1c.merging([ck: k + 1]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
+                let ctok = pfx + cname + "#" + String(k)
+                return ((t1a.merging([ck: k + 1]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
             } else {
                 let itok = "inst:" + String(idx)
-                return ((t1c.merging([ck: "?"]) { _, new in new }).merging(["f:0": itok]) { _, new in new }).merging(["g:0": itok]) { _, new in new }
+                return ((t1a.merging([ck: "?"]) { _, new in new }).merging(["f:0": itok]) { _, new in new }).merging(["g:0": itok]) { _, new in new }
             }
-        }
-    } else {
-        let isAir = (lblToAir.index(forKey: tgt) != nil)
-        let t1a = ((!(isAir != nil) && tgt == "rt_w1d_vec_writable" && (tmap.index(forKey: "hclean") != nil)) ? t1.merging(["hclean": "1"]) { _, new in new } : t1)
-        let cname = (isAir != nil ? lblToAir[tgt] : tgt)
-        let ck = ((isAir != nil ? "cc:" : "rcc:")) + cname
-        let pfx = (isAir != nil ? "call:" : "rtcall:")
-        let k = ((t1a.index(forKey: ck) != nil) ? t1a[ck] : 0)
-        if fixnump(k) != nil {
-            let ctok = pfx + cname + "#" + String(k)
-            return ((t1a.merging([ck: k + 1]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
-        } else {
-            let itok = "inst:" + String(idx)
-            return ((t1a.merging([ck: "?"]) { _, new in new }).merging(["f:0": itok]) { _, new in new }).merging(["g:0": itok]) { _, new in new }
         }
     }
 }

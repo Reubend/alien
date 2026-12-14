@@ -1392,41 +1392,47 @@ def xav_t2_lbl_to_air_map(fents, acc):
 # isolate runtime symbols in `"rtcall:T#K"` / `"rcc:T"` so they never collide with user AIR call ordinals.
 # local
 def xav_t2_step_call_tok(arch: str, tgt, lbl_to_air, idx: int, tmap):
-    t1 = xav_t2_keep_call_tokens(arch, map_keys(tmap), tmap, {})
-    if (not stringp(tgt)):
-        return t1
-    elif ((not (tgt in lbl_to_air)) and al_equal(tgt, "rt_f64_unbox")):
-        t1c = (map_put(t1, "hclean", "1") if ("hclean" in tmap) else t1)
-        a0k = ("g:0" if al_equal(arch, "a64") else "g:7")
-        a0t = (tmap.get(a0k) if (a0k in tmap) else None)
-        if stringp(a0t):
-            return map_put(t1c, "f:0", ("(load " + a0t + " 3)"))
+    if (al_equal(arch, "x64") and
+        stringp(tgt) and
+        (not (tgt in lbl_to_air)) and
+        al_equal(tgt, "rt_x64_wr_slow")):
+        return map_put(map_del(tmap, "g:11"), "g:10", ("inst:" + str(idx)))
+    else:
+        t1 = xav_t2_keep_call_tokens(arch, map_keys(tmap), tmap, {})
+        if (not stringp(tgt)):
+            return t1
+        elif ((not (tgt in lbl_to_air)) and al_equal(tgt, "rt_f64_unbox")):
+            t1c = (map_put(t1, "hclean", "1") if ("hclean" in tmap) else t1)
+            a0k = ("g:0" if al_equal(arch, "a64") else "g:7")
+            a0t = (tmap.get(a0k) if (a0k in tmap) else None)
+            if stringp(a0t):
+                return map_put(t1c, "f:0", ("(load " + a0t + " 3)"))
+            else:
+                ck = "rcc:rt_f64_unbox"
+                k = (t1c.get(ck) if (ck in t1c) else 0)
+                if al_truthy(fixnump(k)):
+                    ctok = ("rtcall:rt_f64_unbox#" + str(k))
+                    return map_put(map_put(map_put(t1c, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
+                else:
+                    itok = ("inst:" + str(idx))
+                    return map_put(map_put(map_put(t1c, ck, "?"), "f:0", itok), "g:0", itok)
         else:
-            ck = "rcc:rt_f64_unbox"
-            k = (t1c.get(ck) if (ck in t1c) else 0)
+            is_air = al_bool((tgt in lbl_to_air))
+            t1a = (
+                map_put(t1, "hclean", "1")
+                if ((not al_truthy(is_air)) and al_equal(tgt, "rt_w1d_vec_writable") and ("hclean" in tmap))
+                else t1
+            )
+            cname = (lbl_to_air.get(tgt) if al_truthy(is_air) else tgt)
+            ck = (("cc:" if al_truthy(is_air) else "rcc:") + cname)
+            pfx = ("call:" if al_truthy(is_air) else "rtcall:")
+            k = (t1a.get(ck) if (ck in t1a) else 0)
             if al_truthy(fixnump(k)):
-                ctok = ("rtcall:rt_f64_unbox#" + str(k))
-                return map_put(map_put(map_put(t1c, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
+                ctok = (pfx + cname + "#" + str(k))
+                return map_put(map_put(map_put(t1a, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
             else:
                 itok = ("inst:" + str(idx))
-                return map_put(map_put(map_put(t1c, ck, "?"), "f:0", itok), "g:0", itok)
-    else:
-        is_air = al_bool((tgt in lbl_to_air))
-        t1a = (
-            map_put(t1, "hclean", "1")
-            if ((not al_truthy(is_air)) and al_equal(tgt, "rt_w1d_vec_writable") and ("hclean" in tmap))
-            else t1
-        )
-        cname = (lbl_to_air.get(tgt) if al_truthy(is_air) else tgt)
-        ck = (("cc:" if al_truthy(is_air) else "rcc:") + cname)
-        pfx = ("call:" if al_truthy(is_air) else "rtcall:")
-        k = (t1a.get(ck) if (ck in t1a) else 0)
-        if al_truthy(fixnump(k)):
-            ctok = (pfx + cname + "#" + str(k))
-            return map_put(map_put(map_put(t1a, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
-        else:
-            itok = ("inst:" + str(idx))
-            return map_put(map_put(map_put(t1a, ck, "?"), "f:0", itok), "g:0", itok)
+                return map_put(map_put(map_put(t1a, ck, "?"), "f:0", itok), "g:0", itok)
 
 # Decode ARM64 8-bit VFP `fmov` immediate `imm8` into its exact 64-bit IEEE-754 decimal bit string.
 # local

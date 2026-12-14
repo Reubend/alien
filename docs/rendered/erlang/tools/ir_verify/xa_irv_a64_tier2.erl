@@ -1789,71 +1789,78 @@ xav_t2_lbl_to_air_map(Fents, Acc) ->
 % local
 % -spec xav_t2_step_call_tok(string(), any(), any(), integer(), any()) -> any().
 xav_t2_step_call_tok(Arch, Tgt, LblToAir, Idx, Tmap) ->
-    T1 = xav_t2_keep_call_tokens(Arch, maps:keys(Tmap), Tmap, #{}),
-    case (not is_list(Tgt)) of
-        true -> T1;
-        false -> case ((not maps:is_key(Tgt, LblToAir)) andalso (Tgt =:= "rt_f64_unbox")) of
-            true -> T1c = case maps:is_key("hclean", Tmap) of
-                true -> al_put(T1, "hclean", "1");
-                false -> T1
-            end,
-            A0k = case (Arch =:= "a64") of
-                true -> "g:0";
-                false -> "g:7"
-            end,
-            A0t = case maps:is_key(A0k, Tmap) of
-                true -> maps:get(A0k, Tmap, nil);
-                false -> nil
-            end,
-            case is_list(A0t) of
-                true -> al_put(T1c, "f:0", ("(load " ++ A0t ++ " 3)"));
-                false ->
-                    Ck = "rcc:rt_f64_unbox",
-                    K = case maps:is_key(Ck, T1c) of
-                        true -> maps:get(Ck, T1c, nil);
-                        false -> 0
+    case ((Arch =:= "x64") andalso
+        is_list(Tgt) andalso
+        (not maps:is_key(Tgt, LblToAir)) andalso
+        (Tgt =:= "rt_x64_wr_slow")) of
+        true -> al_put(maps:remove("g:11", Tmap), "g:10", ("inst:" ++ al_str(Idx)));
+        false ->
+            T1 = xav_t2_keep_call_tokens(Arch, maps:keys(Tmap), Tmap, #{}),
+            case (not is_list(Tgt)) of
+                true -> T1;
+                false -> case ((not maps:is_key(Tgt, LblToAir)) andalso (Tgt =:= "rt_f64_unbox")) of
+                    true -> T1c = case maps:is_key("hclean", Tmap) of
+                        true -> al_put(T1, "hclean", "1");
+                        false -> T1
                     end,
-                    case al_truthy(fixnump(K)) of
-                        true ->
-                            Ctok = ("rtcall:rt_f64_unbox#" ++ al_str(K)),
-                            al_put(al_put(al_put(T1c, Ck, al_wrap((K + 1))), "f:0", Ctok), "g:0", Ctok);
+                    A0k = case (Arch =:= "a64") of
+                        true -> "g:0";
+                        false -> "g:7"
+                    end,
+                    A0t = case maps:is_key(A0k, Tmap) of
+                        true -> maps:get(A0k, Tmap, nil);
+                        false -> nil
+                    end,
+                    case is_list(A0t) of
+                        true -> al_put(T1c, "f:0", ("(load " ++ A0t ++ " 3)"));
                         false ->
-                            Itok = ("inst:" ++ al_str(Idx)),
-                            al_put(al_put(al_put(T1c, Ck, "?"), "f:0", Itok), "g:0", Itok)
-                    end
-            end;
-            false -> IsAir = maps:is_key(Tgt, LblToAir),
-            T1a = case ((not al_truthy(IsAir)) andalso
-                (Tgt =:= "rt_w1d_vec_writable") andalso
-                maps:is_key("hclean", Tmap)) of
-                true -> al_put(T1, "hclean", "1");
-                false -> T1
-            end,
-            Cname = case al_truthy(IsAir) of
-                true -> maps:get(Tgt, LblToAir, nil);
-                false -> Tgt
-            end,
-            Ck_1 = (case al_truthy(IsAir) of
+                            Ck = "rcc:rt_f64_unbox",
+                            K = case maps:is_key(Ck, T1c) of
+                                true -> maps:get(Ck, T1c, nil);
+                                false -> 0
+                            end,
+                            case al_truthy(fixnump(K)) of
+                                true ->
+                                    Ctok = ("rtcall:rt_f64_unbox#" ++ al_str(K)),
+                                    al_put(al_put(al_put(T1c, Ck, al_wrap((K + 1))), "f:0", Ctok), "g:0", Ctok);
+                                false ->
+                                    Itok = ("inst:" ++ al_str(Idx)),
+                                    al_put(al_put(al_put(T1c, Ck, "?"), "f:0", Itok), "g:0", Itok)
+                            end
+                    end;
+                    false -> IsAir = maps:is_key(Tgt, LblToAir),
+                    T1a = case ((not al_truthy(IsAir)) andalso
+                        (Tgt =:= "rt_w1d_vec_writable") andalso
+                        maps:is_key("hclean", Tmap)) of
+                        true -> al_put(T1, "hclean", "1");
+                        false -> T1
+                    end,
+                    Cname = case al_truthy(IsAir) of
+                        true -> maps:get(Tgt, LblToAir, nil);
+                        false -> Tgt
+                    end,
+                    Ck_1 = (case al_truthy(IsAir) of
     true -> "cc:";
     false -> "rcc:"
 end ++ Cname),
-            Pfx = case al_truthy(IsAir) of
-                true -> "call:";
-                false -> "rtcall:"
-            end,
-            K_1 = case maps:is_key(Ck_1, T1a) of
-                true -> maps:get(Ck_1, T1a, nil);
-                false -> 0
-            end,
-            case al_truthy(fixnump(K_1)) of
-                true ->
-                    Ctok_1 = (Pfx ++ Cname ++ "#" ++ al_str(K_1)),
-                    al_put(al_put(al_put(T1a, Ck_1, al_wrap((K_1 + 1))), "f:0", Ctok_1), "g:0", Ctok_1);
-                false ->
-                    Itok_1 = ("inst:" ++ al_str(Idx)),
-                    al_put(al_put(al_put(T1a, Ck_1, "?"), "f:0", Itok_1), "g:0", Itok_1)
+                    Pfx = case al_truthy(IsAir) of
+                        true -> "call:";
+                        false -> "rtcall:"
+                    end,
+                    K_1 = case maps:is_key(Ck_1, T1a) of
+                        true -> maps:get(Ck_1, T1a, nil);
+                        false -> 0
+                    end,
+                    case al_truthy(fixnump(K_1)) of
+                        true ->
+                            Ctok_1 = (Pfx ++ Cname ++ "#" ++ al_str(K_1)),
+                            al_put(al_put(al_put(T1a, Ck_1, al_wrap((K_1 + 1))), "f:0", Ctok_1), "g:0", Ctok_1);
+                        false ->
+                            Itok_1 = ("inst:" ++ al_str(Idx)),
+                            al_put(al_put(al_put(T1a, Ck_1, "?"), "f:0", Itok_1), "g:0", Itok_1)
+                    end
+                end
             end
-        end
     end.
 
 %% Decode ARM64 8-bit VFP `fmov` immediate `imm8` into its exact 64-bit IEEE-754 decimal bit string.

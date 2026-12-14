@@ -1574,43 +1574,50 @@ function xavT2LblToAirMap(fents: unknown, acc: unknown): unknown {
  */
 // local
 function xavT2StepCallTok(arch: string, tgt: unknown, lblToAir: unknown, idx: bigint, tmap: unknown): unknown {
-  const t1 = xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, new Map());
-  if ((!stringp(tgt))) {
-    return t1;
-  } else if (((!lblToAir.has(tgt)) && al_equal(tgt, "rt_f64_unbox"))) {
-    const t1c = (tmap.has("hclean") ? mapPut(t1, "hclean", "1") : t1);
-    const a0k = (al_equal(arch, "a64") ? "g:0" : "g:7");
-    const a0t = (tmap.has(a0k) ? (tmap.get(a0k) ?? null) : null);
-    if (stringp(a0t)) {
-      return mapPut(t1c, "f:0", ("(load " + a0t + " 3)"));
+  if ((al_equal(arch, "x64") &&
+    stringp(tgt) &&
+    (!lblToAir.has(tgt)) &&
+    al_equal(tgt, "rt_x64_wr_slow"))) {
+    return mapPut(mapDel(tmap, "g:11"), "g:10", ("inst:" + al_str(idx)));
+  } else {
+    const t1 = xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, new Map());
+    if ((!stringp(tgt))) {
+      return t1;
+    } else if (((!lblToAir.has(tgt)) && al_equal(tgt, "rt_f64_unbox"))) {
+      const t1c = (tmap.has("hclean") ? mapPut(t1, "hclean", "1") : t1);
+      const a0k = (al_equal(arch, "a64") ? "g:0" : "g:7");
+      const a0t = (tmap.has(a0k) ? (tmap.get(a0k) ?? null) : null);
+      if (stringp(a0t)) {
+        return mapPut(t1c, "f:0", ("(load " + a0t + " 3)"));
+      } else {
+        const ck = "rcc:rt_f64_unbox";
+        const k = (t1c.has(ck) ? (t1c.get(ck) ?? null) : 0n);
+        if (al_truthy(fixnump(k))) {
+          const ctok = ("rtcall:rt_f64_unbox#" + al_str(k));
+          return mapPut(mapPut(mapPut(t1c, ck, al_wrap((k + 1n))), "f:0", ctok), "g:0", ctok);
+        } else {
+          const itok = ("inst:" + al_str(idx));
+          return mapPut(mapPut(mapPut(t1c, ck, "?"), "f:0", itok), "g:0", itok);
+        }
+      }
     } else {
-      const ck = "rcc:rt_f64_unbox";
-      const k = (t1c.has(ck) ? (t1c.get(ck) ?? null) : 0n);
+      const isAir = al_bool(lblToAir.has(tgt));
+      const t1a = (
+        ((!al_truthy(isAir)) && al_equal(tgt, "rt_w1d_vec_writable") && tmap.has("hclean"))
+          ? mapPut(t1, "hclean", "1")
+          : t1
+      );
+      const cname = (al_truthy(isAir) ? (lblToAir.get(tgt) ?? null) : tgt);
+      const ck = ((al_truthy(isAir) ? "cc:" : "rcc:") + cname);
+      const pfx = (al_truthy(isAir) ? "call:" : "rtcall:");
+      const k = (t1a.has(ck) ? (t1a.get(ck) ?? null) : 0n);
       if (al_truthy(fixnump(k))) {
-        const ctok = ("rtcall:rt_f64_unbox#" + al_str(k));
-        return mapPut(mapPut(mapPut(t1c, ck, al_wrap((k + 1n))), "f:0", ctok), "g:0", ctok);
+        const ctok = (pfx + cname + "#" + al_str(k));
+        return mapPut(mapPut(mapPut(t1a, ck, al_wrap((k + 1n))), "f:0", ctok), "g:0", ctok);
       } else {
         const itok = ("inst:" + al_str(idx));
-        return mapPut(mapPut(mapPut(t1c, ck, "?"), "f:0", itok), "g:0", itok);
+        return mapPut(mapPut(mapPut(t1a, ck, "?"), "f:0", itok), "g:0", itok);
       }
-    }
-  } else {
-    const isAir = al_bool(lblToAir.has(tgt));
-    const t1a = (
-      ((!al_truthy(isAir)) && al_equal(tgt, "rt_w1d_vec_writable") && tmap.has("hclean"))
-        ? mapPut(t1, "hclean", "1")
-        : t1
-    );
-    const cname = (al_truthy(isAir) ? (lblToAir.get(tgt) ?? null) : tgt);
-    const ck = ((al_truthy(isAir) ? "cc:" : "rcc:") + cname);
-    const pfx = (al_truthy(isAir) ? "call:" : "rtcall:");
-    const k = (t1a.has(ck) ? (t1a.get(ck) ?? null) : 0n);
-    if (al_truthy(fixnump(k))) {
-      const ctok = (pfx + cname + "#" + al_str(k));
-      return mapPut(mapPut(mapPut(t1a, ck, al_wrap((k + 1n))), "f:0", ctok), "g:0", ctok);
-    } else {
-      const itok = ("inst:" + al_str(idx));
-      return mapPut(mapPut(mapPut(t1a, ck, "?"), "f:0", itok), "g:0", itok);
     }
   }
 }

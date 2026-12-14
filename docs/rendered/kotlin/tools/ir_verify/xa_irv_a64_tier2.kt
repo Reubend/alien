@@ -1623,42 +1623,46 @@ private fun xavT2LblToAirMap(fents: Any?, acc: Any?): Any? {
 // `(load <arg0> 3)`, bind `f:0`/`g:0` to `"call:C#K"` for user AIR calls resolved via `lbl-to-air` (`"cc:C"`), and
 // isolate runtime symbols in `"rtcall:T#K"` / `"rcc:T"` so they never collide with user AIR call ordinals.
 private fun xavT2StepCallTok(arch: String, tgt: Any?, lblToAir: Any?, idx: Long, tmap: Any?): Any? {
-    val t1 = xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, emptyMap())
-    when {
-        !stringp(tgt) -> {
-            return t1
-        }
-        (!lblToAir.containsKey(tgt) && tgt == "rt_f64_unbox") -> {
-            val t1c = if (tmap.containsKey("hclean")) (t1 + ("hclean" to "1")) else t1
-            val a0k = if (arch == "a64") "g:0" else "g:7"
-            val a0t = if (tmap.containsKey(a0k)) tmap[a0k] else null
-            if (stringp(a0t)) {
-                return (t1c + ("f:0" to "(load " + a0t + " 3)"))
-            } else {
-                val ck = "rcc:rt_f64_unbox"
-                val k = if (t1c.containsKey(ck)) t1c[ck] else 0L
-                if (fixnump(k) != null) {
-                    val ctok = "rtcall:rt_f64_unbox#" + k.toString()
-                    return (((t1c + (ck to k + 1L)) + ("f:0" to ctok)) + ("g:0" to ctok))
+    if (arch == "x64" && stringp(tgt) && !lblToAir.containsKey(tgt) && tgt == "rt_x64_wr_slow") {
+        return ((tmap - "g:11") + ("g:10" to "inst:" + idx.toString()))
+    } else {
+        val t1 = xavT2KeepCallTokens(arch, mapKeys(tmap), tmap, emptyMap())
+        when {
+            !stringp(tgt) -> {
+                return t1
+            }
+            (!lblToAir.containsKey(tgt) && tgt == "rt_f64_unbox") -> {
+                val t1c = if (tmap.containsKey("hclean")) (t1 + ("hclean" to "1")) else t1
+                val a0k = if (arch == "a64") "g:0" else "g:7"
+                val a0t = if (tmap.containsKey(a0k)) tmap[a0k] else null
+                if (stringp(a0t)) {
+                    return (t1c + ("f:0" to "(load " + a0t + " 3)"))
                 } else {
-                    val itok = "inst:" + idx.toString()
-                    return (((t1c + (ck to "?")) + ("f:0" to itok)) + ("g:0" to itok))
+                    val ck = "rcc:rt_f64_unbox"
+                    val k = if (t1c.containsKey(ck)) t1c[ck] else 0L
+                    if (fixnump(k) != null) {
+                        val ctok = "rtcall:rt_f64_unbox#" + k.toString()
+                        return (((t1c + (ck to k + 1L)) + ("f:0" to ctok)) + ("g:0" to ctok))
+                    } else {
+                        val itok = "inst:" + idx.toString()
+                        return (((t1c + (ck to "?")) + ("f:0" to itok)) + ("g:0" to itok))
+                    }
                 }
             }
-        }
-        else -> {
-            val isAir = lblToAir.containsKey(tgt)
-            val t1a = if (!(isAir != null) && tgt == "rt_w1d_vec_writable" && tmap.containsKey("hclean")) (t1 + ("hclean" to "1")) else t1
-            val cname = if (isAir != null) lblToAir[tgt] else tgt
-            val ck = (if (isAir != null) "cc:" else "rcc:") + cname
-            val pfx = if (isAir != null) "call:" else "rtcall:"
-            val k = if (t1a.containsKey(ck)) t1a[ck] else 0L
-            if (fixnump(k) != null) {
-                val ctok = pfx + cname + "#" + k.toString()
-                return (((t1a + (ck to k + 1L)) + ("f:0" to ctok)) + ("g:0" to ctok))
-            } else {
-                val itok = "inst:" + idx.toString()
-                return (((t1a + (ck to "?")) + ("f:0" to itok)) + ("g:0" to itok))
+            else -> {
+                val isAir = lblToAir.containsKey(tgt)
+                val t1a = if (!(isAir != null) && tgt == "rt_w1d_vec_writable" && tmap.containsKey("hclean")) (t1 + ("hclean" to "1")) else t1
+                val cname = if (isAir != null) lblToAir[tgt] else tgt
+                val ck = (if (isAir != null) "cc:" else "rcc:") + cname
+                val pfx = if (isAir != null) "call:" else "rtcall:"
+                val k = if (t1a.containsKey(ck)) t1a[ck] else 0L
+                if (fixnump(k) != null) {
+                    val ctok = pfx + cname + "#" + k.toString()
+                    return (((t1a + (ck to k + 1L)) + ("f:0" to ctok)) + ("g:0" to ctok))
+                } else {
+                    val itok = "inst:" + idx.toString()
+                    return (((t1a + (ck to "?")) + ("f:0" to itok)) + ("g:0" to itok))
+                }
             }
         }
     }

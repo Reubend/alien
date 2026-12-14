@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 204 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 209 fns, 0 structs | 3 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2302,12 +2302,81 @@ fn xa_obj_wasm_dw_name_fins(dlocs: Val, vmap: Val, lmap: Val, np: Val, m: Val) -
     }
 }
 
-/// Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
-/// bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
+/// Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`.
 // local
-fn xa_obj_wasm_dw_var_dies(dlocs: Val, vmap: Val, lvt: Val, lmap: Val, luse: Val, np: Val, ty_map: Val, stmts: Val, low: Val, sz: Val, name_fins: Val, seen: Val, st: Val, acc: Val) -> Val {
+fn xa_obj_wasm_dw_inl_ranges(nodes: Val, abs_map: Val, acc: Val) -> Val {
+    if nodes.is_none() {
+        acc
+    } else {
+        let nd = head(nodes);
+        let aoff = abs_map.get(al_at(nd, 0));
+        let lo = al_at(nd, 3);
+        let hi = al_at(nd, 4);
+        xa_obj_wasm_dw_inl_ranges(tail(nodes), abs_map, (if (numberp(aoff) && (lo < hi)) { cons(cons(lo, hi), acc) } else { acc }))
+    }
+}
+
+/// True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`.
+// local
+fn xa_obj_wasm_dw_overlaps_p(lo: Val, hi: Val, ranges: Val) -> Val {
+    if ranges.is_none() {
+        None
+    } else if ((lo < tail(head(ranges))) && (head(head(ranges)) < hi)) {
+        true
+    } else {
+        xa_obj_wasm_dw_overlaps_p(lo, hi, tail(ranges))
+    }
+}
+
+/// Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+/// match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
+// local
+fn xa_obj_wasm_dw_blk_add_eq(lo: Val, hi: Val, vdie: Val, blks: Val, acc: Val) -> Val {
+    if blks.is_none() {
+        None
+    } else if ((nth(0, head(blks)) == lo) && (nth(1, head(blks)) == hi)) {
+        xa_rev_prepend(acc, cons(cons(lo, cons(hi, cons(vdie, tail(tail(head(blks)))))), tail(blks)))
+    } else {
+        xa_obj_wasm_dw_blk_add_eq(lo, hi, vdie, tail(blks), cons(head(blks), acc))
+    }
+}
+
+/// True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`.
+// local
+fn xa_obj_wasm_dw_blk_overlaps_p(lo: Val, hi: Val, blks: Val) -> Val {
+    if blks.is_none() {
+        None
+    } else if ((lo < nth(1, head(blks))) && (nth(0, head(blks)) < hi)) {
+        true
+    } else {
+        xa_obj_wasm_dw_blk_overlaps_p(lo, hi, tail(blks))
+    }
+}
+
+/// Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes.
+// local
+fn xa_obj_wasm_dw_emit_blks(blks: Val, acc: Val) -> Val {
+    if blks.is_none() {
+        xa_dw_join(reverse(acc))
+    } else {
+        let b = head(blks);
+        let lo = nth(0, b);
+        let hi = nth(1, b);
+        let vs = xa_dw_join(reverse(tail(tail(b))));
+        xa_obj_wasm_dw_emit_blks(tail(blks), cons(
+            xa_dw_join(vec![xa_dw_u8(13), xa_dw_u32(lo), xa_dw_u32(al_wrap((hi - lo))), vs, xa_dw_u8(0)]),
+            acc
+        ))
+    }
+}
+
+/// Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+/// bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+/// or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+// local
+fn xa_obj_wasm_dw_var_dies(dlocs: Val, vmap: Val, lvt: Val, lmap: Val, luse: Val, np: Val, ty_map: Val, stmts: Val, low: Val, sz: Val, name_fins: Val, inl_ranges: Val, seen: Val, st: Val, acc: Val, blks: Val) -> Val {
     if dlocs.is_none() {
-        cons(xa_dw_join(reverse(acc)), st)
+        cons(xa_dw_join(vec![xa_dw_join(reverse(acc)), xa_obj_wasm_dw_emit_blks(reverse(blks), None)]), st)
     } else {
         let d = head(dlocs);
         let vnm = al_at(d, 0);
@@ -2321,7 +2390,7 @@ fn xa_obj_wasm_dw_var_dies(dlocs: Val, vmap: Val, lvt: Val, lmap: Val, luse: Val
             al_at(d, 3)
         };
         if fin.is_none() {
-            xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, seen, st, acc)
+            xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks)
         } else {
             let f0 = (if numberp(dsrc) { xa_dws_src_file(dsrc) } else { 1 });
             let l0 = (if numberp(dsrc) { xa_dws_src_line(dsrc) } else { 1 });
@@ -2333,8 +2402,11 @@ fn xa_obj_wasm_dw_var_dies(dlocs: Val, vmap: Val, lvt: Val, lmap: Val, luse: Val
             } else {
                 None
             };
-            if (al_truthy(&(shad_p)) && sp.is_none()) {
-                xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, seen, st, acc)
+            let abs_lo = (if sp.is_none() { 0 } else { al_wrap((low + head(sp))) });
+            let abs_hi = (if sp.is_none() { 0 } else { al_wrap((low + tail(sp))) });
+            if (al_truthy(&(shad_p)) &&
+                (sp.is_none() || al_truthy(&(xa_obj_wasm_dw_overlaps_p(abs_lo, abs_hi, inl_ranges))))) {
+                xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks)
             } else {
                 let sr = xa_dw_strtab_add(vnm, st);
                 let tk = xa_obj_wasm_dw_vty(vty, (if mapp(lvt) { lvt.get(ssa) } else { None }));
@@ -2350,20 +2422,18 @@ fn xa_obj_wasm_dw_var_dies(dlocs: Val, vmap: Val, lvt: Val, lmap: Val, luse: Val
                         xa_obj_wasm_dw_loc_expr(fin)
                     ]
                 );
-                let die = if al_truthy(&(shad_p)) {
-                    xa_dw_join(
-                        vec![
-                            xa_dw_u8(13),
-                            xa_dw_u32(al_wrap((low + head(sp)))),
-                            xa_dw_u32(al_wrap((tail(sp) - head(sp)))),
-                            vdie,
-                            xa_dw_u8(0)
-                        ]
-                    )
+                if (!al_truthy(&(shad_p))) {
+                    xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, map_put(seen, vnm, true), tail(sr), cons(vdie, acc), blks)
                 } else {
-                    vdie
-                };
-                xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, map_put(seen, vnm, true), tail(sr), cons(die, acc))
+                    let merged = xa_obj_wasm_dw_blk_add_eq(abs_lo, abs_hi, vdie, blks, None);
+                    if (!merged.is_none()) {
+                        xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, tail(sr), acc, merged)
+                    } else if al_truthy(&(xa_obj_wasm_dw_blk_overlaps_p(abs_lo, abs_hi, blks))) {
+                        xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks)
+                    } else {
+                        xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, tail(sr), acc, cons(vec![abs_lo, abs_hi, vdie], blks))
+                    }
+                }
             }
         }
     }
@@ -2393,6 +2463,8 @@ fn xa_obj_wasm_dw_sub_dies(subs: Val, funs: Val, ftypes: Val, dbg_vmaps: Val, in
         } else {
             xa_obj_wasm_dw_param_dies(pnames, pv, 0, ty_map, tail(sr), None)
         };
+        let inls = (if mapp(inlm) { inlm.get(low) } else { None });
+        let inl_ranges = (if inls.is_none() { None } else { xa_obj_wasm_dw_inl_ranges(inls, abs_map, None) });
         let dlocs = (if (vecp(vmr) && (vmr.len() > 3)) { al_at(vmr, 3) } else { None });
         let nfins = if dlocs.is_none() {
             None
@@ -2402,9 +2474,8 @@ fn xa_obj_wasm_dw_sub_dies(subs: Val, funs: Val, ftypes: Val, dbg_vmaps: Val, in
         let vr = if dlocs.is_none() {
             cons("", tail(pr))
         } else {
-            xa_obj_wasm_dw_var_dies(dlocs, al_at(vmr, 0), al_at(vmr, 1), lmap, luse, np, ty_map, stmts, low, sz, nfins, HashMap::new(), tail(pr), None)
+            xa_obj_wasm_dw_var_dies(dlocs, al_at(vmr, 0), al_at(vmr, 1), lmap, luse, np, ty_map, stmts, low, sz, nfins, inl_ranges, HashMap::new(), tail(pr), None, None)
         };
-        let inls = (if mapp(inlm) { inlm.get(low) } else { None });
         let ib = (if inls.is_none() { "" } else { xa_obj_wasm_dw_inl_dies(inls, abs_map, None) });
         let kids = xa_dw_join(vec![head(pr), head(vr), ib]);
         let has_kids = (kids.len() > 0);

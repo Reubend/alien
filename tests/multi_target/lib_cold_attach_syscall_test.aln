@@ -74,7 +74,7 @@
     "#include <sys/mman.h>\n#include <sys/resource.h>\n#include <sys/wait.h>\n#include \"lca.h\"\n"
     "#define CHECK(c, m) do { if (!(c)) { fprintf(stderr, \"FAIL %s:%d\\n\", m, __LINE__); return 1; } } while (0)\n"
     "static int check_ovf(void) {\n"
-    "  int64_t r = lib_rec(500000); const char *e = alien_last_error();\n"
+    "  int64_t r = lib_rec(3000000); const char *e = alien_last_error();\n"
     "  return (r == 0 && e && strstr(e, \"Stack overflow\") != NULL);\n}\n"
     "typedef struct { int shallow; int ok; unsigned char *canary; size_t clen; } WA;\n"
     "static void *w_fn(void *p) {\n"
@@ -85,7 +85,7 @@
     "  w->ok = (s == 5 && r1 == w->shallow && ov && r2 == w->shallow && e2 == NULL && cok && drc == 0);\n"
     "  return NULL;\n}\n"
     "static void *w_tiny16k(void *p) {\n"
-    "  WA *w = (WA *)p; int64_t r = lib_rec(500000); const char *e = alien_last_error();\n"
+    "  WA *w = (WA *)p; int64_t r = lib_rec(3000000); const char *e = alien_last_error();\n"
     "  int cok = 1; for (size_t i = 0; i < w->clen; i++) if (w->canary[i] != 0xA5) { cok = 0; break; }\n"
     "  int drc = alien_lib_thread_detach();\n"
     "  w->ok = (r == 0 && e != NULL && cok && drc == 0); return NULL;\n}\n"
@@ -98,7 +98,7 @@
     "  int st = 0; waitpid(pid, &st, 0); *(int *)p = (WIFEXITED(st) && WEXITSTATUS(st) == 0); return NULL;\n}\n"
     "static volatile int g_alt_rejected = 0;\n"
     "static void on_usr1(int s) {\n"
-    "  (void)s; int64_t r = lib_rec(500000); const char *e = alien_last_error();\n"
+    "  (void)s; int64_t r = lib_rec(3000000); const char *e = alien_last_error();\n"
     "  g_alt_rejected = (r == 0 && e != NULL) ? 1 : 0;\n}\n"
     "static ucontext_t g_mc, g_cc; static int64_t g_co_r = -1; static const char *g_co_e = NULL;\n"
     "static void co_entry(void) { g_co_r = lib_rec(5000000); g_co_e = alien_last_error(); }\n"))
@@ -196,7 +196,7 @@
     "    int (*sd_fn)(void) = dlsym(h, \"alien_lib_shutdown\");\n"
     "    if (init_fn() != 0 || sum_fn(5) != 5) return 20 + c;\n"
     "    uint64_t rid = 0; if (res_fn(4096, &rid) != 0 || rel_fn(rid) != 0) return 30 + c;\n"
-    "    if (rec_fn(500000) != 0 || !err_fn()) return 40 + c;\n"
+    "    if (rec_fn(3000000) != 0 || !err_fn()) return 40 + c;\n"
     "    if (det_fn() != 0 || sd_fn() != 0 || dlclose(h) != 0) return 50 + c;\n  }\n"
     "  return 0;\n}\n"))
 
@@ -222,7 +222,7 @@
     "int main(void) {\n"
     "  if (alien_lib_init() != 0) return 10; if (lib_alloc_sum(5) != 5) return 11; if (lib_rec(100) != 100) return 12;\n"
     "  for (int i = 0; i < 5; i++) { u64 rid = 0; if (alien_ext_bytes_va_reserve(4096, &rid) != 0 || alien_ext_bytes_va_release(rid) != 0) return 13; }\n"
-    "  i64 ov = lib_rec(500000); const char *e = alien_last_error();\n"
+    "  i64 ov = lib_rec(3000000); const char *e = alien_last_error();\n"
     "  if (ov != 0 || !e || e[0] != 'S') return 14; if (lib_rec(50) != 50) return 15;\n"
     "  if (alien_lib_thread_detach() != 0 || alien_lib_shutdown() != 0) return 16; return 0;\n}\n"))
 

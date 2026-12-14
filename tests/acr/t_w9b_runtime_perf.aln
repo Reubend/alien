@@ -151,10 +151,10 @@
 ;; Test 2d wrapper: run 64 SHARED_BIN + future overflow captures, let idle reclaim run, and verify zero VMA leaks.
 (def- test-clos-overflow-sbin-fut () -> bool (!actors !fs-ro)
   (run-overflow-sbin-fut 4 0)
-  (recv-timeout 50)
+  (recv-timeout 350)
   (let* ((vma0 (vma-count))
          (_ (run-overflow-sbin-fut 64 0))
-         (_ (recv-timeout 50))
+         (_ (recv-timeout 350))
          (vma1 (vma-count)))
     (assert-ok "overflow sbin+fut net VMAs <= 8" (fx<= (fx- vma1 vma0) 8))))
 

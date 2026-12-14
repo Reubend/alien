@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 204 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 209 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3492,12 +3492,101 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
-/// bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
+/// Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`.
 // local
-[[nodiscard]] AlVal xa_obj_wasm_dw_var_dies(auto dlocs, auto vmap, auto lvt, auto lmap, auto luse, auto np, auto ty_map, auto stmts, auto low, auto sz, auto name_fins, auto seen, auto st, auto acc) {
+[[nodiscard]] AlVal xa_obj_wasm_dw_inl_ranges(auto nodes, auto abs_map, auto acc) {
+  if (al_is_null(nodes)) {
+    return acc;
+  } else {
+    const auto nd = al_head(nodes);
+    const auto aoff = al_get(abs_map, al_at_c<0>(nd));
+    const auto lo = al_at_c<3>(nd);
+    const auto hi = al_at_c<4>(nd);
+    return xa_obj_wasm_dw_inl_ranges(
+      al_tail(nodes),
+      abs_map,
+      al_if((al_is_int(aoff) && (lo < hi)), [&]() { return al_cons(al_cons(lo, hi), acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`.
+// local
+[[nodiscard]] AlVal xa_obj_wasm_dw_overlaps_p(auto lo, auto hi, auto ranges) {
+  if (al_is_null(ranges)) {
+    return nullptr;
+  } else if ((lo < al_tail(al_head(ranges))) && (al_head(al_head(ranges)) < hi)) {
+    return true;
+  } else {
+    return xa_obj_wasm_dw_overlaps_p(lo, hi, al_tail(ranges));
+  }
+}
+
+/// Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+/// match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
+// local
+[[nodiscard]] AlVal xa_obj_wasm_dw_blk_add_eq(auto lo, auto hi, auto vdie, auto blks, auto acc) {
+  if (al_is_null(blks)) {
+    return nullptr;
+  } else if ((al_nth(int64_t{0}, al_head(blks)) == lo) && (al_nth(int64_t{1}, al_head(blks)) == hi)) {
+    return xa_rev_prepend(
+      acc,
+      al_cons(al_cons(lo, al_cons(hi, al_cons(vdie, al_tail(al_tail(al_head(blks)))))), al_tail(blks))
+    );
+  } else {
+    return xa_obj_wasm_dw_blk_add_eq(lo, hi, vdie, al_tail(blks), al_cons(al_head(blks), acc));
+  }
+}
+
+/// True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`.
+// local
+[[nodiscard]] AlVal xa_obj_wasm_dw_blk_overlaps_p(auto lo, auto hi, auto blks) {
+  if (al_is_null(blks)) {
+    return nullptr;
+  } else if ((lo < al_nth(int64_t{1}, al_head(blks))) && (al_nth(int64_t{0}, al_head(blks)) < hi)) {
+    return true;
+  } else {
+    return xa_obj_wasm_dw_blk_overlaps_p(lo, hi, al_tail(blks));
+  }
+}
+
+/// Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes.
+// local
+[[nodiscard]] AlVal xa_obj_wasm_dw_emit_blks(auto blks, auto acc) {
+  if (al_is_null(blks)) {
+    return xa_dw_join(al_reverse(acc));
+  } else {
+    const auto b = al_head(blks);
+    const auto lo = al_nth(int64_t{0}, b);
+    const auto hi = al_nth(int64_t{1}, b);
+    const auto vs = xa_dw_join(al_reverse(al_tail(al_tail(b))));
+    return xa_obj_wasm_dw_emit_blks(
+      al_tail(blks),
+      al_cons(xa_dw_join(
+        al_list(
+          xa_dw_u8(int64_t{13}),
+          xa_dw_u32(lo),
+          xa_dw_u32(al_fx_sub(hi, lo)),
+          vs,
+          xa_dw_u8(int64_t{0})
+        )
+      ), acc)
+    );
+  }
+}
+
+/// Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+/// bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+/// or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+// local
+[[nodiscard]] AlVal xa_obj_wasm_dw_var_dies(auto dlocs, auto vmap, auto lvt, auto lmap, auto luse, auto np, auto ty_map, auto stmts, auto low, auto sz, auto name_fins, auto inl_ranges, auto seen, auto st, auto acc, auto blks) {
   if (al_is_null(dlocs)) {
-    return al_cons(xa_dw_join(al_reverse(acc)), st);
+    return al_cons(xa_dw_join(
+      al_list(
+        xa_dw_join(al_reverse(acc)),
+        xa_obj_wasm_dw_emit_blks(al_reverse(blks), nullptr)
+      )
+    ), st);
   } else {
     const auto d = al_head(dlocs);
     const auto vnm = al_at_c<0>(d);
@@ -3519,9 +3608,11 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         low,
         sz,
         name_fins,
+        inl_ranges,
         seen,
         st,
-        acc
+        acc,
+        blks
       );
     } else {
       const auto f0 = al_if(al_is_int(dsrc), [&]() { return xa_dws_src_file(dsrc); }, [&]() { return int64_t{1}; });
@@ -3530,7 +3621,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       const auto l = al_if((l0 > int64_t{0}), [&]() { return l0; }, [&]() { return int64_t{1}; });
       const auto shad_p = al_has(seen, vnm);
       const auto sp = al_if((al_truthy(shad_p) && (sz > int64_t{0})), [&]() { return xa_obj_wasm_dw_shadow_span(fin, f, l, al_get(name_fins, vnm), luse, stmts, sz); }, [&]() { return nullptr; });
-      if (al_truthy(shad_p) && al_is_null(sp)) {
+      const auto abs_lo = al_if(al_is_null(sp), [&]() { return int64_t{0}; }, [&]() { return al_fx_add(low, al_head(sp)); });
+      const auto abs_hi = al_if(al_is_null(sp), [&]() { return int64_t{0}; }, [&]() { return al_fx_add(low, al_tail(sp)); });
+      if (al_truthy(shad_p) &&
+        (al_is_null(sp) || al_truthy(xa_obj_wasm_dw_overlaps_p(abs_lo, abs_hi, inl_ranges)))) {
         return xa_obj_wasm_dw_var_dies(
           al_tail(dlocs),
           vmap,
@@ -3543,9 +3637,11 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
           low,
           sz,
           name_fins,
+          inl_ranges,
           seen,
           st,
-          acc
+          acc,
+          blks
         );
       } else {
         const auto sr = xa_dw_strtab_add(vnm, st);
@@ -3565,37 +3661,86 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             xa_obj_wasm_dw_loc_expr(fin)
           )
         );
-        const auto die = [&]() -> AlVal {
-          if (al_truthy(shad_p)) {
-            return xa_dw_join(
-              al_list(
-                xa_dw_u8(int64_t{13}),
-                xa_dw_u32(al_fx_add(low, al_head(sp))),
-                xa_dw_u32(al_fx_sub(al_tail(sp), al_head(sp))),
-                vdie,
-                xa_dw_u8(int64_t{0})
-              )
+        if (!al_truthy(shad_p)) {
+          return xa_obj_wasm_dw_var_dies(
+            al_tail(dlocs),
+            vmap,
+            lvt,
+            lmap,
+            luse,
+            np,
+            ty_map,
+            stmts,
+            low,
+            sz,
+            name_fins,
+            inl_ranges,
+            al_put(seen, vnm, true),
+            al_tail(sr),
+            al_cons(vdie, acc),
+            blks
+          );
+        } else {
+          const auto merged = xa_obj_wasm_dw_blk_add_eq(abs_lo, abs_hi, vdie, blks, nullptr);
+          if (!al_is_null(merged)) {
+            return xa_obj_wasm_dw_var_dies(
+              al_tail(dlocs),
+              vmap,
+              lvt,
+              lmap,
+              luse,
+              np,
+              ty_map,
+              stmts,
+              low,
+              sz,
+              name_fins,
+              inl_ranges,
+              seen,
+              al_tail(sr),
+              acc,
+              merged
+            );
+          } else if (al_truthy(xa_obj_wasm_dw_blk_overlaps_p(abs_lo, abs_hi, blks))) {
+            return xa_obj_wasm_dw_var_dies(
+              al_tail(dlocs),
+              vmap,
+              lvt,
+              lmap,
+              luse,
+              np,
+              ty_map,
+              stmts,
+              low,
+              sz,
+              name_fins,
+              inl_ranges,
+              seen,
+              st,
+              acc,
+              blks
             );
           } else {
-            return vdie;
+            return xa_obj_wasm_dw_var_dies(
+              al_tail(dlocs),
+              vmap,
+              lvt,
+              lmap,
+              luse,
+              np,
+              ty_map,
+              stmts,
+              low,
+              sz,
+              name_fins,
+              inl_ranges,
+              seen,
+              al_tail(sr),
+              acc,
+              al_cons(al_list(abs_lo, abs_hi, vdie), blks)
+            );
           }
-        }();
-        return xa_obj_wasm_dw_var_dies(
-          al_tail(dlocs),
-          vmap,
-          lvt,
-          lmap,
-          luse,
-          np,
-          ty_map,
-          stmts,
-          low,
-          sz,
-          name_fins,
-          al_put(seen, vnm, true),
-          al_tail(sr),
-          al_cons(die, acc)
-        );
+        }
       }
     }
   }
@@ -3621,6 +3766,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto np = xa_list_len(pv);
     const auto pnames = al_if(((!al_is_null(funs)) && (np > int64_t{0})), [&]() { return xa_dwl_params(xa_sb_get_val(dnm, funs)); }, [&]() { return nullptr; });
     const auto pr = al_if(al_is_null(pnames), [&]() { return al_cons("", al_tail(sr)); }, [&]() { return xa_obj_wasm_dw_param_dies(pnames, pv, int64_t{0}, ty_map, al_tail(sr), nullptr); });
+    const auto inls = al_if(al_is_map(inlm), [&]() { return al_get(inlm, low); }, [&]() { return nullptr; });
+    const auto inl_ranges = al_if(al_is_null(inls), [&]() { return nullptr; }, [&]() { return xa_obj_wasm_dw_inl_ranges(inls, abs_map, nullptr); });
     const auto dlocs = al_if((al_is_vec(vmr) && (al_len(vmr) > int64_t{3})), [&]() { return al_at_c<3>(vmr); }, [&]() { return nullptr; });
     const auto nfins = al_if(al_is_null(dlocs), [&]() { return nullptr; }, [&]() { return xa_obj_wasm_dw_name_fins(dlocs, al_at_c<0>(vmr), lmap, np, AlMap{}); });
     const auto vr = [&]() -> AlVal {
@@ -3639,13 +3786,14 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
           low,
           sz,
           nfins,
+          inl_ranges,
           AlMap{},
           al_tail(pr),
+          nullptr,
           nullptr
         );
       }
     }();
-    const auto inls = al_if(al_is_map(inlm), [&]() { return al_get(inlm, low); }, [&]() { return nullptr; });
     const auto ib = al_if(al_is_null(inls), [&]() { return ""; }, [&]() { return xa_obj_wasm_dw_inl_dies(inls, abs_map, nullptr); });
     const auto kids = xa_dw_join(al_list(al_head(pr), al_head(vr), ib));
     const auto has_kids = (al_len(kids) > int64_t{0});

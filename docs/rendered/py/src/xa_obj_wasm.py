@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 204 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 209 fns, 0 structs | 3 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1994,12 +1994,68 @@ def xa_obj_wasm_dw_name_fins(dlocs, vmap, lmap, np, m):
         rf = xa_obj_wasm_dw_resolve_fin(d, vmap, lmap, np)
         return xa_obj_wasm_dw_name_fins(tail(dlocs), vmap, lmap, np, (m if (rf is None) else map_put(m, vnm, cons(head(rf), m.get(vnm)))))
 
-# Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
-# bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
+# Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`.
 # local
-def xa_obj_wasm_dw_var_dies(dlocs, vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, seen, st, acc):
+def xa_obj_wasm_dw_inl_ranges(nodes, abs_map, acc):
+    if (nodes is None):
+        return acc
+    else:
+        nd = head(nodes)
+        aoff = abs_map.get(al_at(nd, 0))
+        lo = al_at(nd, 3)
+        hi = al_at(nd, 4)
+        return xa_obj_wasm_dw_inl_ranges(tail(nodes), abs_map, (cons(cons(lo, hi), acc) if (numberp(aoff) and (lo < hi)) else acc))
+
+# True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`.
+# local
+def xa_obj_wasm_dw_overlaps_p(lo, hi, ranges):
+    if (ranges is None):
+        return None
+    elif ((lo < tail(head(ranges))) and (head(head(ranges)) < hi)):
+        return True
+    else:
+        return xa_obj_wasm_dw_overlaps_p(lo, hi, tail(ranges))
+
+# Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+# match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
+# local
+def xa_obj_wasm_dw_blk_add_eq(lo, hi, vdie, blks, acc):
+    if (blks is None):
+        return None
+    elif (al_num_eq(nth(0, head(blks)), lo) and al_num_eq(nth(1, head(blks)), hi)):
+        return xa_rev_prepend(acc, cons(cons(lo, cons(hi, cons(vdie, tail(tail(head(blks)))))), tail(blks)))
+    else:
+        return xa_obj_wasm_dw_blk_add_eq(lo, hi, vdie, tail(blks), cons(head(blks), acc))
+
+# True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`.
+# local
+def xa_obj_wasm_dw_blk_overlaps_p(lo, hi, blks):
+    if (blks is None):
+        return None
+    elif ((lo < nth(1, head(blks))) and (nth(0, head(blks)) < hi)):
+        return True
+    else:
+        return xa_obj_wasm_dw_blk_overlaps_p(lo, hi, tail(blks))
+
+# Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes.
+# local
+def xa_obj_wasm_dw_emit_blks(blks, acc):
+    if (blks is None):
+        return xa_dw_join(reverse(acc))
+    else:
+        b = head(blks)
+        lo = nth(0, b)
+        hi = nth(1, b)
+        vs = xa_dw_join(reverse(tail(tail(b))))
+        return xa_obj_wasm_dw_emit_blks(tail(blks), cons(xa_dw_join([xa_dw_u8(13), xa_dw_u32(lo), xa_dw_u32(al_wrap((hi - lo))), vs, xa_dw_u8(0)]), acc))
+
+# Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+# bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+# or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+# local
+def xa_obj_wasm_dw_var_dies(dlocs, vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks):
     if (dlocs is None):
-        return cons(xa_dw_join(reverse(acc)), st)
+        return cons(xa_dw_join([xa_dw_join(reverse(acc)), xa_obj_wasm_dw_emit_blks(reverse(blks), None)]), st)
     else:
         d = head(dlocs)
         vnm = al_at(d, 0)
@@ -2013,7 +2069,7 @@ def xa_obj_wasm_dw_var_dies(dlocs, vmap, lvt, lmap, luse, np, ty_map, stmts, low
             else al_at(d, 3)
         )
         if (fin is None):
-            return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, seen, st, acc)
+            return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks)
         else:
             f0 = (xa_dws_src_file(dsrc) if numberp(dsrc) else 1)
             l0 = (xa_dws_src_line(dsrc) if numberp(dsrc) else 1)
@@ -2025,8 +2081,11 @@ def xa_obj_wasm_dw_var_dies(dlocs, vmap, lvt, lmap, luse, np, ty_map, stmts, low
                 if (al_truthy(shad_p) and (sz > 0))
                 else None
             )
-            if (al_truthy(shad_p) and (sp is None)):
-                return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, seen, st, acc)
+            abs_lo = (0 if (sp is None) else al_wrap((low + head(sp))))
+            abs_hi = (0 if (sp is None) else al_wrap((low + tail(sp))))
+            if (al_truthy(shad_p) and
+                ((sp is None) or al_truthy(xa_obj_wasm_dw_overlaps_p(abs_lo, abs_hi, inl_ranges)))):
+                return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks)
             else:
                 sr = xa_dw_strtab_add(vnm, st)
                 tk = xa_obj_wasm_dw_vty(vty, (lvt.get(ssa) if mapp(lvt) else None))
@@ -2042,20 +2101,16 @@ def xa_obj_wasm_dw_var_dies(dlocs, vmap, lvt, lmap, luse, np, ty_map, stmts, low
                         xa_obj_wasm_dw_loc_expr(fin)
                     ]
                 )
-                die = (
-                    xa_dw_join(
-                        [
-                            xa_dw_u8(13),
-                            xa_dw_u32(al_wrap((low + head(sp)))),
-                            xa_dw_u32(al_wrap((tail(sp) - head(sp)))),
-                            vdie,
-                            xa_dw_u8(0)
-                        ]
-                    )
-                    if al_truthy(shad_p)
-                    else vdie
-                )
-                return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, map_put(seen, vnm, True), tail(sr), cons(die, acc))
+                if (not al_truthy(shad_p)):
+                    return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, map_put(seen, vnm, True), tail(sr), cons(vdie, acc), blks)
+                else:
+                    merged = xa_obj_wasm_dw_blk_add_eq(abs_lo, abs_hi, vdie, blks, None)
+                    if (not (merged is None)):
+                        return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, tail(sr), acc, merged)
+                    elif al_truthy(xa_obj_wasm_dw_blk_overlaps_p(abs_lo, abs_hi, blks)):
+                        return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, st, acc, blks)
+                    else:
+                        return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, inl_ranges, seen, tail(sr), acc, cons([abs_lo, abs_hi, vdie], blks))
 
 # Encode all Wasm `DW_TAG_subprogram` DIEs (with params, locals and inlined children): `(bytes-list . st1)`.
 # local
@@ -2081,14 +2136,15 @@ def xa_obj_wasm_dw_sub_dies(subs, funs, ftypes, dbg_vmaps, inlm, ty_map, abs_map
             if (pnames is None)
             else xa_obj_wasm_dw_param_dies(pnames, pv, 0, ty_map, tail(sr), None)
         )
+        inls = (inlm.get(low) if mapp(inlm) else None)
+        inl_ranges = (None if (inls is None) else xa_obj_wasm_dw_inl_ranges(inls, abs_map, None))
         dlocs = (al_at(vmr, 3) if (vecp(vmr) and (al_len(vmr) > 3)) else None)
         nfins = (None if (dlocs is None) else xa_obj_wasm_dw_name_fins(dlocs, al_at(vmr, 0), lmap, np, {}))
         vr = (
             cons("", tail(pr))
             if (dlocs is None)
-            else xa_obj_wasm_dw_var_dies(dlocs, al_at(vmr, 0), al_at(vmr, 1), lmap, luse, np, ty_map, stmts, low, sz, nfins, {}, tail(pr), None)
+            else xa_obj_wasm_dw_var_dies(dlocs, al_at(vmr, 0), al_at(vmr, 1), lmap, luse, np, ty_map, stmts, low, sz, nfins, inl_ranges, {}, tail(pr), None, None)
         )
-        inls = (inlm.get(low) if mapp(inlm) else None)
         ib = ("" if (inls is None) else xa_obj_wasm_dw_inl_dies(inls, abs_map, None))
         kids = xa_dw_join([head(pr), head(vr), ib])
         has_kids = al_bool((al_len(kids) > 0))

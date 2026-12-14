@@ -626,8 +626,8 @@
 ;; Measure live setup VmPeak and staged VmSize under a clean finite-RLIMIT_AS env to derive the cap dynamically.
 (def- probe-w4g-oom-cap ((exe str)) -> i64 !exec
   (let* ((r (sys-exec (list "/bin/sh" "-c"
-                            ;; Any finite RLIMIT_AS matches the capped child's rt_w1s_rlim_inf() heap geometry.
-                            "ulimit -v 4194304 2>/dev/null || true; exec /usr/bin/timeout 120 /usr/bin/env -i PATH=\"$PATH\" HOME=\"$HOME\" TMPDIR=\"${TMPDIR:-/tmp}\" ALIEN_ACR_WORKERS=1 \"$1\" -- --w4g-oom-probe"
+                            ;; Use a < 2 GiB finite RLIMIT_AS matching the capped child's rt_w1s_map_nursery geometry.
+                            "ulimit -v 1048576 2>/dev/null || true; exec /usr/bin/timeout 120 /usr/bin/env -i PATH=\"$PATH\" HOME=\"$HOME\" TMPDIR=\"${TMPDIR:-/tmp}\" ALIEN_ACR_WORKERS=1 \"$1\" -- --w4g-oom-probe"
                             "_" exe)
               ""))
          (rc (nth 0 r))

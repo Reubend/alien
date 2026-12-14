@@ -631,20 +631,18 @@
 ;; Wire-level TLS 1.3 records: seal client records, open server records by sequence number
 ;; ---------------------------------------------------------------------------
 
-;; Client write key of a TLSConnection.
-(def- tls-c-key ((conn tls/TLSConnection)) -> str
-  (match conn
-    ((tls/TLSConnection _fd _c ck _civ _sk _siv _cs _ss _csec _ssec _m) ck)))
+;; Client write key SecretSlot of a TLSConnection.
+(def- tls-c-key-slot ((conn tls/TLSConnection)) -> i64
+  (at (tls/acr-tls-dir-slots conn) 1))
 
 ;; Client write IV of a TLSConnection.
 (def- tls-c-iv ((conn tls/TLSConnection)) -> str
   (match conn
     ((tls/TLSConnection _fd _c _ck civ _sk _siv _cs _ss _csec _ssec _m) civ)))
 
-;; Server write key of a TLSConnection.
-(def- tls-s-key ((conn tls/TLSConnection)) -> str
-  (match conn
-    ((tls/TLSConnection _fd _c _ck _civ sk _siv _cs _ss _csec _ssec _m) sk)))
+;; Server write key SecretSlot of a TLSConnection.
+(def- tls-s-key-slot ((conn tls/TLSConnection)) -> i64
+  (at (tls/acr-tls-dir-slots conn) 2))
 
 ;; Server write IV of a TLSConnection.
 (def- tls-s-iv ((conn tls/TLSConnection)) -> str
@@ -668,15 +666,15 @@
   (bytes-concat (list (bytes-byte 23) (bytes-byte 3) (bytes-byte 3)
                       (bytes-byte (fxand (fxshr clen 8) 255)) (bytes-byte (fxand clen 255)))))
 
-;; Seal one TLS 1.3 record with inner content type ct under key/iv at seq (AES-128-GCM).
-(def- rec-seal ((key str) (iv str) (seq i64) (ct i64) (payload str)) -> str
+;; Seal one TLS 1.3 record with inner content type ct under SecretSlot key-slot/iv at seq (AES-128-GCM, alg=1).
+(def- rec-seal ((key-slot i64) (iv str) (seq i64) (ct i64) (payload str)) -> str
   (let* ((inner (cat payload (bytes-byte ct)))
          (hdr (rec-header (fx+ (len inner) 16))))
-    (cat hdr (tls/aes128-gcm-encrypt key (rec-nonce iv seq) hdr inner))))
+    (cat hdr (secret-slot-aead-seal 1 key-slot (rec-nonce iv seq) hdr inner))))
 
 ;; Open one sealed record body at seq, returning the inner plaintext (with content type byte) or nil.
-(def- rec-open ((key str) (iv str) (seq i64) (hdr str) (body str)) -> (? str)
-  (let ((pt (tls/aes128-gcm-decrypt key (rec-nonce iv seq) hdr body)))
+(def- rec-open ((key-slot i64) (iv str) (seq i64) (hdr str) (body str)) -> (? str)
+  (let ((pt (secret-slot-aead-open 1 key-slot (rec-nonce iv seq) hdr body)))
     (if (or (null pt) (fx= (len pt) 0)) nil pt)))
 
 ;; Read one complete TLS record from fd starting with buf: (cons 'ok (cons record rest)), 'eof or 'timeout.
@@ -699,17 +697,17 @@
 (struct Scan (text str) (records i64) (bad i64) (notify bool) (eof bool))
 
 ;; Read and open every server record at strictly increasing sequence numbers until EOF or deadline.
-(def- scan-wire ((fd i64) (key str) (iv str) (buf str) (seq i64) (parts (list str)) (bad i64) (notify bool)
+(def- scan-wire ((fd i64) (key-slot i64) (iv str) (buf str) (seq i64) (parts (list str)) (bad i64) (notify bool)
                  (deadline i64)) -> Scan !io
   (let* ((res (read-record-tag fd buf deadline)) (rd (cdr res)))
     (if (or (not (eq (car res) 'ok)) (null rd))
       (make-scan (bytes-concat (reverse parts)) seq bad notify (eq (car res) 'eof))
       (let* ((rec (car rd))
-             (pt (rec-open key iv seq (sub rec 0 5) (sub rec 5 (len rec)))))
+             (pt (rec-open key-slot iv seq (sub rec 0 5) (sub rec 5 (len rec)))))
         (if (null pt)
-          (scan-wire fd key iv (cdr rd) (fx+ seq 1) parts (fx+ bad 1) notify deadline)
+          (scan-wire fd key-slot iv (cdr rd) (fx+ seq 1) parts (fx+ bad 1) notify deadline)
           (let* ((ct (byte pt (fx- (len pt) 1))) (body (sub pt 0 (fx- (len pt) 1))))
-            (scan-wire fd key iv (cdr rd) (fx+ seq 1) (if (fx= ct 23) (cons body parts) parts) bad
+            (scan-wire fd key-slot iv (cdr rd) (fx+ seq 1) (if (fx= ct 23) (cons body parts) parts) bad
               (and (fx= ct 21) (equal body (cat (bytes-byte 1) (bytes-byte 0)))) deadline)))))))
 
 ;; Send request wire for path followed by a sealed close_notify (TLS half-close), then scan the server's records.
@@ -719,13 +717,13 @@
     (if (null conn)
       nil
       (let* ((fd (tls-fd conn))
-             (ck (tls-c-key conn)) (civ (tls-c-iv conn))
+             (ck (tls-c-key-slot conn)) (civ (tls-c-iv conn))
              (wire (cat (rec-seal ck civ 0 23 (cat (get-req path nil) extra))
                         (rec-seal ck civ 1 21 (cat (bytes-byte 1) (bytes-byte 0)))
                         (rec-seal ck civ 2 23 (get-req "/plain?after-notify" nil))))
              (_w (net/acr-tcp-write-opt fd wire 5000))
-             (r (scan-wire fd (tls-s-key conn) (tls-s-iv conn) "" 0 nil 0 nil (fx+ (now-ms) 20000))))
-        (net/acr-tcp-close fd)
+             (r (scan-wire fd (tls-s-key-slot conn) (tls-s-iv conn) "" 0 nil 0 nil (fx+ (now-ms) 20000))))
+        (tls/acr-tls-close-scrub conn)
         r))))
 
 ;; Parse every complete response out of text: returns the list of Resp in order.

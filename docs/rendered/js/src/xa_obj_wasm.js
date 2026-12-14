@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 204 fns, 0 structs | 3 effectful]
+// [Alien pure view (js) | 209 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2361,14 +2361,82 @@ function xaObjWasmDwNameFins(dlocs, vmap, lmap, np, m) {
   }
 }
 
+/** Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`. */
+// local
+function xaObjWasmDwInlRanges(nodes, absMap, acc) {
+  if ((nodes === null)) {
+    return acc;
+  } else {
+    const nd = head(nodes);
+    const aoff = (absMap.get(al_at(nd, 0n)) ?? null);
+    const lo = al_at(nd, 3n);
+    const hi = al_at(nd, 4n);
+    return xaObjWasmDwInlRanges(tail(nodes), absMap, ((numberp(aoff) && (lo < hi)) ? cons(cons(lo, hi), acc) : acc));
+  }
+}
+
+/** True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`. */
+// local
+function xaObjWasmDwOverlapsP(lo, hi, ranges) {
+  if ((ranges === null)) {
+    return null;
+  } else if (((lo < tail(head(ranges))) && (head(head(ranges)) < hi))) {
+    return true;
+  } else {
+    return xaObjWasmDwOverlapsP(lo, hi, tail(ranges));
+  }
+}
+
 /**
- * Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
- * bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
+ * Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+ * match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
  */
 // local
-function xaObjWasmDwVarDies(dlocs, vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, seen, st, acc) {
+function xaObjWasmDwBlkAddEq(lo, hi, vdie, blks, acc) {
+  if ((blks === null)) {
+    return null;
+  } else if (((nth(0n, head(blks)) === lo) && (nth(1n, head(blks)) === hi))) {
+    return xaRevPrepend(acc, cons(cons(lo, cons(hi, cons(vdie, tail(tail(head(blks)))))), tail(blks)));
+  } else {
+    return xaObjWasmDwBlkAddEq(lo, hi, vdie, tail(blks), cons(head(blks), acc));
+  }
+}
+
+/** True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`. */
+// local
+function xaObjWasmDwBlkOverlapsP(lo, hi, blks) {
+  if ((blks === null)) {
+    return null;
+  } else if (((lo < nth(1n, head(blks))) && (nth(0n, head(blks)) < hi))) {
+    return true;
+  } else {
+    return xaObjWasmDwBlkOverlapsP(lo, hi, tail(blks));
+  }
+}
+
+/** Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes. */
+// local
+function xaObjWasmDwEmitBlks(blks, acc) {
+  if ((blks === null)) {
+    return xaDwJoin(reverse(acc));
+  } else {
+    const b = head(blks);
+    const lo = nth(0n, b);
+    const hi = nth(1n, b);
+    const vs = xaDwJoin(reverse(tail(tail(b))));
+    return xaObjWasmDwEmitBlks(tail(blks), cons(xaDwJoin([xaDwU8(13n), xaDwU32(lo), xaDwU32(al_wrap((hi - lo))), vs, xaDwU8(0n)]), acc));
+  }
+}
+
+/**
+ * Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+ * bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+ * or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+ */
+// local
+function xaObjWasmDwVarDies(dlocs, vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, seen, st, acc, blks) {
   if ((dlocs === null)) {
-    return cons(xaDwJoin(reverse(acc)), st);
+    return cons(xaDwJoin([xaDwJoin(reverse(acc)), xaObjWasmDwEmitBlks(reverse(blks), null)]), st);
   } else {
     const d = head(dlocs);
     const vnm = al_at(d, 0n);
@@ -2382,7 +2450,7 @@ function xaObjWasmDwVarDies(dlocs, vmap, lvt, lmap, luse, np, tyMap, stmts, low,
         : al_at(d, 3n)
     );
     if ((fin === null)) {
-      return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, seen, st, acc);
+      return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, seen, st, acc, blks);
     } else {
       const f0 = (numberp(dsrc) ? xaDwsSrcFile(dsrc) : 1n);
       const l0 = (numberp(dsrc) ? xaDwsSrcLine(dsrc) : 1n);
@@ -2394,28 +2462,29 @@ function xaObjWasmDwVarDies(dlocs, vmap, lvt, lmap, luse, np, tyMap, stmts, low,
           ? xaObjWasmDwShadowSpan(fin, f, l, (nameFins.get(vnm) ?? null), luse, stmts, sz)
           : null
       );
-      if ((al_truthy(shadP) && (sp === null))) {
-        return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, seen, st, acc);
+      const absLo = ((sp === null) ? 0n : al_wrap((low + head(sp))));
+      const absHi = ((sp === null) ? 0n : al_wrap((low + tail(sp))));
+      if ((al_truthy(shadP) &&
+        ((sp === null) || al_truthy(xaObjWasmDwOverlapsP(absLo, absHi, inlRanges))))) {
+        return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, seen, st, acc, blks);
       } else {
         const sr = xaDwStrtabAdd(vnm, st);
         const tk = xaObjWasmDwVty(vty, (mapp(lvt) ? (lvt.get(ssa) ?? null) : null));
         const t0 = (tyMap.get(tk) ?? null);
         const ty = (numberp(t0) ? t0 : (tyMap.get("val") ?? null));
         const vdie = xaDwJoin([xaDwU8(6n), xaDwU32(head(sr)), xaDwUleb(f), xaDwUleb(l), xaDwU32(ty), xaObjWasmDwLocExpr(fin)]);
-        const die = (
-          al_truthy(shadP)
-            ? xaDwJoin(
-              [
-                xaDwU8(13n),
-                xaDwU32(al_wrap((low + head(sp)))),
-                xaDwU32(al_wrap((tail(sp) - head(sp)))),
-                vdie,
-                xaDwU8(0n)
-              ]
-            )
-            : vdie
-        );
-        return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, mapPut(seen, vnm, true), tail(sr), cons(die, acc));
+        if ((!al_truthy(shadP))) {
+          return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, mapPut(seen, vnm, true), tail(sr), cons(vdie, acc), blks);
+        } else {
+          const merged = xaObjWasmDwBlkAddEq(absLo, absHi, vdie, blks, null);
+          if ((!(merged === null))) {
+            return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, seen, tail(sr), acc, merged);
+          } else if (al_truthy(xaObjWasmDwBlkOverlapsP(absLo, absHi, blks))) {
+            return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, seen, st, acc, blks);
+          } else {
+            return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, inlRanges, seen, tail(sr), acc, cons([absLo, absHi, vdie], blks));
+          }
+        }
       }
     }
   }
@@ -2445,14 +2514,15 @@ function xaObjWasmDwSubDies(subs, funs, ftypes, dbgVmaps, inlm, tyMap, absMap, s
         ? cons("", tail(sr))
         : xaObjWasmDwParamDies(pnames, pv, 0n, tyMap, tail(sr), null)
     );
+    const inls = (mapp(inlm) ? (inlm.get(low) ?? null) : null);
+    const inlRanges = ((inls === null) ? null : xaObjWasmDwInlRanges(inls, absMap, null));
     const dlocs = ((vecp(vmr) && (al_len(vmr) > 3n)) ? al_at(vmr, 3n) : null);
     const nfins = ((dlocs === null) ? null : xaObjWasmDwNameFins(dlocs, al_at(vmr, 0n), lmap, np, new Map()));
     const vr = (
       (dlocs === null)
         ? cons("", tail(pr))
-        : xaObjWasmDwVarDies(dlocs, al_at(vmr, 0n), al_at(vmr, 1n), lmap, luse, np, tyMap, stmts, low, sz, nfins, new Map(), tail(pr), null)
+        : xaObjWasmDwVarDies(dlocs, al_at(vmr, 0n), al_at(vmr, 1n), lmap, luse, np, tyMap, stmts, low, sz, nfins, inlRanges, new Map(), tail(pr), null, null)
     );
-    const inls = (mapp(inlm) ? (inlm.get(low) ?? null) : null);
     const ib = ((inls === null) ? "" : xaObjWasmDwInlDies(inls, absMap, null));
     const kids = xaDwJoin([head(pr), head(vr), ib]);
     const hasKids = al_bool((al_len(kids) > 0n));

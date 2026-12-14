@@ -1511,43 +1511,50 @@ fn xav_t2_lbl_to_air_map(fents: Val, acc: Val) -> Val {
 /// isolate runtime symbols in `"rtcall:T#K"` / `"rcc:T"` so they never collide with user AIR call ordinals.
 // local
 fn xav_t2_step_call_tok(arch: String, tgt: Val, lbl_to_air: Val, idx: i64, tmap: Val) -> Val {
-    let t1 = xav_t2_keep_call_tokens(arch, map_keys(tmap), tmap, HashMap::new());
-    if (!stringp(tgt)) {
-        t1
-    } else if ((!lbl_to_air.contains_key(tgt)) && (tgt == "rt_f64_unbox")) {
-        let t1c = (if tmap.contains_key("hclean") { map_put(t1, "hclean", "1") } else { t1 });
-        let a0k = (if (arch == "a64") { "g:0" } else { "g:7" });
-        let a0t = (if tmap.contains_key(a0k) { tmap.get(a0k) } else { None });
-        if stringp(a0t) {
-            map_put(t1c, "f:0", concat("(load ", a0t, " 3)"))
+    if ((arch == "x64") &&
+        stringp(tgt) &&
+        (!lbl_to_air.contains_key(tgt)) &&
+        (tgt == "rt_x64_wr_slow")) {
+        map_put(map_del(tmap, "g:11"), "g:10", concat("inst:", idx.to_string()))
+    } else {
+        let t1 = xav_t2_keep_call_tokens(arch, map_keys(tmap), tmap, HashMap::new());
+        if (!stringp(tgt)) {
+            t1
+        } else if ((!lbl_to_air.contains_key(tgt)) && (tgt == "rt_f64_unbox")) {
+            let t1c = (if tmap.contains_key("hclean") { map_put(t1, "hclean", "1") } else { t1 });
+            let a0k = (if (arch == "a64") { "g:0" } else { "g:7" });
+            let a0t = (if tmap.contains_key(a0k) { tmap.get(a0k) } else { None });
+            if stringp(a0t) {
+                map_put(t1c, "f:0", concat("(load ", a0t, " 3)"))
+            } else {
+                let ck = "rcc:rt_f64_unbox";
+                let k = (if t1c.contains_key(ck) { t1c.get(ck) } else { 0 });
+                if al_truthy(&(fixnump(k))) {
+                    let ctok = concat("rtcall:rt_f64_unbox#", k.to_string());
+                    map_put(map_put(map_put(t1c, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
+                } else {
+                    let itok = concat("inst:", idx.to_string());
+                    map_put(map_put(map_put(t1c, ck, "?"), "f:0", itok), "g:0", itok)
+                }
+            }
         } else {
-            let ck = "rcc:rt_f64_unbox";
-            let k = (if t1c.contains_key(ck) { t1c.get(ck) } else { 0 });
+            let is_air = lbl_to_air.contains_key(tgt);
+            let t1a = if ((!al_truthy(&(is_air))) && (tgt == "rt_w1d_vec_writable") && tmap.contains_key("hclean")) {
+                map_put(t1, "hclean", "1")
+            } else {
+                t1
+            };
+            let cname = (if al_truthy(&(is_air)) { lbl_to_air.get(tgt) } else { tgt });
+            let ck = concat((if al_truthy(&(is_air)) { "cc:" } else { "rcc:" }), cname);
+            let pfx = (if al_truthy(&(is_air)) { "call:" } else { "rtcall:" });
+            let k = (if t1a.contains_key(ck) { t1a.get(ck) } else { 0 });
             if al_truthy(&(fixnump(k))) {
-                let ctok = concat("rtcall:rt_f64_unbox#", k.to_string());
-                map_put(map_put(map_put(t1c, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
+                let ctok = concat(pfx, cname, "#", k.to_string());
+                map_put(map_put(map_put(t1a, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
             } else {
                 let itok = concat("inst:", idx.to_string());
-                map_put(map_put(map_put(t1c, ck, "?"), "f:0", itok), "g:0", itok)
+                map_put(map_put(map_put(t1a, ck, "?"), "f:0", itok), "g:0", itok)
             }
-        }
-    } else {
-        let is_air = lbl_to_air.contains_key(tgt);
-        let t1a = if ((!al_truthy(&(is_air))) && (tgt == "rt_w1d_vec_writable") && tmap.contains_key("hclean")) {
-            map_put(t1, "hclean", "1")
-        } else {
-            t1
-        };
-        let cname = (if al_truthy(&(is_air)) { lbl_to_air.get(tgt) } else { tgt });
-        let ck = concat((if al_truthy(&(is_air)) { "cc:" } else { "rcc:" }), cname);
-        let pfx = (if al_truthy(&(is_air)) { "call:" } else { "rtcall:" });
-        let k = (if t1a.contains_key(ck) { t1a.get(ck) } else { 0 });
-        if al_truthy(&(fixnump(k))) {
-            let ctok = concat(pfx, cname, "#", k.to_string());
-            map_put(map_put(map_put(t1a, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
-        } else {
-            let itok = concat("inst:", idx.to_string());
-            map_put(map_put(map_put(t1a, ck, "?"), "f:0", itok), "g:0", itok)
         }
     }
 }

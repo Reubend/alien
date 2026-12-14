@@ -115,7 +115,7 @@
 (def- irvr-helper-slot ((helper str)) -> str
   (cat "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (p ptr) (l.alloc (i 32) (i 4352))) "
        "(l.store (type i64) p (i 8) (i 8)) (= (q val) (l.tag p (i 5))) (= (z val) (call.rt (sym " helper ") q (i 0) (i 16))) "
-       "(= (v i64) (l.load (type i64) p (i 8))) (= (c b1) (l.eq v (i 8))) (br c (a) (b))) (block a () (ret (i 0))) "
+       "(= (v i64) (l.load (type i64) q (i 3))) (= (c b1) (l.eq v (i 8))) (br c (a) (b))) (block a () (ret (i 0))) "
        "(block b () (= (d b1) (l.ne k (i 0))) (br d (x) (y))) (block x () (ret (i 1))) (block y () (ret (i 2)))))"))
 
 ;; Synthetic x86-64 MIR dump of function xfn_t (rdi secret under spec xfn_t:0).
@@ -508,7 +508,7 @@
       (list "Level A rt_fbip_strbuf_to_str rewrites a tracked length word"
             (cat "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (p ptr) (l.alloc (i 64) (i 16592))) "
                  "(l.store (type i64) p (i 8) (i 1)) (l.store (type i64) p (i 16) (i 0)) (= (q val) (l.tag p (i 5))) "
-                 "(= (s val) (call.rt (sym rt_fbip_strbuf_to_str) q)) (= (v i64) (l.load (type i64) p (i 16))) (= (c b1) (l.eq v (i 0))) "
+                 "(= (s val) (call.rt (sym rt_fbip_strbuf_to_str) q)) (= (v i64) (l.load (type i64) q (i 11))) (= (c b1) (l.eq v (i 0))) "
                  "(br c (a) (b))) (block a () (ret (i 0))) (block b () (= (d b1) (l.ne k (i 0))) (br d (x) (y))) (block x () (ret (i 1))) "
                  "(block y () (ret (i 2)))))")
             "f:0" "secret branch condition (br d)")
@@ -596,11 +596,11 @@
       (list "Level B x86-64 runtime helper reads through a TCB pointer after a public TCB store"
             (irvr-x64 (cat "(1 14 7) (34 14 3) (71 512 14) (70 3 0) (4 1 0) (3 3 216 1) (1 7 3) (11 7 496) (4 6 0) "
                            "(9 \"rt_b_i64_vec_ref\") (28 0 0) (5 \"e\" 1) (0 1) (4 0 0) (21)"))
-            "xfn_t:0" "rt_b_i64_vec_ref on secret content")
+            "xfn_t:0" "rt_b_i64_vec_ref on unproven container kind reaching secret data")
       (list "Level B AArch64 runtime helper reads through x28 after a public indexed store"
             (irvr-a64 (cat "(ubfm 19 0 61 60) (str-x 19 28 512) (movz 2 216 0) (str-rx 31 28 2 0) (add-i 0 28 496) (movz 1 0 0) "
                            "(bl \"rt_b_i64_vec_ref\") (cbz 0 1) (lbl 1) (movz 0 0 0) (ret)"))
-            "xfn_t:0" "rt_b_i64_vec_ref on secret content")
+            "xfn_t:0" "rt_b_i64_vec_ref on unproven container kind reaching secret data")
       (list "Level B x86-64 runtime helper writing through a TCB pointer rewrites a stack slot"
             (irvr-x64 (cat "(1 14 7) (4 1 0) (18 1) (70 3 0) (1 7 3) (11 7 496) (4 6 64) (4 2 8) (9 \"rt_b_i64_vec_set\") (19 0) (10 0 0) "
                            pr))

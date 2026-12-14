@@ -110,9 +110,11 @@
                  (let* ((req (nth 0 rec))
                         (pip (nth 1 rec))
                         (pport (nth 2 rec))
+                        (qsec (sub req 12 (len req)))
                         (resp (cat (sub req 0 2)
-                                   (bytes-of (list 129 128 0 0 0 1 0 0 0 0
-                                                   0 0 1 0 1 0 0 0 60 0 4 93 184 216 34) nil))))
+                                   (bytes-of (list 129 128 0 1 0 1 0 0 0 0) nil)
+                                   qsec
+                                   (bytes-of (list 192 12 0 1 0 1 0 0 0 60 0 4 93 184 216 34) nil))))
                    (net/acr-udp-send-to sfd pip pport resp 2000))
                  nil))
              (net/acr-udp-close sfd))

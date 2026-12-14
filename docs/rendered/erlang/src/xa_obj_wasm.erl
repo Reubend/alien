@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 204 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 209 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xa_obj_wasm_i32/0, xa_obj_wasm_i64/0, xa_obj_wasm_f32/0, xa_obj_wasm_f64/0, xa_obj_wasm_bt_void/0, xa_obj_wasm_b/2, xa_obj_wasm_bs/2, xa_obj_wasm_uleb/2, xa_obj_wasm_uleb_loop/2, xa_obj_wasm_sleb/2, xa_obj_wasm_norm_i64/1, xa_obj_wasm_norm_i32/1, xa_obj_wasm_le/3, xa_obj_wasm_name/2, xa_obj_wasm_str_bytes/4, xa_obj_wasm_fwd/2, xa_obj_wasm_len/1, xa_obj_wasm_len_loop/2, xa_obj_wasm_rev/1, xa_obj_wasm_op/2, xa_obj_wasm_op_u/3, xa_obj_wasm_op_uu/4, xa_obj_wasm_i32_const/2, xa_obj_wasm_i64_const/2, xa_obj_wasm_f64_const_bits/2, xa_obj_wasm_f32_const_bits/2, xa_obj_wasm_local_get/2, xa_obj_wasm_local_set/2, xa_obj_wasm_local_tee/2, xa_obj_wasm_global_get/2, xa_obj_wasm_global_set/2, xa_obj_wasm_call/2, xa_obj_wasm_return_call/2, xa_obj_wasm_call_indirect/2, xa_obj_wasm_return_call_indirect/2, xa_obj_wasm_br/2, xa_obj_wasm_br_if/2, xa_obj_wasm_br_table/3, xa_obj_wasm_br_table_loop/2, xa_obj_wasm_block/2, xa_obj_wasm_loop/2, xa_obj_wasm_if/2, xa_obj_wasm_else/1, xa_obj_wasm_end/1, xa_obj_wasm_return/1, xa_obj_wasm_unreachable/1, xa_obj_wasm_drop/1, xa_obj_wasm_select/1, xa_obj_wasm_mem/4, xa_obj_wasm_memory_size/1, xa_obj_wasm_memory_grow/1, xa_obj_wasm_fc/2, xa_obj_wasm_simd/2, xa_obj_wasm_simd_lane/3, xa_obj_wasm_simd_bytes/3, xa_obj_wasm_memory_copy/1, xa_obj_wasm_memory_fill/1, xa_obj_wasm_try/2, xa_obj_wasm_catch/2, xa_obj_wasm_catch_all/1, xa_obj_wasm_throw/2, xa_obj_wasm_rethrow/2, xa_obj_wasm_spec_get/2, xa_obj_wasm_valtypes/2, xa_obj_wasm_enc_types/2, xa_obj_wasm_enc_imports/2, xa_obj_wasm_check_mem_limits/2, xa_obj_wasm_enc_mem_import/2, xa_obj_wasm_enc_funcsec/2, xa_obj_wasm_limits/3, xa_obj_wasm_enc_globals/2, xa_obj_wasm_check_exports/2, xa_obj_wasm_enc_exports/2, xa_obj_wasm_idx_vec/2, xa_obj_wasm_idx_loop/2, xa_obj_wasm_enc_elems/2, xa_obj_wasm_enc_datas/2, xa_obj_wasm_local_runs/4, xa_obj_wasm_enc_local_runs/2, xa_obj_wasm_enc_body/2, xa_obj_wasm_enc_code/2, xa_obj_wasm_code_spans_loop/3, xa_obj_wasm_code_spans/1, xa_obj_wasm_enc_fnames/3, xa_obj_wasm_named_count/2, xa_obj_wasm_section/4, xa_obj_wasm_emit/1, xa_obj_wasm_enc_customs/2, xa_obj_wasm_enc_tags/2, xa_obj_wasm_pp_shape/1, xa_obj_wasm_pp_uleb/3, xa_obj_wasm_pp_copy_leb/2, xa_obj_wasm_pp_copy_n/3, xa_obj_wasm_pp_copy_lebs/3, xa_obj_wasm_pp_copy_simd/3, xa_obj_wasm_pp_copy_prefixed/3, xa_obj_wasm_pp_copy_imm/3, xa_obj_wasm_pp_inc/2, xa_obj_wasm_pp_dbg_p/1, xa_obj_wasm_pp_skip_dbg/2, xa_obj_wasm_pp_inv_top/1, xa_obj_wasm_pp_inv_top_loop/2, xa_obj_wasm_pp_drop_top/1, xa_obj_wasm_pp_drop_top_loop/2, xa_obj_wasm_pp_scan/5, xa_obj_wasm_pp_copy_barrier_p/1, xa_obj_wasm_pp_copy_dst/1, xa_obj_wasm_pp_copies/7, xa_obj_wasm_pp_flush/2, xa_obj_wasm_pp_lop/3, xa_obj_wasm_pp_lbl/3, xa_obj_wasm_pp_brt/5, xa_obj_wasm_pp_inv_cmp/1, xa_obj_wasm_pp_inv_cmp_lo/1, xa_obj_wasm_pp_inv_cmp_hi/1, xa_obj_wasm_pp_swap_binop/1, xa_obj_wasm_pp_aliased_srcs/3, xa_obj_wasm_pp_simple_push/3, xa_obj_wasm_pp_match_spg/3, xa_obj_wasm_pp_rw/8, xa_obj_wasm_pp_rw_set/9, xa_obj_wasm_pp_rw_get/9, xa_obj_wasm_pp_rw_op/7, xa_obj_wasm_pp_noreturn_p/1, xa_obj_wasm_pp_body/5, xa_obj_wasm_pp_body_rw/5, xa_obj_wasm_pp_lcount/2, xa_obj_wasm_pp_lents/4, xa_obj_wasm_pp_bytype/2, xa_obj_wasm_pp_split/3, xa_obj_wasm_pp_lassign/4, xa_obj_wasm_pp_relocal/3, xa_obj_wasm_pp_fix/4, xa_obj_wasm_pp_dbg_offs/3, xa_obj_wasm_pp_fix_dbg/7, xa_obj_wasm_pp_revcat/2, xa_obj_wasm_pp_callmap/3, xa_obj_wasm_pp_reach/3, xa_obj_wasm_pp_imp_map/3, xa_obj_wasm_pp_renum/5, xa_obj_wasm_pp_keep/5, xa_obj_wasm_pp_add_calls/2, xa_obj_wasm_pp_call_counts/4, xa_obj_wasm_pp_hot_ents/5, xa_obj_wasm_pp_hot_renum/3, xa_obj_wasm_pp_hot_keep/3, xa_obj_wasm_pp_hot_lt/2, xa_obj_wasm_pp_hot_merge/3, xa_obj_wasm_pp_hot_runs/2, xa_obj_wasm_pp_hot_pass/2, xa_obj_wasm_pp_hot_fold/1, xa_obj_wasm_pp_sort_hot/1, xa_obj_wasm_pp_shake/3, xa_obj_wasm_pp_keep_dbg/7, xa_obj_wasm_pp_hot_keep_dbg/5, xa_obj_wasm_pp_shake_dbg/3, xa_obj_wasm_rec_dbg_vmap/6, xa_obj_wasm_dwarf_customs/11, xa_obj_wasm_pp_type_uses/3, xa_obj_wasm_pp_type_plan/6, xa_obj_wasm_pp_type_recs/4, xa_obj_wasm_pp_types/3, xa_obj_wasm_pp_run/2, xa_obj_wasm_pp_rec/1, xa_obj_wasm_pp_check/2, xa_obj_wasm_pp_selftest/0, xa_obj_wasm_pp_copy_test/1, xa_obj_wasm_pp_copy_selftest/0, xa_obj_wasm_mem_import_selftest/0, xa_obj_wasm_pp_selftest_cli/0, xa_obj_wasm_selftest_spec/0, xa_obj_wasm_selftest_bytes/0, xa_obj_wasm_selftest_cli/0]).
 
@@ -2713,12 +2713,86 @@ xa_obj_wasm_dw_name_fins(Dlocs, Vmap, Lmap, Np, M) ->
             )
     end.
 
-%% Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
-%% bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
+%% Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`.
 % local
-xa_obj_wasm_dw_var_dies(Dlocs, Vmap, Lvt, Lmap, Luse, Np, TyMap, Stmts, Low, Sz, NameFins, Seen, St, Acc) ->
+xa_obj_wasm_dw_inl_ranges(Nodes, AbsMap, Acc) ->
+    case (Nodes =:= nil orelse Nodes =:= []) of
+        true -> Acc;
+        false ->
+            Nd = al_car(Nodes),
+            Aoff = maps:get(al_at(Nd, 0), AbsMap, nil),
+            Lo = al_at(Nd, 3),
+            Hi = al_at(Nd, 4),
+            xa_obj_wasm_dw_inl_ranges(
+                al_cdr(Nodes),
+                AbsMap,
+                case (is_number(Aoff) andalso (Lo < Hi)) of
+                    true -> al_cons(al_cons(Lo, Hi), Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`.
+% local
+xa_obj_wasm_dw_overlaps_p(Lo, Hi, Ranges) ->
+    case (Ranges =:= nil orelse Ranges =:= []) of
+        true -> nil;
+        false -> case ((Lo < al_cdr(al_car(Ranges))) andalso (al_car(al_car(Ranges)) < Hi)) of
+            true -> true;
+            false -> xa_obj_wasm_dw_overlaps_p(Lo, Hi, al_cdr(Ranges))
+        end
+    end.
+
+%% Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+%% match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
+% local
+xa_obj_wasm_dw_blk_add_eq(Lo, Hi, Vdie, Blks, Acc) ->
+    case (Blks =:= nil orelse Blks =:= []) of
+        true -> nil;
+        false -> case ((al_nth(0, al_car(Blks)) =:= Lo) andalso (al_nth(1, al_car(Blks)) =:= Hi)) of
+            true -> xa_rev_prepend(
+                Acc,
+                al_cons([Lo | [Hi | al_cons(Vdie, al_cdr(al_cdr(al_car(Blks))))]], al_cdr(Blks))
+            );
+            false -> xa_obj_wasm_dw_blk_add_eq(Lo, Hi, Vdie, al_cdr(Blks), al_cons(al_car(Blks), Acc))
+        end
+    end.
+
+%% True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`.
+% local
+xa_obj_wasm_dw_blk_overlaps_p(Lo, Hi, Blks) ->
+    case (Blks =:= nil orelse Blks =:= []) of
+        true -> nil;
+        false -> case ((Lo < al_nth(1, al_car(Blks))) andalso (al_nth(0, al_car(Blks)) < Hi)) of
+            true -> true;
+            false -> xa_obj_wasm_dw_blk_overlaps_p(Lo, Hi, al_cdr(Blks))
+        end
+    end.
+
+%% Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes.
+% local
+xa_obj_wasm_dw_emit_blks(Blks, Acc) ->
+    case (Blks =:= nil orelse Blks =:= []) of
+        true -> xa_dw_join(lists:reverse(Acc));
+        false ->
+            B = al_car(Blks),
+            Lo = al_nth(0, B),
+            Hi = al_nth(1, B),
+            Vs = xa_dw_join(lists:reverse(al_cdr(al_cdr(B)))),
+            xa_obj_wasm_dw_emit_blks(
+                al_cdr(Blks),
+                al_cons(xa_dw_join([xa_dw_u8(13), xa_dw_u32(Lo), xa_dw_u32(al_wrap((Hi - Lo))), Vs, xa_dw_u8(0)]), Acc)
+            )
+    end.
+
+%% Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+%% bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+%% or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+% local
+xa_obj_wasm_dw_var_dies(Dlocs, Vmap, Lvt, Lmap, Luse, Np, TyMap, Stmts, Low, Sz, NameFins, InlRanges, Seen, St, Acc, Blks) ->
     case (Dlocs =:= nil orelse Dlocs =:= []) of
-        true -> al_cons(xa_dw_join(lists:reverse(Acc)), St);
+        true -> al_cons(xa_dw_join([xa_dw_join(lists:reverse(Acc)), xa_obj_wasm_dw_emit_blks(lists:reverse(Blks), nil)]), St);
         false ->
             D = al_car(Dlocs),
             Vnm = al_at(D, 0),
@@ -2752,9 +2826,11 @@ xa_obj_wasm_dw_var_dies(Dlocs, Vmap, Lvt, Lmap, Luse, Np, TyMap, Stmts, Low, Sz,
                         Low,
                         Sz,
                         NameFins,
+                        InlRanges,
                         Seen,
                         St,
-                        Acc
+                        Acc,
+                        Blks
                     );
                 false ->
                     F0 = case is_number(Dsrc) of
@@ -2778,7 +2854,17 @@ xa_obj_wasm_dw_var_dies(Dlocs, Vmap, Lvt, Lmap, Luse, Np, TyMap, Stmts, Low, Sz,
                         true -> xa_obj_wasm_dw_shadow_span(Fin, F, L, maps:get(Vnm, NameFins, nil), Luse, Stmts, Sz);
                         false -> nil
                     end,
-                    case (al_truthy(ShadP) andalso (Sp =:= nil orelse Sp =:= [])) of
+                    AbsLo = case (Sp =:= nil orelse Sp =:= []) of
+                        true -> 0;
+                        false -> al_wrap((Low + al_car(Sp)))
+                    end,
+                    AbsHi = case (Sp =:= nil orelse Sp =:= []) of
+                        true -> 0;
+                        false -> al_wrap((Low + al_cdr(Sp)))
+                    end,
+                    case (al_truthy(ShadP) andalso
+                        ((Sp =:= nil orelse Sp =:= []) orelse
+                            al_truthy(xa_obj_wasm_dw_overlaps_p(AbsLo, AbsHi, InlRanges)))) of
                         true ->
                             xa_obj_wasm_dw_var_dies(
                                 al_cdr(Dlocs),
@@ -2792,9 +2878,11 @@ xa_obj_wasm_dw_var_dies(Dlocs, Vmap, Lvt, Lmap, Luse, Np, TyMap, Stmts, Low, Sz,
                                 Low,
                                 Sz,
                                 NameFins,
+                                InlRanges,
                                 Seen,
                                 St,
-                                Acc
+                                Acc,
+                                Blks
                             );
                         false ->
                             Sr = xa_dw_strtab_add(Vnm, St),
@@ -2820,35 +2908,87 @@ xa_obj_wasm_dw_var_dies(Dlocs, Vmap, Lvt, Lmap, Luse, Np, TyMap, Stmts, Low, Sz,
                                     xa_obj_wasm_dw_loc_expr(Fin)
                                 ]
                             ),
-                            Die = case al_truthy(ShadP) of
+                            case (not al_truthy(ShadP)) of
                                 true ->
-                                    xa_dw_join(
-                                        [
-                                            xa_dw_u8(13),
-                                            xa_dw_u32(al_wrap((Low + al_car(Sp)))),
-                                            xa_dw_u32(al_wrap((al_cdr(Sp) - al_car(Sp)))),
-                                            Vdie,
-                                            xa_dw_u8(0)
-                                        ]
+                                    xa_obj_wasm_dw_var_dies(
+                                        al_cdr(Dlocs),
+                                        Vmap,
+                                        Lvt,
+                                        Lmap,
+                                        Luse,
+                                        Np,
+                                        TyMap,
+                                        Stmts,
+                                        Low,
+                                        Sz,
+                                        NameFins,
+                                        InlRanges,
+                                        al_put(Seen, Vnm, true),
+                                        al_cdr(Sr),
+                                        al_cons(Vdie, Acc),
+                                        Blks
                                     );
-                                false -> Vdie
-                            end,
-                            xa_obj_wasm_dw_var_dies(
-                                al_cdr(Dlocs),
-                                Vmap,
-                                Lvt,
-                                Lmap,
-                                Luse,
-                                Np,
-                                TyMap,
-                                Stmts,
-                                Low,
-                                Sz,
-                                NameFins,
-                                al_put(Seen, Vnm, true),
-                                al_cdr(Sr),
-                                al_cons(Die, Acc)
-                            )
+                                false ->
+                                    Merged = xa_obj_wasm_dw_blk_add_eq(AbsLo, AbsHi, Vdie, Blks, nil),
+                                    case (not (Merged =:= nil orelse Merged =:= [])) of
+                                        true -> xa_obj_wasm_dw_var_dies(
+                                            al_cdr(Dlocs),
+                                            Vmap,
+                                            Lvt,
+                                            Lmap,
+                                            Luse,
+                                            Np,
+                                            TyMap,
+                                            Stmts,
+                                            Low,
+                                            Sz,
+                                            NameFins,
+                                            InlRanges,
+                                            Seen,
+                                            al_cdr(Sr),
+                                            Acc,
+                                            Merged
+                                        );
+                                        false -> case al_truthy(xa_obj_wasm_dw_blk_overlaps_p(AbsLo, AbsHi, Blks)) of
+                                            true -> xa_obj_wasm_dw_var_dies(
+                                                al_cdr(Dlocs),
+                                                Vmap,
+                                                Lvt,
+                                                Lmap,
+                                                Luse,
+                                                Np,
+                                                TyMap,
+                                                Stmts,
+                                                Low,
+                                                Sz,
+                                                NameFins,
+                                                InlRanges,
+                                                Seen,
+                                                St,
+                                                Acc,
+                                                Blks
+                                            );
+                                            false -> xa_obj_wasm_dw_var_dies(
+                                                al_cdr(Dlocs),
+                                                Vmap,
+                                                Lvt,
+                                                Lmap,
+                                                Luse,
+                                                Np,
+                                                TyMap,
+                                                Stmts,
+                                                Low,
+                                                Sz,
+                                                NameFins,
+                                                InlRanges,
+                                                Seen,
+                                                al_cdr(Sr),
+                                                Acc,
+                                                al_cons([AbsLo, AbsHi, Vdie], Blks)
+                                            )
+                                        end
+                                    end
+                            end
                     end
             end
     end.
@@ -2888,6 +3028,14 @@ xa_obj_wasm_dw_sub_dies(Subs, Funs, Ftypes, DbgVmaps, Inlm, TyMap, AbsMap, St, A
                 true -> al_cons("", al_cdr(Sr));
                 false -> xa_obj_wasm_dw_param_dies(Pnames, Pv, 0, TyMap, al_cdr(Sr), nil)
             end,
+            Inls = case is_map(Inlm) of
+                true -> maps:get(Low, Inlm, nil);
+                false -> nil
+            end,
+            InlRanges = case (Inls =:= nil orelse Inls =:= []) of
+                true -> nil;
+                false -> xa_obj_wasm_dw_inl_ranges(Inls, AbsMap, nil)
+            end,
             Dlocs = case ((is_tuple(Vmr) andalso element(1, Vmr) =:= al_vec) andalso (al_len(Vmr) > 3)) of
                 true -> al_at(Vmr, 3);
                 false -> nil
@@ -2911,14 +3059,12 @@ xa_obj_wasm_dw_sub_dies(Subs, Funs, Ftypes, DbgVmaps, Inlm, TyMap, AbsMap, St, A
                         Low,
                         Sz,
                         Nfins,
+                        InlRanges,
                         #{},
                         al_cdr(Pr),
+                        nil,
                         nil
                     )
-            end,
-            Inls = case is_map(Inlm) of
-                true -> maps:get(Low, Inlm, nil);
-                false -> nil
             end,
             Ib = case (Inls =:= nil orelse Inls =:= []) of
                 true -> "";

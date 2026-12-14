@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 204 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 209 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2838,12 +2838,88 @@ func xaObjWasmDwNameFins(dlocs any, vmap any, lmap any, np any, m any) any {
 	}
 }
 
-// Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
-// bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
+// Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`.
 // local
-func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any, tyMap any, stmts any, low any, sz any, nameFins any, seen any, st any, acc any) any {
+func xaObjWasmDwInlRanges(nodes any, absMap any, acc any) any {
+	if (nodes == nil) {
+		return acc
+	} else {
+		nd := alHead(nodes)
+		aoff := alGet(absMap, alAt(nd, 0))
+		lo := alAt(nd, 3)
+		hi := alAt(nd, 4)
+		return xaObjWasmDwInlRanges(
+			alTail(nodes),
+			absMap,
+			func() any { if (numberp(aoff) && (lo < hi)) { return alCons(alCons(lo, hi), acc) }; return acc }(),
+		)
+	}
+}
+
+// True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`.
+// local
+func xaObjWasmDwOverlapsP(lo any, hi any, ranges any) any {
+	if (ranges == nil) {
+		return nil
+	} else if ((lo < alTail(alHead(ranges))) && (alHead(alHead(ranges)) < hi)) {
+		return true
+	} else {
+		return xaObjWasmDwOverlapsP(lo, hi, alTail(ranges))
+	}
+}
+
+// Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+// match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
+// local
+func xaObjWasmDwBlkAddEq(lo any, hi any, vdie any, blks any, acc any) any {
+	if (blks == nil) {
+		return nil
+	} else if ((nth(0, alHead(blks)) == lo) && (nth(1, alHead(blks)) == hi)) {
+		return xaRevPrepend(
+			acc,
+			alCons(alCons(lo, alCons(hi, alCons(vdie, alTail(alTail(alHead(blks)))))), alTail(blks)),
+		)
+	} else {
+		return xaObjWasmDwBlkAddEq(lo, hi, vdie, alTail(blks), alCons(alHead(blks), acc))
+	}
+}
+
+// True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`.
+// local
+func xaObjWasmDwBlkOverlapsP(lo any, hi any, blks any) any {
+	if (blks == nil) {
+		return nil
+	} else if ((lo < nth(1, alHead(blks))) && (nth(0, alHead(blks)) < hi)) {
+		return true
+	} else {
+		return xaObjWasmDwBlkOverlapsP(lo, hi, alTail(blks))
+	}
+}
+
+// Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes.
+// local
+func xaObjWasmDwEmitBlks(blks any, acc any) any {
+	if (blks == nil) {
+		return xaDwJoin(reverse(acc))
+	} else {
+		b := alHead(blks)
+		lo := nth(0, b)
+		hi := nth(1, b)
+		vs := xaDwJoin(reverse(alTail(alTail(b))))
+		return xaObjWasmDwEmitBlks(
+			alTail(blks),
+			alCons(xaDwJoin([]any{xaDwU8(13), xaDwU32(lo), xaDwU32(alWrap((hi - lo))), vs, xaDwU8(0)}), acc),
+		)
+	}
+}
+
+// Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+// bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+// or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+// local
+func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any, tyMap any, stmts any, low any, sz any, nameFins any, inlRanges any, seen any, st any, acc any, blks any) any {
 	if (dlocs == nil) {
-		return alCons(xaDwJoin(reverse(acc)), st)
+		return alCons(xaDwJoin([]any{xaDwJoin(reverse(acc)), xaObjWasmDwEmitBlks(reverse(blks), nil)}), st)
 	} else {
 		d := alHead(dlocs)
 		vnm := alAt(d, 0)
@@ -2865,9 +2941,11 @@ func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any
 				low,
 				sz,
 				nameFins,
+				inlRanges,
 				seen,
 				st,
 				acc,
+				blks,
 			)
 		} else {
 			f0 := func() any { if numberp(dsrc) { return xaDwsSrcFile(dsrc) }; return 1 }()
@@ -2876,7 +2954,9 @@ func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any
 			l := func() any { if (l0 > 0) { return l0 }; return 1 }()
 			shadP := alHas(seen, vnm)
 			sp := func() any { if (alTruthy(shadP) && (sz > 0)) { return xaObjWasmDwShadowSpan(fin, f, l, alGet(nameFins, vnm), luse, stmts, sz) }; return nil }()
-			if (alTruthy(shadP) && (sp == nil)) {
+			absLo := func() any { if (sp == nil) { return 0 }; return alWrap((low + alHead(sp))) }()
+			absHi := func() any { if (sp == nil) { return 0 }; return alWrap((low + alTail(sp))) }()
+			if (alTruthy(shadP) && ((sp == nil) || alTruthy(xaObjWasmDwOverlapsP(absLo, absHi, inlRanges)))) {
 				return xaObjWasmDwVarDies(
 					alTail(dlocs),
 					vmap,
@@ -2889,9 +2969,11 @@ func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any
 					low,
 					sz,
 					nameFins,
+					inlRanges,
 					seen,
 					st,
 					acc,
+					blks,
 				)
 			} else {
 				sr := xaDwStrtabAdd(vnm, st)
@@ -2908,37 +2990,86 @@ func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any
 						xaObjWasmDwLocExpr(fin),
 					},
 				)
-				die := func() any {
-					if alTruthy(shadP) {
-						return xaDwJoin(
-							[]any{
-								xaDwU8(13),
-								xaDwU32(alWrap((low + alHead(sp)))),
-								xaDwU32(alWrap((alTail(sp) - alHead(sp)))),
-								vdie,
-								xaDwU8(0),
-							},
+				if (!alTruthy(shadP)) {
+					return xaObjWasmDwVarDies(
+						alTail(dlocs),
+						vmap,
+						lvt,
+						lmap,
+						luse,
+						np,
+						tyMap,
+						stmts,
+						low,
+						sz,
+						nameFins,
+						inlRanges,
+						alPut(seen, vnm, true),
+						alTail(sr),
+						alCons(vdie, acc),
+						blks,
+					)
+				} else {
+					merged := xaObjWasmDwBlkAddEq(absLo, absHi, vdie, blks, nil)
+					if (!(merged == nil)) {
+						return xaObjWasmDwVarDies(
+							alTail(dlocs),
+							vmap,
+							lvt,
+							lmap,
+							luse,
+							np,
+							tyMap,
+							stmts,
+							low,
+							sz,
+							nameFins,
+							inlRanges,
+							seen,
+							alTail(sr),
+							acc,
+							merged,
+						)
+					} else if alTruthy(xaObjWasmDwBlkOverlapsP(absLo, absHi, blks)) {
+						return xaObjWasmDwVarDies(
+							alTail(dlocs),
+							vmap,
+							lvt,
+							lmap,
+							luse,
+							np,
+							tyMap,
+							stmts,
+							low,
+							sz,
+							nameFins,
+							inlRanges,
+							seen,
+							st,
+							acc,
+							blks,
 						)
 					} else {
-						return vdie
+						return xaObjWasmDwVarDies(
+							alTail(dlocs),
+							vmap,
+							lvt,
+							lmap,
+							luse,
+							np,
+							tyMap,
+							stmts,
+							low,
+							sz,
+							nameFins,
+							inlRanges,
+							seen,
+							alTail(sr),
+							acc,
+							alCons([]any{absLo, absHi, vdie}, blks),
+						)
 					}
-				}()
-				return xaObjWasmDwVarDies(
-					alTail(dlocs),
-					vmap,
-					lvt,
-					lmap,
-					luse,
-					np,
-					tyMap,
-					stmts,
-					low,
-					sz,
-					nameFins,
-					alPut(seen, vnm, true),
-					alTail(sr),
-					alCons(die, acc),
-				)
+				}
 			}
 		}
 	}
@@ -2964,6 +3095,8 @@ func xaObjWasmDwSubDies(subs any, funs any, ftypes any, dbgVmaps any, inlm any, 
 		np := xaListLen(pv)
 		pnames := func() any { if ((!(funs == nil)) && (np > 0)) { return xaDwlParams(xaSbGetVal(dnm, funs)) }; return nil }()
 		pr := func() any { if (pnames == nil) { return alCons("", alTail(sr)) }; return xaObjWasmDwParamDies(pnames, pv, 0, tyMap, alTail(sr), nil) }()
+		inls := func() any { if mapp(inlm) { return alGet(inlm, low) }; return nil }()
+		inlRanges := func() any { if (inls == nil) { return nil }; return xaObjWasmDwInlRanges(inls, absMap, nil) }()
 		dlocs := func() any { if (vecp(vmr) && (alLen(vmr) > 3)) { return alAt(vmr, 3) }; return nil }()
 		nfins := func() any { if (dlocs == nil) { return nil }; return xaObjWasmDwNameFins(dlocs, alAt(vmr, 0), lmap, np, map[any]any{}) }()
 		vr := func() any {
@@ -2982,13 +3115,14 @@ func xaObjWasmDwSubDies(subs any, funs any, ftypes any, dbgVmaps any, inlm any, 
 					low,
 					sz,
 					nfins,
+					inlRanges,
 					map[any]any{},
 					alTail(pr),
+					nil,
 					nil,
 				)
 			}
 		}()
-		inls := func() any { if mapp(inlm) { return alGet(inlm, low) }; return nil }()
 		ib := func() any { if (inls == nil) { return "" }; return xaObjWasmDwInlDies(inls, absMap, nil) }()
 		kids := xaDwJoin([]any{alHead(pr), alHead(vr), ib})
 		hasKids := (alLen(kids) > 0)

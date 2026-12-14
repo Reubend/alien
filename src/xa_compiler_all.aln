@@ -12710,11 +12710,51 @@
       (xa-obj-wasm-dw-name-fins (cdr dlocs) vmap lmap np
         (if (null rf) m (put m vnm (cons (car rf) (get m vnm))))))))
 
-;; Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
-;; bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
-(def- xa-obj-wasm-dw-var-dies (dlocs vmap lvt lmap luse np ty-map stmts low sz name-fins seen st acc)
+;; Collect `(lo . hi)` PC ranges of all emitted top-level `DW_TAG_inlined_subroutine` sibling DIEs in `nodes`.
+(def- xa-obj-wasm-dw-inl-ranges (nodes abs-map acc)
+  (if (null nodes)
+    acc
+    (let* ((nd (car nodes)) (aoff (get abs-map (at nd 0))) (lo (at nd 3)) (hi (at nd 4)))
+      (xa-obj-wasm-dw-inl-ranges (cdr nodes) abs-map
+        (if (and (numberp aoff) (fx< lo hi)) (cons (cons lo hi) acc) acc)))))
+
+;; True when `[lo, hi)` overlaps any `(rlo . rhi)` interval in `ranges`.
+(def- xa-obj-wasm-dw-overlaps-p (lo hi ranges)
+  (cond
+    ((null ranges) nil)
+    ((and (fx< lo (cdr (car ranges))) (fx< (car (car ranges)) hi)) t)
+    (t (xa-obj-wasm-dw-overlaps-p lo hi (cdr ranges)))))
+
+;; Insert `(lo hi vdie)` into lexical-block groups `blks` (list of `(lo hi . rev-vdies)`): merge on exact `(lo, hi)`
+;; match, fail closed (drop) if `[lo, hi)` overlaps `inl-ranges` or any distinct group in `blks`.
+(def- xa-obj-wasm-dw-blk-add-eq (lo hi vdie blks acc)
+  (cond
+    ((null blks) nil)
+    ((and (fx= (nth 0 (car blks)) lo) (fx= (nth 1 (car blks)) hi))
+     (xa-rev-prepend acc (cons (cons lo (cons hi (cons vdie (cddr (car blks))))) (cdr blks))))
+    (t (xa-obj-wasm-dw-blk-add-eq lo hi vdie (cdr blks) (cons (car blks) acc)))))
+
+;; True when `[lo, hi)` overlaps any group `(glo ghi . _)` in `blks`.
+(def- xa-obj-wasm-dw-blk-overlaps-p (lo hi blks)
+  (cond
+    ((null blks) nil)
+    ((and (fx< lo (nth 1 (car blks))) (fx< (nth 0 (car blks)) hi)) t)
+    (t (xa-obj-wasm-dw-blk-overlaps-p lo hi (cdr blks)))))
+
+;; Encode grouped `DW_TAG_lexical_block` DIEs (abbrev 13) in `blks` into bytes.
+(def- xa-obj-wasm-dw-emit-blks (blks acc)
+  (if (null blks)
+    (xa-dw-join (reverse acc))
+    (let* ((b (car blks)) (lo (nth 0 b)) (hi (nth 1 b)) (vs (xa-dw-join (reverse (cddr b)))))
+      (xa-obj-wasm-dw-emit-blks (cdr blks)
+        (cons (xa-dw-join (list (xa-dw-u8 13) (xa-dw-u32 lo) (xa-dw-u32 (fx- hi lo)) vs (xa-dw-u8 0))) acc)))))
+
+;; Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, grouping shadowed inner
+;; bindings into disjoint PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13) that never overlap sibling blocks
+;; or `DW_TAG_inlined_subroutine` ranges `inl-ranges`: `(bytes . st1)`.
+(def- xa-obj-wasm-dw-var-dies (dlocs vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges seen st acc blks)
   (if (null dlocs)
-    (cons (xa-dw-join (reverse acc)) st)
+    (cons (xa-dw-join (list (xa-dw-join (reverse acc)) (xa-obj-wasm-dw-emit-blks (reverse blks) nil))) st)
     (let* ((d (car dlocs))
            (vnm (at d 0))
            (dsrc (at d 1))
@@ -12723,7 +12763,7 @@
            (ssa (if (null rf) (at d 2) (cdr rf)))
            (vty (if (and (not (null rf)) (not (equal ssa (at d 2))) (fx> (vec-len d) 5)) (at d 5) (at d 3))))
       (if (null fin)
-        (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins seen st acc)
+        (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges seen st acc blks)
         (let* ((f0 (if (numberp dsrc) (xa-dws-src-file dsrc) 1))
                (l0 (if (numberp dsrc) (xa-dws-src-line dsrc) 1))
                (f (if (fx> f0 0) f0 1))
@@ -12731,22 +12771,32 @@
                (shad-p (has seen vnm))
                (sp (if (and shad-p (fx> sz 0))
                      (xa-obj-wasm-dw-shadow-span fin f l (get name-fins vnm) luse stmts sz)
-                     nil)))
-          (if (and shad-p (null sp))
-            (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins seen st acc)
+                     nil))
+               (abs-lo (if (null sp) 0 (fx+ low (car sp))))
+               (abs-hi (if (null sp) 0 (fx+ low (cdr sp)))))
+          (if (and shad-p (or (null sp) (xa-obj-wasm-dw-overlaps-p abs-lo abs-hi inl-ranges)))
+            (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges seen st acc blks)
             (let* ((sr (xa-dw-strtab-add vnm st))
                    (tk (xa-obj-wasm-dw-vty vty (if (mapp lvt) (get lvt ssa) nil)))
                    (t0 (get ty-map tk))
                    (ty (if (numberp t0) t0 (get ty-map "val")))
                    (vdie (xa-dw-join (list (xa-dw-u8 6) (xa-dw-u32 (car sr)) (xa-dw-uleb f)
                                            (xa-dw-uleb l) (xa-dw-u32 ty)
-                                           (xa-obj-wasm-dw-loc-expr fin))))
-                   (die (if shad-p
-                          (xa-dw-join (list (xa-dw-u8 13) (xa-dw-u32 (fx+ low (car sp)))
-                                            (xa-dw-u32 (fx- (cdr sp) (car sp))) vdie (xa-dw-u8 0)))
-                          vdie)))
-              (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins
-                (put seen vnm t) (cdr sr) (cons die acc)))))))))
+                                           (xa-obj-wasm-dw-loc-expr fin)))))
+              (if (not shad-p)
+                (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges
+                  (put seen vnm t) (cdr sr) (cons vdie acc) blks)
+                (let ((merged (xa-obj-wasm-dw-blk-add-eq abs-lo abs-hi vdie blks nil)))
+                  (cond
+                    ((not (null merged))
+                     (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges
+                       seen (cdr sr) acc merged))
+                    ((xa-obj-wasm-dw-blk-overlaps-p abs-lo abs-hi blks)
+                     (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges
+                       seen st acc blks))
+                    (t
+                     (xa-obj-wasm-dw-var-dies (cdr dlocs) vmap lvt lmap luse np ty-map stmts low sz name-fins inl-ranges
+                       seen (cdr sr) acc (cons (list abs-lo abs-hi vdie) blks)))))))))))))
 
 ;; Encode all Wasm `DW_TAG_subprogram` DIEs (with params, locals and inlined children): `(bytes-list . st1)`.
 (def- xa-obj-wasm-dw-sub-dies (subs funs ftypes dbg-vmaps inlm ty-map abs-map st acc)
@@ -12767,12 +12817,13 @@
            (pnames (if (and (not (null funs)) (fx> np 0)) (xa-dwl-params (xa-sb-get-val dnm funs)) nil))
            (pr (if (null pnames) (cons "" (cdr sr))
                  (xa-obj-wasm-dw-param-dies pnames pv 0 ty-map (cdr sr) nil)))
+           (inls (if (mapp inlm) (get inlm low) nil))
+           (inl-ranges (if (null inls) nil (xa-obj-wasm-dw-inl-ranges inls abs-map nil)))
            (dlocs (if (and (vecp vmr) (fx> (vec-len vmr) 3)) (at vmr 3) nil))
            (nfins (if (null dlocs) nil (xa-obj-wasm-dw-name-fins dlocs (at vmr 0) lmap np (map))))
            (vr (if (null dlocs) (cons "" (cdr pr))
-                 (xa-obj-wasm-dw-var-dies dlocs (at vmr 0) (at vmr 1) lmap luse np ty-map stmts low sz nfins (map)
-                   (cdr pr) nil)))
-           (inls (if (mapp inlm) (get inlm low) nil))
+                 (xa-obj-wasm-dw-var-dies dlocs (at vmr 0) (at vmr 1) lmap luse np ty-map stmts low sz nfins
+                   inl-ranges (map) (cdr pr) nil nil)))
            (ib (if (null inls) "" (xa-obj-wasm-dw-inl-dies inls abs-map nil)))
            (kids (xa-dw-join (list (car pr) (car vr) ib)))
            (has-kids (fx> (string-length kids) 0))

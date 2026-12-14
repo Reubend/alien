@@ -603,20 +603,18 @@
   (match conn
     ((tls/TLSConnection fd _c _ck _civ _sk _siv _cs _ss _csec _ssec _m) fd)))
 
-;; Client write key of a TLSConnection.
-(def- tls-c-key ((conn tls/TLSConnection)) -> str
-  (match conn
-    ((tls/TLSConnection _fd _c ck _civ _sk _siv _cs _ss _csec _ssec _m) ck)))
+;; Client write key SecretSlot of a TLSConnection.
+(def- tls-c-key-slot ((conn tls/TLSConnection)) -> i64
+  (at (tls/acr-tls-dir-slots conn) 1))
 
 ;; Client write IV of a TLSConnection.
 (def- tls-c-iv ((conn tls/TLSConnection)) -> str
   (match conn
     ((tls/TLSConnection _fd _c _ck civ _sk _siv _cs _ss _csec _ssec _m) civ)))
 
-;; Server write key of a TLSConnection.
-(def- tls-s-key ((conn tls/TLSConnection)) -> str
-  (match conn
-    ((tls/TLSConnection _fd _c _ck _civ sk _siv _cs _ss _csec _ssec _m) sk)))
+;; Server write key SecretSlot of a TLSConnection.
+(def- tls-s-key-slot ((conn tls/TLSConnection)) -> i64
+  (at (tls/acr-tls-dir-slots conn) 2))
 
 ;; Server write IV of a TLSConnection.
 (def- tls-s-iv ((conn tls/TLSConnection)) -> str
@@ -640,22 +638,22 @@
   (bytes-concat (list (bytes-byte 23) (bytes-byte 3) (bytes-byte 3)
                       (bytes-byte (fxand (fxshr clen 8) 255)) (bytes-byte (fxand clen 255)))))
 
-;; Seal one TLS 1.3 application data record (inner content type 23) under key/iv at seq.
-(def- rec-seal ((cipher i64) (key str) (iv str) (seq i64) (payload str)) -> str
+;; Map TLS 1.3 cipher suite to SecretSlot AEAD alg ID (1=AES-128-GCM, 2=AES-256-GCM, 3=ChaCha20-Poly1305).
+(def- rec-slot-alg ((cipher i64)) -> i64
+  (cond ((fx= cipher 4865) 1) ((fx= cipher 4866) 2) (t 3)))
+
+;; Seal one TLS 1.3 application data record (inner content type 23) under SecretSlot key-slot/iv at seq.
+(def- rec-seal ((cipher i64) (key-slot i64) (iv str) (seq i64) (payload str)) -> str
   (let* ((inner (cat payload (bytes-byte 23)))
          (hdr (rec-header (fx+ (len inner) 16)))
          (nonce (rec-nonce iv seq))
-         (ct (if (fx= cipher 4865)
-               (tls/aes128-gcm-encrypt key nonce hdr inner)
-               (tls/aead-encrypt key nonce hdr inner))))
+         (ct (secret-slot-aead-seal (rec-slot-alg cipher) key-slot nonce hdr inner)))
     (cat hdr ct)))
 
 ;; Open one sealed record body, returning its plaintext without the inner content type, or nil.
-(def- rec-open ((cipher i64) (key str) (iv str) (seq i64) (hdr str) (body str)) -> (? str)
+(def- rec-open ((cipher i64) (key-slot i64) (iv str) (seq i64) (hdr str) (body str)) -> (? str)
   (let* ((nonce (rec-nonce iv seq))
-         (pt (if (fx= cipher 4865)
-               (tls/aes128-gcm-decrypt key nonce hdr body)
-               (tls/aead-decrypt key nonce hdr body))))
+         (pt (secret-slot-aead-open (rec-slot-alg cipher) key-slot nonce hdr body)))
     (if (or (null pt) (fx= (len pt) 0))
       nil
       (sub pt 0 (fx- (len pt) 1)))))
@@ -682,7 +680,7 @@
 
 ;; Decrypt consecutive server application data records until the body of an HTTP response is complete,
 ;; returning (cons response leftover) or nil. Counts records through seq.
-(def- read-http-records ((fd i64) (cipher i64) (key str) (iv str) (seq i64) (buf str) (acc str)
+(def- read-http-records ((fd i64) (cipher i64) (key-slot i64) (iv str) (seq i64) (buf str) (acc str)
                          (deadline i64)) -> (? (pair str str)) !io
   (if (and (fx> (len acc) 0) (fx>= (string-find acc "\r\n\r\n" 0) 0) (http-body-complete acc))
     (cons acc buf)
@@ -692,10 +690,10 @@
         (let* ((rec (car rd))
                (hdr (sub rec 0 5))
                (body (sub rec 5 (len rec)))
-               (pt (rec-open cipher key iv seq hdr body)))
+               (pt (rec-open cipher key-slot iv seq hdr body)))
           (if (null pt)
             nil
-            (read-http-records fd cipher key iv (fx+ seq 1) (cdr rd) (cat acc pt) deadline)))))))
+            (read-http-records fd cipher key-slot iv (fx+ seq 1) (cdr rd) (cat acc pt) deadline)))))))
 
 ;; True when resp holds its whole declared Content-Length body.
 (def- http-body-complete ((resp str)) -> bool
@@ -944,22 +942,22 @@
       (let* ((fd (tls-fd conn))
              (cipher (tls/acr-tls-cipher conn))
              (req (cat "GET /evil-stream HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n"))
-             (_w (net/acr-tcp-write-opt fd (rec-seal cipher (tls-c-key conn) (tls-c-iv conn) 0 req) 5000))
+             (_w (net/acr-tcp-write-opt fd (rec-seal cipher (tls-c-key-slot conn) (tls-c-iv conn) 0 req) 5000))
              (n (count-records fd "" 0 (fx+ (now-ms) 5000))))
-        (net/acr-tcp-close fd)
+        (tls/acr-tls-close-scrub conn)
         (check (cat "H4 stream hand-off then normal return emits exactly 1 TLS record (got " (str n) ")")
           (fx= n 1))))))
 
 ;; First sequence number below limit under which a record body opens, or -1.
-(def- find-seq ((cipher i64) (key str) (iv str) (hdr str) (body str) (sq i64) (limit i64)) -> i64
+(def- find-seq ((cipher i64) (key-slot i64) (iv str) (hdr str) (body str) (sq i64) (limit i64)) -> i64
   (cond
     ((fx>= sq limit) -1)
-    ((not (null (rec-open cipher key iv sq hdr body))) sq)
-    (t (find-seq cipher key iv hdr body (fx+ sq 1) limit))))
+    ((not (null (rec-open cipher key-slot iv sq hdr body))) sq)
+    (t (find-seq cipher key-slot iv hdr body (fx+ sq 1) limit))))
 
 ;; Read records until EOF or timeout, returning (vec records reused got-eof): how many arrived, how many
 ;; opened only under a sequence number an earlier record already used (AEAD nonce reuse), and 1 on true EOF.
-(def- scan-seqs ((fd i64) (cipher i64) (key str) (iv str) (buf str) (i i64) (reused i64) (deadline i64))
+(def- scan-seqs ((fd i64) (cipher i64) (key-slot i64) (iv str) (buf str) (i i64) (reused i64) (deadline i64))
                 -> (vec i64) !io
   (let* ((res (read-record-tag fd buf deadline))
          (tag (car res))
@@ -967,8 +965,8 @@
     (if (or (not (eq tag 'ok)) (null rd))
       (vec i reused (if (eq tag 'eof) 1 0))
       (let* ((rec (car rd))
-             (sq (find-seq cipher key iv (sub rec 0 5) (sub rec 5 (len rec)) 0 (fx+ i 1))))
-        (scan-seqs fd cipher key iv (cdr rd) (fx+ i 1) (if (fx= sq i) reused (fx+ reused 1)) deadline)))))
+             (sq (find-seq cipher key-slot iv (sub rec 0 5) (sub rec 5 (len rec)) 0 (fx+ i 1))))
+        (scan-seqs fd cipher key-slot iv (cdr rd) (fx+ i 1) (if (fx= sq i) reused (fx+ reused 1)) deadline)))))
 
 ;; Send one pinned TLS 1.3 GET request for path (with Connection: close or keep-alive) and scan every server
 ;; record until EOF, returning (vec records reused got-eof) or nil on connect failure.
@@ -979,9 +977,9 @@
       (let* ((fd (tls-fd conn))
              (cipher (tls/acr-tls-cipher conn))
              (req (cat "GET " path " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: " conn-hdr "\r\n\r\n"))
-             (_w (net/acr-tcp-write-opt fd (rec-seal cipher (tls-c-key conn) (tls-c-iv conn) 0 req) 5000))
-             (r (scan-seqs fd cipher (tls-s-key conn) (tls-s-iv conn) "" 0 0 (fx+ (now-ms) 5000))))
-        (net/acr-tcp-close fd)
+             (_w (net/acr-tcp-write-opt fd (rec-seal cipher (tls-c-key-slot conn) (tls-c-iv conn) 0 req) 5000))
+             (r (scan-seqs fd cipher (tls-s-key-slot conn) (tls-s-iv conn) "" 0 0 (fx+ (now-ms) 5000))))
+        (tls/acr-tls-close-scrub conn)
         r))))
 
 ;; Issue n pinned probes against path and return how many saw 0 nonce reuse and prompt wire EOF.
@@ -1179,9 +1177,9 @@
       nil
       (let* ((fd (tls-fd conn))
              (cipher (tls/acr-tls-cipher conn))
-             (ck (tls-c-key conn))
+             (ck (tls-c-key-slot conn))
              (civ (tls-c-iv conn))
-             (sk (tls-s-key conn))
+             (sk (tls-s-key-slot conn))
              (siv (tls-s-iv conn))
              (req "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n")
              (_w1 (net/acr-tcp-write-opt fd (rec-seal cipher ck civ 0 req) 5000))
@@ -1194,7 +1192,7 @@
         (let ((r2 (if (null r1)
                     nil
                     (read-http-records fd cipher sk siv 1 (cdr r1) "" (fx+ (now-ms) 5000)))))
-          (net/acr-tcp-close fd)
+          (tls/acr-tls-close-scrub conn)
           (check "LOW1 zero-length TLS record does not end the connection"
             (and (not (null r2)) (fx>= (string-find (car r2) "pong" 0) 0))))))))
 

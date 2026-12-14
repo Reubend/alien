@@ -3672,7 +3672,11 @@
          ;; BOTH measured-run stdouts == `golden-r19`, AND HW retired instructions < 60% of `ALIEN_NO_AVX2=1`!
          (cpuinfo (sh/exec-cmd (list "sh" "-c" "grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | tr ' ' '\\n' | grep -xE 'avx2|fma' | wc -l || echo 0") ""))
          (has-avx2 (equal (s/trim (at cpuinfo 1)) "2"))
-         (perf-p (sh/which "perf"))
+         (perf-p0 (sh/which "perf"))
+         (perf-probe (if (null perf-p0) (list 1 "" "")
+                       (sh/exec-cmd (list "sh" "-c"
+                         (cat perf-p0 " stat -x, -e instructions:u true 2>&1 | awk -F, '$3~/instructions/ && $1~/^[0-9]+$/ && $1>0 {print \"OK\"; exit}'")) "")))
+         (perf-p (if (equal (s/trim (at perf-probe 1)) "OK") perf-p0 nil))
          (avx-proof (if (and has-avx2 (not (null perf-p)) (fx= (at r2 0) 0))
                       (sh/exec-cmd (list "sh" "-c"
                         (cat "ohw=\"" work "/p_hw.out\"; osw=\"" work "/p_sw.out\"; "
